@@ -1,0 +1,101 @@
+# Tasks
+
+Names between quotes are requirements in `specs/`. Every group ends with a check in the running app.
+
+`agent-ready-repo` has its own tasks for `./setup`, `./check` and the fake GitLab. Build its first part together with group 3.
+
+## 1. Prototype: return to the same sentence
+
+This code may be thrown away. Use two local files and no GitLab.
+
+- [ ] 1.1 Start an Electron window with React, built by Vite, with the sandbox on. Verify that Playwright opens it, clicks and takes a screenshot.
+- [ ] 1.2 Show a Markdown file with line numbers on each block and a Mermaid diagram that loads late. Verify that a sentence below the diagram reports its line and text offset.
+- [ ] 1.3 Show a code diff with `@pierre/diffs`: both layouts, wrapped lines, and two threads below lines 36 to 44. Verify with a test that both threads are visible in both layouts.
+- [ ] 1.4 Save and restore a `ReadingPlace`. Verify that a sentence and a wrapped code line return within 2 pixels after a restart, without internet.
+- [ ] 1.5 Use the diff with only the keyboard and with VoiceOver. Verify that one Tab enters the diff, the arrow keys move by line, and a changed line is announced as added or removed.
+- [ ] 1.6 Measure start time, memory, and scrolling in a diff of 50,000 lines. Verify that the numbers are written in `design.md`.
+- [ ] 1.7 Check in the running app: go from sentence to code and back ten times, and restart each time. Verify that the place is never lost, and write down the choice to continue with Electron and `@pierre/diffs` or not.
+
+## 2. Reading order
+
+These are plain functions in `shared/` and need no GitLab. `reading-order-skill` can start as soon as 2.1 passes, so it can be tested with the real parser.
+
+- [ ] 2.1 Read the block. Verify "Order from the description" and "Format of the block" with one test per scenario.
+- [ ] 2.2 Make an order without a block. Verify "Order without a block" with one test per scenario.
+- [ ] 2.3 Calculate the fingerprint of a file. Verify with tests that a rebase keeps it and a changed line does not.
+- [ ] 2.4 Compare the commit in the block with the commits of the merge request. Verify "Outdated order" for a newer commit and for a commit that is gone.
+- [ ] 2.5 Check in the running app: the window from group 1 shows the order, levels, reasons and skipped steps of a sample description.
+
+## 3. Window, storage and GitLab
+
+- [ ] 3.1 Create the folders, the three Vite builds and the typed functions between the parts. Verify that a test refuses a message from an unknown sender.
+- [ ] 3.2 Block navigation, new windows and network access in the renderer. Verify with tests that a script, a local file link and an outside request are refused.
+- [ ] 3.3 Run `glab` with a fixed host and GET, and read its headers and errors. Verify "Read only": the fake `glab` fails on every other method, and the token is in no log.
+- [ ] 3.4 Find `glab` when cairn starts from the Finder. Verify with an empty `PATH`, and with a missing `glab`.
+- [ ] 3.5 Fetch all pages of a list and mark what is missing. Verify with tests for three pages, a failed second page, and a wait after too many requests.
+- [ ] 3.6 Store content, progress and settings in SQLite. Verify that a stop during a refresh keeps the old version, and that the 21st merge request removes only the oldest content.
+- [ ] 3.7 Measure fetching a merge request with 87 files. Verify that the time is written in `design.md`.
+- [ ] 3.8 Check in the running app: open a merge request from the fake GitLab, restart without it, and see the stored title and time.
+
+## 4. Design tokens and the frame of the app
+
+- [ ] 4.1 Add `design/tokens.json` and turn it into CSS, Shiki and Mermaid colors. Verify "Design tokens": a loose color, an unknown token and a missing theme value each fail with file and line or token name.
+- [ ] 4.2 Check the contrast of all pairs that are used together. Verify "Readable contrast", also for marked words in a diff.
+- [ ] 4.3 Add the three themes and three text sizes. Verify "Three themes" and "Text size" in a window of 1440 pixels wide.
+- [ ] 4.4 Build the header, tabs, buttons, labels and banners from the design system. Verify that each can be reached with Tab and shows focus.
+- [ ] 4.5 Add the shortcuts and the list of keys. Verify "Keyboard", including typing in a text field.
+- [ ] 4.6 Check in the running app: switch theme and text size, restart, and see the same choice without a flash of another theme.
+
+## 5. Start screen and connection
+
+- [ ] 5.1 Read a pasted link. Verify "Open by link" with one test per scenario, including a link to a comment.
+- [ ] 5.2 List recent merge requests. Verify "Recently opened" with the same number in two projects.
+- [ ] 5.3 Show what to do without `glab`, without a login and with an expired login. Verify "Sign in with glab": the link stays in the field.
+- [ ] 5.4 Refresh on opening, on focus after one minute and on request. Verify "Refresh": a new commit or comment does not move the text on screen.
+- [ ] 5.5 Show an old version when GitLab does not answer. Verify "Connection problems" with one test per scenario.
+- [ ] 5.6 Check in the running app: open a link, lose the connection, restart, and continue to read the stored parts.
+
+## 6. Conversation
+
+- [ ] 6.1 Build the Markdown view for descriptions and comments: headings, lists, tables, code and links. Verify that raw HTML is shown as plain text and that no script runs.
+- [ ] 6.2 Show the description, without its reading order block. Verify "Description comes first".
+- [ ] 6.3 Show the state and all blockers. Verify "State of the merge request", also while GitLab is still checking.
+- [ ] 6.4 Show all threads with the code around them. Verify "All comments are visible": several pages, resolved threads and authors without a picture.
+- [ ] 6.5 Show reviewers and the pipeline by stage. Verify "Reviewers" and "Pipeline by stage".
+- [ ] 6.6 Check in the running app: read the sample conversation with only the keyboard and with VoiceOver, in all themes.
+
+## 7. File list and your place
+
+- [ ] 7.1 Show the order and the file tree. Verify "Four levels" and "File tree", including long paths and open threads.
+- [ ] 7.2 Group more than 50 files. Verify "Large merge requests" with 87 files.
+- [ ] 7.3 Mark files as viewed and go to the next one. Verify "Viewed files" with one test per scenario, including an incomplete list.
+- [ ] 7.4 Save the reading place and go back to it. Verify "Return to the same place" with one test per scenario, using plain text for the file.
+- [ ] 7.5 Check in the running app: view two of nine files, restart, and continue at the same line with exactly two marks.
+
+## 8. Markdown files
+
+- [ ] 8.1 Show a whole Markdown file. Verify "Rendered page" for common Markdown, wide tables, front matter and a deleted file.
+- [ ] 8.2 Draw Mermaid in its own sandboxed frame and show the result as an image. Verify with a broken diagram, a script in a label, a huge diagram and all themes.
+- [ ] 8.3 Load pictures from the repository, and ask before loading others. Verify that no outside request happens before the click.
+- [ ] 8.4 Compare two versions by block and by word. Verify "Changes in the margin" with one test per scenario.
+- [ ] 8.5 Compare an OpenSpec change with the current spec. Verify "Compare an OpenSpec change" with one test per scenario.
+- [ ] 8.6 Show threads beside their blocks. Verify "Comments beside the text": two threads at one block, one thread on several blocks, and a narrow window.
+- [ ] 8.7 Make paths clickable and go back. Verify "Follow paths" with one test per scenario.
+- [ ] 8.8 Check in the running app: stop at a sentence below a diagram, open a path, go back and restart. Verify the same sentence at the same height, and read the page with VoiceOver.
+
+## 9. Code files
+
+- [ ] 9.1 Build `CodeDiff` on the diff of GitLab. Verify "Diff with marked words" for a changed line, an unknown language and a long line.
+- [ ] 9.2 Add both layouts. Verify "Two layouts" at 1000 and 1440 pixels wide.
+- [ ] 9.3 Show more lines around a change. Verify "More lines around a change": the text on screen does not move.
+- [ ] 9.4 Show reasons at their lines. Verify "Attention lines", also for lines that did not change.
+- [ ] 9.5 Show threads below their lines. Verify "Comments in the diff": several lines, several threads on one line, resolved and outdated.
+- [ ] 9.6 Handle files without a useful diff. Verify "Files without a useful diff" with one test per scenario.
+- [ ] 9.7 Check in the running app: stop at a wrapped line, switch the layout and restart. Verify the same line, and read a change with VoiceOver.
+
+## 10. The whole review
+
+- [ ] 10.1 Review nine files and stop at every file, with the fake GitLab turned off after each restart. Verify that the place is right nine times and no unviewed file is marked.
+- [ ] 10.2 Repeat with 87 files. Verify that start time, memory and scrolling stay within the limits from group 1.
+- [ ] 10.3 Try to run code, open a local file and send the token away from a description, comment, Markdown file and diagram. Verify that each attempt fails.
+- [ ] 10.4 Read one real merge request with a real login. Verify that cairn sends only GET requests and that the content is the same as in GitLab. Write down every difference.
