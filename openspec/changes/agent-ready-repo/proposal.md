@@ -38,7 +38,7 @@ None.
 ## Impact
 
 - Codex reads `AGENTS.md`. Let [Claude Code import it](https://code.claude.com/docs/en/memory) with just `@AGENTS.md` in `CLAUDE.md`.
-- Keep the skill in [Claude Code’s project folder](https://code.claude.com/docs/en/skills) at `.claude/skills/verify-cairn/`. Use a [relative folder link for Codex](https://developers.openai.com/codex/skills/) at `.agents/skills/verify-cairn`. This keeps edits in the current worktree.
+- Keep the skill in [the folder that Codex reads](https://developers.openai.com/codex/skills/) at `.agents/skills/verify-cairn/`. Use a relative folder link for [Claude Code](https://code.claude.com/docs/en/skills) at `.claude/skills/verify-cairn`. The OpenSpec skills work the same way, and edits stay in the current worktree.
 - The repository is private. Keep routine checks on [lower-cost Linux machines](https://docs.github.com/en/billing/reference/actions-runner-pricing) where possible.
 - Take `ds/project/tokens.json` from the design canvas as the single source. Port the checks in `keur-tokens.py`, `test/klik.mjs` and `test/thema.mjs`. Replace `check.sh`, which rebuilds prototype pages.
 - The app needs a way to replace GitLab and its login during tests. Keep the real screens, request handling and storage.
