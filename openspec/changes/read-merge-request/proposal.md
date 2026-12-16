@@ -28,7 +28,7 @@ Not in this change. These parts have their own change, in this build order:
 3. `finish-merge-request`: merging, pipelines with job logs, commits, and editing your own merge request.
 4. `merge-request-overview`: the full list of merge requests, settings and the first setup.
 
-`reading-order-skill` teaches an agent to write the reading order. It only needs the format from this change, so it can be built at any time.
+`reading-order-skill` teaches an agent to write the reading order. It comes first: build it as soon as cairn can read the format, before the screens of this change. Then there are real reading orders to test with.
 
 Not planned yet:
 
