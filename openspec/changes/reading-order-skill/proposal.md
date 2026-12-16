@@ -29,5 +29,6 @@ None.
 
 ## Impact
 
-- Depends on the format in `reading-order` from `read-merge-request`. It can be built at the same time.
+- Build this early: right after the part of `read-merge-request` that reads the format, and before its screens. The first version then has real reading orders to show.
+- Depends on the format in `reading-order` from `read-merge-request`.
 - The block is also visible to people who read the description in GitLab, so it has to be readable there.
