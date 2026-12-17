@@ -87,6 +87,51 @@ describe('open', () => {
   })
 })
 
+describe('code files', () => {
+  const code: Files = {
+    'src/a.ts': { old: 'a\nb\n', new: 'a\nB\n' },
+    'run.sh': { old: 'go\n', new: 'go\n', modes: ['100644', '100755'] },
+    'go.sum': { old: 'x\n', new: 'y\n', generated: true },
+    'logo.png': { old: 'base64:AAAA', new: 'base64:AAAAAAAA' },
+    'new.bin': { new: 'base64:AAAA' },
+  }
+  test('the mode, generated and binary, as GitLab says it', async () => {
+    const { reviews } = setup(createFake(code))
+    const { files } = (await reviews.open(link)).snapshot
+    expect(files[0]).not.toHaveProperty('modes')
+    expect(files.slice(1).map((f) => [f.modes, f.generated, f.diff.slice(0, 12)])).toEqual([
+      [['100644', '100755'], undefined, ''],
+      [undefined, true, '@@ -1 +1 @@\n'],
+      [undefined, undefined, 'Binary files'],
+      [undefined, undefined, 'Binary files'],
+    ])
+  })
+  test('the old and the new size, without reading the file', async () => {
+    const { reviews, fake } = setup(createFake(code))
+    await reviews.open(link)
+    expect(await reviews.sizes(ref, sha('head'), 'logo.png')).toEqual({ old: 3, new: 6 })
+    expect(await reviews.sizes(ref, sha('head'), 'new.bin')).toEqual({ old: undefined, new: 3 })
+    expect(await kind(reviews.sizes(ref, sha('head'), 'secret.txt'))).toBe('other')
+    expect(fake.log().filter((l) => l.path.includes('/files/')).map((l) => l.method)).toEqual(['HEAD', 'HEAD', 'HEAD'])
+  })
+  test('a comment on another version comes with the lines it was written on', async () => {
+    const fake = createFake(code)
+    const { reviews } = setup(fake)
+    fake.change((s) => s.discussions.push(discussion(people.sam, 'Why?', fake.position('src/a.ts', { new_line: 2 }))))
+    fake.push('newer', { ...code, 'src/a.ts': { old: 'a\nb\n', new: 'a\nC\n' } })
+    const { snapshot } = await reviews.open(link)
+    expect((await reviews.file(ref, sha('newer'), 'src/a.ts')).was).toEqual({ [snapshot.threads[0].id]: 'B' })
+  })
+  test('lines from a removed to an unchanged line', async () => {
+    const { reviews, fake } = setup(createFake({ 'src/a.ts': { old: 'a\nb\nc\n', new: 'a\nc\n' } }))
+    await reviews.open(link)
+    await reviews.saveDraft(ref, draft({ path: 'src/a.ts', side: 'old', start: 2, end: 3, quote: undefined }))
+    const { snapshot } = await reviews.send(ref, 'd1', false)
+    expect(fake.state.discussions[0].notes[0].position).toMatchObject({ old_line: 3, new_line: 2, line_range: { start: { old_line: 2, type: 'old' }, end: { old_line: 3, new_line: 2 } } })
+    expect(snapshot.threads[0].place).toMatchObject({ side: 'old', start: 2, end: 3 })
+  })
+})
+
 describe('send a comment', () => {
   test.each([
     ['above all changes', 'new', 3, 3, { old_line: 3, new_line: 3 }],

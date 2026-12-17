@@ -18,6 +18,10 @@ export type ChangedFile = {
   noLines: boolean
   /** The diff of GitLab. Empty when GitLab leaves it out. */
   diff: string
+  /** The mode before and after, when it changed. */
+  modes?: [string, string]
+  /** Marked as generated in `.gitattributes`. */
+  generated?: boolean
 }
 
 export type Person = { id: number; name: string; username: string }
@@ -119,7 +123,12 @@ export type FileText = {
   new?: string
   /** For each other version that a comment was written on: what changed since, or null when it cannot be read. */
   since: Record<string, Change[] | null>
+  /** For each thread on another version: the lines it was written on. */
+  was?: Record<string, string>
 }
+
+/** In bytes. A side is missing when the file is not there. */
+export type FileSizes = { old?: number; new?: number }
 
 export type ProblemKind =
   | 'bad-link'
@@ -158,6 +167,7 @@ export type CairnApi = {
   open(link: string): Promise<Result<Review & { note?: number }>>
   refresh(ref: MrRef): Promise<Result<Sent>>
   file(ref: MrRef, head: string, path: string): Promise<Result<FileText>>
+  sizes(ref: MrRef, head: string, path: string): Promise<Result<FileSizes>>
   image(ref: MrRef, head: string, path: string, side: Side, source: string): Promise<Result<string>>
   outsideImage(url: string): Promise<Result<string>>
   saveDraft(ref: MrRef, draft: Draft): Promise<Result<null>>

@@ -3,7 +3,7 @@ import { changesFromTexts } from '../shared/lines'
 import { keyOf, parseLink } from '../shared/link'
 import { pathOf } from '../shared/order'
 import { bodyOf, findArrived, lastNote, toPerson } from '../shared/threads'
-import type { ChangedFile, Draft, FileText, MrRef, Note, Progress, Review, Sent, Side, Snapshot, Thread } from '../shared/types'
+import type { ChangedFile, Draft, FileSizes, FileText, MrRef, Note, Progress, Review, Sent, Side, Snapshot, Thread } from '../shared/types'
 import { fail, ProblemError } from './problem'
 import { changesOf, filePosition, positionOf, type GitLab } from './gitlab'
 import type { Store, StoredDraft } from './store'
@@ -115,12 +115,30 @@ export function createReviews(gitlab: GitLab, store: Store) {
       for (const { place: p } of all) if (p && p.head !== head && (p.newPath === file.newPath || p.oldPath === file.oldPath)) heads.set(p.head, p.newPath)
       for (const d of store.drafts(keyOf(ref))) if (d.path === path && d.head && d.head !== head) heads.set(d.head, path)
       const since: FileText['since'] = {}
+      const was: NonNullable<FileText['was']> = {}
       await Promise.all(
         [...heads].map(async ([commit, at]) => {
           since[commit] = now.new === undefined ? null : await text(ref, at, commit).then((t) => changesFromTexts(t, now.new!), () => null)
         }),
       )
-      return { ...now, since }
+      // The lines that a comment was written on, for when they are no longer there.
+      await Promise.all(all.map(async ({ id, place: p }) => {
+        if (!p?.end || p.side !== 'new' || p.head === head || !since[p.head]) return
+        const lines = (await text(ref, p.newPath, p.head).catch(() => '')).split('\n').slice(p.start - 1, Math.min(p.end, p.start + 9))
+        was[id] = lines.join('\n').slice(0, 2000)
+      }))
+      return { ...now, since, was }
+    },
+
+    /** The size of each version in bytes, for a file that cairn does not show as text. */
+    async sizes(ref: MrRef, head: string, path: string): Promise<FileSizes> {
+      const s = version(ref, head)
+      const file = fileOf(s, path)
+      const [old, now] = await Promise.all([
+        file.kind === 'new' ? undefined : gitlab.size(ref, file.oldPath, s.refs.base),
+        file.kind === 'deleted' ? undefined : gitlab.size(ref, file.newPath, s.refs.head),
+      ])
+      return { old, new: now }
     },
 
     async image(ref: MrRef, head: string, path: string, side: Side, source: string): Promise<string> {

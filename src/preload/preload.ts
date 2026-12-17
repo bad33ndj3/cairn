@@ -13,6 +13,7 @@ const api = {
   open: ask('open'),
   refresh: ask('refresh'),
   file: ask('file'),
+  sizes: ask('sizes'),
   image: ask('image'),
   outsideImage: ask('outsideImage'),
   saveDraft: ask('saveDraft'),

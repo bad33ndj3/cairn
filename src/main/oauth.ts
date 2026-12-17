@@ -202,7 +202,7 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
       if (answer.status >= 300 && answer.status < 400) {
         // GitLab does this for a project that moved. The token never goes to another place.
         const next = new URL(answer.headers.get('location') ?? '', address).href
-        if (method !== 'GET' || turn > 3 || !next.startsWith(api)) return fail('other', 'GitLab sent cairn to another address. cairn does not follow it.')
+        if (!['GET', 'HEAD'].includes(method) || turn > 3 || !next.startsWith(api)) return fail('other', 'GitLab sent cairn to another address. cairn does not follow it.')
         address = next
         continue
       }
