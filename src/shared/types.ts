@@ -20,6 +20,10 @@ export type ChangedFile = {
   diff: string
   /** The same for every version with the same added and removed lines. Missing when it is not known yet. */
   print?: string
+  /** The mode before and after, when it changed. */
+  modes?: [string, string]
+  /** Marked as generated in `.gitattributes`. */
+  generated?: boolean
 }
 
 /** The user viewed a file in this version. `print` is missing when GitLab did not answer. */
@@ -137,7 +141,12 @@ export type FileText = {
   current?: { path: string; text?: string; problem?: Problem }
   /** For each other version that a comment was written on: what changed since, or null when it cannot be read. */
   since: Record<string, Change[] | null>
+  /** For each thread on another version: the lines it was written on. */
+  was?: Record<string, string>
 }
+
+/** In bytes. A side is missing when the file is not there. */
+export type FileSizes = { old?: number; new?: number }
 
 export type ProblemKind =
   | 'bad-link'
@@ -178,6 +187,7 @@ export type CairnApi = {
   file(ref: MrRef, head: string, path: string): Promise<Result<FileText>>
   /** What stands at these paths in the repository. A path that does not exist is not in the answer. */
   find(ref: MrRef, head: string, paths: string[]): Promise<Result<Record<string, 'file' | 'folder'>>>
+  sizes(ref: MrRef, head: string, path: string): Promise<Result<FileSizes>>
   image(ref: MrRef, head: string, path: string, side: Side, source: string): Promise<Result<string>>
   outsideImage(url: string): Promise<Result<string>>
   saveDraft(ref: MrRef, draft: Draft): Promise<Result<null>>

@@ -6,7 +6,7 @@ import { currentSpecOf, isDelta } from '../shared/openspec'
 import { isMarkdown, pathOf } from '../shared/order'
 import { bodyOf, findArrived, lastNote, toPerson } from '../shared/threads'
 import { changedLines, viewState } from '../shared/viewed'
-import type { ChangedFile, Draft, FileText, Mark, MrRef, Note, Progress, Review, Sent, Side, Snapshot, Thread } from '../shared/types'
+import type { ChangedFile, Draft, FileSizes, FileText, Mark, MrRef, Note, Progress, Review, Sent, Side, Snapshot, Thread } from '../shared/types'
 import { fail, ProblemError } from './problem'
 import { changesOf, filePosition, positionOf, type GitLab } from './gitlab'
 import { targetOf, type Store, type StoredDraft } from './store'
@@ -122,6 +122,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
     now.catch(() => listings.delete(id))
     return now
   }
+  /** Another mode is a change too. Without one, the fingerprint stays as it always was. */
+  const modesOf = (file: ChangedFile) => (file.modes ? ` ${file.modes.join(' ')}` : '')
   /** For a file without lines in its diff: the old and the new content. */
   async function printOfContent(s: Snapshot, file: ChangedFile) {
     const read = isMarkdown(pathOf(file)) ? text : gitlab.raw
@@ -129,7 +131,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       file.kind === 'new' ? '' : read(s.ref, file.oldPath, s.refs.base).then(hash),
       file.kind === 'deleted' ? '' : read(s.ref, file.newPath, s.refs.head).then(hash),
     ])
-    return hash(`${before} ${after}`)
+    return hash(`${before} ${after}${modesOf(file)}`)
   }
 
   /**
@@ -147,7 +149,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       const mark = marks[path]
       const needed = mark?.print && viewState(mark, file, s.refs) !== 'viewed'
       // Without an answer, the user hears that the file changed. That is the safe side.
-      const print = lines ? hash(lines) : (known.get(path) ?? (needed ? await printOfContent(s, file).catch(() => undefined) : undefined))
+      const print = lines ? hash(lines + modesOf(file)) : (known.get(path) ?? (needed ? await printOfContent(s, file).catch(() => undefined) : undefined))
       return print ? { ...file, print } : file
     }))
     return { ...s, files }
@@ -197,12 +199,19 @@ export function createReviews(gitlab: GitLab, store: Store) {
       for (const { place: p } of all) if (p && p.head !== head && (p.newPath === file.newPath || p.oldPath === file.oldPath)) heads.set(p.head, p.newPath)
       for (const d of store.drafts(keyOf(ref))) if (d.path === path && d.head && d.head !== head) heads.set(d.head, path)
       const since: FileText['since'] = {}
+      const was: NonNullable<FileText['was']> = {}
       await Promise.all(
         [...heads].map(async ([commit, at]) => {
           since[commit] = now.new === undefined ? null : await text(ref, at, commit).then((t) => changesFromTexts(t, now.new!), () => null)
         }),
       )
-      return { ...now, since, ...(current && { current }) }
+      // The lines that a comment was written on, for when they are no longer there.
+      await Promise.all(all.map(async ({ id, place: p }) => {
+        if (!p?.end || p.side !== 'new' || p.head === head || !since[p.head]) return
+        const lines = (await text(ref, p.newPath, p.head).catch(() => '')).split('\n').slice(p.start - 1, Math.min(p.end, p.start + 9))
+        was[id] = lines.join('\n').slice(0, 2000)
+      }))
+      return { ...now, ...(current && { current }), since, was }
     },
 
     async find(ref: MrRef, head: string, paths: string[]): Promise<Record<string, 'file' | 'folder'>> {
@@ -218,6 +227,17 @@ export function createReviews(gitlab: GitLab, store: Store) {
       }
       const found = await Promise.all([...new Set(paths)].map(async (path) => [path, await kindOf(path)] as const))
       return Object.fromEntries(found.flatMap(([path, kind]) => (kind ? [[path, kind]] : [])))
+    },
+
+    /** The size of each version in bytes, for a file that cairn does not show as text. */
+    async sizes(ref: MrRef, head: string, path: string): Promise<FileSizes> {
+      const s = version(ref, head)
+      const file = fileOf(s, path)
+      const [old, now] = await Promise.all([
+        file.kind === 'new' ? undefined : gitlab.size(ref, file.oldPath, s.refs.base),
+        file.kind === 'deleted' ? undefined : gitlab.size(ref, file.newPath, s.refs.head),
+      ])
+      return { old, new: now }
     },
 
     async image(ref: MrRef, head: string, path: string, side: Side, source: string): Promise<string> {

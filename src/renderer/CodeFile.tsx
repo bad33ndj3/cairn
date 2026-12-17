@@ -1,0 +1,446 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { asNewLines, countLines, findLine, hunksOf, linesAround, pickLines, rowsOf, showMore, viewOf, type Gap, type Hunk, type Range } from '../shared/code'
+import { changesFromDiff, changesFromTexts, splitLines } from '../shared/lines'
+import { pathOf } from '../shared/order'
+import { reasonsFor, type Lines as ReasonLines, type Reason } from '../shared/reading-order'
+import { linesNow, placeOnLines, threadsByFile, type Placed } from '../shared/threads'
+import type { ChangedFile, Draft, FileSizes, FileText, Problem, ReadingPlace, Side } from '../shared/types'
+import { CodeDiff, spotKey, type DiffHandle, type Layout, type Lines } from './CodeDiff'
+import { ReasonCard, TopReasons } from './ReadingOrder'
+import { lineName, useReview } from './review-context'
+import { Composer, ThreadCard } from './Threads'
+
+type Props = {
+  file: ChangedFile
+  place?: ReadingPlace
+  /** How far the page was scrolled when the user left it. Only when the user goes back. */
+  scroll?: number
+  /** Go to this thread after opening. */
+  thread?: string
+  bar: ReactNode
+  onPlace(place: ReadingPlace): void
+}
+
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1)
+const linesText = (count: number) => `${count} ${count === 1 ? 'line' : 'lines'}`
+
+export default function CodeFile(props: Props) {
+  const { file, bar, thread } = props
+  const { drafts, order } = useReview()
+  const path = pathOf(file)
+  const view = viewOf(file)
+  const [chosen, setChosen] = useState(false)
+  // Text that is not sent yet, the thread the user asked for, and a place where the user was, are never behind a button.
+  const open = view === 'lines' || ((view === 'generated' || view === 'too-large') && (chosen || !!thread || !!props.place || drafts.some((d) => d.kind === 'thread' && d.path === path)))
+  if (open) return <Loaded {...props} />
+  return (
+    <div className="page">
+      <div className="sheet-head">{bar}</div>
+      <TopReasons reasons={reasonsFor(order, path).top} />
+      <div className="doc empty">
+        <NoLines file={file} view={view} onOpen={() => setChosen(true)} />
+      </div>
+      <FileThreads file={file} />
+    </div>
+  )
+}
+
+/** All threads of a file that cairn does not show line by line. */
+function FileThreads({ file }: { file: ChangedFile }) {
+  const { snapshot } = useReview()
+  const threads = threadsByFile(snapshot.threads, snapshot.files).byFile.get(pathOf(file)) ?? []
+  if (!threads.length) return
+  return (
+    <section className="above" aria-label="Comments on this file">
+      <h2>Comments on this file</h2>
+      {threads.map((t) => <ThreadCard key={t.id} thread={t} where={t.place!.start ? capital(`${t.place!.side === 'old' ? 'old ' : ''}${lineName(t.place!.start, t.place!.end)}`) : 'On the whole file'} />)}
+    </section>
+  )
+}
+
+function NoLines({ file, view, onOpen }: { file: ChangedFile; view: ReturnType<typeof viewOf>; onOpen(): void }) {
+  if (view === 'binary') return <Binary file={file} />
+  if (view === 'moved')
+    return (
+      <>
+        <p>This file only moved. The text is the same.</p>
+        <dl className="facts"><dt>Old path</dt><dd><code>{file.oldPath}</code></dd><dt>New path</dt><dd><code>{file.newPath}</code></dd></dl>
+      </>
+    )
+  if (view === 'mode') return <p>Only the mode of this file changed, from <code>{file.modes![0]}</code> to <code>{file.modes![1]}</code>. The text is the same.</p>
+  if (view === 'too-large')
+    return (
+      <>
+        <p>GitLab does not show this diff, because it is too large. cairn can load both versions and compare them on this computer.</p>
+        <button className="btn" onClick={onOpen}>Compare both versions</button>
+      </>
+    )
+  const { added, removed } = countLines(changesFromDiff(file.diff))
+  return (
+    <>
+      <p>This file is made by a program. {linesText(added)} added, {linesText(removed)} removed.</p>
+      <button className="btn" onClick={onOpen}>Show the changes</button>
+    </>
+  )
+}
+
+const size = new Intl.NumberFormat('en-GB')
+const pictures = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico)$/i
+
+function Binary({ file }: { file: ChangedFile }) {
+  const { snapshot } = useReview()
+  const path = pathOf(file)
+  const [sizes, setSizes] = useState<FileSizes>()
+  const [problem, setProblem] = useState<Problem>()
+  const load = async () => {
+    setProblem(undefined)
+    const answer = await window.cairn.sizes(snapshot.ref, snapshot.refs.head, path)
+    if (answer.ok) setSizes(answer.value)
+    else setProblem(answer.problem)
+  }
+  useEffect(() => void load(), [])
+  const sides = [['old', 'Old version', file.oldPath, file.kind !== 'new'], ['new', 'New version', file.newPath, file.kind !== 'deleted']] as const
+  return (
+    <>
+      <p>This is not a text file, so there are no lines to show.</p>
+      <div className="versions">
+        {sides.map(([side, name, at, exists]) => (
+          <figure key={side}>
+            <figcaption><strong>{name}</strong> <span className="muted">{!exists ? 'None' : sizes?.[side] !== undefined ? `${size.format(sizes[side])} bytes` : problem ? 'Size unknown' : 'Loading'}</span></figcaption>
+            {exists && pictures.test(at) && <Picture side={side} path={path} at={at} name={name} />}
+          </figure>
+        ))}
+      </div>
+      {problem && <><p className="problem" role="alert">{problem.message}</p><button className="btn" onClick={load}>Try again</button></>}
+    </>
+  )
+}
+
+function Picture({ side, path, at, name }: { side: Side; path: string; at: string; name: string }) {
+  const { snapshot } = useReview()
+  const [data, setData] = useState<string>()
+  const [failed, setFailed] = useState('')
+  useEffect(() => {
+    void window.cairn.image(snapshot.ref, snapshot.refs.head, path, side, `/${at.split('/').map(encodeURIComponent).join('/')}`).then((a) => (a.ok ? setData(a.value) : setFailed(a.problem.message)))
+  }, [])
+  if (failed) return <p className="no-picture">{failed}</p>
+  return data ? <img className="picture" src={data} alt={name} /> : <p className="muted small" role="status">The picture is loading.</p>
+}
+
+function Loaded(props: Props) {
+  const { file, bar } = props
+  const { snapshot, drafts, order } = useReview()
+  const path = pathOf(file)
+  const [source, setSource] = useState<FileText>()
+  const [problem, setProblem] = useState<Problem>()
+  const load = useCallback(async () => {
+    setProblem(undefined)
+    const answer = await window.cairn.file(snapshot.ref, snapshot.refs.head, path)
+    if (answer.ok) setSource(answer.value)
+    else setProblem(answer.problem)
+  }, [])
+  useEffect(() => void load(), [])
+
+  // A comment on a version we did not see before. Ask what changed since.
+  const asked = useRef(new Set<string>())
+  const own = snapshot.threads.filter((t) => t.place && (t.place.newPath === file.newPath || t.place.oldPath === file.oldPath))
+  const unknown = source && [...own.map((t) => t.place!.head), ...drafts.filter((d) => d.path === path).map((d) => d.head!)].find((head) => head !== snapshot.refs.head && !(head in source.since) && !asked.current.has(head))
+  useEffect(() => {
+    if (!unknown) return
+    asked.current.add(unknown)
+    void window.cairn.file(snapshot.ref, snapshot.refs.head, path).then((a) => a.ok && setSource((s) => s && { ...s, since: a.value.since, was: a.value.was }))
+  }, [unknown])
+
+  if (source) return <Sheet {...props} source={source} />
+  return (
+    <div className="page">
+      <div className="sheet-head">{bar}</div>
+      {problem ? (
+        <>
+          <TopReasons reasons={reasonsFor(order, path).top} />
+          <div className="doc empty" role="alert">
+            <p>{problem.kind === 'offline' ? 'This file needs a connection, because it was never fetched before.' : problem.message}</p>
+            <button className="btn" onClick={load}>Try again</button>
+          </div>
+        </>
+      ) : (
+        <div className="doc empty"><p className="muted" role="status">The file is loading.</p></div>
+      )}
+    </div>
+  )
+}
+
+/** A reason of the author, directly above its lines. Escape goes from here to the first one. */
+const LineReason = ({ id, at }: { id: number; at: ReasonLines & { reason: Reason } }) => (
+  <div data-reason={id} data-at={spotKey('new', at.start)} tabIndex={-1}><ReasonCard reason={at.reason} at={at} /></div>
+)
+
+/** The unchanged lines that the user asked for. They stay until cairn closes, also when the user reads another file in between. */
+const asked = new Map<string, Range[]>()
+
+const wideWindow = matchMedia('(min-width: 1201px)')
+/**
+ * The layout of a wide window is remembered. A narrow window opens every file inline,
+ * and what the user chooses there says nothing about a wide window.
+ */
+function useLayout() {
+  const [wide, setWide] = useState(wideWindow.matches)
+  const [preferred, setPreferred] = useState<Layout>(() => (localStorage.getItem('layout') === 'unified' ? 'unified' : 'split'))
+  const [narrow, setNarrow] = useState<Layout>('unified')
+  useEffect(() => {
+    const change = () => setWide(wideWindow.matches)
+    wideWindow.addEventListener('change', change)
+    return () => wideWindow.removeEventListener('change', change)
+  }, [])
+  const choose = (layout: Layout) => {
+    if (!wide) return setNarrow(layout)
+    localStorage.setItem('layout', layout)
+    setPreferred(layout)
+  }
+  return [wide ? preferred : narrow, choose] as const
+}
+
+function Sheet({ file, place, scroll, thread: target, bar, onPlace, source }: Props & { source: FileText }) {
+  const { snapshot, drafts, begin, write, words, order } = useReview()
+  const path = pathOf(file)
+  const head = snapshot.refs.head
+  const before = source.old ?? ''
+  const after = source.new ?? ''
+  const [chosenLayout, setLayout] = useLayout()
+  // One version has nothing to stand beside.
+  const single = source.old === undefined || source.new === undefined
+  const layout = single ? 'unified' : chosenLayout
+  const diff = useRef<DiffHandle>(null)
+
+  const texts = useMemo(() => ({ old: splitLines(before), new: splitLines(after) }), [before, after])
+  // The lines of GitLab lead. Only without them, cairn compares by itself.
+  const changes = useMemo(() => (file.diff ? changesFromDiff(file.diff) : changesFromTexts(before, after)), [file.diff, before, after])
+
+  const start = useMemo(() => {
+    const at = place && findLine(texts[place.side], place)
+    return at && { place: at, lines: asNewLines(changes, at.side, at.startLine, at.endLine) }
+  }, [])
+  /** Unchanged lines that the user wants to see. */
+  const id = JSON.stringify([snapshot.ref, head, path])
+  const [more, setMore] = useState<Range[]>(() => [...(asked.get(id) ?? []), ...(start?.lines ? [linesAround(...start.lines)] : [])])
+  const show = (range: Range) => {
+    asked.set(id, [...(asked.get(id) ?? []), range])
+    setMore((now) => [...now, range])
+  }
+
+  const why = useMemo(() => reasonsFor(order, path, texts.new.length), [order, texts])
+
+  // Every thread and every unsent text gets a place. What has none, stands above the diff.
+  const { at, marked, pointed, above, lost, shown } = useMemo(() => {
+    const at = new Map<string, { threads: Placed[]; drafts: Draft[] }>()
+    const marked = new Set<string>()
+    const pointed = new Set<string>()
+    // The author wants the user to see these lines, so they are never behind a button.
+    const shown: Range[] = [...more, ...why.beside.map((b) => linesAround(b.start, b.end))]
+    for (const b of why.beside) for (let i = b.start; i <= b.end; i++) pointed.add(spotKey('new', i))
+    const put = (side: Side, start: number, end: number) => {
+      const lines = asNewLines(changes, side, start, end)
+      if (lines) shown.push(linesAround(...lines))
+      const key = spotKey(side, end)
+      return at.get(key) ?? (at.set(key, { threads: [], drafts: [] }), at.get(key)!)
+    }
+    const mark = (side: Side, start: number, end: number) => {
+      for (let i = start; i <= end; i++) marked.add(spotKey(side, i))
+    }
+    const placed = placeOnLines(threadsByFile(snapshot.threads, snapshot.files).byFile.get(path) ?? [], head, source)
+    for (const p of placed) {
+      if (p.top) continue
+      put(p.side, p.start, p.end).threads.push(p)
+      if (!p.thread.resolved) mark(p.side, p.start, p.end)
+    }
+    const lost: Draft[] = []
+    for (const d of drafts) {
+      if (d.kind !== 'thread' || d.path !== path) continue
+      const now = linesNow(head, source, { side: d.side!, start: d.start!, end: d.end!, head: d.head! })
+      if (typeof now === 'string') {
+        lost.push(d)
+        continue
+      }
+      put(d.side!, now.start, now.end).drafts.push(d)
+      mark(d.side!, now.start, now.end)
+    }
+    return { at, marked, pointed, above: placed.filter((p) => p.top), lost, shown }
+  }, [snapshot.threads, drafts, source, changes, more, why])
+
+  // Most of the time, a new comment changes nothing about the lines. Then they stay the same objects.
+  const lines = useRef<{ hunks: Hunk[]; gaps: (Gap | undefined)[]; rows: ReturnType<typeof rowsOf>; key: string }>(undefined)
+  const { hunks, gaps, rows } = useMemo(() => {
+    const next = hunksOf(changes, texts.old.length, texts.new.length, shown)
+    const key = next.hunks.map((h) => `${h.new},${h.newCount},${h.oldCount}`).join()
+    if (lines.current?.key !== key) lines.current = { ...next, rows: rowsOf(next.hunks, texts.old, texts.new), key }
+    return lines.current
+  }, [changes, texts, shown])
+
+  /** The field where the user writes now. Shift and click gives it more lines. */
+  const writing = useRef<string>(undefined)
+  const refocus = useRef<string>(undefined)
+  const comment = useCallback((lines: Lines) => begin({ kind: 'thread', path, ...lines, head }), [path, head, begin])
+  const extend = (row: number) => {
+    const draft = drafts.find((d) => d.id === writing.current && d.head === head)
+    if (!draft) return false
+    const find = (line: number) => rows.findIndex((r) => r[draft.side!] === line)
+    const [first, end] = [find(draft.start!), find(draft.end!)]
+    const lines = pickLines(rows, row < first ? end : first, row, draft.side)
+    if (!lines) return true
+    refocus.current = draft.id
+    void write(draft.id, words(draft.id), { start: lines.start, end: lines.end })
+    return true
+  }
+  // The field moved to another line. The user goes on writing there.
+  useLayoutEffect(() => {
+    if (!refocus.current) return
+    const d = drafts.find((d) => d.id === refocus.current)
+    diff.current?.show(`[data-draft="${CSS.escape(refocus.current)}"] textarea`, d && { side: d.side!, line: d.end! })
+    refocus.current = undefined
+  }, [drafts])
+
+  useEffect(() => {
+    if (!target) return
+    const key = [...at].find(([, n]) => n.threads.some((p) => p.thread.id === target))?.[0].split(':')
+    diff.current?.show(`[data-thread="${CSS.escape(target)}"]`, key && { side: key[0] as Side, line: Number(key[1]) })
+  }, [target])
+
+  const deleted = source.new === undefined
+  const nameLines = (side: Side, start: number, end: number) => `${side === 'old' && !deleted ? 'old ' : ''}${lineName(start, end)}`
+  const noteText = file.noLines ? 'GitLab cannot place a comment on the lines of this file. It will show this comment at the file, and the text will name the lines. cairn shows it here.' : undefined
+  const composer = (d: Draft, warning?: string) => {
+    const name = nameLines(d.side!, d.start!, d.end!)
+    return (
+      <div
+        className="card card-body"
+        key={d.id}
+        data-index=""
+        tabIndex={-1}
+        // The field gives the focus back when it closes. Here that is the line.
+        onFocus={(event) => event.target === event.currentTarget && diff.current?.keep({ side: d.side!, line: d.end! })}
+      >
+        <p className="muted small">New thread on {name}</p>
+        <Composer draft={d} label={`Comment on ${name}`} notice={noteText} warning={warning} quoteForFile={texts[d.side!].slice(d.start! - 1, d.end!).join('\n').slice(0, 2000)} />
+      </div>
+    )
+  }
+
+  const reveal = (gap: Gap, where: 'above' | 'below' | 'all', last: boolean) => {
+    // The lines that the user reads stay where they are. New ones come at the other side of the button.
+    const up = where === 'above' || (where === 'all' && gap.new === 1 && !last)
+    diff.current?.keep({ side: 'new', line: up ? gap.new + gap.count : gap.new - 1 })
+    show(showMore(gap, where))
+  }
+  const gapRow = (gap: Gap, first: boolean, last: boolean) => (
+    <div className="gap">
+      {gap.count > 10 && !first && <button className="btn-link" onClick={() => reveal(gap, 'below', last)}>Show 10 lines below</button>}
+      <button className="btn-link" onClick={() => reveal(gap, 'all', last)}>{gap.count > 10 ? `Show all ${gap.count} lines` : `Show ${linesText(gap.count)}`}</button>
+      {gap.count > 10 && !last && <button className="btn-link" onClick={() => reveal(gap, 'above', last)}>Show 10 lines above</button>}
+    </div>
+  )
+
+  // What stands below a line.
+  const notes = new Map<string, ReactNode>()
+  for (const [key, { threads, drafts }] of at) {
+    const last = threads[threads.length - 1]
+    const again = last && { side: last.side, start: last.start, end: last.end }
+    notes.set(key, (
+      <div className="line-notes">
+        {threads.map((p) => (
+          <ThreadCard key={p.thread.id} thread={p.thread} where={p.start !== p.end || (p.side === 'old' && !deleted) ? capital(nameLines(p.side, p.start, p.end)) : undefined} />
+        ))}
+        {drafts.map((d) => composer(d))}
+        {again && !drafts.some((d) => d.side === again.side && d.start === again.start && d.end === again.end) && <button className="btn-small" onClick={() => (diff.current?.userMoves(), comment(again))}>New thread</button>}
+      </div>
+    ))
+  }
+  // The user reads a reason before its lines, so it stands below the line before them. Line 1 has no line before it.
+  const reasonsAbove = new Map<number, ReactNode[]>()
+  why.beside.forEach((b, i) => reasonsAbove.set(b.start, [...(reasonsAbove.get(b.start) ?? []), <LineReason key={i} id={i} at={b} />]))
+  for (const [start, cards] of reasonsAbove) {
+    if (start > 1) notes.set(spotKey('new', start - 1), <>{notes.get(spotKey('new', start - 1))}<div className="line-notes">{cards}</div></>)
+  }
+  for (const [i, gap] of gaps.entries()) {
+    if (!gap || i === 0 || i === gaps.length - 1) continue
+    const key = layout === 'split' ? spotKey('old', gap.old - 1) : spotKey('new', gap.new - 1)
+    notes.set(key, <>{notes.get(key)}{gapRow(gap, false, false)}</>)
+  }
+
+  const kind = {
+    new: 'New file. There is no old text to compare it with.',
+    deleted: 'Deleted file. This is the text as it was.',
+    renamed: `Was ${file.oldPath}.`,
+    changed: '',
+  }[file.kind]
+  const top = (
+    <>
+      <TopReasons
+        reasons={why.top}
+        beside={why.beside.map((b, i) => ({ name: lineName(b.start, b.end), level: b.reason.level, go: () => diff.current?.show(`[data-reason="${i}"]`, { side: 'new', line: b.start }) }))}
+      />
+      {kind && <p className="muted small kind">{kind}</p>}
+      {(above.length > 0 || lost.length > 0) && (
+        <section className="above" aria-label="Comments without a line in this diff">
+          <h2>Comments without a line in this diff</h2>
+          {lost.map((d) => composer(d, `The lines of this comment changed after you wrote it (${nameLines(d.side!, d.start!, d.end!)}). Your text is safe. GitLab will place it on the version you read then.`))}
+          {above.map((p) => (
+            <div className="outdated" key={p.thread.id}>
+              {p.top !== 'file' && source.was?.[p.thread.id] !== undefined && <pre><code>{source.was[p.thread.id]}</code></pre>}
+              <ThreadCard thread={p.thread} where={p.top === 'file' ? 'On the whole file' : `Outdated thread${p.start ? `, ${nameLines(p.side, p.start, p.end)} of the version it was written on` : ''}`} />
+            </div>
+          ))}
+        </section>
+      )}
+      {gaps.length > 1 && gaps[0] && gapRow(gaps[0], true, false)}
+      {reasonsAbove.has(1) && <div className="line-notes">{reasonsAbove.get(1)}</div>}
+    </>
+  )
+  const end = gaps[gaps.length - 1]
+
+  return (
+    <div
+      className="code-page"
+      data-testid="page"
+      role="region"
+      aria-label={path}
+      onFocus={(event) => {
+        const id = (event.target as HTMLElement).closest<HTMLElement>('[data-draft]')?.dataset.draft
+        if (id) writing.current = id
+      }}
+      onPointerDown={(event) => {
+        if (!event.shiftKey && !(event.target as HTMLElement).closest('[data-draft]')) writing.current = undefined
+      }}
+    >
+      <div className="sheet-head">
+        {bar}
+        <div className="tools">
+          {!single && (
+            <div className="choice" role="group" aria-label="Layout">
+              <button className="btn-small" aria-pressed={layout === 'split'} onClick={() => setLayout('split')}>Side by side</button>
+              <button className="btn-small" aria-pressed={layout === 'unified'} onClick={() => setLayout('unified')}>Inline</button>
+            </div>
+          )}
+          {!single && changes.length > 0 && <button className="btn-small" onClick={() => diff.current?.nextChange()}>Next change</button>}
+          <button className="btn-small" popoverTarget="keys">Keys</button>
+        </div>
+      </div>
+      {rows.length ? (
+        <CodeDiff
+          ref={diff}
+          {...{ path, before, after, hunks, rows, layout, notes, marked, pointed, top, onPlace }}
+          bottom={end && gapRow(end, false, true)}
+          place={target ? undefined : start?.place}
+          scroll={scroll}
+          onComment={comment}
+          onExtend={extend}
+        />
+      ) : (
+        <div className="doc empty">
+          {top}
+          <p className="muted">{before || after ? 'The text of this file is the same.' : 'This file is empty.'}</p>
+          {end && before && after && <button className="btn" onClick={() => show([1, texts.new.length])}>Show the text</button>}
+        </div>
+      )}
+    </div>
+  )
+}

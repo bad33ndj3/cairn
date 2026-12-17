@@ -1,5 +1,5 @@
 import { blocksAt } from './blocks'
-import { commentBody, fileCommentBody, holdsQuote, readMarker } from './body'
+import { commentBody, fileCommentBody, holdsQuote, quoteLine, readMarker } from './body'
 import { blockOn, type Row } from './compare'
 import { moveLines } from './lines'
 import { pathOf } from './order'
@@ -13,10 +13,13 @@ export const toPerson = (a: any): Person => ({ id: number(a?.id), name: text(a?.
 function toPlace(p: any): ThreadPlace | undefined {
   if (!p || typeof p !== 'object') return
   const at = { oldPath: text(p.old_path) || text(p.new_path), newPath: text(p.new_path) || text(p.old_path), head: text(p.head_sha) }
-  const side: Side = number(p.new_line) ? 'new' : 'old'
+  const from = p.line_range?.start
+  // Lines that start at a removed line and end at an unchanged one only stand together in the old version.
+  // Lines between two unchanged ones can hold removed lines too. Then the types tell that they are old.
+  const old = number(p.old_line) && number(from?.old_line) && (!number(from?.new_line) || (from.type === 'old' && p.line_range?.end?.type === 'old'))
+  const side: Side = number(p.new_line) && !old ? 'new' : 'old'
   const end = number(side === 'new' ? p.new_line : p.old_line)
   if (p.position_type !== 'text' || !end) return { type: 'file', ...at, side: 'new', start: 0, end: 0 }
-  const from = p.line_range?.start
   const start = number(side === 'new' ? from?.new_line : from?.old_line) || end
   return { type: 'text', ...at, side, start: Math.min(start, end), end }
 }
@@ -89,49 +92,74 @@ export function rowsAt(rows: Row[], side: Side, start: number, end: number): str
   return blocksAt(list, start, end).map((b) => b.id)
 }
 
-/** Where lines of one version stand on this page. A text instead of a place says why there is none. */
-export function placeAt(rows: Row[], head: string, source: FileText, at: { side: Side; start: number; end: number; head: string }) {
-  let { side, start, end } = at
-  // A spec is compared with another file. Its own old text is not on the page.
-  if (side === 'old' && rows.some((r) => r.spec)) return 'old-text' as const
+/** Where lines of one version are in the version on screen. A text instead of lines says why they have no place. */
+export function linesNow(head: string, source: FileText, at: { side: Side; start: number; end: number; head: string }) {
+  let { start, end } = at
   if (at.head !== head) {
     // Written on another version. It only keeps its place when those lines are still the same.
-    const changes = side === 'new' ? source.since[at.head] : undefined
+    const changes = at.side === 'new' ? source.since[at.head] : undefined
     const moved = changes && moveLines(changes, start, end)
     if (!moved) return 'other-version' as const
     ;({ start, end } = moved)
   }
-  if (end > (source[side]?.split('\n').length ?? 0)) return 'lines-changed' as const
-  const found = rowsAt(rows, side, start, end)
-  return found.length ? { rows: found, start, end } : ('lines-changed' as const)
+  if (end > (source[at.side]?.split('\n').length ?? 0)) return 'lines-changed' as const
+  return { start, end }
 }
 
+/** Where lines of one version stand on this page. A text instead of a place says why there is none. */
+export function placeAt(rows: Row[], head: string, source: FileText, at: { side: Side; start: number; end: number; head: string }) {
+  // A spec is compared with another file. Its own old text is not on the page.
+  if (at.side === 'old' && rows.some((r) => r.spec)) return 'old-text' as const
+  const now = linesNow(head, source, at)
+  if (typeof now === 'string') return now
+  const found = rowsAt(rows, at.side, now.start, now.end)
+  return found.length ? { rows: found, ...now } : ('lines-changed' as const)
+}
+
+type Found = { rows: string[]; start: number; end: number } | TopReason
+
 /**
- * Finds the blocks of each thread. It never drops one:
+ * Finds the place of each thread. It never drops one:
  * a thread without a sure place stands above the page, with the reason.
  */
-export function placeThreads(threads: Thread[], rows: Row[], head: string, source: FileText): Placed[] {
+function placeAll(threads: Thread[], source: FileText, find: (at: { side: Side; start: number; end: number; head: string }) => Found, seen: (rows: string[], side: Side) => string): Placed[] {
   return [...threads].sort(oldest).map((thread): Placed => {
     const p = thread.place!
     const marker = p.type === 'file' ? readMarker(thread.notes[0].body) : undefined
-    let { side, start, end } = marker ? { side: 'new' as Side, start: marker.start, end: marker.end } : p
-    const above = (top: TopReason): Placed => ({ thread, rows: [], side, start, end, top })
-    if (p.type === 'file' && !marker) return above('file')
-    // A deleted file only has old lines.
-    if (marker && source.new === undefined) side = 'old'
-    const at = placeAt(rows, head, source, { side, start, end, head: p.head })
-    if (typeof at === 'string') return above(at)
-    ;({ start, end } = at)
-    const found = at.rows
-    if (marker) {
-      // Anyone can write a marker. The words of its quote must be there, in the source or as a reader sees them.
-      const seen = rows.filter((r) => found.includes((r.spec?.home ?? r.block).id)).map((r) => (side === 'old' && r.old ? r.old : r.block).text)
-      const lines = source[side]!.split('\n').slice(start - 1, end)
-      if (!holdsQuote(lines.join('\n'), marker.quote) && !holdsQuote(seen.join('\n'), marker.quote)) return above('lines-changed')
+    if (p.type === 'file' && !marker) return { thread, rows: [], side: p.side, start: 0, end: 0, top: 'file' }
+    const { start, end } = marker ?? p
+    const look = (side: Side): Placed => {
+      const above = (top: TopReason): Placed => ({ thread, rows: [], side, start, end, top })
+      const at = find({ side, start, end, head: p.head })
+      if (typeof at === 'string') return above(at)
+      if (marker) {
+        // Anyone can write a marker. The words of its quote must be there, in the source or as a reader sees them.
+        const lines = source[side]!.split('\n').slice(at.start - 1, at.end)
+        if (!holdsQuote(lines.join('\n'), marker.quote) && !holdsQuote(seen(at.rows, side), marker.quote)) return above('lines-changed')
+      }
+      return { thread, side, ...at }
     }
-    return { thread, rows: found, side, start, end }
+    if (!marker) return look(p.side)
+    // A marker does not say which version it is about. Its words are in one of them. A deleted file only has old lines.
+    if (source.new === undefined) return look('old')
+    const exact = (p: Placed) => !p.top && quoteLine(source[p.side]!.split('\n').slice(p.start - 1, p.end).join('\n')) === quoteLine(marker.quote)
+    const now = look('new')
+    if (source.old === undefined || exact(now)) return now
+    const was = look('old')
+    return exact(was) || (now.top && !was.top) ? was : now
   })
 }
+
+/** The place of each thread on a page with blocks. */
+export const placeThreads = (threads: Thread[], rows: Row[], head: string, source: FileText): Placed[] =>
+  placeAll(threads, source, (at) => placeAt(rows, head, source, at), (found, side) => rows.filter((r) => found.includes((r.spec?.home ?? r.block).id)).map((r) => (side === 'old' && r.old ? r.old : r.block).text).join('\n'))
+
+/** The place of each thread in a file that is shown line by line. */
+export const placeOnLines = (threads: Thread[], head: string, source: FileText): Placed[] =>
+  placeAll(threads, source, (at) => {
+    const now = linesNow(head, source, at)
+    return typeof now === 'string' ? now : { rows: [], ...now }
+  }, () => '')
 
 /** The exact text that leaves this computer. */
 export function bodyOf(draft: Draft, asFile: boolean) {

@@ -33,7 +33,9 @@ function toFile(d) {
 		kind: d.new_file ? "new" : d.deleted_file ? "deleted" : d.renamed_file ? "renamed" : "changed",
 		tooLarge,
 		noLines: tooLarge || !diff && d.renamed_file === true && d.collapsed !== true,
-		diff
+		diff,
+		...d.a_mode && d.b_mode && d.a_mode !== d.b_mode && ![d.a_mode, d.b_mode].includes("0") && { modes: [String(d.a_mode), String(d.b_mode)] },
+		...d.generated_file === true && { generated: true }
 	};
 }
 // src/shared/link.ts

@@ -6,7 +6,7 @@ import type { ChangedFile, MrRef, Person, Refs, Side, Snapshot, Thread } from '.
 import { fail, ProblemError } from './problem'
 import { createHash } from 'node:crypto'
 
-export type Method = 'GET' | 'POST' | 'PUT'
+export type Method = 'GET' | 'HEAD' | 'POST' | 'PUT'
 export type Answer = { status: number; headers: Map<string, string>; body: Buffer }
 /** Sends one request with the login of the user. It fails with the problem `offline` when there is no answer. */
 export type SendRequest = (host: string, method: Method, path: string, body?: object) => Promise<Answer>
@@ -66,9 +66,9 @@ export function createGitLab(sendNow: SendRequest) {
     }
   }
 
-  async function get(host: string, path: string): Promise<Answer> {
+  async function get(host: string, path: string, method: 'GET' | 'HEAD' = 'GET'): Promise<Answer> {
     for (let turn = 0; ; turn++) {
-      const answer = await send(host, 'GET', path)
+      const answer = await send(host, method, path)
       if (answer.status < 400) return answer
       const seconds = Number(answer.headers.get('retry-after') ?? 10)
       if (answer.status !== 429 || turn === 3 || !(seconds <= 60)) problemOf(answer, host)
@@ -169,14 +169,22 @@ export function createGitLab(sendNow: SendRequest) {
     return { files: of('blob'), folders: of('tree') }
   }
 
-  async function raw(ref: MrRef, path: string, commit: string): Promise<Buffer> {
+  function inRepository(ref: MrRef, path: string, commit: string, what = '') {
     if (!isCommit(commit)) fail('other', 'cairn does not know this version.')
     if (!path || path.split('/').some((p) => p === '' || p === '.' || p === '..')) fail('other', 'This path is not a file in the repository.')
-    return (await get(ref.host, `${project(ref)}/repository/files/${encodeURIComponent(path)}/raw?ref=${commit}`)).body
+    return `${project(ref)}/repository/files/${encodeURIComponent(path)}${what}?ref=${commit}`
+  }
+  const raw = async (ref: MrRef, path: string, commit: string): Promise<Buffer> => (await get(ref.host, inRepository(ref, path, commit, '/raw'))).body
+
+  /** The number of bytes, without reading the file. */
+  async function size(ref: MrRef, path: string, commit: string): Promise<number> {
+    const answer = await get(ref.host, inRepository(ref, path, commit), 'HEAD')
+    const bytes = Number(answer.headers.get('x-gitlab-size') ?? NaN)
+    return Number.isSafeInteger(bytes) ? bytes : fail('other', 'GitLab did not give the size of this file.')
   }
 
   /** The only function that writes. The path always starts with the merge request itself. */
-  async function write(s: Snapshot, method: Exclude<Method, 'GET'>, rest: string, body: object): Promise<any> {
+  async function write(s: Snapshot, method: 'POST' | 'PUT', rest: string, body: object): Promise<any> {
     const only = process.env.CAIRN_WRITE_PROJECT
     if (only && String(s.projectId) !== only) fail('not-allowed', 'This run of cairn may only write to the test project.')
     const answer = await send(s.ref.host, method, `projects/${s.projectId}/merge_requests/${s.ref.iid}/${rest}`, body)
@@ -191,6 +199,7 @@ export function createGitLab(sendNow: SendRequest) {
     threads,
     folder,
     raw,
+    size,
     text: async (ref: MrRef, path: string, commit: string) => new TextDecoder().decode(await raw(ref, path, commit)),
     async createThread(s: Snapshot, body: string, position: object): Promise<Thread | undefined> {
       return toThread(await write(s, 'POST', 'discussions', { body, position }))
@@ -213,7 +222,8 @@ export function positionOf(file: ChangedFile, refs: Refs, changes: Change[], at:
   const name = createHash('sha1').update(file.newPath || file.oldPath).digest('hex')
   const line = (n: number) => (at.side === 'new' ? pairs.atNew(n) : pairs.atOld(n))
   const numbers = (p: Pair) => ({ ...(p.old !== null && { old_line: p.old }), ...(p.new !== null && { new_line: p.new }) })
-  const end = (p: Pair) => ({ line_code: `${name}_${p.oldPos}_${p.newPos}`, type: p.old === null ? 'new' : p.new === null ? 'old' : null, ...numbers(p) })
+  // An unchanged line is in both versions. The type says in which one the user chose it, so the thread comes back there.
+  const end = (p: Pair) => ({ line_code: `${name}_${p.oldPos}_${p.newPos}`, type: at.side === 'old' ? 'old' : p.old === null ? 'new' : null, ...numbers(p) })
   return {
     position_type: 'text',
     ...filePosition(file, refs),

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { readDocument } from './blocks'
-import { bodyOf, findArrived, keepPlaces, placeThreads, rowsAt, threadsByFile, toThread } from './threads'
+import { bodyOf, findArrived, keepPlaces, placeOnLines, placeThreads, rowsAt, threadsByFile, toThread } from './threads'
 import { compareBlocks } from './compare'
 import { changesFromTexts } from './lines'
 import type { ChangedFile, Draft, Thread } from './types'
@@ -28,10 +28,43 @@ describe('reads discussions', () => {
     expect(toThread(discussion(at({ position_type: 'file' })))!.place).toMatchObject({ type: 'file' })
     expect(toThread(discussion())!.place).toBeUndefined()
   })
+  test('from a removed to an unchanged line: those lines stand together in the old version', () => {
+    const range = (start: object, more: object) => toThread(discussion(at({ ...more, line_range: { start, end: more } })))!.place
+    expect(range({ old_line: 7, new_line: 7, type: 'old' }, { old_line: 10, new_line: 8, type: 'old' })).toMatchObject({ side: 'old', start: 7, end: 10 })
+    expect(range({ old_line: 7, new_line: 7, type: null }, { old_line: 10, new_line: 8, type: null })).toMatchObject({ side: 'new', start: 7, end: 8 })
+    expect(range({ old_line: 5, new_line: null }, { old_line: 7, new_line: 6 })).toMatchObject({ side: 'old', start: 5, end: 7 })
+    expect(range({ old_line: 5, new_line: 4 }, { old_line: 7, new_line: 6 })).toMatchObject({ side: 'new', start: 4, end: 6 })
+    expect(range({ old_line: null, new_line: 4 }, { old_line: 7, new_line: 6 })).toMatchObject({ side: 'new', start: 4, end: 6 })
+  })
   test('system notes are not threads', () => expect(toThread({ id: 'x', notes: [{ id: 1, system: true, body: 'added 1 commit' }] })).toBeUndefined())
   test('odd answers do not break it', () => {
     expect(toThread({})).toBeUndefined()
     expect(toThread({ id: 'x', notes: [{ id: 'a', body: null, position: { new_line: -4 } }] })!.place).toMatchObject({ type: 'file' })
+  })
+})
+
+describe('places threads at lines of code', () => {
+  const source = { old: before, new: after, since }
+  const onLine = (...list: object[]) => placeOnLines(list.map((d) => toThread(d)!), 'head', source)
+  test('Several threads on the same line: oldest first, each with its own state', () => {
+    const [first, second] = [discussion(at({ new_line: 3 }), 'First', { resolved: true }), discussion(at({ new_line: 3 }), 'Second')]
+    expect(onLine(second, first).map((p) => [p.thread.notes[0].body, p.thread.resolved, p.start, p.top])).toEqual([['First', true, 3, undefined], ['Second', false, 3, undefined]])
+  })
+  test('Line no longer exists: above the diff, with the reason', () => {
+    expect(onLine(discussion(at({ new_line: 3, head_sha: 'older' })))[0]).toMatchObject({ top: 'other-version', start: 3 })
+    expect(onLine(discussion(at({ new_line: 900 })))[0]).toMatchObject({ top: 'lines-changed' })
+    expect(onLine(discussion(at({ position_type: 'file' })))[0]).toMatchObject({ top: 'file' })
+  })
+  test('a line that only moved keeps its thread', () => expect(onLine(discussion(at({ new_line: 5, head_sha: 'older' })))[0]).toMatchObject({ start: 5, end: 5, side: 'new' }))
+  test('the marker of cairn, only when the words are still there', () => {
+    const send = (quote: string) => onLine(discussion(at({ position_type: 'file' }), `<!-- cairn:lines 3 -->\n\`a.md:3\`\n\n> ${quote}\n\nWhy?`))[0]
+    expect(send('One new line here.')).toMatchObject({ start: 3, side: 'new' })
+    expect(send('Something else')).toMatchObject({ top: 'lines-changed' })
+    // The marker does not say which version it is about. The words do.
+    expect(send('One old line here.')).toMatchObject({ start: 3, side: 'old' })
+    const longer = { old: 'const a = 1', new: 'export const a = 1 + 2', since: {} }
+    const body = '<!-- cairn:lines 1 -->\n`a.md:1`\n\n> const a = 1\n\nWhy?'
+    expect(placeOnLines([toThread(discussion(at({ position_type: 'file' }), body))!], 'head', longer)[0]).toMatchObject({ start: 1, side: 'old' })
   })
 })
 

@@ -119,6 +119,7 @@ function listen() {
   on('refresh', (ref) => reviews.refresh(check.ref(ref)))
   on('file', (ref, head, path) => reviews.file(check.ref(ref), check.id(head), check.text(path)))
   on('find', (ref, head, paths) => reviews.find(check.ref(ref), check.id(head), check.paths(paths)))
+  on('sizes', (ref, head, path) => reviews.sizes(check.ref(ref), check.id(head), check.text(path)))
   on('image', (ref, head, path, side, source) => reviews.image(check.ref(ref), check.id(head), check.text(path), check.side(side), check.text(source)))
   on('outsideImage', (url) => reviews.outsideImage(check.website(url)))
   on('saveDraft', (ref, draft) => reviews.saveDraft(check.ref(ref), check.draft(draft)))

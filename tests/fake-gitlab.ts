@@ -49,7 +49,8 @@ function gitDiff(before: string, after: string) {
   return out.includes('@@') ? out.slice(out.indexOf('@@')) : ''
 }
 
-export type Files = Record<string, { old?: string; new?: string; from?: string }>
+/** A text that starts with `base64:` is a binary file. */
+export type Files = Record<string, { old?: string; new?: string; from?: string; modes?: [string, string]; generated?: boolean }>
 
 /** Makes a new version. An undefined side means that the file is not there. */
 function version(state: State, name: string, files: Files) {
@@ -60,9 +61,11 @@ function version(state: State, name: string, files: Files) {
     const oldPath = f.from ?? path
     if (f.old !== undefined) state.texts[base][oldPath] = f.old
     if (f.new !== undefined) state.texts[head][path] = f.new
-    const diff = gitDiff(f.old ?? '', f.new ?? '')
+    const name = (side: 'a' | 'b', text: string | undefined, at: string) => (text === undefined ? '/dev/null' : `${side}/${at}`)
+    const binary = (f.new ?? f.old)!.startsWith('base64:')
+    const diff = binary ? (f.old === f.new ? '' : `Binary files ${name('a', f.old, oldPath)} and ${name('b', f.new, path)} differ\n`) : gitDiff(f.old ?? '', f.new ?? '')
     const large = diff.length > 204_800
-    return { old_path: oldPath, new_path: path, new_file: f.old === undefined, deleted_file: f.new === undefined, renamed_file: oldPath !== path, diff: large ? '' : diff, too_large: large, collapsed: false }
+    return { old_path: oldPath, new_path: path, new_file: f.old === undefined, deleted_file: f.new === undefined, renamed_file: oldPath !== path, diff: large ? '' : diff, too_large: large, collapsed: false, generated_file: f.generated === true, a_mode: f.old === undefined ? '0' : (f.modes?.[0] ?? '100644'), b_mode: f.new === undefined ? '0' : (f.modes?.[1] ?? '100644') }
   })
   // The target branch went on after this branch was made. Tests can change its files.
   state.texts[sha('target')] ??= { ...state.texts[base] }
@@ -110,7 +113,7 @@ export function createFake(files: Files, description = 'Why we do this.', rest: 
     }),
     log: () => (existsSync(join(folder, 'log')) ? readFileSync(join(folder, 'log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []) as { method: string; path: string; body?: any }[],
     writes() {
-      return this.log().filter((l) => l.method !== 'GET')
+      return this.log().filter((l) => !['GET', 'HEAD'].includes(l.method))
     },
   }
 }
@@ -172,7 +175,7 @@ function work(folder: string, state: State, method: string, path: string, body: 
   const parts = url.pathname.slice(1).split('/').map(decodeURIComponent)
   if (path === 'user') return json(state.me)
   if (parts[0] !== 'projects' || ![project.path, String(project.id)].includes(parts[1])) return json({ message: '404 Project Not Found' }, 404)
-  if (method !== 'GET' && parts[1] !== String(project.id)) return json({ message: 'a write must use the number of the project' }, 500)
+  if (!['GET', 'HEAD'].includes(method) && parts[1] !== String(project.id)) return json({ message: 'a write must use the number of the project' }, 500)
   const list = (items: unknown[]) => {
     const page = Number(url.searchParams.get('page') ?? 1)
     const pages = Math.max(1, Math.ceil(items.length / state.pageSize))
@@ -188,7 +191,9 @@ function work(folder: string, state: State, method: string, path: string, body: 
     }
     const text = state.texts[url.searchParams.get('ref')!]?.[parts[4]]
     if (text === undefined) return json({ message: '404 File Not Found' }, 404)
-    return { status: 200, headers: { 'Content-Type': 'application/octet-stream' }, body: text.startsWith('base64:') ? Buffer.from(text.slice(7), 'base64') : text }
+    const bytes = text.startsWith('base64:') ? Buffer.from(text.slice(7), 'base64') : Buffer.from(text)
+    if (method === 'HEAD') return { status: 200, headers: { 'X-Gitlab-Size': String(bytes.length) }, body: '' }
+    return { status: 200, headers: { 'Content-Type': 'application/octet-stream' }, body: bytes }
   }
   if (parts[2] !== 'merge_requests' || parts[3] !== String(state.mr.iid)) return json({ message: '404 Not found' }, 404)
   const rest = parts.slice(4)

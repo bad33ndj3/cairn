@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { newFolder, outside, start, type Run } from './app'
 import { createFake, discussion, link, people, sha, type Fake, type Files } from './fake-gitlab'
 import { folder, sample } from './sample'
@@ -319,13 +319,157 @@ test.describe('Together with the current spec and with paths', () => {
     await file(page, 'lockers.ts').click()
     const reason = page.getByRole('note').filter({ hasText: 'Reason 17,' })
     await reason.getByRole('link', { name: 'docs/HELP.md' }).scrollIntoViewIfNeeded()
-    const top = () => page.locator('.page').evaluate((e) => e.scrollTop)
+    const top = () => page.locator('.reader').evaluate((e) => e.scrollTop)
     const before = await top()
     expect(before).toBeGreaterThan(100)
     await reason.getByRole('link', { name: 'docs/HELP.md' }).click()
     await expect(path(page)).toHaveText('docs/HELP.md')
     await page.keyboard.press('b')
     await expect(path(page)).toHaveText('src/lockers.ts')
+    await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThan(2)
+    await page.waitForTimeout(400)
     expect(Math.abs((await top()) - before)).toBeLessThan(2)
+  })
+})
+
+test.describe('Attention lines in code', () => {
+  const path = 'src/send.ts'
+  /** 120 lines. Line 34 and line 90 change. */
+  const before = Array.from({ length: 120 }, (_, i) => `  step(${i + 1})`)
+  const after = before.map((text, i) => (i === 33 || i === 89 ? `  again(${i + 1})` : text))
+  const code = (lines: string[]) => `${lines.join('\n')}\n`
+  const files: Files = {
+    [path]: { old: code(before), new: code(after) },
+    'src/gone.ts': { old: 'const a = 1\nconst b = 2\n' },
+    'made/api.ts': { old: code(before), new: code(after), generated: true },
+    'docs/plan.md': { new: '# Plan\n\nSee `lib/help.ts` and `src/send.ts`.\n' },
+  }
+  const rest = { 'lib/help.ts': `${Array.from({ length: 80 }, (_, i) => `help(${i + 1})`).join('\n')}\n` }
+  const list = [
+    `1. **high** \`${path}:32-38\`: A parcel could be sent **twice**. See \`lib/help.ts\`.`,
+    `2. **medium** \`${path}:60-62\`: This did not change, but now it runs more often.`,
+    `3. **low** \`${path}:500\`: These lines are not there.`,
+    `4. **medium** \`${path}:1\`: The first line.`,
+    `5. **medium** \`src/gone.ts:1-2\`: Nothing uses this.`,
+    `6. **high** \`made/api.ts:60\`: Look at this one.`,
+    `7. **low** \`docs/plan.md\`: The plan.`,
+  ]
+  const setup = () => {
+    const fake = createFake(files, block(sha('head'), list), rest)
+    fake.change((s) => [31, 34, 62].forEach((n) => s.discussions.push(discussion(people.sam, `A question about line ${n}`, fake.position(path, n === 34 ? { new_line: n } : { old_line: n, new_line: n })))))
+    return fake
+  }
+  const wide = { CAIRN_WIDTH: '1440', CAIRN_HEIGHT: '900' }
+  const row = (page: Page, n: number) => page.locator(`:is([data-additions], [data-unified]) [data-content] > [data-line="${n}"]:not([data-line-type="change-deletion"])`)
+  const reason = (page: Page, words: string) => page.getByRole('note').filter({ hasText: words })
+  const box = async (at: Locator) => (await at.boundingBox())!
+  const bar = (page: Page) => page.locator('.sheet-head .path')
+  const loaded = (page: Page) => page.evaluate(() => !!customElements.get('diffs-container'))
+
+  for (const layout of ['Side by side', 'Inline'])
+    test(`Step with lines, and Lines outside the diff, ${layout}`, async () => {
+      const { page } = await launch(setup(), undefined, wide)
+      await open(page)
+      await file(page, 'send.ts').click()
+      await page.getByRole('button', { name: layout }).click()
+
+      // What has no lines in this file stands above the code, with links to the others.
+      const top = page.getByRole('region', { name: 'Why to read this file' })
+      await expect(top.getByRole('note')).toHaveCount(1)
+      await expect(top.getByRole('note')).toHaveText(/low.*Line 500.*from the description.*These lines are not there/s)
+      await expect(top.getByRole('button')).toHaveText(['lines 32 to 38', 'lines 60 to 62', 'line 1'])
+      await expect(reason(page, 'The first line.')).toHaveText(/medium.*Line 1.*from the description/s)
+      expect((await box(reason(page, 'The first line.'))).y).toBeLessThan((await box(row(page, 1))).y)
+
+      // At its lines, between the thread of the line before and the first line.
+      await top.getByRole('button', { name: 'lines 32 to 38' }).click()
+      const twice = reason(page, 'sent twice')
+      await expect(twice).toBeInViewport()
+      await expect(twice).toHaveText(/high.*Lines 32 to 38.*from the description/s)
+      await page.waitForTimeout(300)
+      const [thread, card, first] = [await box(page.locator('.thread', { hasText: 'line 31' })), await box(twice), await box(row(page, 32))]
+      expect(card.y).toBeGreaterThanOrEqual(thread.y + thread.height)
+      expect(first.y).toBeGreaterThanOrEqual(card.y + card.height)
+      await expect(page.locator('.code-notes[data-at="new:34"] .thread')).toContainText('A question about line 34')
+      await page.keyboard.press('Escape')
+      await expect(row(page, 32)).toBeFocused()
+
+      // These lines did not change. Without the reason they would be behind a button.
+      await top.getByRole('button', { name: 'lines 60 to 62' }).click()
+      await expect(reason(page, 'runs more often')).toBeInViewport()
+      for (const n of [57, 60, 62, 65]) await expect(row(page, n)).toBeAttached()
+      await expect(row(page, 50)).toHaveCount(0)
+      await expect(page.locator('.code-notes[data-at="new:62"] .thread')).toContainText('A question about line 62')
+      const pointed = await page.locator(':is([data-additions], [data-unified]) [data-column-number][data-pointed]').evaluateAll((all) => all.map((e) => Number((e as HTMLElement).dataset.columnNumber)))
+      expect(pointed.filter((n) => n > 38)).toEqual([60, 61, 62])
+      await page.keyboard.press('Escape')
+      await expect(row(page, 60)).toBeFocused()
+    })
+
+  test('a deleted and a closed file show their reasons above, and an open one at the lines', async () => {
+    const { page } = await launch(setup(), undefined, wide)
+    await open(page)
+    await file(page, 'gone.ts').click()
+    await expect(page.locator('.code-top').getByRole('note')).toHaveText(/Lines 1 to 2.*Nothing uses this/s)
+    await file(page, 'api.ts').click()
+    await expect(page.getByText('This file is made by a program.')).toBeVisible()
+    await expect(page.locator('.reasons').getByRole('note')).toHaveText(/Line 60.*Look at this one/s)
+    await page.getByRole('button', { name: 'Show the changes' }).click()
+    await expect(page.locator('.reasons').getByRole('note')).toHaveCount(0)
+    await page.getByRole('button', { name: 'line 60' }).click()
+    await expect(page.locator('.code-notes[data-at="new:59"]').getByRole('note')).toContainText('Look at this one')
+  })
+
+  test('v marks a code file and goes on, with one button, and letters in a comment do nothing else', async () => {
+    const { page } = await launch(setup(), undefined, wide)
+    await open(page)
+    await file(page, 'send.ts').click()
+    await expect(page.getByRole('button', { name: /^Viewed, next$/ })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: /^Next: / })).toHaveCount(0)
+    // After a path, b also has a meaning.
+    await file(page, 'plan.md').click()
+    await page.getByRole('link', { name: path }).click()
+    await expect(page.getByRole('button', { name: 'Back to plan.md' })).toBeVisible()
+    await row(page, 34).click()
+    await page.keyboard.press('c')
+    await page.keyboard.type('vbn above, very bad')
+    await expect(page.getByRole('textbox', { name: 'Comment on line 34' })).toHaveValue('vbn above, very bad')
+    await expect(bar(page)).toHaveText(path)
+    expect(await viewed(page)).toEqual([])
+    await page.keyboard.press('Escape')
+    await expect(row(page, 34)).toBeFocused()
+    await page.keyboard.press('v')
+    await expect(bar(page)).toHaveText('src/gone.ts')
+    expect(await viewed(page)).toEqual(['send.ts'])
+    await file(page, 'send.ts').click()
+    await expect(page.getByRole('button', { name: /^Next: / })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: /^Viewed, next$/ })).toHaveCount(0)
+  })
+
+  test('from code to a file outside the merge request, and back to the same line at the same height', async () => {
+    const { page } = await launch(setup(), undefined, wide)
+    await open(page)
+    // A text, and a code file that is only there to read, never load the diff library.
+    await file(page, 'plan.md').click()
+    await page.getByRole('link', { name: 'lib/help.ts' }).click()
+    await expect(page.locator('.block')).toContainText('help(80)')
+    await expect(page.locator('.sheet-head')).toContainText('Not changed')
+    expect(await loaded(page)).toBe(false)
+
+    await file(page, 'send.ts').click()
+    await page.locator('.reader').hover()
+    await page.mouse.wheel(0, 420)
+    await page.waitForTimeout(800)
+    const link = reason(page, 'sent twice').getByRole('link', { name: 'lib/help.ts' })
+    await expect(link).toBeInViewport()
+    const at = (await box(row(page, 33))).y
+    await link.click()
+    await expect(bar(page)).toHaveText('lib/help.ts')
+    await expect(page.getByRole('button', { name: 'Back to send.ts' })).toBeVisible()
+    await page.keyboard.press('b')
+    await expect(bar(page)).toHaveText(path)
+    await expect.poll(async () => Math.abs(((await row(page, 33).boundingBox())?.y ?? 9999) - at)).toBeLessThan(2)
+    await page.waitForTimeout(400)
+    expect(Math.abs((await box(row(page, 33))).y - at)).toBeLessThan(2)
   })
 })

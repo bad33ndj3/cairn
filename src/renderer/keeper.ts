@@ -6,6 +6,8 @@ export type Reader = {
   locate(place: ReadingPlace): DOMRect | undefined
   /** The first text at or below this height. */
   capture(y: number): ReadingPlace | undefined
+  /** Brings the line near the screen. Only for a view that draws the visible lines, and does that after the scroll event. */
+  bring?(place: ReadingPlace): void
 }
 
 const scrollKeys = new Set(['PageUp', 'PageDown', 'Home', 'End', ' ', 'ArrowUp', 'ArrowDown'])
@@ -19,6 +21,8 @@ export class PlaceKeeper {
   private userUntil = 0
   /** The user scrolled, and the new place is not known yet. */
   private moved = false
+  private frame = 0
+  private tries = 0
   private stop = new AbortController()
 
   constructor(
@@ -51,16 +55,25 @@ export class PlaceKeeper {
     this.held = place
     this.userUntil = 0
     this.moved = false
+    this.tries = 0
     this.onChange(place)
     this.correct()
   }
 
   /** Call this when the layout changed. */
   correct = () => {
+    cancelAnimationFrame(this.frame)
     if (this.moved) return this.follow()
     if (!this.held) return
     const box = this.reader.locate(this.held)
-    if (!box) return
+    if (!box) {
+      if (this.reader.bring && this.tries++ < 240) {
+        this.reader.bring(this.held)
+        this.frame = requestAnimationFrame(this.correct)
+      }
+      return
+    }
+    this.tries = 0
     const distance = box.top - this.held.top
     if (Math.abs(distance) >= 0.5) this.reader.scroller.scrollTop += distance
   }
@@ -69,7 +82,10 @@ export class PlaceKeeper {
     if (performance.now() > this.userUntil) return this.correct()
     if (this.userUntil !== Infinity) this.userUntil = performance.now() + 400
     this.moved = true
-    this.follow()
+    if (!this.reader.bring) return this.follow()
+    // Right after a scroll the old lines are still on the page. Two frames later the new ones are.
+    cancelAnimationFrame(this.frame)
+    this.frame = requestAnimationFrame(() => (this.frame = requestAnimationFrame(() => this.moved && this.follow())))
   }
 
   /** After the user scrolled: keep the same text while it is on screen, or take new text. */
@@ -88,5 +104,6 @@ export class PlaceKeeper {
 
   destroy() {
     this.stop.abort()
+    cancelAnimationFrame(this.frame)
   }
 }

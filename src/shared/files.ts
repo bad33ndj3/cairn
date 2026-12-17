@@ -11,5 +11,8 @@ export function toFile(d: any): ChangedFile {
     tooLarge,
     noLines: tooLarge || (!diff && d.renamed_file === true && d.collapsed !== true),
     diff,
+    // A new or deleted file has the mode 0 on one side.
+    ...(d.a_mode && d.b_mode && d.a_mode !== d.b_mode && ![d.a_mode, d.b_mode].includes('0') && { modes: [String(d.a_mode), String(d.b_mode)] }),
+    ...(d.generated_file === true && { generated: true }),
   }
 }

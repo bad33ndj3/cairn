@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { linkOf } from '../shared/link'
 import { isMarkdown, isOpenSpec, pathOf, shortName } from '../shared/order'
-import { readingOrder, reasonsFor, type OrderedFile } from '../shared/reading-order'
+import { readingOrder, type OrderedFile } from '../shared/reading-order'
 import { isOpen, keepPlaces, threadsByFile } from '../shared/threads'
 import { nextUnread, viewState } from '../shared/viewed'
 import type { ChangedFile, Draft, Mark, Problem, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Snapshot } from '../shared/types'
 import { Conversation } from './Conversation'
 import { MarkdownFile } from './MarkdownFile'
 import { createFind } from './paths'
-import { LevelLabel, OrderCard, OrderProblems, OutdatedOrder, TopReasons } from './ReadingOrder'
+import { LevelLabel, OrderCard, OrderProblems, OutdatedOrder } from './ReadingOrder'
 import { ReviewContext, when, type ReviewActions } from './review-context'
 import { Help } from './Start'
-import { Composer, ThreadCard } from './Threads'
+
+// The diff library is large. It loads when the first code file opens, so a page of text never waits for it.
+const CodeFile = lazy(() => import('./CodeFile'))
 
 /** A page the user came from, and where they were on it. */
 type Visit = { path?: string; place?: ReadingPlace; scroll: number }
@@ -89,7 +91,11 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
   pageNow.current = page
   const follow = (path: string, heading?: string) => {
     const from = pageNow.current.path
-    setTrail((now) => [...now, { path: from, place: from ? progress.current.places[from] : undefined, scroll: main.current!.querySelector('.page')?.scrollTop ?? 0 }])
+    const scroller = main.current!.querySelector('.page, .reader')
+    // High above the code, no line is on the screen. Then the last line that was, says nothing about where the user is.
+    const above = scroller?.querySelector('.code-top')
+    const noLine = above && above.getBoundingClientRect().bottom >= scroller!.getBoundingClientRect().bottom
+    setTrail((now) => [...now, { path: from, place: from && !noLine ? progress.current.places[from] : undefined, scroll: scroller?.scrollTop ?? 0 }])
     show({ path, heading })
   }
   const goBack = () => {
@@ -290,7 +296,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
       {file.kind !== 'changed' && <span className="label">{file.kind[0].toUpperCase() + file.kind.slice(1)}</span>}
       {order.from === 'description' && entry && !entry.reasons.length && <span className="muted small">Not explained in the reading order</span>}
       {state(pathOf(file)) === 'changed' && <span className="file-changed">Changed since you viewed it</span>}
-      {file.tooLarge && <span className="muted small">GitLab does not show this diff, because it is too large.</span>}
+      {file.tooLarge && isMarkdown(pathOf(file)) && <span className="muted small">GitLab does not show this diff, because it is too large.</span>}
       <span className="space" />
       {listed ? <OpenFile snapshot={snapshot} file={file} /> : <button className="btn-small" onClick={() => window.cairn.openLink(inGitLab(pathOf(file), 'blob'))}>Open in GitLab</button>}
       {listed && (viewed(pathOf(file)) ? (
@@ -409,19 +415,17 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
                 onPlace={saveSoon}
               />
             ) : (
-              <div className="page" key={pathOf(file)}>
-                <div className="sheet-head">{bar}</div>
-                <TopReasons reasons={reasonsFor(order, pathOf(file)).top} />
-                <div className="doc empty">
-                  <p>cairn does not show the changes in this kind of file yet. Open it in GitLab to read them.</p>
-                </div>
-                {(homes.byFile.get(pathOf(file)) ?? []).length > 0 && (
-                  <section className="above" aria-label="Comments on this file">
-                    <h2>Comments on this file</h2>
-                    {homes.byFile.get(pathOf(file))!.map((t) => <ThreadCard key={t.id} thread={t} where={t.place!.start ? `${t.place!.side === 'old' ? 'Old line' : 'Line'} ${t.place!.start === t.place!.end ? '' : `${t.place!.start} to `}${t.place!.end}` : 'On the whole file'} />)}
-                  </section>
-                )}
-              </div>
+              <Suspense fallback={<div className="page"><div className="sheet-head">{bar}</div></div>}>
+                <CodeFile
+                  key={`${snapshot.refs.head} ${snapshot.refs.base} ${pathOf(file)} ${page.visit}`}
+                  file={file}
+                  bar={bar}
+                  place={page.back ? page.back.place : page.thread ? undefined : progress.current.places[pathOf(file)]}
+                  scroll={page.back?.scroll}
+                  thread={page.thread}
+                  onPlace={saveSoon}
+                />
+              </Suspense>
             )}
           </main>
         </div>
@@ -454,14 +458,15 @@ const Keys = () => (
   <div className="panel" id="keys" popover="auto" role="dialog" aria-label="Keys">
     <h2>Keys</h2>
     <dl className="keys">
-      <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next or previous block</dd>
-      <dt><kbd>Shift</kbd> <kbd>j</kbd> <kbd>k</kbd></dt><dd>Choose more blocks (also Shift and click)</dd>
+      <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next or previous block or line. In code also the arrows.</dd>
+      <dt><kbd>Shift</kbd> <kbd>j</kbd> <kbd>k</kbd></dt><dd>Choose more blocks or lines (also Shift and click)</dd>
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Old or new version, side by side</dd>
       <dt><kbd>n</kbd></dt><dd>Next change</dd>
       <dt><kbd>v</kbd></dt><dd>This file is viewed. Go to the next one.</dd>
-      <dt><kbd>c</kbd></dt><dd>Comment on the block, the chosen blocks or the selected text</dd>
+      <dt><kbd>c</kbd></dt><dd>Comment on the block or line, the chosen ones or the selected text</dd>
       <dt><kbd>b</kbd></dt><dd>Back to the page you came from</dd>
-      <dt><kbd>Tab</kbd></dt><dd>From a block to its comments</dd>
-      <dt><kbd>o</kbd></dt><dd>Show or hide all old text</dd>
+      <dt><kbd>Tab</kbd></dt><dd>From a block or line to its comments</dd>
+      <dt><kbd>o</kbd></dt><dd>Show or hide all old text of a document</dd>
       <dt><kbd>Cmd</kbd> <kbd>Enter</kbd></dt><dd>Send the comment</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close the field. Your text stays.</dd>
     </dl>

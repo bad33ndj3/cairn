@@ -14,6 +14,7 @@ const api = {
   refresh: ask('refresh'),
   file: ask('file'),
   find: ask('find'),
+  sizes: ask('sizes'),
   image: ask('image'),
   outsideImage: ask('outsideImage'),
   saveDraft: ask('saveDraft'),
