@@ -53,7 +53,16 @@ The bar listens on the window before everything else. The diff library also list
 
 ### 7. Where the bar stands
 
-At the top right, below the bar with the file name. It lies over the page, so the text does not move when it opens. A match always comes to the middle of the screen, so the bar does not cover it.
+At the top right, below the bar with the file name. It lies over the page, so the text does not move when it opens. A match that is not visible comes to the middle of the screen, so the bar does not cover it. When the page cannot scroll that far, the bar moves to the bottom.
+
+## Measured
+
+Typing in a diff of 50,000 lines, from a key to the new highlights on the screen, on an Apple laptop. Several runs of "Large diff" in `tests/search.spec.ts`:
+
+- most keys: 6 to 18 ms
+- the slowest key of all runs: 29 ms. The limit is 100 ms.
+
+So the search runs in the window itself and needs no worker.
 
 ## Risks / Trade-offs
 

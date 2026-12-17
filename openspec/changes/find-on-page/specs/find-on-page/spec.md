@@ -20,7 +20,7 @@ The system SHALL open a search bar for the page on the screen with Cmd+F, or Ctr
 #### Scenario: Close the bar
 - **WHEN** the user presses Escape in the bar
 - **THEN** the bar and all highlights are gone
-- **AND** the focus is back where it was before
+- **AND** the focus is back where it was before, or on the line of the match when the old line of the diff is no longer drawn
 
 #### Scenario: Another page
 - **WHEN** the user opens another file while the bar is open
@@ -68,6 +68,7 @@ The system SHALL show the number of the current match and the number of all matc
 #### Scenario: Highlight
 - **WHEN** there are matches
 - **THEN** all matches on the screen are highlighted, and the current one looks different
+- **AND** the bar does not cover the current match
 
 #### Scenario: Screen reader
 - **WHEN** the current match or the number of matches changes
@@ -105,8 +106,8 @@ The system SHALL say "No matches" only when the whole page was searched.
 - **THEN** the bar says "No matches"
 
 #### Scenario: File that is loading
-- **WHEN** the file on the screen is still loading
-- **THEN** the bar says that the file is loading, and shows the matches when it is there
+- **WHEN** the user types while the file on the screen is still loading
+- **THEN** the bar says that the file is loading, and goes to the first match when the file is there
 
 #### Scenario: File that cannot be searched
 - **WHEN** the file did not load, is not a text file, or stands closed behind a button
