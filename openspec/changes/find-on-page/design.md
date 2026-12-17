@@ -59,8 +59,8 @@ At the top right, below the bar with the file name. It lies over the page, so th
 
 Typing in a diff of 50,000 lines, from a key to the new highlights on the screen, on an Apple laptop. Several runs of "Large diff" in `tests/search.spec.ts`:
 
-- most keys: 6 to 18 ms
-- the slowest key of all runs: 29 ms. The limit is 100 ms.
+- most keys: 5 to 21 ms
+- the slowest key of all runs: 32 ms. The limit is 100 ms.
 
 So the search runs in the window itself and needs no worker.
 
