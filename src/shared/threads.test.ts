@@ -1,0 +1,95 @@
+import { describe, expect, test } from 'vitest'
+import { readDocument } from './blocks'
+import { bodyOf, findArrived, keepPlaces, placeThreads, rowsAt, threadsByFile, toThread } from './threads'
+import { compareBlocks } from './compare'
+import type { ChangedFile, Draft, Thread } from './types'
+
+const me = { id: 1, name: 'Robin', username: 'robin' }
+let id = 100
+const discussion = (position?: object, body = 'Why?', more: object = {}) => ({
+  id: `d${++id}`,
+  notes: [{ id, body, author: { id: 2, name: 'Sam', username: 'sam' }, created_at: '2026-01-01T00:00:00Z', system: false, resolvable: true, resolved: false, position, ...more }],
+})
+const at = (p: object) => ({ position_type: 'text', old_path: 'a.md', new_path: 'a.md', head_sha: 'head', old_line: null, new_line: null, ...p })
+const file = (path: string, oldPath = path): ChangedFile => ({ oldPath, newPath: path, kind: 'changed', tooLarge: false, diff: '' })
+
+const before = '# T\n\nOne old line here.\n\nGone for ever.\n\nSame.\n'
+const after = '# T\n\nOne new line here.\n\nSame.\n\n- a\n- b\n'
+const rows = compareBlocks(readDocument(before, 'o').blocks, readDocument(after).blocks)
+const words = (ids: string[]) => ids.map((i) => rows.find((r) => r.block.id === i)!.block.text)
+const place = (d: object) => placeThreads([toThread(d)!], rows, 'head', { old: before, new: after })[0]
+
+describe('reads discussions', () => {
+  test('a range, a removed line and a whole file', () => {
+    expect(toThread(discussion(at({ new_line: 8, line_range: { start: { new_line: 7 }, end: { new_line: 8 } } })))!.place).toMatchObject({ side: 'new', start: 7, end: 8 })
+    expect(toThread(discussion(at({ old_line: 5 })))!.place).toMatchObject({ side: 'old', start: 5, end: 5 })
+    expect(toThread(discussion(at({ position_type: 'file' })))!.place).toMatchObject({ type: 'file' })
+    expect(toThread(discussion())!.place).toBeUndefined()
+  })
+  test('system notes are not threads', () => expect(toThread({ id: 'x', notes: [{ id: 1, system: true, body: 'added 1 commit' }] })).toBeUndefined())
+  test('odd answers do not break it', () => {
+    expect(toThread({})).toBeUndefined()
+    expect(toThread({ id: 'x', notes: [{ id: 'a', body: null, position: { new_line: -4 } }] })!.place).toMatchObject({ type: 'file' })
+  })
+})
+
+describe('places threads at blocks', () => {
+  test('a changed, an unchanged and a removed block, and two blocks', () => {
+    expect(words(place(discussion(at({ new_line: 3 }))).rows)).toEqual(['One new line here.'])
+    expect(words(place(discussion(at({ new_line: 5, old_line: 7 }))).rows)).toEqual(['Same.'])
+    expect(words(place(discussion(at({ old_line: 5 }))).rows)).toEqual(['Gone for ever.'])
+    expect(words(place(discussion(at({ old_line: 3 }))).rows)).toEqual(['One new line here.'])
+    expect(words(place(discussion(at({ new_line: 8, line_range: { start: { new_line: 5 } } }))).rows)).toEqual(['Same.', 'a', 'b'])
+  })
+  test('another version and a line that does not exist stand above the page', () => {
+    expect(place(discussion(at({ new_line: 3, head_sha: 'older' })))).toMatchObject({ rows: [], top: 'other-version', start: 3 })
+    expect(place(discussion(at({ new_line: 900 })))).toMatchObject({ rows: [], top: 'lines-changed' })
+  })
+  test('the marker of cairn, only when the words are still there', () => {
+    const send = (lines: string, quote: string) => place(discussion(at({ position_type: 'file' }), `<!-- cairn:lines ${lines} -->\n\`a.md:${lines}\`\n\n> ${quote}\n\nWhy?`))
+    expect(words(send('3', 'One new line').rows)).toEqual(['One new line here.'])
+    expect(words(send('5-8', 'Same. a b').rows)).toEqual(['Same.', 'a', 'b'])
+    expect(send('3', 'Something else')).toMatchObject({ rows: [], top: 'lines-changed' })
+    expect(send('900', 'One new line')).toMatchObject({ rows: [], top: 'lines-changed' })
+    expect(place(discussion(at({ position_type: 'file' }), 'Only text'))).toMatchObject({ rows: [], top: 'file' })
+  })
+})
+
+test('every thread has exactly one home', () => {
+  const threads = [discussion(), discussion(at({ new_line: 1 })), discussion(at({ new_path: 'gone.md', old_path: 'gone.md' })), discussion(at({ old_path: 'was.md', new_path: 'was.md' }))].map((d) => toThread(d)!)
+  const homes = threadsByFile(threads, [file('a.md'), file('is.md', 'was.md')])
+  expect(homes.general).toEqual([threads[0]])
+  expect(homes.elsewhere).toEqual([threads[2]])
+  expect([...homes.byFile]).toEqual([['a.md', [threads[1]]], ['is.md', [threads[3]]]])
+})
+
+describe('finds what arrived', () => {
+  const draft: Draft = { id: 'x', kind: 'thread', text: 'Why?', state: 'sending', sent: { body: 'Why?', afterNote: 500 } }
+  const thread = (noteId: number, author = me, body = 'Why?', placed = true): Thread => ({
+    id: 't', resolvable: true, resolved: false, notes: [{ id: noteId, author, body, created: '' }],
+    ...(placed && { place: { type: 'file', oldPath: 'a', newPath: 'a', side: 'new', start: 0, end: 0, head: '' } }),
+  })
+  test('only my new comment with the same text and the same kind', () => {
+    expect(findArrived([thread(501)], draft, me)?.id).toBe(501)
+    expect(findArrived([thread(500)], draft, me)).toBeUndefined()
+    expect(findArrived([thread(501, { ...me, id: 9 })], draft, me)).toBeUndefined()
+    expect(findArrived([thread(501, me, 'Other')], draft, me)).toBeUndefined()
+    expect(findArrived([thread(501, me, 'Why?', false)], draft, me)).toBeUndefined()
+    expect(findArrived([thread(501, me, 'Why?', false)], { ...draft, kind: 'general' }, me)?.id).toBe(501)
+    expect(findArrived([thread(501)], { ...draft, kind: 'reply' }, me)).toBeUndefined()
+  })
+})
+
+test('known threads stay at their lines while an old version is open', () => {
+  const [a, b] = [toThread(discussion(at({ new_line: 3 })))!, toThread(discussion(at({ new_line: 9, head_sha: 'newer' })))!]
+  const moved = { ...a, resolved: true, place: { ...a.place!, start: 6, end: 6, head: 'newer' } }
+  expect(keepPlaces([a], [moved, b])).toEqual([{ ...a, resolved: true }, b])
+})
+
+test('the body of each kind of comment', () => {
+  const draft: Draft = { id: 'x', kind: 'thread', text: 'Why?', path: 'a.md', start: 3, end: 4, quote: 'One new', state: 'draft' }
+  expect(bodyOf(draft, false)).toBe('> One new\n\nWhy?')
+  expect(bodyOf(draft, true)).toMatch(/^<!-- cairn:lines 3-4 -->\n`a.md:3-4`/)
+  expect(bodyOf({ ...draft, kind: 'reply' }, false)).toBe('Why?')
+})
+test('rows of the old side', () => expect(words(rowsAt(rows, 'old', 1, 3))).toEqual(['T', 'One new line here.']))

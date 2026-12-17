@@ -33,8 +33,8 @@ export function compareBlocks(before: Block[], after: Block[]): Row[] {
     { value: a, removed: true, added: false },
     { value: b, removed: false, added: true },
   ]
-  const same = (n: number): Row => ({ block: after[n], change: 'same' })
-  const rows: Row[] = Array.from({ length: top }, (_, i) => same(i))
+  const same = (o: number, n: number): Row => ({ block: after[n], change: 'same', old: before[o] })
+  const rows: Row[] = Array.from({ length: top }, (_, i) => same(i, i))
   let [i, j] = [0, 0]
   let [gone, fresh]: [Block[], Block[]] = [[], []]
   const flush = () => {
@@ -48,13 +48,13 @@ export function compareBlocks(before: Block[], after: Block[]): Row[] {
     else if (part.added) fresh.push(...b.slice(j, (j += n)))
     else {
       flush()
-      for (let k = 0; k < n; k++) rows.push(same(top + j + k))
+      for (let k = 0; k < n; k++) rows.push(same(top + i + k, top + j + k))
       i += n
       j += n
     }
   }
   flush()
-  for (let k = after.length - tail; k < after.length; k++) rows.push(same(k))
+  for (let k = tail; k > 0; k--) rows.push(same(before.length - k, after.length - k))
   return rows
 }
 
