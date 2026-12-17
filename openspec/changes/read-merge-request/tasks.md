@@ -8,13 +8,21 @@ Names between quotes are requirements in `specs/`. Every group ends with a check
 
 This code may be thrown away. Use two local files and no GitLab.
 
-- [ ] 1.1 Start an Electron window with React, built by Vite, with the sandbox on. Verify that Playwright opens it, clicks and takes a screenshot.
-- [ ] 1.2 Show a Markdown file with line numbers on each block and a Mermaid diagram that loads late. Verify that a sentence below the diagram reports its line and text offset.
-- [ ] 1.3 Show a code diff with `@pierre/diffs`: both layouts, wrapped lines, and two threads below lines 36 to 44. Verify with a test that both threads are visible in both layouts.
-- [ ] 1.4 Save and restore a `ReadingPlace`. Verify that a sentence and a wrapped code line return within 2 pixels after a restart, without internet.
+- [x] 1.1 Start an Electron window with React, built by Vite, with the sandbox on. Verify that Playwright opens it, clicks and takes a screenshot.
+- [x] 1.2 Show a Markdown file with line numbers on each block and a Mermaid diagram that loads late. Verify that a sentence below the diagram reports its line and text offset.
+- [x] 1.3 Show a code diff with `@pierre/diffs`: both layouts, wrapped lines, and two threads below lines 36 to 44. Verify with a test that both threads are visible in both layouts.
+- [x] 1.4 Save and restore a `ReadingPlace`. Verify that a sentence and a wrapped code line return within 2 pixels after a restart, without internet.
 - [ ] 1.5 Use the diff with only the keyboard and with VoiceOver. Verify that one Tab enters the diff, the arrow keys move by line, and a changed line is announced as added or removed.
-- [ ] 1.6 Measure start time, memory, and scrolling in a diff of 50,000 lines. Verify that the numbers are written in `design.md`.
-- [ ] 1.7 Check in the running app: go from sentence to code and back ten times, and restart each time. Verify that the place is never lost, and write down the choice to continue with Electron and `@pierre/diffs` or not.
+  - The keyboard part passed in a test. The names of the lines are right in the accessibility tree. **Only the check with VoiceOver itself is open, and it needs a person:**
+    1. Run `npm start` in `prototype/` and open `src/quote-service.ts`.
+    2. Turn on VoiceOver with Cmd+F5.
+    3. Click the Layout button until it says inline, then press Tab once. The focus is now in the diff.
+    4. Press the down arrow and stop at both lines with number 3. Listen for "Removed, old line 3" and "Added, line 3".
+    5. Press Shift+Tab, switch the layout to side by side, and press Tab. Listen again. The left and right arrows switch sides.
+    6. Press Tab and listen for "Open thread".
+    7. Turn off VoiceOver with Cmd+F5. Tick this task if each changed line was read as added or removed.
+- [x] 1.6 Measure start time, memory, and scrolling in a diff of 50,000 lines. Verify that the numbers are written in `design.md`.
+- [x] 1.7 Check in the running app: go from sentence to code and back ten times, and restart each time. Verify that the place is never lost, and write down the choice to continue with Electron and `@pierre/diffs` or not.
 
 ## 2. Reading order
 
