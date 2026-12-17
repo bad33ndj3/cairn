@@ -196,6 +196,125 @@ test.describe('threads', () => {
     await expect.poll(async () => (await boxes())[0].left).toBeLessThan(text.x + 100)
     expect(before).toBeGreaterThan(0)
   })
+  test.describe('lines from the cards to their blocks', () => {
+    type Line = { x1: number; y1: number; lane?: number; y2: number; x2: number }
+    /** Every line on the screen, and every card with its block, all in the order of the page. */
+    const seen = (page: Page) => page.evaluate(() => {
+      const path = document.querySelector<SVGPathElement>('.connectors path')!
+      const from = path.ownerSVGElement!.getBoundingClientRect()
+      const lines = (path.getAttribute('d')!.match(/M[^M]+/g) ?? []).map((d): Line => {
+        const n = [...d.matchAll(/-?[\d.]+/g)].map((m) => Number(m[0]))
+        return n.length === 3 ? { x1: n[0] + from.left, y1: n[1] + from.top, y2: n[1] + from.top, x2: n[2] + from.left }
+          : { x1: n[0] + from.left, y1: n[1] + from.top, lane: n[2] + from.left, y2: n[3] + from.top, x2: n[4] + from.left }
+      })
+      const cards = [...document.querySelectorAll('.row > .notes > *')].map((card) => ({ card: card.getBoundingClientRect().toJSON() as DOMRect, block: card.closest('.row')!.querySelector('.block')!.getBoundingClientRect().toJSON() as DOMRect }))
+      return { lines, cards }
+    })
+    /** Every card has a line that starts at its block and ends at the card. */
+    const check = (page: Page, count: number) => expect(async () => {
+      const { lines, cards } = await seen(page)
+      expect(cards).toHaveLength(count)
+      expect(lines).toHaveLength(count)
+      for (const [i, { card, block }] of cards.entries()) {
+        const line = lines[i]
+        expect(Math.abs(line.x1 - block.right)).toBeLessThan(1)
+        expect(Math.abs(line.x2 - card.left)).toBeLessThan(1)
+        expect(line.y1 > block.top && line.y1 < block.bottom).toBe(true)
+        expect(line.y2 > card.top && line.y2 < card.bottom).toBe(true)
+        if (line.lane !== undefined) expect(line.lane > block.right && line.lane < card.left).toBe(true)
+      }
+    }).toPass({ timeout: 5000 })
+    const wide = async (fake = full(), name = 'spec.md') => {
+      const run = await launch(fake, undefined, { CAIRN_WIDTH: '1440' })
+      await open(run.page)
+      await file(run.page, name)
+      return run
+    }
+    const resize = (width: number) => runs[0].app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setContentSize(w, 900), width)
+
+    test('a card beside its block has a straight line, and a card that moved down has corners', async () => {
+      const { page } = await wide()
+      await check(page, 6)
+      const { lines } = await seen(page)
+      expect(lines[0].lane).toBeUndefined()
+      const moved = lines.filter((l) => l.lane !== undefined)
+      expect(moved.length).toBeGreaterThan(1)
+      for (const [i, a] of moved.entries()) for (const b of moved.slice(i + 1)) if (b.y1 < a.y2) expect(Math.abs(a.lane! - b.lane!)).toBeGreaterThan(2)
+    })
+    test('a pending comment, an open field and a reason have a line too', async () => {
+      const fake = createFake(sample, `Read this.\n\n<!-- cairn:v1 head=${sha('head')} -->\n1. **high** \`${spec}:5\`: Is 8 right?\n<!-- /cairn -->`)
+      const { page } = await wide(fake)
+      await expect(page.locator('.notes > .reason')).toHaveCount(1)
+      await check(page, 1)
+      const before = 1
+      await row(page, 'Requirement: Label').locator('.block').click()
+      await page.keyboard.press('c')
+      await expect(field(page)).toBeFocused()
+      await check(page, before + 1)
+      await page.keyboard.type('A pending one')
+      await page.getByRole('button', { name: 'Add to review', exact: true }).click()
+      await expect(page.locator('.notes', { hasText: 'A pending one' })).toBeVisible()
+      await check(page, before + 1)
+    })
+    test('the lines stay right after scrolling, another width, old text, and typing in a field that grows', async () => {
+      const { page } = await wide()
+      await page.getByTestId('page').evaluate((e) => e.scrollBy(0, 300))
+      await check(page, 6)
+      await resize(1250)
+      await check(page, 6)
+      await page.getByRole('button', { name: 'Show old text' }).click()
+      await check(page, 6)
+      await page.locator('.thread', { hasText: 'First' }).getByRole('button', { name: 'Answer' }).click()
+      await expect(field(page)).toBeFocused()
+      const last = async () => (({ card, block }) => card.top - block.top)((await seen(page)).cards[3])
+      const before = await last()
+      for (let i = 0; i < 14; i++) await page.keyboard.press('Shift+Enter')
+      await expect.poll(last).toBeGreaterThan(before + 60)
+      await check(page, 6)
+    })
+    test('the lines follow a card that comes and goes', async () => {
+      const fake = full()
+      const { page } = await wide(fake)
+      await page.locator('.thread', { hasText: 'First' }).getByRole('button', { name: 'Resolve', exact: true }).click()
+      await expect(page.locator('.thread', { hasText: 'First' }).locator('.comment')).toHaveCount(0)
+      await check(page, 6)
+      await row(page, 'at most 8 times').locator('.block').click()
+      await page.keyboard.press('c')
+      await page.keyboard.type('x')
+      await check(page, 7)
+      await page.keyboard.press('Backspace')
+      await page.locator('.notes', { has: field(page) }).getByRole('button', { name: /Cancel|Delete|Discard/ }).click()
+      await check(page, 6)
+    })
+    test('the lines stay right when a diagram is late, also when the cards are longer than the text', async () => {
+      const path = 'docs/a.md'
+      const fake = createFake({ [path]: { new: '# A\n\n```mermaid\nflowchart TD\n  A --> B\n  B --> C\n  C --> D\n```\n\nThe end.\n' } })
+      const at = (line: number, text: string) => discussion(people.sam, text, fake.position(path, { new_line: line }))
+      fake.change((s) => s.discussions.push(at(1, 'One\n\n'.repeat(40)), at(10, 'Two')))
+      const { page } = await wide(fake, 'a.md')
+      await expect(page.getByAltText(/^Diagram/)).toBeVisible()
+      await check(page, 2)
+      // The text moves, and the page keeps its height.
+      const height = () => page.locator('.doc').evaluate((e) => e.getBoundingClientRect().height)
+      const before = await height()
+      await page.getByAltText(/^Diagram/).evaluate((e) => (e.style.marginBottom = '150px'))
+      expect(await height()).toBe(before)
+      await check(page, 2)
+    })
+    test('the lines are only a decoration, and a narrow window has none', async () => {
+      const { page } = await wide()
+      await check(page, 6)
+      await expect(page.locator('.connectors')).toHaveAttribute('aria-hidden', 'true')
+      const { lines } = await seen(page)
+      const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.connectors') === null, [(lines[0].x1 + lines[0].x2) / 2, lines[0].y1])
+      expect(under).toBe(true)
+      await resize(1100)
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1100)
+      await expect.poll(async () => (await seen(page)).lines.length).toBe(0)
+      await resize(1440)
+      await check(page, 6)
+    })
+  })
   test('answer, resolve and reopen', async () => {
     const fake = full()
     const { page } = await launch(fake)

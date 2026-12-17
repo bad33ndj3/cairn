@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import type { Block, Document } from '../shared/blocks'
 import { compareBlocks, compareWords, type Row } from '../shared/compare'
+import { connectors } from '../shared/connectors'
 import { slugOf, type Target } from '../shared/link'
 import { compareSpec } from '../shared/openspec'
 import { isMarkdown, pathOf } from '../shared/order'
@@ -131,6 +132,8 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
   const doc = useRef<HTMLDivElement>(null)
   const adder = useRef<HTMLButtonElement>(null)
   const keeper = useRef<PlaceKeeper>(null)
+  const lines = useRef<SVGPathElement>(null)
+  const sizes = useRef<ResizeObserver>(null)
   const [allOld, setAllOld] = useState(false)
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   /** The blocks the user chose, as numbers in `rows`. */
@@ -194,6 +197,25 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     })
     return { old: make('old'), new: make('new'), current: make('new', source.current?.path, page.definitions.current) }
   }, [page.definitions, text])
+
+  /** A dotted line from every card in the margin to its block. Reads everything first, and writes once. */
+  const drawLines = () => {
+    const list = [...doc.current!.querySelectorAll<HTMLElement>('.row > .notes')]
+    // Below the text, a card needs no line.
+    const beside = list.length > 0 && getComputedStyle(list[0]).float === 'right'
+    const { left, top } = doc.current!.getBoundingClientRect()
+    const span = (el: Element) => {
+      const box = el.getBoundingClientRect()
+      return { top: box.top - top - doc.current!.clientTop, bottom: box.bottom - top - doc.current!.clientTop }
+    }
+    const links = !beside ? [] : list.flatMap((notes) => {
+      const block = span(notes.parentElement!.querySelector('.block')!)
+      return [...notes.children].map((card) => ({ block, card: span(card) }))
+    })
+    const x = (n: number) => n - left - doc.current!.clientLeft
+    const room = beside && { from: x(list[0].parentElement!.querySelector('.block')!.getBoundingClientRect().right), to: x(list[0].firstElementChild!.getBoundingClientRect().left) }
+    lines.current!.setAttribute('d', room ? connectors(links, room).join('') : '')
+  }
 
   const all = () => [...doc.current!.querySelectorAll<HTMLElement>('[data-index]')]
   const element = (index: number) => doc.current!.querySelector<HTMLElement>(`[data-index="${index}"]`)
@@ -407,8 +429,12 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
       k.correct()
       const row = adder.current!.dataset.for && element(Number(adder.current!.dataset.for))
       if (row) adder.current!.style.top = `${row.offsetTop}px`
+      drawLines()
     })
+    sizes.current = observer
     observer.observe(root)
+    // The cards can be longer than the text. Then the text can move while the page keeps its height.
+    observer.observe(root.querySelector('.rows')!)
     observer.observe(scroller.current!)
     performance.mark('cairn-page')
     return () => {
@@ -418,6 +444,12 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
   }, [])
   // A new comment can move the text in a narrow window. Put it back before the user sees it.
   useLayoutEffect(() => keeper.current?.correct(), [notes, above, lost, why])
+  // A card can grow while the page keeps its height, such as a field the user types in.
+  const watched = useRef(new WeakSet<Element>())
+  useLayoutEffect(() => {
+    for (const el of doc.current!.querySelectorAll('.row > .notes')) if (!watched.current.has(el)) watched.current.add(el), sizes.current?.observe(el)
+    drawLines()
+  })
   // Another element took the place of the active one, or there is none yet.
   useEffect(() => {
     if (!active()) all()[0]?.setAttribute('tabindex', '0')
@@ -535,6 +567,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
           if (row) activate(row)
         }}
       >
+        <svg className="connectors" aria-hidden><path ref={lines} /></svg>
         <div className="legend">
           {about}
           {kind && <p>{kind}</p>}
@@ -553,37 +586,39 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
         >
           <svg viewBox="0 0 16 16" aria-hidden><path d="M2.5 3h11v8h-6l-3 2.5V11h-2z M8 5v4 M6 7h4" /></svg>
         </button>
-        {rows.map((row, index) => {
-          const under = row.spec?.under
-          if (under && !allOld && !opened.has(under)) return null
-          const own = notes.get(row.block.id)
-          return (
-            <RowView
-              key={row.block.id}
-              row={row}
-              index={index}
-              side={sideOf(row)}
-              context={contexts[row.spec?.elsewhere ? 'current' : sideOf(row)]}
-              opens={row.change === 'changed' ? !!row.old : row.change === 'removed' && !under && (!row.spec || row.spec.elsewhere || rows[index + 1]?.spec?.under === row.block.id)}
-              oldOpen={allOld || opened.has(row.block.id)}
-              chosen={!!chosen && index >= chosen.from && index <= chosen.to}
-              marked={marked.has(row.block.id)}
-              pointed={why.rows.has(row.block.id)}
-              hasNotes={!!own}
-              onToggle={toggle}
-            >
-              {own && (
-                <div className="notes">
-                  {own.reasons.map((r) => <ReasonCard key={`${r.start} ${r.end} ${r.reason.text}`} reason={r.reason} at={r} />)}
-                  {own.threads.map((p) => (
-                    <ThreadCard key={p.thread.id} thread={p.thread} where={p.rows.length > 1 ? `On ${p.rows.length} blocks, ${lineName(p.start, p.end)}` : undefined} onPoint={point} />
-                  ))}
-                  {own.drafts.map((d) => composer(d))}
-                </div>
-              )}
-            </RowView>
-          )
-        })}
+        <div className="rows">
+          {rows.map((row, index) => {
+            const under = row.spec?.under
+            if (under && !allOld && !opened.has(under)) return null
+            const own = notes.get(row.block.id)
+            return (
+              <RowView
+                key={row.block.id}
+                row={row}
+                index={index}
+                side={sideOf(row)}
+                context={contexts[row.spec?.elsewhere ? 'current' : sideOf(row)]}
+                opens={row.change === 'changed' ? !!row.old : row.change === 'removed' && !under && (!row.spec || row.spec.elsewhere || rows[index + 1]?.spec?.under === row.block.id)}
+                oldOpen={allOld || opened.has(row.block.id)}
+                chosen={!!chosen && index >= chosen.from && index <= chosen.to}
+                marked={marked.has(row.block.id)}
+                pointed={why.rows.has(row.block.id)}
+                hasNotes={!!own}
+                onToggle={toggle}
+              >
+                {own && (
+                  <div className="notes">
+                    {own.reasons.map((r) => <ReasonCard key={`${r.start} ${r.end} ${r.reason.text}`} reason={r.reason} at={r} />)}
+                    {own.threads.map((p) => (
+                      <ThreadCard key={p.thread.id} thread={p.thread} where={p.rows.length > 1 ? `On ${p.rows.length} blocks, ${lineName(p.start, p.end)}` : undefined} onPoint={point} />
+                    ))}
+                    {own.drafts.map((d) => composer(d))}
+                  </div>
+                )}
+              </RowView>
+            )
+          })}
+        </div>
         {!rows.length && <p className="muted">This file is empty.</p>}
       </div>
       {unchanged && <div className="said" role="status">{said}</div>}

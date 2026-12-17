@@ -184,10 +184,13 @@ button.bar:hover { width: 6px; }
 .row > .is-heading { margin-top: var(--space-12); }
 
 .notes { float: right; clear: right; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); width: var(--size-note); margin: 0 calc(-1 * (var(--size-note) + var(--space-24))) 0 var(--space-24); padding: 0 var(--space-16) var(--space-8); }
+/* From a card to its block. It lies below the text and the cards, and is only a decoration. */
+.connectors { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.connectors path { stroke: var(--text-muted); stroke-width: 2; stroke-dasharray: 0 5; }
 @media (max-width: 1200px) {
   .doc { padding-right: var(--space-16); background: var(--bg); }
   .row:has(> .notes) { display: flex; flex-direction: column; }
-  .notes { order: 1; width: auto; margin: var(--space-8) 0 var(--space-8) var(--space-12); padding: 0; }
+  .notes { order: 1; float: none; width: auto; margin: var(--space-8) 0 var(--space-8) var(--space-12); padding: 0; }
   .columns { grid-template-columns: 220px minmax(0, 1fr); }
 }
 
