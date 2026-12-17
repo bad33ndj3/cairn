@@ -169,12 +169,17 @@ function createWindow() {
 // Two copies of cairn could send the same text twice.
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
+  // Started again, for example by `npm start` while the app from the Dock is open: bring the open window forward.
   app.on('second-instance', () => {
-    if (window?.isMinimized()) window.restore()
-    window?.focus()
+    if (!window || quiet) return
+    if (window.isMinimized()) window.restore()
+    window.show()
+    app.focus({ steal: true })
   })
   app.whenReady().then(() => {
     protocol.handle('cairn', serve)
+    // `npm start` runs the plain Electron program, so the Dock would show the Electron icon. The app from `npm run mac` has its own.
+    if (!app.isPackaged && !quiet) app.dock?.setIcon(join(import.meta.dirname, '../../assets/icon.png'))
     session.defaultSession.setPermissionRequestHandler((_, __, done) => done(false))
     session.defaultSession.setPermissionCheckHandler(() => false)
     session.defaultSession.webRequest.onBeforeRequest((details, done) => {

@@ -23,6 +23,28 @@ For a GitLab other than gitlab.com, cairn uses the login of [`glab`](https://doc
 
 `npm test` runs all tests with an invented GitLab. `npm run types` checks the types.
 
+## Mac app
+
+To open cairn from the Dock, like other apps, make `cairn.app` for your Mac (Apple silicon):
+
+```bash
+npm run mac
+```
+
+This takes about 10 seconds and makes `out/cairn.app`. The app is about 270 MB. Install it, and open it, with:
+
+```bash
+rm -rf /Applications/cairn.app && ditto out/cairn.app /Applications/cairn.app && open /Applications/cairn.app
+```
+
+Then drag it from the Dock to keep it there. Run both commands again after you change cairn.
+
+- The app uses the same data as `npm start`: your stored reviews and pending comments stay. Do not run both at the same time. A second start only brings the open window forward.
+- The login is encrypted with a key in your keychain. macOS may ask once if the app may use it, and may ask again after each new build. If the login cannot be read, cairn asks you to sign in again. Your reviews and pending comments stay.
+- The app has no certificate, only a local signature. It is for your own Mac.
+- Finder gives an app a short `PATH`. Signing in with GitLab needs no `glab`. For the `glab` route, cairn looks in the usual folders, such as `/opt/homebrew/bin`, and says so when it cannot find `glab`.
+- `npm run test:mac` builds the app and tests it. The other tests do not need it.
+
 ## Reading order
 
 An author can say what to read first and why, in a block at the end of the description. cairn shows the files in that order, with the reasons. Without a block, cairn puts OpenSpec files first.
