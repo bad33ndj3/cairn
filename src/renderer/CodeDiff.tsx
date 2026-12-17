@@ -89,6 +89,8 @@ const styles = `
   }
   [data-line-type='change-addition']:is([data-line], [data-column-number], [data-no-newline]) { background-color: var(--diff-added-bg); }
   [data-line-type='change-deletion']:is([data-line], [data-column-number], [data-no-newline]) { background-color: var(--diff-removed-bg); }
+  /* Syntax colors are for the line background. Changed words need more contrast. */
+  [data-diff-span], [data-diff-span] * { color: var(--text) !important; }
   [data-separator='simple'] { min-height: 4px; }
   [data-additions] [data-gutter] { border-left-color: var(--border) !important; }
   [data-column-number] { cursor: pointer; touch-action: none; }
@@ -98,7 +100,7 @@ const styles = `
   [data-line]:focus { outline: none; }
   [data-line]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   [data-noted] { background-color: var(--bg-comment) !important; color: var(--text) !important; }
-  [data-column-number][data-pointed] { box-shadow: inset 3px 0 var(--text-muted); }
+  [data-column-number][data-pointed] { box-shadow: var(--shadow-pointed); }
   [data-chosen] { background-color: color-mix(in srgb, var(--accent) 26%, var(--bg)) !important; color: var(--text) !important; }
   [data-line-annotation] { border-block: 1px solid var(--border); }
   [data-gutter-buffer='annotation'] { border-block: 1px solid var(--border); }
