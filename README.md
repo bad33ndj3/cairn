@@ -4,7 +4,7 @@
 
 Created in [T3 Code](https://t3.codes).
 
-A desktop app to read the Markdown files of a GitLab merge request as pages, and to comment on them. It shows large files that GitLab hides.
+A desktop app to review a GitLab merge request. It shows Markdown files as pages and code files as a diff, also large files that GitLab hides.
 
 ## Start
 
@@ -15,7 +15,9 @@ npm install
 npm start
 ```
 
-Click "Sign in with GitLab" and allow cairn in your browser. cairn stores this login encrypted on your computer. Then paste a link to a merge request. Every comment goes to GitLab at once when you click Send. Text that you did not send stays on your computer, also after a restart.
+Click "Sign in with GitLab" and allow cairn in your browser. cairn stores this login encrypted on your computer. Then paste a link to a merge request. Text that you did not send stays on your computer, also after a restart.
+
+"Add to review" keeps a comment pending. Only you can see it, in cairn and as a draft in GitLab. "Finish review" shows all pending comments and sends them together, with Comment, Approve or Request changes. "Send now" sends one comment at once.
 
 For a GitLab other than gitlab.com, cairn uses the login of [`glab`](https://docs.gitlab.com/cli/). To use `glab` for gitlab.com too, start with `CAIRN_CLIENT_ID= npm start`.
 

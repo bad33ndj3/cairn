@@ -6,12 +6,13 @@ Names between quotes are requirements in `specs/`. Every group ends with a check
 
 ## First usable version
 
-This version reads and comments on the Markdown files and the code files of a merge request. It exists before most groups are done, so below only group 2 and tasks 7.3, 8.5, 8.7 and 9.1 to 9.6 are ticked for it. It also writes comments, which this change leaves to `write-review`. "Read only" is therefore not true for this version: it sends POST and PUT, but only to place, answer, resolve and reopen comments.
+This version reads and comments on the Markdown files and the code files of a merge request. It exists before most groups are done, so below only group 2 and tasks 3.3a, 7.3, 8.5, 8.7 and 9.1 to 9.6 are ticked for it. It also writes comments and sends a whole review. That is the change `write-review`, which has its own tasks. "Read only" is therefore not true for this version: it writes to GitLab, but only after an action of the user that says so.
 
 What is there, and what each task still needs:
 
 - **3.1, 3.2**: the three parts, the typed functions and the blocks on navigation and network are there. Missing: a test for a message from an unknown sender, and for a local file link.
-- **3.3, 3.3a, 3.4**: both logins work with the fakes. Missing: the one real sign-in on gitlab.com, and a test with an empty `PATH`.
+- **3.3, 3.4**: both logins work, with the fakes and for real. Missing: a test with an empty `PATH`. "Read only" in the verify line of 3.3 is replaced by "Write only when asked" of `write-review`.
+- **3.3a**: done. The real sign-in on gitlab.com worked on 17 December 2026.
 - **3.5, 3.6**: all pages or a clear failure, and storage in SQLite. Missing: showing a list that is partly there, settings, and tests for a stop during a refresh and for the 21st merge request.
 - **4.1, 4.5**: tokens become CSS for the dark theme, and there is a list of keys. Missing: the other themes, the checks and the lint rule.
 - **5.1 to 5.5**: open by link, recent, signing in, refresh and stored versions. A link to a comment opens the file of that comment, not the conversation. Missing: the number of viewed files in the recent list, and waiting longer than a minute after too many requests.
@@ -22,7 +23,7 @@ What is there, and what each task still needs:
 - **9.1 to 9.6**: done. Code files with both layouts, more lines, threads, and files without a useful diff. The reasons of the reading order stand above their lines, also for lines that did not change. A reason about lines that do not exist stands above the file. `tests/code.spec.ts` and "Attention lines in code" in `tests/reading-order.spec.ts` have a test for each scenario.
 - **9.7**: the same line after another layout and a restart is tested. Missing: reading a change with VoiceOver.
 
-Done: group 2 and tasks 7.3, 8.5, 8.7 and 9.1 to 9.6. The skill of `reading-order-skill` is in `skills/reading-order/`.
+Done: group 2 and tasks 3.3a, 7.3, 8.5, 8.7 and 9.1 to 9.6. The skill of `reading-order-skill` is in `skills/reading-order/`.
 
 Not started: group 10, and tasks 3.7, 6.3, 6.5 and 7.2. The checks in the running app at the end of each group are still open, except the one of group 2.
 
@@ -61,7 +62,7 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
 - [ ] 3.1 Create the folders, the three Vite builds and the typed functions between the parts. Verify that a test refuses a message from an unknown sender.
 - [ ] 3.2 Block navigation, new windows and network access in the renderer. Verify with tests that a script, a local file link and an outside request are refused.
 - [ ] 3.3 Run `glab` with a fixed host and GET, and read its headers and errors. Verify "Read only": the fake `glab` fails on every other method, and the token is in no log.
-- [ ] 3.3a Sign in to gitlab.com with OAuth and PKCE, and store the tokens encrypted. Verify with a fake server: a good login, a wrong `state`, a refusal, a timeout, a port in use, one refresh for six requests, an expired refresh and signing out. No token is in the renderer, the log or a stored file. Then sign in once on the real gitlab.com.
+- [x] 3.3a Sign in to gitlab.com with OAuth and PKCE, and store the tokens encrypted. Verify with a fake server: a good login, a wrong `state`, a refusal, a timeout, a port in use, one refresh for six requests, an expired refresh and signing out. No token is in the renderer, the log or a stored file. Then sign in once on the real gitlab.com.
 - [ ] 3.4 Find `glab` when cairn starts from the Finder. Verify with an empty `PATH`, and with a missing `glab`.
 - [ ] 3.5 Fetch all pages of a list and mark what is missing. Verify with tests for three pages, a failed second page, and a wait after too many requests.
 - [ ] 3.6 Store content, progress and settings in SQLite. Verify that a stop during a refresh keeps the old version, and that the 21st merge request removes only the oldest content.
