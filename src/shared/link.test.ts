@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { linkOf, parseLink, slugOf, targetOf } from './link'
+import { linkOf, parseLink, pathsOf, slugOf, targetOf } from './link'
 
 const mr = { host: 'gitlab.example.com', project: 'parcels/api', iid: 12 }
 const base = 'https://gitlab.example.com/parcels/api/-/merge_requests/12'
@@ -32,4 +32,16 @@ test('links in a text', () => {
   expect(at('#why')).toEqual({ kind: 'heading', heading: 'why' })
   for (const bad of ['javascript:alert(1)', 'JavaScript:alert(1)', 'file:///etc/passwd', 'data:text/html,x', 'mailto:a@b.c', '../../../x', '%', '']) expect(at(bad)).toBeUndefined()
   expect(slugOf('Why, and why `not`?')).toBe('why-and-why-not')
+})
+
+test('Path between backticks: first from the top of the repository, then beside the text', () => {
+  const at = (words: string) => pathsOf(words, 'docs/change/proposal.md')
+  expect(at('docs/CONVENTIONS.md')).toEqual(['docs/CONVENTIONS.md', 'docs/change/docs/CONVENTIONS.md'])
+  expect(at('design.md')).toEqual(['design.md', 'docs/change/design.md'])
+  expect(at('./design.md')).toEqual(['docs/change/design.md'])
+  expect(at('../a.md')).toEqual(['docs/a.md'])
+  expect(at('/src/a.ts')).toEqual(['src/a.ts'])
+  expect(at('a 100%.md')).toEqual(['a 100%.md', 'docs/change/a 100%.md'])
+  for (const lines of ['src/a.ts:12', 'src/a.ts:12-14', 'src/a.ts:12:3', 'src/a.ts#L12']) expect(at(lines)[0]).toBe('src/a.ts')
+  for (const bad of ['', '.', '/', 'a\nb', '../../../x', 'https://example.com/a.md', 'a//b', 'x'.repeat(400)]) expect(at(bad)).toEqual([])
 })

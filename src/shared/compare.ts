@@ -1,7 +1,29 @@
-import { diffArrays, diffWordsWithSpace } from 'diff'
+import { diffArrays, diffWords, diffWordsWithSpace } from 'diff'
 import type { Block } from './blocks'
+import type { Side } from './types'
 
-export type Row = { block: Block; change: 'same' | 'new' | 'changed' | 'removed'; old?: Block }
+export type Row = {
+  block: Block
+  change: 'same' | 'new' | 'changed' | 'removed'
+  old?: Block
+  /** Only for a spec file that is compared with the current spec. The old text is then not a part of this file. */
+  spec?: {
+    /** This block stands only in the current spec. Its lines are lines of another file. */
+    elsewhere: boolean
+    /** The block of this file that it belongs to. A comment goes there. */
+    home: Block
+    /** Hidden until the user opens the row with this name. */
+    under?: string
+    note?: string
+  }
+}
+
+/** The block of a row that has lines in this side of the file. */
+export function blockOn(row: Row, side: Side): Block | undefined {
+  if (row.spec) return side === 'new' && !row.spec.elsewhere ? row.block : undefined
+  if (side === 'new') return row.change === 'removed' ? undefined : row.block
+  return row.change === 'removed' ? row.block : row.old
+}
 
 const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
 
@@ -107,9 +129,9 @@ function pairUp(gone: Block[], fresh: Block[]): Row[] {
 
 export type Words = { text: string; change: 'same' | 'new' | 'removed' }
 
-/** The old and the new words of one block. */
-export function compareWords(before: string, after: string): Words[] {
-  const parts = diffWordsWithSpace(before, after, { timeout: 1000 })
+/** The old and the new words of one block. Spaces and line breaks only count in code. */
+export function compareWords(before: string, after: string, code = false): Words[] {
+  const parts = (code ? diffWordsWithSpace : diffWords)(before, after, { timeout: 1000 })
   if (!parts) return [{ text: before, change: 'removed' }, { text: after, change: 'new' }]
   return parts.map((p) => ({ text: p.value, change: p.added ? 'new' : p.removed ? 'removed' : 'same' }))
 }

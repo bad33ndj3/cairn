@@ -1,6 +1,6 @@
 import { blocksAt } from './blocks'
 import { commentBody, fileCommentBody, holdsQuote, readMarker } from './body'
-import type { Row } from './compare'
+import { blockOn, type Row } from './compare'
 import { moveLines } from './lines'
 import { pathOf } from './order'
 import type { ChangedFile, Draft, FileText, Note, Person, Side, Thread, ThreadPlace } from './types'
@@ -66,7 +66,7 @@ export function threadsByFile(threads: Thread[], files: ChangedFile[]) {
 }
 
 /** Why a thread stands above the page, and not beside its text. */
-export type TopReason = 'file' | 'other-version' | 'lines-changed'
+export type TopReason = 'file' | 'other-version' | 'lines-changed' | 'old-text'
 
 export type Placed = {
   thread: Thread
@@ -83,7 +83,7 @@ const oldest = (a: Thread, b: Thread) => a.notes[0].id - b.notes[0].id
 /** The rows that belong to lines of one side. */
 export function rowsAt(rows: Row[], side: Side, start: number, end: number): string[] {
   const list = rows.flatMap((row) => {
-    const block = side === 'new' ? (row.change === 'removed' ? undefined : row.block) : row.change === 'removed' ? row.block : row.old
+    const block = blockOn(row, side)
     return block ? [{ id: row.block.id, start: block.start, end: block.end, hidden: block.hidden }] : []
   })
   return blocksAt(list, start, end).map((b) => b.id)
@@ -92,6 +92,8 @@ export function rowsAt(rows: Row[], side: Side, start: number, end: number): str
 /** Where lines of one version stand on this page. A text instead of a place says why there is none. */
 export function placeAt(rows: Row[], head: string, source: FileText, at: { side: Side; start: number; end: number; head: string }) {
   let { side, start, end } = at
+  // A spec is compared with another file. Its own old text is not on the page.
+  if (side === 'old' && rows.some((r) => r.spec)) return 'old-text' as const
   if (at.head !== head) {
     // Written on another version. It only keeps its place when those lines are still the same.
     const changes = side === 'new' ? source.since[at.head] : undefined
@@ -123,7 +125,7 @@ export function placeThreads(threads: Thread[], rows: Row[], head: string, sourc
     const found = at.rows
     if (marker) {
       // Anyone can write a marker. The words of its quote must be there, in the source or as a reader sees them.
-      const seen = rows.filter((r) => found.includes(r.block.id)).map((r) => (side === 'old' && r.old ? r.old : r.block).text)
+      const seen = rows.filter((r) => found.includes((r.spec?.home ?? r.block).id)).map((r) => (side === 'old' && r.old ? r.old : r.block).text)
       const lines = source[side]!.split('\n').slice(start - 1, end)
       if (!holdsQuote(lines.join('\n'), marker.quote) && !holdsQuote(seen.join('\n'), marker.quote)) return above('lines-changed')
     }

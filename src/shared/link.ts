@@ -30,6 +30,26 @@ export const keyOf = (ref: MrRef) => `${ref.host}/${ref.project}!${ref.iid}`
 
 export type Target = { kind: 'website'; url: string } | { kind: 'file'; path: string; heading?: string } | { kind: 'heading'; heading: string }
 
+/** A path from the top of the repository. Undefined when it leaves the repository, or is the top itself. */
+function resolve(path: string, from: string) {
+  const parts = path.startsWith('/') ? [] : from.split('/').slice(0, -1)
+  for (const part of path.split('/')) {
+    if (part === '..') {
+      if (!parts.length) return
+      parts.pop()
+    } else if (part && part !== '.') parts.push(part)
+  }
+  return parts.join('/') || undefined
+}
+
+/** The files that words between backticks can mean, the best one first. Most words are not a path at all. */
+export function pathsOf(words: string, from: string): string[] {
+  const path = words.trim().replace(/(?:(?::\d+){1,2}(?:-\d+)?|#L\d+(?:-L?\d+)?)$/, '')
+  if (!path || path.length > 300 || /[\n\0]|\/\/|(^|\/)\.{0,2}$/.test(path)) return []
+  const found = [...(/^\.\.?\//.test(path) ? [] : [resolve(`/${path}`, from)]), ...(path.startsWith('/') ? [] : [resolve(path, from)])]
+  return [...new Set(found.filter((p) => p !== undefined))]
+}
+
 /** Where a link in a text goes. Undefined for an address that cairn does not open, such as `javascript:`. */
 export function targetOf(url: string, from: string): Target | undefined {
   if (/^[a-z][a-z\d+.-]*:/i.test(url) || url.startsWith('//')) {
@@ -46,14 +66,8 @@ export function targetOf(url: string, from: string): Target | undefined {
     return
   }
   if (!path) return heading ? { kind: 'heading', heading } : undefined
-  const parts = path.startsWith('/') ? [] : from.split('/').slice(0, -1)
-  for (const part of path.split('/')) {
-    if (part === '..') {
-      if (!parts.length) return
-      parts.pop()
-    } else if (part && part !== '.') parts.push(part)
-  }
-  return parts.length ? { kind: 'file', path: parts.join('/'), ...(heading && { heading }) } : undefined
+  const full = resolve(path, from)
+  return full ? { kind: 'file', path: full, ...(heading && { heading }) } : undefined
 }
 
 /** The name of a heading in a link, made like GitLab does. */

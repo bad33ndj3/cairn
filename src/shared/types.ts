@@ -59,6 +59,8 @@ export type Snapshot = {
   webUrl: string
   created: string
   refs: Refs
+  /** The last commit of the target branch. Not there in a version that an older cairn stored. */
+  target?: string
   files: ChangedFile[]
   /** GitLab does not list every file of a very large merge request. */
   filesMissing: boolean
@@ -107,6 +109,8 @@ export type ReadingPlace = {
 export type Progress = {
   /** The file that was open. Undefined means the conversation. */
   path?: string
+  /** The open file is not a part of the merge request. */
+  unchanged?: boolean
   places: Record<string, ReadingPlace>
 }
 
@@ -116,7 +120,10 @@ export type Review = { snapshot: Snapshot; drafts: Draft[]; progress: Progress; 
 
 export type FileText = {
   old?: string
+  /** Not there for a deleted file, and for an unchanged file that is not text. */
   new?: string
+  /** For a spec file of an OpenSpec change: the current spec. Without `text`, there is none yet. */
+  current?: { path: string; text?: string; problem?: Problem }
   /** For each other version that a comment was written on: what changed since, or null when it cannot be read. */
   since: Record<string, Change[] | null>
 }
@@ -158,6 +165,8 @@ export type CairnApi = {
   open(link: string): Promise<Result<Review & { note?: number }>>
   refresh(ref: MrRef): Promise<Result<Sent>>
   file(ref: MrRef, head: string, path: string): Promise<Result<FileText>>
+  /** What stands at these paths in the repository. A path that does not exist is not in the answer. */
+  find(ref: MrRef, head: string, paths: string[]): Promise<Result<Record<string, 'file' | 'folder'>>>
   image(ref: MrRef, head: string, path: string, side: Side, source: string): Promise<Result<string>>
   outsideImage(url: string): Promise<Result<string>>
   saveDraft(ref: MrRef, draft: Draft): Promise<Result<null>>
