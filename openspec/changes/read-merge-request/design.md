@@ -92,6 +92,7 @@ One function sends a request: host, method, path and body go in, and status, hea
 | Approvals and reviewers | [`merge_requests/:iid/approvals`](https://docs.gitlab.com/api/merge_request_approvals/) and `merge_requests/:iid/reviewers` |
 | Commits | `merge_requests/:iid/commits` |
 | Pipeline | `merge_requests/:iid/pipelines` and [`pipelines/:id/jobs`](https://docs.gitlab.com/api/jobs/) |
+| Last commit of the target branch | [`repository/branches/:branch`](https://docs.gitlab.com/api/branches/) |
 | Files in a folder | [`repository/tree`](https://docs.gitlab.com/api/repositories/) at a fixed commit |
 | A whole file | [`repository/files/:path/raw`](https://docs.gitlab.com/api/repository_files/) at a fixed commit |
 
@@ -99,7 +100,7 @@ One function sends a request: host, method, path and body go in, and status, hea
 - GitLab reports `too_large` and `collapsed` files [since version 18.4](https://docs.gitlab.com/api/merge_requests/). On an older GitLab, a changed text file without a diff is treated the same way.
 - GitLab calculates `detailed_merge_status` and conflicts in the background. While it says "checking", cairn says so and asks again a few times.
 - One status names only one blocker. cairn combines it with the approvals, pipeline, threads and conflict to name them all.
-- To know whether a path in a text exists, cairn lists its folder once per commit.
+- To know whether a path in a text exists, cairn lists its folder once per commit. It starts at the top folder, so a folder that does not exist is never asked for.
 - Pictures of people load only from the GitLab host of the merge request. For another host, such as Gravatar, cairn shows the first letter. Otherwise that host sees what you read and when.
 
 ### 5. One model of a place
@@ -136,7 +137,8 @@ A percentage of the page is simpler, but is wrong after another text size, windo
 
 - Raw HTML in the Markdown is shown as plain text and never runs. So the reader sees that something is there. HTML comments stay hidden, as in GitLab. The alternative, cleaning HTML, is easier to get wrong.
 - Two versions are compared block by block. Equal blocks are matched first, then blocks that look alike, then the words inside them.
-- For an OpenSpec change, requirements are matched by name with the current spec on the target branch. The same block comparison follows.
+- For an OpenSpec change, requirements are matched by name with the current spec on the target branch. The same block comparison follows. The current spec comes from the last commit of the target branch at the last refresh. For a merged or closed merge request it comes from `start_sha`.
+- Text of the current spec has no lines in the changed file. A comment on it goes to the name of its requirement, with the words as quote.
 - Mermaid draws in a separate, sandboxed frame without network. Its level is [`strict`](https://mermaid.js.org/config/configuration.html). The result is shown as an image, so nothing in a diagram can run. A diagram gets a time limit and a size limit.
 - Pictures from the repository load through the main process, at the same commit. A picture from another host loads only after a click.
 

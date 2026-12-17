@@ -6,7 +6,7 @@ Names between quotes are requirements in `specs/`. Every group ends with a check
 
 ## First usable version
 
-This version reads and comments on the Markdown files of a merge request. It exists before most groups are done, so nothing below is ticked for it. It also writes comments, which this change leaves to `write-review`. "Read only" is therefore not true for this version: it sends POST and PUT, but only to place, answer, resolve and reopen comments.
+This version reads and comments on the Markdown files of a merge request. It exists before most groups are done, so only tasks 8.5 and 8.7 are ticked for it. It also writes comments, which this change leaves to `write-review`. "Read only" is therefore not true for this version: it sends POST and PUT, but only to place, answer, resolve and reopen comments.
 
 What is there, and what each task still needs:
 
@@ -18,9 +18,9 @@ What is there, and what each task still needs:
 - **6.1, 6.2, 6.4**: the description and all comments. Missing: the reading order beside it, the code around a thread, and a test for a merge request without a description.
 - **7.1, 7.4**: the fixed order with open threads, and the place in every Markdown file. Missing: levels, the tree and viewed files.
 - **8.1 to 8.4, 8.6**: pages, diagrams, pictures, changes and threads. Missing: other themes, and one test for each scenario.
-- **8.7**: links between files work. Missing: paths between backticks, and going back.
+- **8.5, 8.7**: done. A spec file of a change is compared with the current spec, paths open in cairn, and going back returns to the same position. A code file that is not changed opens as one block of code.
 
-Not started: groups 2, 9 and 10, and tasks 3.7, 6.3, 6.5, 7.2, 7.3 and 8.5. The checks in the running app at the end of each group are still open.
+Not started: groups 2, 9 and 10, and tasks 3.7, 6.3, 6.5, 7.2 and 7.3. The checks in the running app at the end of each group are still open.
 
 ## 1. Prototype: return to the same sentence
 
@@ -105,9 +105,9 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
 - [ ] 8.2 Draw Mermaid in its own sandboxed frame and show the result as an image. Verify with a broken diagram, a script in a label, a huge diagram and all themes.
 - [ ] 8.3 Load pictures from the repository, and ask before loading others. Verify that no outside request happens before the click.
 - [ ] 8.4 Compare two versions by block and by word. Verify "Changes in the margin" with one test per scenario.
-- [ ] 8.5 Compare an OpenSpec change with the current spec. Verify "Compare an OpenSpec change" with one test per scenario.
+- [x] 8.5 Compare an OpenSpec change with the current spec. Verify "Compare an OpenSpec change" with one test per scenario.
 - [ ] 8.6 Show threads beside their blocks. Verify "Comments beside the text": two threads at one block, one thread on several blocks, and a narrow window.
-- [ ] 8.7 Make paths clickable and go back. Verify "Follow paths" with one test per scenario.
+- [x] 8.7 Make paths clickable and go back. Verify "Follow paths" with one test per scenario.
 - [ ] 8.8 Check in the running app: stop at a sentence below a diagram, open a path, go back and restart. Verify the same sentence at the same height, and read the page with VoiceOver.
 
 ## 9. Code files
