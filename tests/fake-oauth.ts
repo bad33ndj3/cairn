@@ -25,6 +25,8 @@ export async function createFakeOAuth(folder?: string) {
     revoked: [] as string[],
     /** The next API request gets this address as its answer. */
     moveTo: undefined as string | undefined,
+    /** GitLab gives 401 for this path, also with a good login. It does that when the user may not approve. */
+    refuse: undefined as string | undefined,
     api: [] as { path: string; authorization?: string }[],
     /** Ends the login at GitLab, as when the user removes cairn there. */
     end: () => void (pair = undefined),
@@ -82,6 +84,7 @@ export async function createFakeOAuth(folder?: string) {
       const path = request.url!.slice('/api/v4/'.length)
       fake.api.push({ path, authorization })
       if (!pair || authorization !== `Bearer ${pair.access}` || pair.ends < Date.now()) return json(401, { error: 'invalid_token' })
+      if (fake.refuse === path) return json(401, { message: '401 Unauthorized' })
       if (fake.moveTo) {
         const to = fake.moveTo
         fake.moveTo = undefined

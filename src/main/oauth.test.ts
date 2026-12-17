@@ -180,6 +180,16 @@ describe('refresh', () => {
     for (const p of [...all, await problem(get())]) expect(p!.message).toContain('has ended')
     expect([fake.refreshes, box.text, await oauth.login()]).toEqual([1, undefined, 'out'])
   })
+  test('a 401 because the user may not approve does not sign the user out', async () => {
+    const { oauth, box } = await setup()
+    await oauth.signIn()
+    fake.refuse = 'projects/1/merge_requests/2/approve'
+    expect((await oauth.send('gitlab.com', 'POST', fake.refuse, { sha: 'a' })).status).toBe(401)
+    expect([await oauth.login(), JSON.parse(box.text!).tokens.access]).toEqual(['in', fake.secrets.at(-2)])
+    fake.end()
+    expect(await problem(oauth.send('gitlab.com', 'POST', fake.refuse, { sha: 'a' }))).toMatchObject({ kind: 'sign-in' })
+    expect(await oauth.login()).toBe('out')
+  })
   test('a refresh without a clear answer keeps the login', async () => {
     const { oauth, get } = await setup()
     await oauth.signIn()

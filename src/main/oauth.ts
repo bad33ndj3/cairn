@@ -190,6 +190,9 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
       }).catch(noAnswer)
       if (answer.status === 401) {
         if (again) {
+          // GitLab gives the same answer when the user may not approve. Then the login is still good.
+          const user = method === 'POST' && (await fetch(`${api}user`, { headers: { Authorization: `Bearer ${login.access}` }, redirect: 'manual', signal: AbortSignal.timeout(30_000) }).catch(noAnswer))
+          if (user && user.ok) return { status: 401, headers: new Map(answer.headers), body: Buffer.from(await answer.arrayBuffer().catch(noAnswer)) }
           await forget()
           over = true
           return ended()
