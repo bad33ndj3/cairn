@@ -223,7 +223,7 @@ test.describe('read code', () => {
     expect(await marked(page)).toEqual(range(36, 41))
   })
 
-  test('Several threads on the same line: the oldest first, and Resolve one of two', async () => {
+  test('Several threads on the same line: the oldest first', async () => {
     const { page, fake } = await thread((fake) => {
       const first = discussion(people.sam, 'First thought', several(fake))
       return [discussion(people.robin, 'Second thought', fake.position(path, { old_line: 43, new_line: 41 })), first]
@@ -232,10 +232,15 @@ test.describe('read code', () => {
     await expect(threads).toHaveCount(2)
     await expect(threads.nth(0)).toContainText('First thought')
     await expect(threads.nth(1)).toContainText('Second thought')
+  })
+
+  test('Resolve one of two: the other stays open', async () => {
+    const { page, fake } = await thread((fake) => ['First thought', 'Second thought'].map((words) => discussion(people.sam, words, fake.position(path, { new_line: 34 }))))
+    const threads = page.locator('.code-notes[data-at="new:34"] .thread')
     await threads.nth(1).getByRole('button', { name: 'Resolve' }).click()
     await expect(threads.nth(1).locator('.one-line')).toBeVisible()
     await expect(threads.nth(0).getByRole('article')).toBeVisible()
-    expect(fake.state.discussions.map((d) => d.notes[0].resolved)).toEqual([true, false])
+    expect(fake.state.discussions.map((d) => d.notes[0].resolved)).toEqual([false, true])
   })
 
   test('Resolved thread: one line that opens', async () => {
@@ -276,7 +281,7 @@ test.describe('read code', () => {
 })
 
 test.describe('write on code', () => {
-  test('Start a thread with the mouse, and Empty text cannot be sent', async () => {
+  test('Start a thread with the mouse', async () => {
     const fake = createFake(files)
     const { page } = await launch(fake)
     await open(page)
@@ -284,14 +289,25 @@ test.describe('write on code', () => {
     await number(page, 'new', 34).click()
     await expect(field(page)).toBeFocused()
     await expect(page.locator('.code-notes[data-at="new:34"]')).toContainText('New thread on line 34')
-    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
-    await page.keyboard.type('   ')
-    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
     await page.keyboard.type('Why eight?')
     await send(page)
     await expect(page.locator('.code-notes[data-at="new:34"] .thread')).toContainText('Why eight?')
     expect(sent(fake)).toEqual({ old: null, new: 34, range: undefined, type: 'text' })
     expect(fake.writes().length).toBe(1)
+  })
+
+  test('Empty text: there is nothing to send', async () => {
+    const fake = createFake(files)
+    const { page } = await launch(fake)
+    await open(page)
+    await number(page, 'new', 34).click()
+    const button = page.getByRole('button', { name: 'Send', exact: true })
+    await expect(button).toBeDisabled()
+    await page.keyboard.type('   ')
+    await expect(button).toBeDisabled()
+    await page.keyboard.press('Meta+Enter')
+    await page.waitForTimeout(300)
+    expect(fake.writes()).toEqual([])
   })
 
   test('Removed line: the comment is on the old version', async () => {
@@ -435,7 +451,7 @@ test.describe('write on code', () => {
     await expect(line(page, 'old', 38)).toBeFocused()
   })
 
-  test('New thread beside an old one, and Click on a line with a thread', async () => {
+  test('New thread beside an old one: below it, with its own text', async () => {
     const fake = createFake(files)
     fake.change((s) => s.discussions.push(discussion(people.sam, 'An old thread', fake.position(path, { new_line: 34 }))))
     const { page } = await launch(fake)
@@ -444,23 +460,39 @@ test.describe('write on code', () => {
     await notes.getByRole('button', { name: 'New thread' }).click()
     await expect(field(page)).toBeFocused()
     expect((await field(page).boundingBox())!.y).toBeGreaterThan((await notes.locator('.thread').boundingBox())!.y)
-    await page.keyboard.press('Escape')
-    await number(page, 'new', 34).click()
-    await expect(field(page)).toBeFocused()
     await page.keyboard.type('Another thread')
     await send(page)
     await expect(notes.locator('.thread')).toHaveCount(2)
     await expect(notes.locator('.thread').nth(0)).toContainText('An old thread')
     await expect(notes.locator('.thread').nth(1)).toContainText('Another thread')
+    expect(fake.state.discussions.map((d) => d.notes.length)).toEqual([1, 1])
+  })
+
+  test('Click on a line with a thread: a new field below the thread', async () => {
+    const fake = createFake(files)
+    fake.change((s) => s.discussions.push(discussion(people.sam, 'An old thread', fake.position(path, { new_line: 34 }))))
+    const { page } = await launch(fake)
+    await open(page)
+    const notes = page.locator('.code-notes[data-at="new:34"]')
+    await number(page, 'new', 34).click()
+    await expect(field(page)).toBeFocused()
+    expect((await field(page).boundingBox())!.y).toBeGreaterThan((await notes.locator('.thread').boundingBox())!.y)
+  })
+
+  test('answer in the diff, and resolve', async () => {
+    const fake = createFake(files)
+    fake.change((s) => s.discussions.push(discussion(people.sam, 'An old thread', fake.position(path, { new_line: 34 }))))
+    const { page } = await launch(fake)
+    await open(page)
+    const notes = page.locator('.code-notes[data-at="new:34"]')
     await notes.locator('.thread').nth(0).getByRole('button', { name: 'Answer' }).click()
     await page.keyboard.type('An answer')
     await send(page)
     await expect(notes.locator('.thread').nth(0)).toContainText('An answer')
     await expect(notes.getByRole('textbox')).toHaveCount(0)
-    expect(fake.state.discussions.map((d) => d.notes.length)).toEqual([2, 1])
+    expect(fake.state.discussions.map((d) => d.notes.length)).toEqual([2])
     await notes.locator('.thread').nth(0).getByRole('button', { name: 'Resolve' }).click()
     await expect(notes.locator('.thread').nth(0).locator('.one-line')).toBeVisible()
-    await expect(notes.locator('.thread').nth(1).getByRole('article')).toBeVisible()
   })
 
   test('a comment on lines that came with "Show more" has the right numbers', async () => {
@@ -552,11 +584,14 @@ test.describe('files without a useful diff', () => {
     await go(page, 'api.ts')
     await expect(page.getByText('1 line added, 1 line removed.')).toBeVisible()
   })
-  test('Only moved, and only another mode', async () => {
+  test('Only moved: the old and the new path', async () => {
     const { page } = await launch(createFake(all))
     await open(page, 'new-name.ts')
     await expect(page.locator('.facts')).toHaveText('Old pathsrc/old-name.tsNew pathsrc/new-name.ts')
-    await go(page, 'run.sh')
+  })
+  test('only another mode: the old and the new mode', async () => {
+    const { page } = await launch(createFake(all))
+    await open(page, 'run.sh')
     await expect(page.getByText('from 100644 to 100755')).toBeVisible()
   })
   test('a new and a deleted file have one column', async () => {
