@@ -1,30 +1,95 @@
-import { _electron, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdtempSync } from 'node:fs'
+import { _electron, expect, test as base, type ElectronApplication, type Page } from '@playwright/test'
+import { accessSync, constants, existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import type { Fake } from './fake-gitlab'
 
 export const newFolder = () => mkdtempSync(join(tmpdir(), 'cairn-app-'))
 export type Run = { app: ElectronApplication; page: Page }
+export const runs: Run[] = []
+const samples = new Set<Fake>()
+
+export async function picture(page: Page, name: string) {
+  const info = test.info()
+  const path = info.outputPath(name + '.png')
+  await page.screenshot({ path, timeout: 5000 })
+  const size = await page.evaluate(() => [innerWidth, innerHeight].join('x'))
+  info.annotations.push({ type: 'window', description: `${relative(info.project.outputDir, path)} · ${size} · dark` })
+}
+
+// A test can close a window early to restart. Always capture and close any others, even on failure.
+export const test = base.extend<{ windows: void }>({
+  windows: [async ({}, use) => {
+    await use()
+    const owned = runs.splice(0)
+    try {
+      for (const [i, { app, page }] of owned.entries()) {
+        if (page.isClosed()) continue
+        await picture(page, `after-${i}`)
+        await checkNetwork(app)
+      }
+      for (const sample of samples) {
+        const path = join(sample.folder, 'missing')
+        if (existsSync(path)) throw new Error(`Missing fake reply in ${test.info().title}: ${readFileSync(path, 'utf8')}`)
+      }
+    } finally {
+      samples.clear()
+      await Promise.all(owned.map(({ app }) => app.close().catch(() => {})))
+    }
+  }, { auto: true }],
+})
+
+/** Read-only. Refuse a stale build or a window, login or fake from another run. */
+export async function doctor({ app, page }: Run, folder: string, fake: Fake | undefined, glab: string) {
+  const restart = 'Wrong window or stale build. Stop this test and repeat npm run test:app.'
+  const source = execFileSync(process.execPath, ['--input-type=module', '-e', "import hash from './scripts/source.mjs'; process.stdout.write(hash)"], { encoding: 'utf8' })
+  expect(readFileSync('out/source', 'utf8'), restart).toBe(source)
+  const state = await app.evaluate(({ app, BrowserWindow }) => ({
+    pid: process.pid, path: app.getAppPath(), data: app.getPath('userData'), glab: process.env.CAIRN_GLAB,
+    fake: process.env.CAIRN_FAKE, visible: BrowserWindow.getAllWindows().some((w) => w.isVisible()),
+  }))
+  expect(state, restart).toEqual({ pid: app.process().pid, path: realpathSync('.'), data: folder, glab, fake: fake?.folder ?? '', visible: false })
+  if (fake) {
+    expect(fake.state.mr.iid, restart).toBe(12)
+    if (glab !== '/nowhere/glab') accessSync(glab, constants.X_OK)
+  }
+  await expect(page.getByLabel('Link to a merge request'), restart).toBeEditable()
+}
 
 /** Starts a new process, with an invented glab. The folder is the only thing that survives. */
 export async function start(folder: string, fake: Fake | undefined, env: Record<string, string> = {}): Promise<Run> {
+  if (fake) samples.add(fake)
+  const glab = env.CAIRN_GLAB ?? join(import.meta.dirname, 'fake-glab.mjs')
   const app = await _electron.launch({
-    // The keychain of the user stays out of it. No name can be resolved, so every outside request would fail.
     args: ['-r', join(import.meta.dirname, 'no-dialog.cjs'), '.', '--host-resolver-rules=MAP * ~NOTFOUND', '--use-mock-keychain'],
     env: {
-      ...(process.env as Record<string, string>),
-      CAIRN_USER_DATA: folder,
-      CAIRN_WINDOW: 'hidden',
-      CAIRN_GLAB: join(import.meta.dirname, 'fake-glab.mjs'),
-      CAIRN_FAKE: fake?.folder ?? '',
-      // Without a client id, glab does everything.
-      CAIRN_CLIENT_ID: '',
-      ...env,
+      PATH: process.env.PATH!, HOME: folder, TMPDIR: tmpdir(), CAIRN_CLIENT_ID: '', ...env,
+      CAIRN_USER_DATA: folder, CAIRN_WINDOW: 'hidden', CAIRN_GLAB: glab, CAIRN_FAKE: fake?.folder ?? '',
     },
   })
-  return { app, page: await app.firstWindow() }
+  try {
+    const run = { app, page: await app.firstWindow() }
+    runs.push(run)
+    await doctor(run, folder, fake, glab)
+    await picture(run.page, `before-${runs.length - 1}`)
+    return run
+  } catch (error) {
+    await app.close().catch(() => {})
+    throw error
+  }
 }
 
 /** Addresses outside the app that a screen tried to load. */
 export const outside = (app: ElectronApplication) => app.evaluate(() => (globalThis as any).__outside as string[])
+
+async function checkNetwork(app: ElectronApplication) {
+  expect(await outside(app)).toEqual([])
+  expect(await app.evaluate(() => (globalThis as any).blocked)).toEqual([])
+}
+
+/** Check the first window too, before a test closes it to restart. */
+export async function close(app: ElectronApplication) {
+  await checkNetwork(app)
+  await app.close()
+}

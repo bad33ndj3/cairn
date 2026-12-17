@@ -3,3 +3,5 @@ dist/
 out/
 test-results/
 src/renderer/tokens.css
+
+.verify/

@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
-import { newFolder, outside, start, type Run } from './app'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { test, close, newFolder, outside, start } from './app'
 import { createFake, discussion, link, people, sha, type Fake, type Files } from './fake-gitlab'
 import { folder, sample } from './sample'
 import { change, delta, deltaSpec, repository, specChange } from './spec-sample'
@@ -19,15 +19,10 @@ const steps = [
 ]
 const block = (head = sha('head'), list = steps) => `Parcels are sent again.\n\n<!-- cairn:v1 head=${head} -->\n## Reading order\n\n${list.join('\n')}\n<!-- /cairn -->\n`
 
-const runs: Run[] = []
 const launch = async (fake: Fake, at = newFolder(), env = {}) => {
   const run = await start(at, fake, env)
-  runs.push(run)
   return { ...run, at }
 }
-test.afterEach(async () => {
-  for (const { app } of runs.splice(0)) await app.close().catch(() => {})
-})
 const open = async (page: Page) => {
   await page.getByLabel('Link to a merge request').fill(link)
   await page.getByRole('button', { name: 'Open', exact: true }).click()
@@ -192,7 +187,7 @@ test.describe('Viewed files', () => {
     await next(first.page)
     await expect(here(first.page)).toHaveText('proposal.md')
     await first.page.getByRole('button', { name: /^Conversation/ }).click()
-    await first.app.close()
+    await close(first.app)
     const { page } = await launch(fake, first.at)
     await page.getByRole('button', { name: /Send failed parcels again/ }).click()
     await expect(page.locator('.file.viewed .name')).toHaveText(['delivery/spec.md', 'retry.ts'])
@@ -285,7 +280,7 @@ test.describe('Together with the current spec and with paths', () => {
     await expect(page.locator('.rail')).toContainText('0 of 6 viewed')
 
     // Looking something up does not change where the user goes on, also after a restart.
-    await first.app.close()
+    await close(first.app)
     const again = (await launch(fake, first.at, width)).page
     await again.getByRole('button', { name: /Send failed parcels again/ }).click()
     await expect(path(again)).toHaveText('docs/RULES.md')

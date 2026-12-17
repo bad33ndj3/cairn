@@ -1,15 +1,18 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { spawnSync } from 'node:child_process'
 import { readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { newFolder, start } from './app'
+import { test, newFolder, start } from './app'
 import { createFake, link, sha, type Fake } from './fake-gitlab'
 import { sample } from './sample'
 
 // The script as an agent runs it, on the fake GitLab.
 const script = join(import.meta.dirname, '../skills/reading-order/reading-order.mjs')
-const bin = newFolder()
-symlinkSync(join(import.meta.dirname, 'fake-glab.mjs'), join(bin, 'glab'))
+let bin: string
+test.beforeAll(() => {
+  bin = newFolder()
+  symlinkSync(join(import.meta.dirname, 'fake-glab.mjs'), join(bin, 'glab'))
+})
 const run = (fake: Fake, ...args: string[]) => {
   const { stdout, stderr, status } = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CAIRN_FAKE: fake.folder } })
   return { text: stdout + stderr, ok: status === 0 }
@@ -42,12 +45,11 @@ test('show, check and save, and cairn skips no step', async () => {
   expect(run(fake, 'save', link, file).text).toContain('already has this order')
   expect(fake.writes()).toHaveLength(1)
 
-  const { app, page } = await start(newFolder(), fake)
+  const { page } = await start(newFolder(), fake)
   await page.getByLabel('Link to a merge request').fill(link)
   await page.getByRole('button', { name: 'Open', exact: true }).click()
   await expect(page.getByTestId('conversation')).toContainText('from the description · 0 of 8 viewed · 1 high')
   await expect(page.locator('.order-problems')).toHaveCount(0)
-  await app.close()
 })
 
 test('Update after a new commit, and Description changed in the meantime', () => {

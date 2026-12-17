@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { newFolder, start, type Run } from './app'
+import { expect, type Page } from '@playwright/test'
+import { test, close, newFolder, picture, start } from './app'
 import { createFake, discussion, link, people, sha, type Fake, type Files } from './fake-gitlab'
 
 const before = Array.from({ length: 60 }, (_, i) => `  step(${i + 1})`)
@@ -12,16 +12,11 @@ const files: Files = {
   'src/other.ts': { old: 'const a = 1\n', new: 'const a = 2\n' },
 }
 
-const runs: Run[] = []
 const launch = async (fake: Fake, at = newFolder()) => {
   const run = await start(at, fake)
-  runs.push(run)
   await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 900))
   return { ...run, at }
 }
-test.afterEach(async () => {
-  for (const { app } of runs.splice(0)) await app.close().catch(() => {})
-})
 
 const open = async (page: Page) => {
   await page.getByLabel('Link to a merge request').fill(link)
@@ -152,7 +147,7 @@ test.describe('pending comments', () => {
     await write(page, 'Written in the train', 36)
     await expect(pending(page, 'Written in the train')).toContainText('Only on this computer')
     await expect(page.locator('.banner')).toContainText('Your pending comments are kept on this computer.')
-    await app.close()
+    await close(app)
     const again = await launch(fake, at)
     await again.page.getByRole('button', { name: /Send failed/ }).click()
     await expect(pending(again.page, 'Written in the train')).toContainText('Only on this computer')
@@ -173,7 +168,7 @@ test.describe('pending comments', () => {
     await number(page, 34).click()
     await page.keyboard.type('Half a sen')
     await expect(page.getByRole('textbox')).toHaveValue('Half a sen')
-    await app.close()
+    await close(app)
     const { page: next } = await launch(fake, at)
     await next.getByRole('button', { name: /Send failed/ }).click()
     await expect(next.locator('.code-notes[data-at="new:36"] .pending')).toContainText('This waits')
@@ -260,7 +255,7 @@ test.describe('the list', () => {
     await finish(page)
     await expect(item(page, 'Look here')).toBeVisible()
     await expect(panel(page).getByLabel('Summary (optional)')).toHaveValue('Almost there')
-    await app.close()
+    await close(app)
     const { page: next } = await launch(fake, at)
     await next.getByRole('button', { name: /Send failed/ }).click()
     await finish(next)
@@ -381,6 +376,7 @@ test.describe('send the review', () => {
     await write(page, 'Two', 34)
     await finish(page)
     await panel(page).getByLabel('Summary (optional)').fill('Two small things')
+    await picture(page, 'finish-review')
     await decide(page, 'Approve').click()
     await expect(panel(page)).toBeHidden()
     await expect(page.locator('.top')).toContainText('You approved this')

@@ -41,8 +41,8 @@ function page(answer: ServerResponse, status: number, text: string) {
   answer.end(`<!doctype html><html lang="en"><title>cairn</title><body style="font: 18px system-ui; margin: 20vh auto; max-width: 32em"><h1>cairn</h1><p>${text}</p></body></html>`)
 }
 
-export function createOAuth({ clientId, vault, openBrowser, server = `https://${oauthHost}`, port = 47823, limit = 5 * 60_000 }: Options) {
-  const redirect = `http://127.0.0.1:${port}/callback`
+export function createOAuth({ clientId, vault, openBrowser, server = `https://${oauthHost}`, port = server === `https://${oauthHost}` ? 47823 : 0, limit = 5 * 60_000 }: Options) {
+  let redirect = `http://127.0.0.1:${port}/callback`
   let tokens: Tokens | undefined
   let kept = true
   /** GitLab ended the login. This stays true until the user signs in or out. */
@@ -140,6 +140,9 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
       listener.once('error', stop)
       listener.listen(port, '127.0.0.1', done)
     }).catch(() => askAgain(`Another program uses port ${port} of this computer. cairn needs it for a moment to sign in. Close that program and try again.`))
+    // Local sign-ins get a free port, even when two worktrees sign in at once.
+    const address = listener.address()
+    if (address && typeof address !== 'string') redirect = `http://127.0.0.1:${address.port}/callback`
     const challenge = createHash('sha256').update(verifier).digest('base64url')
     const query = new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: 'code', state, scope: 'api', code_challenge: challenge, code_challenge_method: 'S256' })
     await openBrowser(`${server}/oauth/authorize?${query}`).catch(() => askAgain('cairn could not open your browser.'))

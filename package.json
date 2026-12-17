@@ -9,10 +9,11 @@
     "start": "npm run build && electron .",
     "test": "npm run test:rules && npm run test:app",
     "test:rules": "vitest run",
-    "test:app": "npm run build && playwright test",
+    "test:app": "CAIRN_CHECK=1 npm run build && playwright test",
     "types": "tsc --noEmit"
   },
   "devDependencies": {
+    "@fission-ai/openspec": "2.4.1",
     "@pierre/diffs": "1.7.3",
     "@playwright/test": "1.66.0",
     "@types/node": "24.19.5",

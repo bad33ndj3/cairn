@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { builtinModules } from 'node:module'
 import { resolve } from 'node:path'
+import source from './source.mjs'
 import { skill } from './skill.mjs'
 
 /** design/tokens.json is the only source of colors and sizes. This version has the dark theme. */
@@ -51,4 +52,11 @@ await build({
   build: { outDir: 'out', emptyOutDir: false, target: 'node22', lib: { entry: 'tests/fake-gitlab.ts', formats: ['es'], fileName: () => 'fake-gitlab.mjs' }, rollupOptions: { external } },
 })
 
-await build(skill)
+// A test build checks the committed skill without overwriting local edits.
+if (process.env.CAIRN_CHECK) {
+  await build({ ...skill, build: { ...skill.build, outDir: 'out' } })
+  if (readFileSync('out/reading-order.mjs', 'utf8') !== readFileSync('skills/reading-order/reading-order.mjs', 'utf8')) {
+    throw new Error('The reading-order skill is stale. Run npm run build and review its changes.')
+  }
+} else await build(skill)
+writeFileSync('out/source', source)

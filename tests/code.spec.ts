@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { newFolder, outside, start, type Run } from './app'
+import { expect, type Page } from '@playwright/test'
+import { test, close, newFolder, outside, start, type Run } from './app'
 import { createFake, discussion, link, people, sha, type Fake, type Files } from './fake-gitlab'
 import { pixel } from './sample'
 
@@ -17,10 +17,8 @@ const before = oldLines.join('\n') + '\n'
 const after = newLines.join('\n') + '\n'
 const files: Files = { [path]: { old: before, new: after }, 'src/other.ts': { old: 'const a = 1\n', new: 'const a = 2\n' }, 'notes.unknown': { old: 'one\ntwo\n', new: 'one\nthree\n' } }
 
-const runs: Run[] = []
 const launch = async (fake: Fake, at = newFolder(), width = 1440) => {
   const run = await start(at, fake)
-  runs.push(run)
   await size(run, width)
   return { ...run, at }
 }
@@ -28,9 +26,6 @@ const size = async (run: Run, width: number, height = 900) => {
   await run.app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), [width, height])
   await run.page.waitForFunction((w) => innerWidth === w, width)
 }
-test.afterEach(async () => {
-  for (const { app } of runs.splice(0)) await app.close().catch(() => {})
-})
 
 const open = async (page: Page, name = 'send.ts') => {
   await page.getByLabel('Link to a merge request').fill(link)
@@ -76,6 +71,10 @@ test.describe('read code', () => {
     const look = (e: Element) => [getComputedStyle(e).backgroundColor, getComputedStyle(e, '::before').content]
     const [word, whole] = [await line(page, 'new', 34).locator('[data-diff-span]').evaluate(look), await line(page, 'new', 34).evaluate(look)]
     expect(word[0]).not.toBe(whole[0])
+    for (const side of ['old', 'new'] as const) {
+      const marked = line(page, side, 34).locator('[data-diff-span]')
+      await expect(marked).toHaveCSS('color', await page.locator('body').evaluate((e) => getComputedStyle(e).color))
+    }
     expect(whole[1]).toContain('+')
     expect((await line(page, 'old', 38).evaluate(look))[1]).toContain('-')
     // The colors come from the worker.
@@ -130,7 +129,7 @@ test.describe('read code', () => {
     await page.locator('.file', { hasText: 'other.ts' }).click()
     await expect(page.getByRole('region', { name: 'Changes in src/other.ts' }).getByRole('list', { name: 'Changes' })).toBeVisible()
     await page.waitForTimeout(300)
-    await app.close()
+    await close(app)
     const again = await launch(fake, at)
     await open(again.page)
     await expect(again.page.getByRole('list', { name: 'Changes' })).toBeVisible()
@@ -523,7 +522,7 @@ test.describe('write on code', () => {
     await expect(page.locator('.file', { hasText: 'send.ts' })).toContainText('Not sent')
     await page.locator('.file', { hasText: 'send.ts' }).click()
     await expect(field(page)).toHaveValue('Not ready yet')
-    await app.close()
+    await close(app)
     const again = await launch(fake, at)
     await open(again.page)
     await expect(again.page.locator('.code-notes[data-at="new:43"]').getByRole('textbox')).toHaveValue('Not ready yet')
@@ -647,7 +646,7 @@ test('the same line at the same height: another layout, another width, another f
   await expect(line(page, 'new', seen.line)).toBeVisible()
   await expect.poll(async () => Math.abs((await top(page, 'new', seen.line)) - seen.top)).toBeLessThan(2)
   await page.waitForTimeout(400)
-  await run.app.close()
+  await close(run.app)
   // After a restart, the extra lines are gone, so the page can be shorter. The line is there.
   const again = await launch(fake, run.at)
   await again.page.getByRole('button', { name: /Send failed parcels again/ }).click()
@@ -665,7 +664,7 @@ test('after a restart: the same line at the same height, also with a thread abov
   await run.page.waitForTimeout(800)
   expect(await run.page.locator('.reader').evaluate((e) => e.scrollTop)).toBeGreaterThan(100)
   const height = await top(run.page, 'new', 43)
-  await run.app.close()
+  await close(run.app)
   const again = await launch(fake, run.at)
   await again.page.getByRole('button', { name: /Send failed parcels again/ }).click()
   await expect(line(again.page, 'new', 43)).toBeVisible()

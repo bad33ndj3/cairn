@@ -184,6 +184,10 @@ export function handle(folder: string, method: string, path: string, body?: any)
 const json = (value: unknown, status = 200, headers = {}): Answer => ({ status, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(value) })
 
 function work(folder: string, state: State, method: string, path: string, body: any): Answer {
+  const missing = () => {
+    appendFileSync(join(folder, 'missing'), method + ' ' + path + '\n')
+    return json({ message: 'No fake reply' }, 500)
+  }
   const url = new URL(path, 'https://x/')
   const parts = url.pathname.slice(1).split('/').map(decodeURIComponent)
   if (path === 'user') return json(state.me)
@@ -203,6 +207,7 @@ function work(folder: string, state: State, method: string, path: string, body: 
       for (const path of Object.keys(state.texts[url.searchParams.get('ref')!] ?? {})) if (path.startsWith(at)) names.set(path.slice(at.length).split('/')[0], path.slice(at.length).includes('/') ? 'tree' : 'blob')
       return names.size ? list([...names].map(([name, type]) => ({ name, type, path: at + name }))) : json({ message: '404 invalid revision or path Not Found' }, 404)
     }
+    if (parts[3] !== 'files') return missing()
     const text = state.texts[url.searchParams.get('ref')!]?.[parts[4]]
     if (text === undefined) return json({ message: '404 File Not Found' }, 404)
     const bytes = text.startsWith('base64:') ? Buffer.from(text.slice(7), 'base64') : Buffer.from(text)
@@ -219,7 +224,7 @@ function work(folder: string, state: State, method: string, path: string, body: 
     if (rest[0] === 'reviewers') return list(state.reviewers)
     if (rest[0] === 'approvals') return json(approvals(state))
     if (rest[0] === 'commits') return list(state.commits.map((id) => ({ id })))
-    return json({ message: '404' }, 404)
+    return missing()
   }
   if (method === 'PUT' && !rest.length) {
     state.mr.description = body.description
@@ -258,6 +263,7 @@ function work(folder: string, state: State, method: string, path: string, body: 
     write(folder, state)
     return json(d, 201)
   }
+  if (rest[0] !== 'discussions') return missing()
   const d = state.discussions.find((x) => x.id === rest[1])
   if (!d) return json({ message: '404 Discussion Not Found' }, 404)
   if (method === 'POST') {

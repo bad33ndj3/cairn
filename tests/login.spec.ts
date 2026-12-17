@@ -1,16 +1,14 @@
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, type ElectronApplication, type Page } from '@playwright/test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { newFolder, outside, start, type Run } from './app'
+import { test, close, newFolder, outside, start } from './app'
 import { createFake, discussion, people } from './fake-gitlab'
 import { createFakeOAuth, testClient, type FakeOAuth } from './fake-oauth'
 import { description, folder, sample } from './sample'
 
 const link = 'https://gitlab.com/parcels/api/-/merge_requests/12'
-const runs: Run[] = []
 let oauth: FakeOAuth
 test.afterEach(async () => {
-  for (const { app } of runs.splice(0)) await app.close().catch(() => {})
   await oauth.close()
 })
 
@@ -19,7 +17,6 @@ let printed = ''
 const launch = async (fake: ReturnType<typeof createFake>, at = newFolder()) => {
   // glab must not be used for gitlab.com.
   const run = await start(at, fake, { CAIRN_CLIENT_ID: testClient, CAIRN_OAUTH_SERVER: oauth.url, CAIRN_GLAB: '/nowhere/glab' })
-  runs.push(run)
   for (const stream of [run.app.process().stdout, run.app.process().stderr]) stream?.on('data', (part) => (printed += part))
   await noBrowser(run.app)
   return { ...run, at }
@@ -33,6 +30,7 @@ const noBrowser = (app: ElectronApplication) =>
 const visit = async (app: ElectronApplication) => {
   await expect.poll(() => app.evaluate(() => (globalThis as any).__browser.length)).toBeGreaterThan(0)
   const url: string = await app.evaluate(() => (globalThis as any).__browser.shift())
+  if (new URL(url).origin !== oauth.url) throw new Error('Expected the local sign-in server')
   return (await fetch(url)).text()
 }
 const open = async (page: Page) => {
@@ -83,7 +81,7 @@ test('sign in from the start screen, restart, and sign out. No token is readable
   clean()
   expect(statSync(join(at, 'login')).mode & 0o777).toBe(0o600)
   expect(await outside(app)).toEqual([])
-  await app.close()
+  await close(app)
   clean()
 
   ;({ app, page } = await launch(fake, at))

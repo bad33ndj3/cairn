@@ -47,6 +47,23 @@ async function setup(more: Partial<Parameters<typeof createOAuth>[0]> = {}, box 
 const problem = (work: Promise<unknown>) => work.then(() => undefined, (error) => ({ kind: error.problem?.kind, message: String(error.message) }))
 
 describe('sign in', () => {
+  test('two local logins can wait for a browser at the same time', async () => {
+    const urls: string[] = []
+    const options = { port: undefined, openBrowser: async (url: string) => void urls.push(url) }
+    const a = await setup(options)
+    const b = await setup(options)
+    const both = Promise.allSettled([a.oauth.signIn(), b.oauth.signIn()])
+    try {
+      await expect.poll(() => urls.length).toBe(2)
+      const ports = urls.map((url) => new URL(new URL(url).searchParams.get('redirect_uri')!).port)
+      expect(new Set(ports).size).toBe(2)
+      expect(ports).not.toContain('0')
+    } finally {
+      a.oauth.stopSignIn()
+      b.oauth.stopSignIn()
+      await both
+    }
+  })
   test('a good login is stored and used', async () => {
     const { oauth, box, get, port, pages } = await setup()
     expect(await oauth.login()).toBe('out')

@@ -1,21 +1,16 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
-import { newFolder, outside, start, type Run } from './app'
+import { test, runs, close, newFolder, outside, start } from './app'
 import { createFake, discussion, link, people, sha, type Fake } from './fake-gitlab'
 import { description, folder, largeFile, sample } from './sample'
 import { archived, change, current, delta, deltaSpec, repository, specChange } from './spec-sample'
 
 const spec = `${folder}/specs/delivery/spec.md`
-const runs: Run[] = []
 const launch = async (fake: Fake | undefined, at = newFolder(), env = {}) => {
   const run = await start(at, fake, env)
-  runs.push(run)
   return { ...run, at }
 }
-test.afterEach(async () => {
-  for (const { app } of runs.splice(0)) await app.close().catch(() => {})
-})
 
 const open = async (page: Page, address = link) => {
   await page.getByLabel('Link to a merge request').fill(address)
@@ -83,7 +78,7 @@ test.describe('open', () => {
     const first = await launch(fake)
     await open(first.page)
     await file(first.page, 'spec.md')
-    await first.app.close()
+    await close(first.app)
     fake.change((s) => (s.faults = [{ match: '', times: 99, act: 'drop' }]))
     const { page } = await launch(fake, first.at)
     await page.getByRole('button', { name: /Send failed parcels again/ }).click()
@@ -110,8 +105,10 @@ test.describe('read', () => {
     expect(await outside(app)).toEqual([])
     expect(await page.evaluate(() => fetch('https://example.com').then(() => 'open', () => 'closed'))).toBe('closed')
     expect(await page.evaluate(() => [typeof (globalThis as any).require, typeof (globalThis as any).process])).toEqual(['undefined', 'undefined'])
+    await expect(app.evaluate(() => (globalThis as any).blocked)).resolves.toEqual([])
     await page.getByRole('button', { name: 'Load it from pictures.example.net' }).click()
     await expect(page.getByText('This picture did not load.')).toBeVisible()
+    expect(await app.evaluate(() => (globalThis as any).blocked.splice(0))).toEqual(['https://pictures.example.net/cat.png'])
     await file(page, 'proposal.md')
     await expect(page.locator('table.front')).toContainText('team-delivery')
     await page.getByRole('link', { name: 'design' }).click()
@@ -125,9 +122,16 @@ test.describe('read', () => {
     await expect(limit).toHaveAccessibleName('Changed block, line 5')
     await limit.locator('.bar').click()
     await expect(limit.locator('del')).toHaveText(['1 time'])
+    await limit.locator('.bar').click()
+    await expect(limit.locator('del')).toHaveCount(0)
     await expect(page.locator('.row.new')).toHaveCount(3)
     await page.getByRole('button', { name: 'Show old text' }).click()
     await expect(page.locator('.row.changed:not(:has(ins))')).toHaveCount(0)
+    await expect(limit.locator('ins')).toHaveText('8 times')
+    await expect(limit.locator('del')).toHaveText('1 time')
+    await page.getByRole('button', { name: 'Show old text' }).click()
+    await expect(limit.locator('del')).toHaveCount(0)
+    await expect(limit).toContainText('8 times')
     for (const [name, words] of [['by-hand.md', 'Deleted file'], ['couriers.md', 'Was docs/partners.md'], ['proposal.md', 'New file']] as const) {
       await file(page, name)
       await expect(page.locator('.legend')).toContainText(words)
@@ -443,7 +447,7 @@ test.describe('comment', () => {
     const line = fake.state.texts[sha('head')]['docs/large.md'].split('\n').findIndex((l) => l.includes('keep parcel 7 ')) + 1
     expect(note.position).toMatchObject({ position_type: 'file', new_path: 'docs/large.md' })
     expect(note.body).toContain(`<!-- cairn:lines ${line} -->\n\`docs/large.md:${line}\`\n\n> The system SHALL keep parcel 7`)
-    await app.close()
+    await close(app)
     const again = await launch(fake, at)
     await again.page.getByRole('button', { name: /Send failed/ }).click()
     await expect(row(again.page, 'keep parcel 7 ').locator('.thread')).toContainText('Why 7?')
@@ -565,7 +569,7 @@ test.describe('place and keys', () => {
     await expect(page.getByAltText(/^Diagram/)).toBeVisible()
     expect(Math.abs((await height(page, words)) - before)).toBeLessThan(2)
     await page.waitForTimeout(300)
-    await app.close()
+    await close(app)
     const again = await launch(fake, at)
     await again.page.getByRole('button', { name: /Send failed/ }).click()
     await expect(again.page.getByAltText(/^Diagram/)).toBeVisible()
@@ -894,7 +898,7 @@ test.describe('Follow paths', () => {
     await page.getByRole('button', { name: 'Back to the conversation' }).click()
     await page.getByTestId('conversation').getByRole('link', { name: 'docs/RULES.md' }).click()
     await expect(row(page, 'Rule 1:')).toBeVisible()
-    await app.close()
+    await close(app)
     const again = await launch(fake, at)
     await again.page.getByRole('button', { name: /Send failed parcels again/ }).click()
     await expect(again.page.locator('.path')).toHaveText('docs/RULES.md')
@@ -905,4 +909,22 @@ test.describe('Follow paths', () => {
     await page.getByRole('link', { name: 'docs/film.mp4' }).click()
     await expect(page.locator('.doc')).toContainText('cairn cannot show this kind of file')
   })
+})
+
+test('Untrusted content in the description, comment, page and diagram stays inert', async () => {
+  const attack = '<script>document.title="changed"</script> [local](file:///invented.txt) ![spy](https://pictures.example.net/spy.png)'
+  const diagram = '\n\n```mermaid\nflowchart LR\n  A["<img src=x onerror=document.title=1>"] --> B\n```\n'
+  const fake = createFake({ 'unsafe.md': { new: attack + diagram } }, attack)
+  fake.change((state) => state.discussions.push(discussion(people.sam, attack)))
+  const { page, app } = await launch(fake)
+  await open(page)
+  await expect(page.getByTestId('conversation')).toContainText('document.title')
+  await expect(page.locator('.thread')).toContainText('document.title')
+  await expect(page.getByRole('link', { name: 'local' })).toHaveCount(0)
+  await file(page, 'unsafe.md')
+  await expect(page.getByAltText(/^Diagram/)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'local' })).toHaveCount(0)
+  expect(await page.title()).toBe('cairn')
+  expect(await outside(app)).toEqual([])
+  expect(fake.writes()).toEqual([])
 })
