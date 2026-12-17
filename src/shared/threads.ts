@@ -15,7 +15,9 @@ function toPlace(p: any): ThreadPlace | undefined {
   const at = { oldPath: text(p.old_path) || text(p.new_path), newPath: text(p.new_path) || text(p.old_path), head: text(p.head_sha) }
   const from = p.line_range?.start
   // Lines that start at a removed line and end at an unchanged one only stand together in the old version.
-  const side: Side = number(p.new_line) && !(number(p.old_line) && number(from?.old_line) && !number(from?.new_line)) ? 'new' : 'old'
+  // Lines between two unchanged ones can hold removed lines too. Then the types tell that they are old.
+  const old = number(p.old_line) && number(from?.old_line) && (!number(from?.new_line) || (from.type === 'old' && p.line_range?.end?.type === 'old'))
+  const side: Side = number(p.new_line) && !old ? 'new' : 'old'
   const end = number(side === 'new' ? p.new_line : p.old_line)
   if (p.position_type !== 'text' || !end) return { type: 'file', ...at, side: 'new', start: 0, end: 0 }
   const start = number(side === 'new' ? from?.new_line : from?.old_line) || end

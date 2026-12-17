@@ -50,6 +50,7 @@ describe('which lines are on the page', () => {
     expect(spans([linesAround(80, 80)])).toEqual([[37, 43], [58, 65], [77, 83]])
     expect(hidden([linesAround(80, 80)])).toEqual([[1, 36], [44, 57], [66, 76], [84, 102]])
   })
+  test('lines that already stand around a change never hide the others', () => expect(spans([[39, 39], [42, 42]])).toEqual([[37, 43], [58, 65]]))
   test('one hidden line is not worth a button', () => expect(spans([[44, 56]])).toEqual([[37, 65]]))
   test('a new, a deleted and an empty file', () => {
     expect(hunksOf(changesFromTexts('', 'a\nb\n'), 0, 2, [])).toMatchObject({ hunks: [{ old: 1, oldCount: 0, new: 1, newCount: 2 }], gaps: [undefined, undefined] })

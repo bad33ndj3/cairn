@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { linkOf } from '../shared/link'
 import { isMarkdown, orderFiles, pathOf, shortName } from '../shared/order'
 import { isOpen, keepPlaces, threadsByFile } from '../shared/threads'
@@ -7,7 +7,9 @@ import { Conversation } from './Conversation'
 import { MarkdownFile } from './MarkdownFile'
 import { ReviewContext, when, type ReviewActions } from './review-context'
 import { Help } from './Start'
-import { Composer, ThreadCard } from './Threads'
+
+// The diff library is large. It loads when the first code file opens, so a page of text never waits for it.
+const CodeFile = lazy(() => import('./CodeFile'))
 
 const states: Record<string, string> = { opened: 'Open', merged: 'Merged', closed: 'Closed', locked: 'Locked' }
 
@@ -193,7 +195,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     <div className="bar-line">
       <code className="path">{pathOf(file)}</code>
       {file.kind !== 'changed' && <span className="label">{file.kind[0].toUpperCase() + file.kind.slice(1)}</span>}
-      {file.tooLarge && <span className="muted small">GitLab does not show this diff, because it is too large.</span>}
+      {file.tooLarge && isMarkdown(pathOf(file)) && <span className="muted small">GitLab does not show this diff, because it is too large.</span>}
       <span className="space" />
       <OpenFile snapshot={snapshot} file={file} />
       {next && <button className="btn-small" onClick={() => openPage(pathOf(next))}>Next: {shortName(pathOf(next)).name}</button>}
@@ -288,18 +290,16 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
                 onPlace={saveSoon}
               />
             ) : (
-              <div className="page" key={pathOf(file)}>
-                <div className="sheet-head">{bar}</div>
-                <div className="doc empty">
-                  <p>cairn does not show the changes in this kind of file yet. Open it in GitLab to read them.</p>
-                </div>
-                {(homes.byFile.get(pathOf(file)) ?? []).length > 0 && (
-                  <section className="above" aria-label="Comments on this file">
-                    <h2>Comments on this file</h2>
-                    {homes.byFile.get(pathOf(file))!.map((t) => <ThreadCard key={t.id} thread={t} where={t.place!.start ? `${t.place!.side === 'old' ? 'Old line' : 'Line'} ${t.place!.start === t.place!.end ? '' : `${t.place!.start} to `}${t.place!.end}` : 'On the whole file'} />)}
-                  </section>
-                )}
-              </div>
+              <Suspense fallback={<div className="page"><div className="sheet-head">{bar}</div></div>}>
+                <CodeFile
+                  key={`${snapshot.refs.head} ${snapshot.refs.base} ${pathOf(file)}`}
+                  file={file}
+                  bar={bar}
+                  place={page.thread ? undefined : progress.current.places[pathOf(file)]}
+                  thread={page.thread}
+                  onPlace={saveSoon}
+                />
+              </Suspense>
             )}
           </main>
         </div>
@@ -330,12 +330,13 @@ const Keys = () => (
   <div className="panel" id="keys" popover="auto" role="dialog" aria-label="Keys">
     <h2>Keys</h2>
     <dl className="keys">
-      <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next or previous block</dd>
-      <dt><kbd>Shift</kbd> <kbd>j</kbd> <kbd>k</kbd></dt><dd>Choose more blocks (also Shift and click)</dd>
+      <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next or previous block or line. In code also the arrows.</dd>
+      <dt><kbd>Shift</kbd> <kbd>j</kbd> <kbd>k</kbd></dt><dd>Choose more blocks or lines (also Shift and click)</dd>
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Old or new version, side by side</dd>
       <dt><kbd>n</kbd></dt><dd>Next change</dd>
-      <dt><kbd>c</kbd></dt><dd>Comment on the block, the chosen blocks or the selected text</dd>
-      <dt><kbd>Tab</kbd></dt><dd>From a block to its comments</dd>
-      <dt><kbd>o</kbd></dt><dd>Show or hide all old text</dd>
+      <dt><kbd>c</kbd></dt><dd>Comment on the block or line, the chosen ones or the selected text</dd>
+      <dt><kbd>Tab</kbd></dt><dd>From a block or line to its comments</dd>
+      <dt><kbd>o</kbd></dt><dd>Show or hide all old text of a document</dd>
       <dt><kbd>Cmd</kbd> <kbd>Enter</kbd></dt><dd>Send the comment</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close the field. Your text stays.</dd>
     </dl>

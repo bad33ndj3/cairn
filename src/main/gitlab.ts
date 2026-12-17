@@ -210,7 +210,8 @@ export function positionOf(file: ChangedFile, refs: Refs, changes: Change[], at:
   const name = createHash('sha1').update(file.newPath || file.oldPath).digest('hex')
   const line = (n: number) => (at.side === 'new' ? pairs.atNew(n) : pairs.atOld(n))
   const numbers = (p: Pair) => ({ ...(p.old !== null && { old_line: p.old }), ...(p.new !== null && { new_line: p.new }) })
-  const end = (p: Pair) => ({ line_code: `${name}_${p.oldPos}_${p.newPos}`, type: p.old === null ? 'new' : p.new === null ? 'old' : null, ...numbers(p) })
+  // An unchanged line is in both versions. The type says in which one the user chose it, so the thread comes back there.
+  const end = (p: Pair) => ({ line_code: `${name}_${p.oldPos}_${p.newPos}`, type: at.side === 'old' ? 'old' : p.old === null ? 'new' : null, ...numbers(p) })
   return {
     position_type: 'text',
     ...filePosition(file, refs),

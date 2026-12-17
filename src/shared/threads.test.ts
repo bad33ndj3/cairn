@@ -30,6 +30,8 @@ describe('reads discussions', () => {
   })
   test('from a removed to an unchanged line: those lines stand together in the old version', () => {
     const range = (start: object, more: object) => toThread(discussion(at({ ...more, line_range: { start, end: more } })))!.place
+    expect(range({ old_line: 7, new_line: 7, type: 'old' }, { old_line: 10, new_line: 8, type: 'old' })).toMatchObject({ side: 'old', start: 7, end: 10 })
+    expect(range({ old_line: 7, new_line: 7, type: null }, { old_line: 10, new_line: 8, type: null })).toMatchObject({ side: 'new', start: 7, end: 8 })
     expect(range({ old_line: 5, new_line: null }, { old_line: 7, new_line: 6 })).toMatchObject({ side: 'old', start: 5, end: 7 })
     expect(range({ old_line: 5, new_line: 4 }, { old_line: 7, new_line: 6 })).toMatchObject({ side: 'new', start: 4, end: 6 })
     expect(range({ old_line: null, new_line: 4 }, { old_line: 7, new_line: 6 })).toMatchObject({ side: 'new', start: 4, end: 6 })

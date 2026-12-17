@@ -226,6 +226,32 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 .warning { font-size: var(--text-small); }
 .problem { color: var(--danger); font-size: var(--text-small); }
 
+/* Code files */
+.code-page { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
+.code-page > .sheet-head { position: static; border-width: 0 0 1px; border-radius: 0; box-shadow: none; background: var(--bg-bar); }
+.code-page > .doc { flex: 1; border: 0; border-radius: 0; }
+.choice { display: flex; gap: var(--space-2); }
+.diff { flex: 1; min-height: 0; }
+.reader { height: 100%; overflow: auto; overflow-anchor: none; }
+.reader:focus { outline: none; }
+.code-top .kind { padding: var(--space-12) var(--space-16); }
+.code-top .above { border-width: 0 0 1px; }
+.code-bottom { padding-bottom: var(--space-48); }
+.code-notes { font: var(--text-ui)/var(--leading-ui) var(--font-sans); }
+.line-notes, .outdated { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-8); }
+.line-notes { max-width: 860px; padding: var(--space-12) var(--space-16); }
+.line-notes > .card, .outdated > * { width: 100%; }
+.outdated { max-width: 860px; }
+.outdated pre { overflow-x: auto; padding: var(--space-8) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg); }
+.code-page .composer { scroll-margin: var(--space-48) 0 var(--space-32); }
+.gap { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-24); padding: var(--space-6) var(--space-16); font-size: var(--text-small); background: var(--bg-bar); }
+.code-top .gap, .code-bottom .gap { padding-left: 72px; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-8) var(--space-16); }
+.facts dt { color: var(--text-muted); }
+.versions { display: flex; flex-wrap: wrap; gap: var(--space-24); }
+.versions figure { margin: 0; display: grid; align-content: start; gap: var(--space-8); min-width: 200px; max-width: 480px; }
+.versions .picture { border: 1px solid var(--border); border-radius: var(--radius-medium); }
+
 /* Conversation */
 .talk { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-32); max-width: 860px; }
 .talk section:not(.card) { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-12); }

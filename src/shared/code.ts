@@ -64,6 +64,7 @@ export function hunksOf(changes: Change[], oldTotal: number, newTotal: number, s
       while (at < wanted.length && wanted[at][1] < first) at++
       for (let w = at; w < wanted.length && wanted[w][0] <= last; w++) parts.push(wanted[w])
       if (next) parts.push([last - around + 1, last])
+      parts.sort((a, b) => a[0] - b[0])
       let from = first
       for (const [a, b] of parts) {
         const start = Math.max(a, from)
