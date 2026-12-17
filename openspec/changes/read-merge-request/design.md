@@ -90,7 +90,7 @@ One function sends a request: host, method, path and body go in, and status, hea
 | Changed files | `merge_requests/:iid/diffs` |
 | Comments | [`merge_requests/:iid/discussions`](https://docs.gitlab.com/api/discussions/) |
 | Approvals and reviewers | [`merge_requests/:iid/approvals`](https://docs.gitlab.com/api/merge_request_approvals/) and `merge_requests/:iid/reviewers` |
-| Commits | `merge_requests/:iid/commits` |
+| Commits, only when the reading order is for another commit | `merge_requests/:iid/commits` |
 | Pipeline | `merge_requests/:iid/pipelines` and [`pipelines/:id/jobs`](https://docs.gitlab.com/api/jobs/) |
 | Files in a folder | [`repository/tree`](https://docs.gitlab.com/api/repositories/) at a fixed commit |
 | A whole file | [`repository/files/:path/raw`](https://docs.gitlab.com/api/repository_files/) at a fixed commit |
@@ -167,7 +167,7 @@ SQLite is a database in one file. [Electron 45](https://www.electronjs.org/blog/
 
 The key is the host, project and number of the merge request, plus the account.
 
-A viewed mark stores a fingerprint of the added and removed lines. After a rebase without changes, the fingerprint is the same and the mark stays. For a file without a diff, the ids of the old and new file are used.
+A viewed mark stores a fingerprint of the added and removed lines. After a rebase without changes, the fingerprint is the same and the mark stays. For a file without a diff, such as a picture, cairn uses a fingerprint of the old and new content. GitLab gives no ids of files in its list of changes.
 
 The content is code of a company, so the folder is readable only for the user. cairn keeps the content of the last 20 merge requests. Progress stays longer, because it contains no code apart from a short quote.
 
