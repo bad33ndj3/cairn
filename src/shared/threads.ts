@@ -10,7 +10,7 @@ const text = (value: unknown) => (typeof value === 'string' ? value : '')
 
 export const toPerson = (a: any): Person => ({ id: number(a?.id), name: text(a?.name) || text(a?.username) || 'Unknown', username: text(a?.username) })
 
-function toPlace(p: any): ThreadPlace | undefined {
+export function toPlace(p: any): ThreadPlace | undefined {
   if (!p || typeof p !== 'object') return
   const at = { oldPath: text(p.old_path) || text(p.new_path), newPath: text(p.new_path) || text(p.old_path), head: text(p.head_sha) }
   const from = p.line_range?.start

@@ -1,10 +1,8 @@
 import { chmodSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Draft, Mark, Marks, Progress, Recent, Snapshot } from '../shared/types'
-
-/** A draft as it is stored. The place in GitLab is made once, for the version the user read. */
-export type StoredDraft = Draft & { position?: object; filePosition?: object }
+import type { StoredDraft } from '../shared/pending'
+import type { Mark, Marks, Progress, Recent, Snapshot } from '../shared/types'
 
 /** The commit of the target branch that a spec is compared with. */
 export const targetOf = (s: Snapshot) => s.target ?? s.refs.start

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, Menu, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize, sep } from 'node:path'
 import type { CairnApi, Result } from '../shared/types'
@@ -125,6 +125,11 @@ function listen() {
   on('saveDraft', (ref, draft) => reviews.saveDraft(check.ref(ref), check.draft(draft)))
   on('deleteDraft', (ref, id) => reviews.deleteDraft(check.ref(ref), check.id(id)))
   on('send', (ref, id, asFile) => reviews.send(check.ref(ref), check.id(id), check.yes(asFile)))
+  on('add', (ref, id, asFile) => reviews.add(check.ref(ref), check.id(id), check.yes(asFile)))
+  on('finish', (ref, head, decision, seen, anyway) => reviews.finish(check.ref(ref), check.id(head), check.decision(decision), check.seen(seen), check.yes(anyway)))
+  on('takeBack', (ref) => reviews.takeBack(check.ref(ref)))
+  // The screens have no right to use the clipboard themselves.
+  on('copy', (text) => (clipboard.writeText(check.text(text, 1_000_000)), null))
   on('resolve', (ref, thread, resolved) => reviews.resolve(check.ref(ref), check.id(thread), check.yes(resolved)))
   on('mark', (ref, head, path, viewed) => reviews.mark(check.ref(ref), check.id(head), check.text(path), check.yes(viewed)))
   tell('saveProgress', (ref, progress) => reviews.saveProgress(check.ref(ref), check.progress(progress)))

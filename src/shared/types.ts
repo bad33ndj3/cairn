@@ -79,11 +79,28 @@ export type Snapshot = {
   filesMissing: boolean
   threads: Thread[]
   me: Person
+  /** What the user may decide. Missing when GitLab did not say it. */
+  standing?: Standing
+  /** The state of the latest pipeline, such as `failed`. Missing when there is none. */
+  pipeline?: string
   /** When cairn fetched it. */
   fetched: string
 }
 
-export type DraftKind = 'thread' | 'reply' | 'general'
+export type Decision = 'comment' | 'approve' | 'request'
+
+export type Standing = {
+  approved: boolean
+  /** Asking for changes needs the same permission. */
+  mayApprove: boolean
+  /** The user asked for changes before. GitLab only keeps this for a reviewer. */
+  requested: boolean
+  /** Request changes stops the merge. */
+  blocks: boolean
+}
+
+/** `summary` is the text that goes with the decision. There is one for each merge request. */
+export type DraftKind = 'thread' | 'reply' | 'general' | 'summary'
 
 /** Text that is not sent yet. It stays on this computer. */
 export type Draft = {
@@ -103,7 +120,18 @@ export type Draft = {
   state: 'draft' | 'sending'
   /** The exact text that was sent, to find it again. */
   sent?: { body: string; afterNote: number }
+  /** Part of the review. It also is a private draft in GitLab, and goes out when the review is sent. */
+  pending?: boolean
+  /** GitLab has no lines at this place, so it goes on the whole file. */
+  asFile?: boolean
+  /** Only on this computer: GitLab does not have these words yet. */
+  here?: boolean
+  /** Why GitLab did not take it. It is still pending. */
+  refused?: string
 }
+
+/** A pending comment as the user saw it in the list. */
+export type Seen = { id: string; text: string }
 
 /** A place in a file that survives another window size and a restart. */
 export type ReadingPlace = {
@@ -162,6 +190,10 @@ export type ProblemKind =
   | 'refused'
   | 'refused-line'
   | 'unknown-result'
+  /** There is a version that the user did not read yet. */
+  | 'newer'
+  /** The pending comments are not the ones that the user saw. */
+  | 'other-list'
   | 'other'
 
 export type Problem = { kind: ProblemKind; message: string; host?: string }
@@ -169,6 +201,10 @@ export type Problem = { kind: ProblemKind; message: string; host?: string }
 export type Result<T> = { ok: true; value: T } | { ok: false; problem: Problem }
 
 export type Sent = { snapshot: Snapshot; drafts: Draft[] }
+/** `problem`: what did not work. The rest is done. */
+export type Added = Sent & { problem?: Problem }
+/** `decided` is false when the summary and the decision still wait. */
+export type Finished = Added & { total: number; refused: string[]; decided: boolean }
 
 /** The login on gitlab.com. `glab` means that cairn has no login of its own. Tokens are never part of a message. */
 export type Login = 'glab' | 'out' | 'in' | 'in-until-quit'
@@ -193,6 +229,12 @@ export type CairnApi = {
   saveDraft(ref: MrRef, draft: Draft): Promise<Result<null>>
   deleteDraft(ref: MrRef, id: string): Promise<Result<null>>
   send(ref: MrRef, id: string, asFile: boolean): Promise<Result<Sent>>
+  /** Makes a text part of the review, or gives GitLab the new words of a pending comment. Without a connection it stays here. */
+  add(ref: MrRef, id: string, asFile: boolean): Promise<Result<Added>>
+  /** Sends the comments in `seen`, and then the summary and the decision. `head` is the version on screen. */
+  finish(ref: MrRef, head: string, decision: Decision, seen: Seen[], anyway: boolean): Promise<Result<Finished>>
+  takeBack(ref: MrRef): Promise<Result<Sent>>
+  copy(text: string): Promise<Result<null>>
   resolve(ref: MrRef, threadId: string, resolved: boolean): Promise<Result<Snapshot>>
   saveProgress(ref: MrRef, progress: Progress): void
   /** Marks a file as viewed in the version `head`, or takes the mark away. */

@@ -1,12 +1,13 @@
 import { toFile } from '../shared/files'
 import { changesFromDiff, changesFromTexts, linePairs, type Change, type Pair } from '../shared/lines'
 import { findBlocks, sameCommit } from '../shared/reading-order'
+import type { RemoteDraft } from '../shared/pending'
 import { toPerson, toThread } from '../shared/threads'
-import type { ChangedFile, MrRef, Person, Refs, Side, Snapshot, Thread } from '../shared/types'
+import type { ChangedFile, MrRef, Person, Refs, Side, Snapshot, Standing, Thread } from '../shared/types'
 import { fail, ProblemError } from './problem'
 import { createHash } from 'node:crypto'
 
-export type Method = 'GET' | 'HEAD' | 'POST' | 'PUT'
+export type Method = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'DELETE'
 export type Answer = { status: number; headers: Map<string, string>; body: Buffer }
 /** Sends one request with the login of the user. It fails with the problem `offline` when there is no answer. */
 export type SendRequest = (host: string, method: Method, path: string, body?: object) => Promise<Answer>
@@ -37,6 +38,7 @@ function problemOf(answer: Answer, host: string): never {
   if (answer.status === 401) return fail('no-login', `You are not signed in to ${host}, or the login has expired.`, host)
   if (answer.status === 403) return fail('not-allowed', `Your login is not allowed to do this. GitLab says: ${reason(answer)}`, host)
   if (answer.status === 404) return fail('no-access', 'It does not exist, or your account has no access to it.', host)
+  if (answer.status === 409) return fail('newer', 'There is a newer version of this merge request.', host)
   if (answer.status === 429) return fail('too-many', 'GitLab got too many requests. Try again in a minute.', host)
   if (answer.status >= 500) return fail('offline', `GitLab has a problem (HTTP ${answer.status}).`, host)
   return fail('refused', `GitLab refused this: ${reason(answer)}`, host)
@@ -109,6 +111,25 @@ export function createGitLab(sendNow: SendRequest) {
     return [...found.values()]
   }
 
+  /** What the user may decide. Undefined when GitLab does not say it: then the rest still works. */
+  async function standing(ref: MrRef, user: Promise<Person>): Promise<Standing | undefined> {
+    try {
+      const [a, reviewers, me] = await Promise.all([get(ref.host, `${mergeRequest(ref)}/approvals`).then(json), list(ref.host, `${mergeRequest(ref)}/reviewers`), user])
+      // Without approval rules, as on GitLab Free, `user_can_approve` says no to an author who can approve.
+      const rules = a.merge_request_approvers_available === true
+      return {
+        approved: a.user_has_approved === true,
+        mayApprove: !rules || a.user_can_approve === true || a.user_has_approved === true,
+        requested: reviewers.some((r) => r.user?.id === me.id && r.state === 'requested_changes'),
+        // The same plans of GitLab have both.
+        blocks: rules,
+      }
+    } catch (error) {
+      if (error instanceof ProblemError && error.problem.kind !== 'sign-in') return
+      throw error
+    }
+  }
+
   /** The last commit of a branch. Undefined when the branch is gone. */
   async function headOf(ref: MrRef, branch: string): Promise<string | undefined> {
     const answer = await get(ref.host, `${project(ref)}/repository/branches/${encodeURIComponent(branch)}`).catch(nothing)
@@ -122,7 +143,7 @@ export function createGitLab(sendNow: SendRequest) {
       const user = me(ref.host)
       const first = get(ref.host, path).then(json)
       const branch = first.then((mr) => (mr.state === 'opened' ? headOf(ref, String(mr.target_branch)) : undefined))
-      const [mr, files, all, person, target] = await Promise.all([first, list(ref.host, `${path}/diffs`), threads(ref), user, branch]).catch(async (error) => {
+      const [mr, files, all, person, target, rights] = await Promise.all([first, list(ref.host, `${path}/diffs`), threads(ref), user, branch, standing(ref, user)]).catch(async (error) => {
         // Without a login, a private project looks like it does not exist. The real reason comes first.
         people.delete(ref.host)
         await me(ref.host)
@@ -156,6 +177,8 @@ export function createGitLab(sendNow: SendRequest) {
         filesMissing: count.endsWith('+') || Number(count) > files.length,
         threads: all,
         me: person,
+        ...(rights && { standing: rights }),
+        ...(typeof mr.head_pipeline?.status === 'string' && { pipeline: mr.head_pipeline.status }),
         fetched: new Date().toISOString(),
       }
     }
@@ -184,12 +207,37 @@ export function createGitLab(sendNow: SendRequest) {
   }
 
   /** The only function that writes. The path always starts with the merge request itself. */
-  async function write(s: Snapshot, method: 'POST' | 'PUT', rest: string, body: object): Promise<any> {
+  async function write(s: Snapshot, method: 'POST' | 'PUT' | 'DELETE', rest: string, body?: object): Promise<any> {
     const only = process.env.CAIRN_WRITE_PROJECT
     if (only && String(s.projectId) !== only) fail('not-allowed', 'This run of cairn may only write to the test project.')
     const answer = await send(s.ref.host, method, `projects/${s.projectId}/merge_requests/${s.ref.iid}/${rest}`, body)
     if (answer.status >= 400) problemOf(answer, s.ref.host)
-    return json(answer)
+    // Some answers only say that it is done.
+    return answer.status === 204 ? undefined : json(answer)
+  }
+
+  const toDraft = (d: any): RemoteDraft => ({
+    id: Number(d.id),
+    body: String(d.note ?? ''),
+    resolve: d.resolve_discussion === true,
+    ...(d.discussion_id && { threadId: String(d.discussion_id) }),
+    position: d.position,
+    placed: !!d.line_code,
+  })
+  const versions = new Map<string, Promise<boolean>>()
+  /** An older GitLab does not know `ids`, and then publishes every draft, also one that the user did not see. */
+  const canChoose = (host: string) => {
+    const known = versions.get(host) ?? get(host, 'version').then((a) => {
+      const [big, small] = String(json(a).version).split('.').map(Number)
+      return big > 19 || (big === 19 && small >= 7)
+    })
+    versions.set(host, known)
+    known.catch(() => versions.delete(host))
+    return known
+  }
+  async function publish(s: Snapshot, body: { ids: number[]; reviewer_state?: 'reviewed' | 'requested_changes' }): Promise<void> {
+    if (!(await canChoose(s.ref.host))) return fail('not-allowed', 'This GitLab is older than 19.7. It cannot send only the comments in this list, so cairn sends nothing. Finish your review in GitLab.')
+    await write(s, 'POST', 'draft_notes/bulk_publish', body)
   }
 
   return {
@@ -205,6 +253,29 @@ export function createGitLab(sendNow: SendRequest) {
       return toThread(await write(s, 'POST', 'discussions', { body, position }))
     },
     general: (s: Snapshot, body: string) => write(s, 'POST', 'notes', { body }),
+    /** The pending comments of the user. Nobody else can see them. */
+    drafts: async (ref: MrRef): Promise<RemoteDraft[]> => (await list(ref.host, `${mergeRequest(ref)}/draft_notes`)).map(toDraft),
+    createDraft: async (s: Snapshot, note: string, more: { position?: object; in_reply_to_discussion_id?: string; resolve_discussion?: boolean }): Promise<RemoteDraft> => toDraft(await write(s, 'POST', 'draft_notes', { note, ...more })),
+    /** Undefined when the draft is gone. */
+    changeDraft: (s: Snapshot, id: number, note: string): Promise<RemoteDraft | undefined> => write(s, 'PUT', `draft_notes/${id}`, { note }).then(toDraft, nothing),
+    /** A draft that is already gone is fine. */
+    dropDraft: (s: Snapshot, id: number): Promise<void> => write(s, 'DELETE', `draft_notes/${id}`).catch(nothing),
+    /** Sends these drafts. GitLab does not say which ones it refused: those are still there after it. */
+    publish: (s: Snapshot, ids: number[]) => publish(s, { ids }),
+    review: (s: Snapshot, state: 'reviewed' | 'requested_changes') => publish(s, { ids: [], reviewer_state: state }),
+    /** Approves one commit. GitLab refuses it when there is a newer one. */
+    async approve(s: Snapshot, sha: string): Promise<void> {
+      if (!isCommit(sha)) fail('other', 'cairn does not know this version.')
+      try {
+        await write(s, 'POST', 'approve', { sha })
+      } catch (error) {
+        if (!(error instanceof ProblemError) || error.problem.kind !== 'no-login') throw error
+        // GitLab also answers 401 when the user may not approve. Only without an answer here, the login is over.
+        await get(s.ref.host, 'user')
+        fail('not-allowed', 'GitLab does not let you approve this merge request.')
+      }
+    },
+    takeBack: (s: Snapshot): Promise<void> => write(s, 'POST', 'unapprove').catch(nothing),
     reply: (s: Snapshot, threadId: string, body: string) => write(s, 'POST', `discussions/${encodeURIComponent(threadId)}/notes`, { body }),
     async resolve(s: Snapshot, threadId: string, resolved: boolean): Promise<Thread | undefined> {
       return toThread(await write(s, 'PUT', `discussions/${encodeURIComponent(threadId)}`, { resolved }))

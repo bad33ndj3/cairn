@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vitest'
 import { createFake, discussion, handle, link, people, sha, type Fake, type Files } from '../../tests/fake-gitlab'
+import { keyOf } from '../shared/link'
 import { viewState } from '../shared/viewed'
 import type { Draft } from '../shared/types'
 import { draft as checkDraft, ref as checkRef, website } from './check'
@@ -500,4 +501,258 @@ test('the target branch, the commits and the fingerprints survive a comment, a r
   expect((await reviews.refresh(ref)).snapshot).toMatchObject(same)
   fake.change((s) => (s.faults = [{ match: '', times: 99, act: 'drop' }]))
   expect(await setup(fake, folder).reviews.open(link)).toMatchObject({ stale: { kind: 'offline' }, snapshot: same, marks })
+})
+
+describe('a review', () => {
+  const general = (id: string, text: string): Draft => ({ id, kind: 'general', text, state: 'draft' })
+  const seen = (drafts: Draft[]) => drafts.filter((d) => d.pending).map(({ id, text }) => ({ id, text }))
+  const bodies = (fake: Fake) => fake.state.discussions.flatMap((d) => d.notes.map((n: any) => n.body))
+  const offline = (times = 99) => [{ match: '', times, act: 'drop' as const }, ...['POST', 'PUT', 'DELETE'].map((method) => ({ method, match: '', times, act: 'drop' as const }))]
+  /** Faults leave a mark in the folder, so a second one needs another number. */
+  const faults = (fake: Fake, list: Fake['state']['faults']) => fake.change((s) => (s.faults = [...s.faults.map((f) => ({ ...f, times: 0 })), ...list]))
+
+  async function opened(drafts: Draft[] = [draft(), general('d2', 'All good.')], fake = createFake(files)) {
+    const run = setup(fake)
+    await run.reviews.open(link)
+    for (const d of drafts) {
+      await run.reviews.saveDraft(ref, d)
+      await run.reviews.add(ref, d.id, false)
+    }
+    return { ...run, now: async () => (await run.reviews.refresh(ref)).drafts }
+  }
+
+  test('Only reading: opening and refreshing writes nothing, also with pending comments', async () => {
+    const { fake, reviews, now } = await opened()
+    await reviews.saveDraft(ref, draft({ id: 'd3', text: 'Half a thou' }))
+    const before = fake.writes().length
+    await now()
+    expect(fake.writes()).toHaveLength(before)
+    expect(fake.state.drafts).toHaveLength(2)
+  })
+  test('Add to review: a private draft in GitLab, and no comment', async () => {
+    const { fake, now } = await opened()
+    expect(fake.state.drafts.map((d) => [d.note, d.position.new_line ?? null])).toEqual([['> Parcel 10\n\nWhy?', 19], ['All good.', null]])
+    expect(fake.state.discussions).toEqual([])
+    expect(await now()).toMatchObject([{ id: 'd1', pending: true }, { id: 'd2', pending: true }])
+    expect((await now())[0]).not.toHaveProperty('here')
+    expect((await now())[0]).not.toHaveProperty('remote')
+  })
+  test('Send now sends only that one comment', async () => {
+    const { fake, reviews } = await opened()
+    await reviews.saveDraft(ref, general('d3', 'Now.'))
+    const { drafts } = await reviews.send(ref, 'd3', false)
+    expect(bodies(fake)).toEqual(['Now.'])
+    expect(drafts.map((d) => d.id)).toEqual(['d1', 'd2'])
+    expect(fake.state.drafts).toHaveLength(2)
+    expect(await kind(reviews.send(ref, 'd1', false))).toBe('other')
+  })
+  test('change and delete a pending comment: no comment is made', async () => {
+    const { fake, reviews, now } = await opened()
+    await reviews.saveDraft(ref, draft({ text: 'Why now?' }))
+    // Typing stays here until the user saves it.
+    expect(fake.state.drafts[0].note).toContain('Why?')
+    expect(await reviews.add(ref, 'd1', false)).toMatchObject({ drafts: [{ text: 'Why now?', pending: true }, {}] })
+    reviews.deleteDraft(ref, 'd2')
+    expect(await now()).toHaveLength(1)
+    expect(fake.state.drafts.map((d) => d.note)).toEqual(['> Parcel 10\n\nWhy now?'])
+    expect(fake.state.discussions).toEqual([])
+  })
+  test('a file without lines: the pending comment goes on the whole file', async () => {
+    const { fake, reviews } = await opened([])
+    await reviews.saveDraft(ref, draft({ path: 'docs/large.md', quote: 'Parcel 10' }))
+    expect(await kind(reviews.add(ref, 'd1', false))).toBe('refused-line')
+    expect((await reviews.add(ref, 'd1', true)).problem).toBeUndefined()
+    expect(fake.state.drafts).toMatchObject([{ position: { position_type: 'file' }, note: expect.stringContaining('docs/large.md:19') }])
+  })
+  test('a place that GitLab refuses: pending, with the reason, and it can go on the whole file', async () => {
+    const { fake, reviews } = await opened([])
+    await reviews.saveDraft(ref, draft())
+    // Another version of the diff than cairn knows.
+    fake.change((s) => (s.diffs[0].diff = '@@ -1 +1 @@\n-a\n+b\n'))
+    expect((await reviews.add(ref, 'd1', false)).drafts).toMatchObject([{ pending: true, refused: expect.stringContaining('these lines') }])
+    expect((await reviews.add(ref, 'd1', true)).drafts).toEqual([expect.not.objectContaining({ refused: expect.anything() })])
+    expect(fake.state.drafts).toMatchObject([{ position: { position_type: 'file' } }])
+  })
+
+  test('Offline: pending here, and in GitLab when the connection is back', async () => {
+    const { fake, reviews, now } = await opened([draft()])
+    faults(fake, offline())
+    await reviews.saveDraft(ref, general('d2', 'Offline.'))
+    expect(await reviews.add(ref, 'd2', false)).toMatchObject({ problem: { kind: 'offline' }, drafts: [{ id: 'd1' }, { id: 'd2', pending: true, here: true }] })
+    await reviews.saveDraft(ref, draft({ text: 'Changed offline' }))
+    expect((await reviews.add(ref, 'd1', false)).drafts[0]).toMatchObject({ here: true })
+    faults(fake, [])
+    expect((await now()).map((d) => d.here)).toEqual([undefined, undefined])
+    expect(fake.state.drafts.map((d) => d.note)).toEqual(['> Parcel 10\n\nChanged offline', 'Offline.'])
+  })
+  test('deleted offline: it does not come back', async () => {
+    const { fake, reviews, now } = await opened([draft()])
+    faults(fake, offline())
+    reviews.deleteDraft(ref, 'd1')
+    await reviews.refresh(ref).catch(() => {})
+    faults(fake, [])
+    expect(await now()).toEqual([])
+    expect(fake.state.drafts).toEqual([])
+  })
+  test('the answer on a new draft got lost: there is still one', async () => {
+    const { fake, reviews, now } = await opened([])
+    await reviews.saveDraft(ref, draft())
+    faults(fake, [{ method: 'POST', match: 'draft_notes', times: 1, act: 'lose' }])
+    expect(await reviews.add(ref, 'd1', false)).toMatchObject({ problem: { kind: 'offline' }, drafts: [{ here: true }] })
+    expect(await now()).toEqual([expect.not.objectContaining({ here: true })])
+    expect(fake.state.drafts).toHaveLength(1)
+  })
+  test('changed, deleted and made in GitLab itself', async () => {
+    const { fake, now } = await opened()
+    fake.change((s) => {
+      s.drafts[0].note = '> Parcel 10\n\nChanged in GitLab'
+      s.drafts[1] = { ...s.drafts[1], id: 77, note: 'Made in GitLab' }
+    })
+    expect(await now()).toMatchObject([{ id: 'd1', text: 'Changed in GitLab', quote: 'Parcel 10' }, { id: 'gitlab-77', kind: 'general', text: 'Made in GitLab', pending: true }])
+  })
+  test('pending comments come back on another computer, at their place', async () => {
+    const { fake } = await opened([draft()])
+    const { drafts } = await setup(fake).reviews.open(link)
+    expect(drafts).toMatchObject([{ kind: 'thread', path: 'docs/plan.md', start: 19, end: 19, side: 'new', pending: true, text: '> Parcel 10\n\nWhy?' }])
+    expect(fake.writes()).toHaveLength(1)
+  })
+  test('text from before there were pending comments stays here, and is not added by itself', async () => {
+    const { fake, store, now } = await opened([])
+    store.putDraft(keyOf(ref), draft())
+    expect(await now()).toEqual([draft()])
+    expect(fake.state.drafts).toEqual([])
+  })
+
+  test('Everything is sent', async () => {
+    const { fake, reviews } = await opened()
+    await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'Fine.\n/merge', state: 'draft' })
+    const before = await reviews.refresh(ref)
+    const done = await reviews.finish(ref, sha('head'), 'approve', seen(before.drafts), false)
+    expect(done).toMatchObject({ decided: true, refused: [], drafts: [], snapshot: { standing: { approved: true } } })
+    expect(bodies(fake)).toEqual(['> Parcel 10\n\nWhy?', 'All good.', 'Fine.\n\\/merge'])
+    expect(fake.writes().find((w) => w.path.endsWith('/approve'))?.body).toEqual({ sha: sha('head') })
+  })
+  test('Request changes and Comment', async () => {
+    const { fake, reviews } = await opened()
+    expect(await reviews.finish(ref, sha('head'), 'request', seen((await reviews.refresh(ref)).drafts), false)).toMatchObject({ decided: true, snapshot: { standing: { requested: true } } })
+    await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'One more thing.', state: 'draft' })
+    expect(await reviews.finish(ref, sha('head'), 'comment', [], false)).toMatchObject({ decided: true })
+    // A comment must not take back that the user asked for changes.
+    expect(fake.state.reviewers).toMatchObject([{ state: 'requested_changes' }])
+  })
+  test('only what the user sees in the list is sent', async () => {
+    const { fake, reviews } = await opened()
+    const list = seen((await reviews.refresh(ref)).drafts)
+    fake.change((s) => s.drafts.push({ ...s.drafts[1], id: 78, note: 'Not seen' }))
+    expect(await reviews.finish(ref, sha('head'), 'comment', list, false)).toMatchObject({ problem: { kind: 'other-list' }, drafts: [{}, {}, { text: 'Not seen' }] })
+    expect(bodies(fake)).toEqual([])
+    fake.change((s) => (s.version = '19.6.2'))
+    const old = setup(fake).reviews
+    const all = seen((await old.open(link)).drafts)
+    expect(await old.finish(ref, sha('head'), 'comment', all, false)).toMatchObject({ problem: { kind: 'not-allowed', message: expect.stringContaining('19.7') }, drafts: { length: 3 } })
+    expect(bodies(fake)).toEqual([])
+  })
+  test('New commit just before approving, and Comments with an old version', async () => {
+    const { fake, reviews } = await opened()
+    await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'Fine.', state: 'draft' })
+    const list = seen((await reviews.refresh(ref)).drafts)
+    fake.push('second', { ...files, 'src/a.ts': { old: 'a\n', new: 'c\n' } })
+    const done = await reviews.finish(ref, sha('head'), 'approve', list, false)
+    expect(done).toMatchObject({ decided: false, problem: { kind: 'newer' }, snapshot: { refs: { head: sha('second') } } })
+    expect(done.drafts.map((d) => d.id)).toEqual(['d1', 'd2', 'summary'])
+    expect(bodies(fake)).toEqual([])
+    expect(fake.state.approvals.by).toEqual([])
+  })
+  test('a commit that comes in between the comments and the approval: GitLab refuses the old commit', async () => {
+    const { fake, reviews } = await opened()
+    const list = seen((await reviews.refresh(ref)).drafts)
+    faults(fake, [{ method: 'POST', match: '/approve', times: 1, act: 409 }])
+    expect(await reviews.finish(ref, sha('head'), 'approve', list, false)).toMatchObject({ decided: false, drafts: [], problem: { kind: 'newer', message: expect.stringContaining('but your comments are') } })
+  })
+  test('One comment is refused, and the decision is Approve', async () => {
+    const { fake, reviews } = await opened()
+    await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'Fine.', state: 'draft' })
+    fake.change((s) => (s.refuse = 'Why'))
+    const list = seen((await reviews.refresh(ref)).drafts)
+    const first = await reviews.finish(ref, sha('head'), 'approve', list, false)
+    expect(first).toMatchObject({ total: 2, refused: ['d1'], decided: false, drafts: [{ id: 'd1', pending: true, refused: expect.stringContaining('no reason') }, { id: 'summary' }] })
+    expect(fake.state.approvals.by).toEqual([])
+    expect(bodies(fake)).toEqual(['All good.'])
+    const anyway = await reviews.finish(ref, sha('head'), 'approve', seen(first.drafts), true)
+    expect(anyway).toMatchObject({ decided: true, drafts: [{ id: 'd1', pending: true }], snapshot: { standing: { approved: true } } })
+    expect(bodies(fake)).toEqual(['All good.', 'Fine.'])
+    // Try again, when GitLab takes it.
+    fake.change((s) => (s.refuse = undefined))
+    expect(await reviews.finish(ref, sha('head'), 'comment', seen(anyway.drafts), false)).toMatchObject({ decided: true, drafts: [] })
+  })
+  test('Answer from GitLab is missing: cairn looks first, and nothing is sent twice', async () => {
+    for (const match of ['bulk_publish', '/approve', '/notes']) {
+      const { fake, reviews } = await opened()
+      await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'Fine.', state: 'draft' })
+      const list = seen((await reviews.refresh(ref)).drafts)
+      faults(fake, [{ method: 'POST', match, times: 1, act: 'lose' }])
+      expect(await reviews.finish(ref, sha('head'), 'approve', list, false), match).toMatchObject({ decided: true, drafts: [] })
+      expect(bodies(fake), match).toEqual(['> Parcel 10\n\nWhy?', 'All good.', 'Fine.'])
+      expect(fake.state.approvals.by).toHaveLength(1)
+    }
+  })
+  test('the connection stops while sending, and cairn closes: nothing is lost or sent twice', async () => {
+    const { fake, folder, reviews } = await opened()
+    await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'Fine.', state: 'draft' })
+    const list = seen((await reviews.refresh(ref)).drafts)
+    faults(fake, [{ method: 'POST', match: 'bulk_publish', times: 1, act: 'cut' }])
+    expect(await reviews.finish(ref, sha('head'), 'approve', list, false)).toMatchObject({ decided: false, problem: { kind: 'unknown-result' }, drafts: [{ id: 'd1' }, { id: 'd2' }, { id: 'summary' }] })
+    const again = setup(fake, folder).reviews
+    expect((await again.open(link)).drafts).toHaveLength(3)
+    fake.change((s) => (s.cut = false))
+    expect((await again.refresh(ref)).drafts.map((d) => d.id)).toEqual(['summary'])
+    expect(await again.finish(ref, sha('head'), 'approve', [], false)).toMatchObject({ decided: true, drafts: [] })
+    expect(bodies(fake)).toEqual(['> Parcel 10\n\nWhy?', 'All good.', 'Fine.'])
+  })
+  test('nothing arrived: everything is still pending', async () => {
+    const { fake, reviews } = await opened()
+    const list = seen((await reviews.refresh(ref)).drafts)
+    faults(fake, [{ method: 'POST', match: 'bulk_publish', times: 1, act: 'drop' }])
+    expect(await reviews.finish(ref, sha('head'), 'approve', list, false)).toMatchObject({ decided: false, problem: { kind: 'unknown-result' }, drafts: [{ pending: true }, { pending: true }] })
+    expect(fake.state.approvals.by).toEqual([])
+  })
+  test('Pending answer: it waits, and does not open a resolved thread again', async () => {
+    const fake = createFake(files)
+    fake.change((s) => s.discussions.push(discussion(people.sam, 'Hello', fake.position('docs/plan.md', { new_line: 19 }))))
+    const id = fake.state.discussions[0].id
+    const { reviews } = await opened([{ id: 'r1', kind: 'reply', threadId: id, text: 'Yes.', state: 'draft' }], fake)
+    expect(bodies(fake)).toEqual(['Hello'])
+    await reviews.resolve(ref, id, true)
+    const { drafts } = await reviews.refresh(ref)
+    expect(fake.state.drafts).toMatchObject([{ resolve_discussion: true }])
+    const { snapshot } = await reviews.finish(ref, sha('head'), 'comment', seen(drafts), false)
+    expect(snapshot.threads).toMatchObject([{ resolved: true, notes: [{}, { body: 'Yes.' }] }])
+  })
+  test('Take back an approval', async () => {
+    const { fake, reviews } = await opened([])
+    await reviews.finish(ref, sha('head'), 'approve', [], false)
+    expect((await reviews.takeBack(ref)).snapshot.standing).toMatchObject({ approved: false })
+    expect(fake.state.approvals.by).toEqual([])
+    expect((await reviews.takeBack(ref)).snapshot.standing).toMatchObject({ approved: false })
+  })
+  test('GitLab does not let the user approve: that is not an expired login', async () => {
+    const { fake, reviews } = await opened([])
+    faults(fake, [{ method: 'POST', match: '/approve', times: 1, act: 401 }])
+    expect(await reviews.finish(ref, sha('head'), 'approve', [], false)).toMatchObject({ problem: { kind: 'not-allowed' } })
+  })
+  test('on GitLab Free the author can approve, and Request changes does not block', async () => {
+    const fake = createFake(files)
+    fake.change((s) => {
+      s.approvals = { rules: false, can: false, by: [] }
+      s.mr.author = s.me
+      s.mr.head_pipeline = { status: 'failed' }
+    })
+    expect((await setup(fake).reviews.open(link)).snapshot).toMatchObject({ pipeline: 'failed', standing: { mayApprove: true, blocks: false } })
+  })
+  test('a login that can only read: the comment stays here, with what is needed', async () => {
+    const { fake, reviews } = await opened([])
+    faults(fake, [{ method: 'POST', match: 'draft_notes', times: 9, act: 403 }])
+    await reviews.saveDraft(ref, draft())
+    expect(await reviews.add(ref, 'd1', false)).toMatchObject({ problem: { kind: 'not-allowed' }, drafts: [{ pending: true, here: true }] })
+  })
 })

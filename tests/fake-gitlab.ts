@@ -9,8 +9,8 @@ export type Fault = {
   method?: string
   match: string
   times: number
-  /** `lose`: do the work, but give no answer. `drop`: do nothing and give no answer. A number is an HTTP status. */
-  act: 'lose' | 'drop' | number
+  /** `cut`: as `lose`, and after that GitLab never answers again. `lose`: do the work, but give no answer. `drop`: do nothing and give no answer. A number is an HTTP status. */
+  act: 'lose' | 'drop' | 'cut' | number
 }
 export type State = {
   mr: any
@@ -20,9 +20,18 @@ export type State = {
   rest: Record<string, string>
   diffs: any[]
   discussions: any[]
+  /** The pending comments of the user. Nobody else gets them. */
+  drafts: any[]
+  /** GitLab refuses a draft with these words when it is published, and does not say why. */
+  refuse?: string
+  /** `rules` is false on GitLab Free. There `can` is always false for the author. */
+  approvals: { rules: boolean; can: boolean; by: any[] }
+  reviewers: { user: any; state: string }[]
+  version: string
   /** The ids of the commits, newest first. */
   commits: string[]
   faults: Fault[]
+  cut?: boolean
   pageSize: number
   delay: number
 }
@@ -92,7 +101,8 @@ export function createFake(files: Files, description = 'Why we do this.', rest: 
       iid: 12, project_id: project.id, title: 'Send failed parcels again', description, state: 'opened', draft: false, author: people.sam,
       source_branch: 'retry-parcels', target_branch: 'main', web_url: link, created_at: '2026-01-05T09:00:00Z',
     },
-    texts: {}, rest, diffs: [], discussions: [], commits: [], faults: [], pageSize: 100, delay: 0,
+    texts: {}, rest, diffs: [], discussions: [], drafts: [], approvals: { rules: true, can: true, by: [] }, reviewers: [], version: '19.8.0-pre',
+    commits: [], faults: [], pageSize: 100, delay: 0,
   }
   version(state, 'head', files)
   write(folder, state)
@@ -149,7 +159,9 @@ function validLine(state: State, p: any): boolean {
 export function handle(folder: string, method: string, path: string, body?: any): Answer {
   appendFileSync(join(folder, 'log'), JSON.stringify({ method, path, body }) + '\n')
   const state = read(folder)
+  if (state.cut) return
   let lose = false
+  let cut = false
   for (const [i, fault] of state.faults.entries()) {
     if ((fault.method ?? 'GET') !== method || !path.includes(fault.match)) continue
     for (let n = 0; n < fault.times; n++) {
@@ -159,12 +171,13 @@ export function handle(folder: string, method: string, path: string, body?: any)
         continue
       }
       if (fault.act === 'drop') return
-      if (fault.act === 'lose') lose = true
+      if (fault.act === 'lose' || fault.act === 'cut') [lose, cut] = [true, fault.act === 'cut']
       else return { status: fault.act, headers: { 'Retry-After': '1' }, body: '{"message":"invented fault"}' }
       break
     }
   }
   const answer = work(folder, state, method, path, body)
+  if (cut) write(folder, { ...read(folder), cut: true })
   return lose ? undefined : answer
 }
 
@@ -174,6 +187,7 @@ function work(folder: string, state: State, method: string, path: string, body: 
   const url = new URL(path, 'https://x/')
   const parts = url.pathname.slice(1).split('/').map(decodeURIComponent)
   if (path === 'user') return json(state.me)
+  if (path === 'version') return json({ version: state.version })
   if (parts[0] !== 'projects' || ![project.path, String(project.id)].includes(parts[1])) return json({ message: '404 Project Not Found' }, 404)
   if (!['GET', 'HEAD'].includes(method) && parts[1] !== String(project.id)) return json({ message: 'a write must use the number of the project' }, 500)
   const list = (items: unknown[]) => {
@@ -201,6 +215,9 @@ function work(folder: string, state: State, method: string, path: string, body: 
     if (!rest.length) return json(state.mr)
     if (rest[0] === 'diffs') return list(state.diffs)
     if (rest[0] === 'discussions') return list(state.discussions)
+    if (rest[0] === 'draft_notes') return draftNotes(folder, state, 'GET', [], undefined, () => undefined)
+    if (rest[0] === 'reviewers') return list(state.reviewers)
+    if (rest[0] === 'approvals') return json(approvals(state))
     if (rest[0] === 'commits') return list(state.commits.map((id) => ({ id })))
     return json({ message: '404' }, 404)
   }
@@ -211,7 +228,22 @@ function work(folder: string, state: State, method: string, path: string, body: 
   }
   // Number notes like GitLab: always higher than before.
   const next = Math.max(5000, ...state.discussions.flatMap((d) => d.notes.map((n: any) => n.id))) + 1
-  const note = (more: object) => ({ id: next, body: body.body.trim(), author: state.me, created_at: new Date().toISOString(), system: false, resolvable: false, resolved: false, ...more })
+  const note = (more: object) => ({ id: next, body: (body?.body ?? '').trim(), author: state.me, created_at: new Date().toISOString(), system: false, resolvable: false, resolved: false, ...more })
+  if (rest[0] === 'draft_notes') return draftNotes(folder, state, method, rest.slice(1), body, note)
+  if (rest[0] === 'approve' || rest[0] === 'unapprove') {
+    const { by } = state.approvals
+    const mine = by.some((u) => u.id === state.me.id)
+    if (rest[0] === 'unapprove') {
+      if (!mine) return json({ message: '404 Not Found' }, 404)
+      state.approvals.by = by.filter((u) => u.id !== state.me.id)
+    } else {
+      if (body?.sha && body.sha !== state.mr.diff_refs.head_sha) return json({ message: `SHA does not match HEAD of source branch: ${state.mr.diff_refs.head_sha}` }, 409)
+      if (mine || (state.approvals.rules && !state.approvals.can)) return json({ message: '401 Unauthorized' }, 401)
+      by.push(state.me)
+    }
+    write(folder, state)
+    return json(approvals(state), 201)
+  }
   if (method === 'POST' && rest[0] === 'notes') {
     const n = note({})
     state.discussions.push({ id: sha(`discussion ${next}`), individual_note: true, notes: [n] })
@@ -237,4 +269,54 @@ function work(folder: string, state: State, method: string, path: string, body: 
   for (const n of d.notes) if (n.resolvable) Object.assign(n, { resolved: body.resolved, resolved_by: body.resolved ? state.me : null })
   write(folder, state)
   return json(d)
+}
+
+const approvals = ({ approvals: { rules, can, by }, me }: State) => {
+  const mine = by.some((u) => u.id === me.id)
+  return { approved: true, user_has_approved: mine, user_can_approve: rules && can && !mine, merge_request_approvers_available: rules, has_approval_rules: rules, approved_by: by.map((user) => ({ user })) }
+}
+
+/** Drafts as GitLab has them: almost every place is accepted, and only publishing it can fail. */
+function draftNotes(folder: string, state: State, method: string, rest: string[], body: any, note: (more: object) => any): Answer {
+  const place = (d: any) => d.position?.new_path || d.position?.old_path
+  const knows = (d: any) => !!place(d) && d.position.position_type === 'text' && (d.position.head_sha !== state.mr.diff_refs.head_sha ? !!state.texts[d.position.head_sha] : validLine(state, d.position))
+  const shown = (d: any) => ({ ...d, line_code: knows(d) ? 'abc_1_1' : null })
+  if (method === 'GET') return json(state.drafts.map(shown))
+  const done = (answer: Answer) => (write(folder, state), answer)
+  const publish = (d: any) => {
+    if (!d.note.trim() || (state.refuse && d.note.includes(state.refuse)) || (place(d) && d.position.position_type === 'text' && !knows(d))) return false
+    const n = { ...note({ resolvable: true, ...(place(d) && { position: d.position }) }), id: Math.max(5000, ...state.discussions.flatMap((x) => x.notes.map((y: any) => y.id))) + 1, body: d.note.replace(/\r\n/g, '\n').trimEnd() }
+    const thread = state.discussions.find((x) => x.id === d.discussion_id)
+    if (thread) {
+      thread.notes.push(n)
+      for (const x of thread.notes) if (x.resolvable) x.resolved = d.resolve_discussion
+    } else state.discussions.push({ id: sha(`discussion ${n.id}`), individual_note: false, notes: [n] })
+    state.drafts = state.drafts.filter((x) => x.id !== d.id)
+    return true
+  }
+  if (method === 'POST' && rest[0] === 'bulk_publish') {
+    if (!Array.isArray(body.ids)) return json({ message: 'a test must never publish everything' }, 500)
+    for (const d of [...state.drafts]) if (body.ids.includes(d.id)) publish(d)
+    if (body.reviewer_state === 'requested_changes') state.approvals.by = state.approvals.by.filter((u) => u.id !== state.me.id)
+    if (body.reviewer_state) state.reviewers = [...state.reviewers.filter((x) => x.user.id !== state.me.id), { user: state.me, state: body.reviewer_state }]
+    return done({ status: 204, body: '' })
+  }
+  if (method === 'POST') {
+    if (body.in_reply_to_discussion_id && !state.discussions.some((x) => x.id === body.in_reply_to_discussion_id)) return json({ message: { base: ['Thread to reply to cannot be found'] } }, 400)
+    const d = {
+      id: 90000 + Number(process.hrtime.bigint() % 1_000_000_000n), author_id: state.me.id, note: body.note, resolve_discussion: body.resolve_discussion === true, discussion_id: body.in_reply_to_discussion_id ?? null,
+      position: body.position ? { old_line: null, new_line: null, ...body.position } : { position_type: 'text', new_path: null, old_path: null, head_sha: null },
+    }
+    state.drafts.push(d)
+    return done(json(shown(d), 201))
+  }
+  const d = state.drafts.find((x) => String(x.id) === rest[0])
+  if (!d) return json({ message: '404 Not found' }, 404)
+  if (method === 'DELETE') {
+    state.drafts = state.drafts.filter((x) => x !== d)
+    return done({ status: 204, body: '' })
+  }
+  if (rest[1] === 'publish') return publish(d) ? done({ status: 204, body: '' }) : json({ message: '500 Internal Server Error' }, 500)
+  d.note = body.note
+  return done(json(shown(d)))
 }

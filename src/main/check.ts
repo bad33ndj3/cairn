@@ -1,4 +1,4 @@
-import type { Draft, MrRef, Progress, ReadingPlace, Side } from '../shared/types'
+import type { Decision, Draft, MrRef, Progress, ReadingPlace, Seen, Side } from '../shared/types'
 
 /** Checks everything that a screen sends. A screen shows text of others, so it is not trusted. */
 
@@ -23,12 +23,17 @@ export function ref(value: unknown): MrRef {
 export function draft(value: unknown): Draft {
   const d = object(value)
   const own = { id: id(d.id), text: text(d.text, 1_000_000), state: 'draft' as const }
-  if (d.kind === 'general') return { ...own, kind: 'general' }
+  if (d.kind === 'general' || d.kind === 'summary') return { ...own, kind: d.kind }
   if (d.kind === 'reply') return { ...own, kind: 'reply', threadId: id(d.threadId) }
   if (d.kind !== 'thread') return bad()
-  const start = whole(d.start, 1)
+  // 0 is the whole file.
+  const start = whole(d.start)
   return { ...own, kind: 'thread', path: text(d.path), side: side(d.side), start, end: whole(d.end, start), head: id(d.head), quote: text(d.quote ?? '', 1_000_000) }
 }
+
+export const decision = (value: unknown): Decision => (value === 'comment' || value === 'approve' || value === 'request' ? value : bad())
+export const seen = (value: unknown): Seen[] =>
+  Array.isArray(value) && value.length <= 1000 ? value.map((v) => ({ id: id(object(v).id), text: text(object(v).text, 1_000_000) })) : bad()
 
 function place(value: unknown): ReadingPlace {
   const p = object(value)
