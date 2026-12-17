@@ -4,12 +4,13 @@ import { isMarkdown, isOpenSpec, pathOf, shortName } from '../shared/order'
 import { readingOrder, type OrderedFile } from '../shared/reading-order'
 import { isOpen, keepPlaces, threadsByFile } from '../shared/threads'
 import { nextUnread, viewState } from '../shared/viewed'
-import type { ChangedFile, Draft, Mark, Problem, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Snapshot } from '../shared/types'
+import type { ChangedFile, Draft, Mark, Finished, Problem, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Snapshot } from '../shared/types'
 import { Conversation } from './Conversation'
+import { Finish } from './Finish'
 import { MarkdownFile } from './MarkdownFile'
 import { createFind } from './paths'
 import { LevelLabel, OrderCard, OrderProblems, OutdatedOrder } from './ReadingOrder'
-import { ReviewContext, when, type ReviewActions } from './review-context'
+import { ReviewContext, when, type Editing, type ReviewActions, type Card } from './review-context'
 import { Help } from './Start'
 
 // The diff library is large. It loads when the first code file opens, so a page of text never waits for it.
@@ -17,7 +18,7 @@ const CodeFile = lazy(() => import('./CodeFile'))
 
 /** A page the user came from, and where they were on it. */
 type Visit = { path?: string; place?: ReadingPlace; scroll: number }
-type Open = { path?: string; thread?: string; heading?: string; back?: Visit; visit: number }
+type Open = { path?: string; target?: Card; heading?: string; back?: Visit; visit: number }
 
 const statusNames: Record<string, string> = { opened: 'Open', merged: 'Merged', closed: 'Closed', locked: 'Locked' }
 
@@ -33,11 +34,14 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
   const texts = useRef(new Map(first.drafts.map((d) => [d.id, d.text])))
   const saves = useRef(new Map<string, Promise<Problem | undefined>>())
   const focus = useRef<string>(undefined)
+  const [editing, setEditing] = useState<Editing>()
+  /** The last review is sent. */
+  const [done, setDone] = useState(false)
 
   const start = useMemo(() => {
     const thread = snapshot.threads.find((t) => t.notes.some((n) => n.id === first.note))
     const of = thread && [...threadsByFile([thread], snapshot.files).byFile.keys()][0]
-    if (thread) return { path: of, thread: thread.id }
+    if (thread) return { path: of, target: { thread: thread.id } }
     return { path: first.progress.unchanged || snapshot.files.some((f) => pathOf(f) === first.progress.path) ? first.progress.path : undefined }
   }, [])
   const [page, setPage] = useState<Open>({ ...start, visit: 0 })
@@ -82,9 +86,9 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     save()
     setPage((now) => ({ ...next, visit: now.visit + 1 }))
   }
-  const openPage = useCallback((path: string | undefined, thread?: string) => {
+  const openPage = useCallback((path: string | undefined, target?: Card) => {
     setTrail([])
-    show({ path, thread })
+    show({ path, target })
   }, [])
   const main = useRef<HTMLElement>(null)
   const pageNow = useRef(page)
@@ -122,13 +126,25 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
       setNewer(latest)
     }
   }
-  /** The main process knows which texts arrived. The words on screen can be newer, so they stay. */
-  const takeDrafts = (stored: Draft[], sent?: string) =>
-    setDrafts((now) => now.flatMap((d) => {
-      const s = stored.find((x) => x.id === d.id)
-      if (s) return [{ ...d, state: s.state }]
-      return d.id === sent || d.state === 'sending' ? [] : [d]
-    }))
+  const removed = useRef(new Set<string>())
+  const editingNow = useRef(editing)
+  editingNow.current = editing
+  /**
+   * The main process knows which texts arrived, and what is pending now, also in GitLab.
+   * The words in a field can be newer, so they stay.
+   */
+  const takeDrafts = (all: Draft[], sent?: string) => {
+    const stored = all.filter((d) => !removed.current.has(d.id))
+    for (const s of stored) if (s.pending && s.id !== editingNow.current?.id) texts.current.set(s.id, s.text)
+    setDrafts((now) => [
+      ...now.flatMap((d) => {
+        const s = stored.find((x) => x.id === d.id)
+        if (s) return [s.pending || d.pending ? s : { ...d, state: s.state }]
+        return d.id === sent || d.state === 'sending' || d.pending ? [] : [d]
+      }),
+      ...stored.filter((s) => s.pending && !now.some((d) => d.id === s.id)),
+    ])
+  }
 
   const lastLook = useRef(Date.now())
   const refresh = async () => {
@@ -146,11 +162,17 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
   again.current = refresh
   useEffect(() => {
     const look = () => Date.now() - lastLook.current > 60_000 && again.current()
+    const online = () => void again.current()
     addEventListener('focus', look)
-    return () => removeEventListener('focus', look)
+    addEventListener('online', online)
+    return () => {
+      removeEventListener('focus', look)
+      removeEventListener('online', online)
+    }
   }, [])
 
   const remove = (id: string) => {
+    removed.current.add(id)
     setDrafts((now) => now.filter((d) => d.id !== id))
     texts.current.delete(id)
     const before = saves.current.get(id)
@@ -191,18 +213,18 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     openPage,
     words: (id) => texts.current.get(id) ?? '',
     begin(next) {
-      const same = list.current.find((d) => d.kind === next.kind && d.threadId === next.threadId && d.path === next.path && d.side === next.side && d.start === next.start && d.end === next.end && d.head === next.head && (next.quote ?? '') === (d.quote ?? ''))
+      const same = list.current.find((d) => !d.pending && d.kind === next.kind && d.threadId === next.threadId && d.path === next.path && d.side === next.side && d.start === next.start && d.end === next.end && d.head === next.head && (next.quote ?? '') === (d.quote ?? ''))
       const id = same?.id ?? crypto.randomUUID()
       focus.current = id
       // A field without words goes away when the user starts somewhere else.
-      const empty = list.current.filter((d) => d.id !== id && d.kind === 'thread' && !texts.current.get(d.id)?.trim())
+      const empty = list.current.filter((d) => d.id !== id && !d.pending && d.kind === 'thread' && !texts.current.get(d.id)?.trim())
       empty.forEach((d) => remove(d.id))
       if (!same) texts.current.set(id, '')
       setDrafts((now) => (same ? [...now] : [...now, { ...next, id, text: '', state: 'draft' }]))
     },
     write(id, words, more) {
       texts.current.set(id, words)
-      const draft = { ...list.current.find((d) => d.id === id)!, ...more, text: words }
+      const draft: Draft = { ...(list.current.find((d) => d.id === id) ?? { id, kind: 'summary', state: 'draft' }), ...more, text: words }
       // A draft that waits for an answer stays as it is. The main process decides.
       const result = window.cairn.saveDraft(ref, draft).then((a) => (a.ok ? undefined : a.problem), () => ({ kind: 'other' as const, message: 'cairn could not save it.' }))
       saves.current.set(id, result)
@@ -223,6 +245,49 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
       if (answer.problem.kind === 'sign-in') setStale(answer.problem)
       if (answer.problem.kind === 'unknown-result') setDrafts((now) => now.map((d) => (d.id === id ? { ...d, state: 'sending' } : d)))
       return answer.problem
+    },
+    async add(id, asFile) {
+      const notSaved = await saves.current.get(id)
+      if (notSaved) return notSaved
+      const answer = await window.cairn.add(ref, id, asFile)
+      if (!answer.ok) return answer.problem
+      const { snapshot, drafts, problem } = answer.value
+      const added = drafts.find((d) => d.id === id)
+      setSaid(added?.here ? 'Your comment is pending. It is only on this computer.' : 'Your comment is pending.')
+      if (editingNow.current?.id === id) {
+        focus.current = `${editingNow.current.inList ? 'list' : 'page'} card ${id}`
+        setEditing((editingNow.current = undefined))
+      }
+      take(snapshot)
+      takeDrafts(drafts)
+      // The card itself says what is wrong with this comment. The rest is about the connection.
+      if (problem && added?.here && !added.refused) setStale(problem)
+    },
+    editing,
+    edit(next) {
+      // GitLab gets the words of the one that was open.
+      if (editing && editing.id !== next.id && texts.current.get(editing.id)?.trim()) void actions.add(editing.id, list.current.find((d) => d.id === editing.id)?.asFile === true)
+      focus.current = next.inList ? `list ${next.id}` : next.id
+      setEditing((editingNow.current = next))
+    },
+    async finish(decision, anyway) {
+      const notSaved = (await Promise.all(saves.current.values())).find(Boolean)
+      if (notSaved) return { ok: false, problem: notSaved }
+      setDone(false)
+      const seen = list.current.filter((d) => d.pending).map((d) => ({ id: d.id, text: texts.current.get(d.id) ?? d.text }))
+      const answer: Result<Finished> = await window.cairn.finish(ref, shown.current.refs.head, decision, seen, anyway)
+      if (!answer.ok) {
+        if (answer.problem.kind === 'sign-in') setStale(answer.problem)
+        return answer
+      }
+      const { snapshot, drafts, decided, problem } = answer.value
+      setEditing((editingNow.current = undefined))
+      take(snapshot)
+      takeDrafts(drafts, 'summary')
+      if (problem?.kind === 'sign-in') setStale(problem)
+      setDone(decided)
+      if (decided) texts.current.delete('summary')
+      return answer
     },
     async resolve(thread, resolved) {
       const answer = await window.cairn.resolve(ref, thread.id, resolved)
@@ -285,6 +350,27 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     addEventListener('keydown', listen)
     return () => removeEventListener('keydown', listen)
   }, [])
+  const showNewer = () => {
+    if (!newer) return
+    if (timer.current) save()
+    setSnapshot(newer)
+    setNewer(undefined)
+    setPage((now) => ({ ...now, back: undefined }))
+    if (listed && !newer.files.some((f) => pathOf(f) === page.path)) openPage(undefined)
+  }
+  const pending = drafts.filter((d) => d.pending).length
+  const { standing } = snapshot
+  const decided = standing?.approved ? 'approved this' : standing?.requested ? 'requested changes' : done && 'sent your comments'
+  const [takingBack, setTakingBack] = useState(false)
+  const takeBack = async () => {
+    setTakingBack(true)
+    const answer = await window.cairn.takeBack(ref)
+    setTakingBack(false)
+    if (!answer.ok) return setStale(answer.problem)
+    setSaid('Your approval is taken back.')
+    take(answer.value.snapshot)
+    takeDrafts(answer.value.drafts)
+  }
   const entry = listed && order.files.find((f) => f.file === listed)
   const before = trail[trail.length - 1]
   const bar = file && (
@@ -313,7 +399,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     const path = pathOf(f)
     const { name, folder } = shortName(path)
     const threads = count(path)
-    const unsent = drafts.some((d) => (d.path === path || homes.byFile.get(path)?.some((t) => t.id === d.threadId)) && texts.current.get(d.id)?.trim())
+    const own = drafts.filter((d) => (d.path === path || homes.byFile.get(path)?.some((t) => t.id === d.threadId)) && texts.current.get(d.id)?.trim())
     const seen = state(path)
     return (
       <li key={path}>
@@ -326,7 +412,8 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
             <span className="name cut">{name}</span>
             <span className="file-about">{f.kind !== 'changed' && <span className="kind">{f.kind} ·</span>}<span className="cut folder">{folder || 'top folder'}</span>{threads > 0 && <Count n={threads} />}</span>
             {seen === 'changed' && <span className="file-changed">Changed since you viewed it</span>}
-            {unsent && <span className="file-changed" title="You have text here that is not sent">Not sent</span>}
+            {own.some((d) => d.pending) && <span className="file-changed" title="A comment here waits for your review">Pending</span>}
+            {own.some((d) => !d.pending) && <span className="file-changed" title="You have text here that is not sent">Not sent</span>}
           </span>
           {level && <LevelLabel level={level} />}
         </button>
@@ -353,24 +440,23 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
           <p className="about">
             <span className={`status ${snapshot.state}`}>{snapshot.draft && snapshot.state === 'opened' ? 'Draft' : (statusNames[snapshot.state] ?? snapshot.state)}</span>
             <span><strong>{snapshot.author.name}</strong> wants to merge <code>{snapshot.sourceBranch}</code> into <code>{snapshot.targetBranch}</code></span>
+            <span className="space" />
+            {decided && <span className="decided" role="status">{standing?.approved && <Tick />}<strong>You</strong> {decided}</span>}
+            {snapshot.standing?.approved && <button className="btn-small" disabled={takingBack} onClick={takeBack}>Take back approval</button>}
+            <button className="btn-primary finish-button" popoverTarget="finish">Finish review{pending ? ` · ${pending}` : ''}</button>
           </p>
           <nav className="tabs" aria-label="Parts of this merge request">
             <button className="tab" aria-current={!file ? 'page' : undefined} onClick={() => openPage(undefined)}>Conversation{open ? ` · ${open} open` : ''}</button>
             <button className="tab" aria-current={file ? 'page' : undefined} disabled={!files.length} onClick={() => !file && openPage(pathOf(files[0]))}>Files {files.length}</button>
           </nav>
         </header>
+        <Finish total={files.length} viewed={numberOfViewed} onNewer={showNewer} />
         {newer && (
           <div className="banner" role="status">
             <p>There is a newer version of this merge request. You still read the version you opened. Text you did not send stays.</p>
             <button
               className="btn"
-              onClick={() => {
-                if (timer.current) save()
-                setSnapshot(newer)
-                setNewer(undefined)
-                setPage((now) => ({ ...now, back: undefined }))
-                if (listed && !newer.files.some((f) => pathOf(f) === page.path)) openPage(undefined)
-              }}
+              onClick={showNewer}
             >
               Show the newer version
             </button>
@@ -379,7 +465,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
         {stale && (
           ['no-login', 'not-installed', 'sign-in'].includes(stale.kind) ? <Help problem={stale} again={refresh} /> : (
             <div className="banner banner-danger" role="alert">
-              <p>{stale.message} You read the version of {when(snapshot.fetched)}.</p>
+              <p>{stale.message} You read the version of {when(snapshot.fetched)}.{pending > 0 && ' Your pending comments are kept on this computer.'}</p>
               <button className="btn" onClick={refresh}>Try again</button>
             </div>
           )
@@ -400,8 +486,8 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
           </nav>
           <main ref={main}>
             {!file ? (
-              <Conversation key={snapshot.refs.head} homes={homes} files={files} target={page.thread}>
-                <OrderCard order={order} viewed={numberOfViewed} next={goOn} openThreads={open} complete={!snapshot.filesMissing} />
+              <Conversation key={snapshot.refs.head} homes={homes} files={files} target={page.target}>
+                <OrderCard order={order} viewed={numberOfViewed} next={goOn} openThreads={open} pending={pending} complete={!snapshot.filesMissing} />
               </Conversation>
             ) : !listed || isMarkdown(pathOf(file)) ? (
               <MarkdownFile
@@ -409,8 +495,8 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
                 file={file}
                 unchanged={!listed}
                 bar={bar}
-                place={page.back ? page.back.place : page.heading || page.thread ? undefined : progress.current.places[pathOf(file)]}
-                thread={page.thread}
+                place={page.back ? page.back.place : page.heading || page.target ? undefined : progress.current.places[pathOf(file)]}
+                target={page.target}
                 heading={page.heading}
                 onPlace={saveSoon}
               />
@@ -420,9 +506,9 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
                   key={`${snapshot.refs.head} ${snapshot.refs.base} ${pathOf(file)} ${page.visit}`}
                   file={file}
                   bar={bar}
-                  place={page.back ? page.back.place : page.thread ? undefined : progress.current.places[pathOf(file)]}
+                  place={page.back ? page.back.place : page.target ? undefined : progress.current.places[pathOf(file)]}
                   scroll={page.back?.scroll}
-                  thread={page.thread}
+                  target={page.target}
                   onPlace={saveSoon}
                 />
               </Suspense>
@@ -467,7 +553,8 @@ const Keys = () => (
       <dt><kbd>b</kbd></dt><dd>Back to the page you came from</dd>
       <dt><kbd>Tab</kbd></dt><dd>From a block or line to its comments</dd>
       <dt><kbd>o</kbd></dt><dd>Show or hide all old text of a document</dd>
-      <dt><kbd>Cmd</kbd> <kbd>Enter</kbd></dt><dd>Send the comment</dd>
+      <dt><kbd>Cmd</kbd> <kbd>Enter</kbd></dt><dd>Add the comment to your review</dd>
+      <dt><kbd>Cmd</kbd> <kbd>Shift</kbd> <kbd>Enter</kbd></dt><dd>Send this one comment now</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close the field. Your text stays.</dd>
     </dl>
   </div>

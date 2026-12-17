@@ -45,7 +45,7 @@ const number = (page: Page, side: 'old' | 'new', n: number) =>
   page.locator(`[data-${side === 'old' ? 'deletions' : 'additions'}] [data-column-number="${n}"], [data-unified] [data-column-number="${n}"]${side === 'old' ? '[data-line-type="change-deletion"]' : ':not([data-line-type="change-deletion"])'}`)
 const top = (page: Page, side: 'old' | 'new', n: number) => line(page, side, n).evaluate((e) => e.getBoundingClientRect().top)
 const field = (page: Page) => page.getByRole('textbox', { name: /Comment on/ })
-const send = (page: Page) => page.getByRole('button', { name: 'Send', exact: true }).click()
+const send = (page: Page) => page.getByRole('button', { name: 'Send now', exact: true }).click()
 const marked = (page: Page) => page.locator('[data-column-number][data-noted]').evaluateAll((all) => all.map((e) => `${e.closest('[data-deletions]') || (e as HTMLElement).dataset.lineType === 'change-deletion' ? 'old' : 'new'} ${(e as HTMLElement).dataset.columnNumber}`))
 const range = (from: number, to: number, side = 'new') => Array.from({ length: to - from + 1 }, (_, i) => `${side} ${from + i}`)
 /** The last position that went to GitLab, without the parts that never change. */
@@ -296,16 +296,17 @@ test.describe('write on code', () => {
     expect(fake.writes().length).toBe(1)
   })
 
-  test('Empty text: there is nothing to send', async () => {
+  test('Empty text: there is nothing to add or send', async () => {
     const fake = createFake(files)
     const { page } = await launch(fake)
     await open(page)
     await number(page, 'new', 34).click()
-    const button = page.getByRole('button', { name: 'Send', exact: true })
-    await expect(button).toBeDisabled()
+    const buttons = ['Add to review', 'Send now'].map((name) => page.getByRole('button', { name, exact: true }))
+    for (const button of buttons) await expect(button).toBeDisabled()
     await page.keyboard.type('   ')
-    await expect(button).toBeDisabled()
+    for (const button of buttons) await expect(button).toBeDisabled()
     await page.keyboard.press('Meta+Enter')
+    await page.keyboard.press('Meta+Shift+Enter')
     await page.waitForTimeout(300)
     expect(fake.writes()).toEqual([])
   })
@@ -319,7 +320,7 @@ test.describe('write on code', () => {
     await page.keyboard.press('c')
     await expect(page.getByText('New thread on old line 38')).toBeVisible()
     await page.keyboard.type('Why is this gone?')
-    await page.keyboard.press('Meta+Enter')
+    await page.keyboard.press('Meta+Shift+Enter')
     await expect(page.locator('.code-notes[data-at="old:38"] .thread')).toContainText('Why is this gone?')
     expect(sent(fake)).toMatchObject({ old: 38, new: null })
   })
@@ -413,7 +414,7 @@ test.describe('write on code', () => {
     await page.keyboard.press('c')
     await expect(page.getByText('New thread on lines 40 to 43')).toBeVisible()
     await page.keyboard.type('From the keyboard')
-    await page.keyboard.press('Control+Enter')
+    await page.keyboard.press('Control+Shift+Enter')
     await expect(page.locator('.code-notes[data-at="new:43"] .thread')).toContainText('Lines 40 to 43')
     expect(sent(fake)).toEqual({ old: null, new: 43, range: [[42, 40], [null, 43]], type: 'text' })
     // An empty field goes away with Escape, and the line has the focus again.

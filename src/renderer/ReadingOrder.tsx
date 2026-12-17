@@ -101,12 +101,14 @@ export function OrderProblems({ order }: { order: ReadingOrder }) {
 }
 
 /** In the conversation: what there is to read, how far the user is, and where to go on. */
-export function OrderCard({ order, viewed, next, openThreads, complete }: {
+export function OrderCard({ order, viewed, next, openThreads, pending, complete }: {
   order: ReadingOrder
   viewed: number
   /** The path to go on with. */
   next?: string
   openThreads: number
+  /** Comments that wait for the rest of the review. */
+  pending: number
   /** GitLab gave every file. */
   complete: boolean
 }) {
@@ -130,10 +132,14 @@ export function OrderCard({ order, viewed, next, openThreads, complete }: {
       {file ? (
         <button className="btn-primary" title={next} onClick={() => openPage(next)}>{viewed || file.number > 1 ? 'Continue at' : 'Start with'} {file.number}. {shortName(next!).name}</button>
       ) : (
-        <p role="status">
-          {complete ? `You viewed all ${total} files.` : `You viewed the ${total} files that GitLab gave. The list is not complete.`}{' '}
-          {openThreads === 0 ? 'No thread is open.' : openThreads === 1 ? '1 thread is still open.' : `${openThreads} threads are still open.`}
-        </p>
+        <>
+          <p role="status">
+            {complete ? `You viewed all ${total} files.` : `You viewed the ${total} files that GitLab gave. The list is not complete.`}{' '}
+            {openThreads === 0 ? 'No thread is open.' : openThreads === 1 ? '1 thread is still open.' : `${openThreads} threads are still open.`}{' '}
+            {pending > 0 && `You have ${pending} pending ${pending === 1 ? 'comment' : 'comments'}.`}
+          </p>
+          <button className="btn-primary" popoverTarget="finish">Finish review</button>
+        </>
       )}
     </section>
   )

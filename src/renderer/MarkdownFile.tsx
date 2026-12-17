@@ -10,7 +10,7 @@ import type { ChangedFile, Draft, FileText, Problem, ReadingPlace, Side, Thread 
 import { PlaceKeeper } from './keeper'
 import { BlockText, Check, type TextContext } from './render'
 import { ReasonCard, TopReasons } from './ReadingOrder'
-import { lineName, useReview } from './review-context'
+import { lineName, selectorOf, useReview, type Card } from './review-context'
 import { boxAt, offsetIn, quoteAt } from './text'
 import { Composer, ThreadCard } from './Threads'
 
@@ -60,13 +60,13 @@ const reasons = {
   'old-text': 'On old text of this file. This page compares it with the current spec, so that text is not here',
 }
 
-export function MarkdownFile({ file, unchanged, place, thread, heading, bar, onPlace }: {
+export function MarkdownFile({ file, unchanged, place, target, heading, bar, onPlace }: {
   file: ChangedFile
   /** The merge request does not change this file. It is only there to read. */
   unchanged?: boolean
   place?: ReadingPlace
-  /** Go to this thread after opening. */
-  thread?: string
+  /** Go to this card after opening. */
+  target?: Card
   heading?: string
   bar: ReactNode
   onPlace(place: ReadingPlace): void
@@ -118,11 +118,11 @@ export function MarkdownFile({ file, unchanged, place, thread, heading, bar, onP
         <div className="doc empty"><p>cairn cannot show this kind of file. Open it in GitLab to see it.</p></div>
       </div>
     )
-  return <Sheet {...{ file, unchanged, reload: load, path, page, place, thread, heading, bar, onPlace }} />
+  return <Sheet {...{ file, unchanged, reload: load, path, page, place, target, heading, bar, onPlace }} />
 }
 
-function Sheet({ file, unchanged, reload, path, page, place, thread: target, heading, bar, onPlace }: {
-  file: ChangedFile; unchanged?: boolean; reload(): void; path: string; page: Page; place?: ReadingPlace; thread?: string; heading?: string; bar: ReactNode; onPlace(place: ReadingPlace): void
+function Sheet({ file, unchanged, reload, path, page, place, target, heading, bar, onPlace }: {
+  file: ChangedFile; unchanged?: boolean; reload(): void; path: string; page: Page; place?: ReadingPlace; target?: Card; heading?: string; bar: ReactNode; onPlace(place: ReadingPlace): void
 }) {
   const { snapshot, drafts, begin, text, order } = useReview()
   const { rows, source } = page
@@ -159,7 +159,7 @@ function Sheet({ file, unchanged, reload, path, page, place, thread: target, hea
     const lost: { draft: Draft; oldText: boolean }[] = []
     for (const d of drafts) {
       if (d.kind !== 'thread' || d.path !== path) continue
-      const p = placeAt(rows, head, source, { side: d.side!, start: d.start!, end: d.end!, head: d.head! })
+      const p = !d.start ? 'file' : placeAt(rows, head, source, { side: d.side!, start: d.start!, end: d.end!, head: d.head! })
       if (typeof p === 'string') lost.push({ draft: d, oldText: p === 'old-text' })
       else {
         at(p.rows[p.rows.length - 1]).drafts.push(d)
@@ -426,7 +426,7 @@ function Sheet({ file, unchanged, reload, path, page, place, thread: target, hea
     if (heading) goToHeading(heading)
   }, [heading])
   useEffect(() => {
-    const card = target && scroller.current!.querySelector<HTMLElement>(`[data-thread="${CSS.escape(target)}"]`)
+    const card = target && scroller.current!.querySelector<HTMLElement>(selectorOf(target))
     if (!card) return
     keeper.current?.userMoves()
     card.querySelector<HTMLElement>('.one-line[aria-expanded="false"]')?.click()
@@ -515,7 +515,7 @@ function Sheet({ file, unchanged, reload, path, page, place, thread: target, hea
       {(above.length > 0 || lost.length > 0) && (
         <section className="above" aria-label="Comments without a place in the text">
           <h2>Comments without a place in this text</h2>
-          {lost.map(({ draft: d, oldText }) => composer(d, oldText ? `You wrote this on old text of this file (${lineName(d.start!, d.end!)}). That text is not on this page.` : `The lines of this comment changed after you wrote it (${lineName(d.start!, d.end!)}). Your text is safe. GitLab will place it on the version you read then.`))}
+          {lost.map(({ draft: d, oldText }) => composer(d, !d.start ? undefined : oldText ? `You wrote this on old text of this file (${lineName(d.start!, d.end!)}). That text is not on this page.` : `The lines of this comment changed after you wrote it (${lineName(d.start!, d.end!)}). Your text is safe. GitLab will place it on the version you read then.`))}
           {above.map((p) => (
             <ThreadCard key={p.thread.id} thread={p.thread} where={`${reasons[p.top!]}${p.start ? ` (${p.side === 'old' ? 'old ' : ''}${lineName(p.start, p.end)})` : ''}`} />
           ))}

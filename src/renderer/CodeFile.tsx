@@ -7,7 +7,7 @@ import { linesNow, placeOnLines, threadsByFile, type Placed } from '../shared/th
 import type { ChangedFile, Draft, FileSizes, FileText, Problem, ReadingPlace, Side } from '../shared/types'
 import { CodeDiff, spotKey, type DiffHandle, type Layout, type Lines } from './CodeDiff'
 import { ReasonCard, TopReasons } from './ReadingOrder'
-import { lineName, useReview } from './review-context'
+import { lineName, selectorOf, useReview, type Card } from './review-context'
 import { Composer, ThreadCard } from './Threads'
 
 type Props = {
@@ -15,8 +15,8 @@ type Props = {
   place?: ReadingPlace
   /** How far the page was scrolled when the user left it. Only when the user goes back. */
   scroll?: number
-  /** Go to this thread after opening. */
-  thread?: string
+  /** Go to this card after opening. */
+  target?: Card
   bar: ReactNode
   onPlace(place: ReadingPlace): void
 }
@@ -25,13 +25,13 @@ const capital = (text: string) => text[0].toUpperCase() + text.slice(1)
 const linesText = (count: number) => `${count} ${count === 1 ? 'line' : 'lines'}`
 
 export default function CodeFile(props: Props) {
-  const { file, bar, thread } = props
+  const { file, bar, target } = props
   const { drafts, order } = useReview()
   const path = pathOf(file)
   const view = viewOf(file)
   const [chosen, setChosen] = useState(false)
-  // Text that is not sent yet, the thread the user asked for, and a place where the user was, are never behind a button.
-  const open = view === 'lines' || ((view === 'generated' || view === 'too-large') && (chosen || !!thread || !!props.place || drafts.some((d) => d.kind === 'thread' && d.path === path)))
+  // Text that is not sent yet, the card the user asked for, and a place where the user was, are never behind a button.
+  const open = view === 'lines' || ((view === 'generated' || view === 'too-large') && (chosen || !!target || !!props.place || drafts.some((d) => d.kind === 'thread' && d.path === path)))
   if (open) return <Loaded {...props} />
   return (
     <div className="page">
@@ -45,15 +45,17 @@ export default function CodeFile(props: Props) {
   )
 }
 
-/** All threads of a file that cairn does not show line by line. */
+/** All comments on a file that cairn does not show line by line. */
 function FileThreads({ file }: { file: ChangedFile }) {
-  const { snapshot } = useReview()
+  const { snapshot, drafts } = useReview()
   const threads = threadsByFile(snapshot.threads, snapshot.files).byFile.get(pathOf(file)) ?? []
-  if (!threads.length) return
+  const own = drafts.filter((d) => d.kind === 'thread' && d.path === pathOf(file))
+  if (!threads.length && !own.length) return
   return (
     <section className="above" aria-label="Comments on this file">
       <h2>Comments on this file</h2>
       {threads.map((t) => <ThreadCard key={t.id} thread={t} where={t.place!.start ? capital(`${t.place!.side === 'old' ? 'old ' : ''}${lineName(t.place!.start, t.place!.end)}`) : 'On the whole file'} />)}
+      {own.map((d) => <div className="card card-body" key={d.id}><Composer draft={d} label="Comment on the whole file" /></div>)}
     </section>
   )
 }
@@ -200,7 +202,7 @@ function useLayout() {
   return [wide ? preferred : narrow, choose] as const
 }
 
-function Sheet({ file, place, scroll, thread: target, bar, onPlace, source }: Props & { source: FileText }) {
+function Sheet({ file, place, scroll, target, bar, onPlace, source }: Props & { source: FileText }) {
   const { snapshot, drafts, begin, write, words, order } = useReview()
   const path = pathOf(file)
   const head = snapshot.refs.head
@@ -256,7 +258,7 @@ function Sheet({ file, place, scroll, thread: target, bar, onPlace, source }: Pr
     const lost: Draft[] = []
     for (const d of drafts) {
       if (d.kind !== 'thread' || d.path !== path) continue
-      const now = linesNow(head, source, { side: d.side!, start: d.start!, end: d.end!, head: d.head! })
+      const now = !d.start ? 'file' : linesNow(head, source, { side: d.side!, start: d.start!, end: d.end!, head: d.head! })
       if (typeof now === 'string') {
         lost.push(d)
         continue
@@ -281,7 +283,7 @@ function Sheet({ file, place, scroll, thread: target, bar, onPlace, source }: Pr
   const refocus = useRef<string>(undefined)
   const comment = useCallback((lines: Lines) => begin({ kind: 'thread', path, ...lines, head }), [path, head, begin])
   const extend = (row: number) => {
-    const draft = drafts.find((d) => d.id === writing.current && d.head === head)
+    const draft = drafts.find((d) => d.id === writing.current && d.head === head && !d.pending)
     if (!draft) return false
     const find = (line: number) => rows.findIndex((r) => r[draft.side!] === line)
     const [first, end] = [find(draft.start!), find(draft.end!)]
@@ -301,8 +303,8 @@ function Sheet({ file, place, scroll, thread: target, bar, onPlace, source }: Pr
 
   useEffect(() => {
     if (!target) return
-    const key = [...at].find(([, n]) => n.threads.some((p) => p.thread.id === target))?.[0].split(':')
-    diff.current?.show(`[data-thread="${CSS.escape(target)}"]`, key && { side: key[0] as Side, line: Number(key[1]) })
+    const key = [...at].find(([, n]) => ('thread' in target ? n.threads.some((p) => p.thread.id === target.thread) : n.drafts.some((d) => d.id === target.draft)))?.[0].split(':')
+    diff.current?.show(selectorOf(target), key && { side: key[0] as Side, line: Number(key[1]) })
   }, [target])
 
   const deleted = source.new === undefined
@@ -319,7 +321,7 @@ function Sheet({ file, place, scroll, thread: target, bar, onPlace, source }: Pr
         // The field gives the focus back when it closes. Here that is the line.
         onFocus={(event) => event.target === event.currentTarget && diff.current?.keep({ side: d.side!, line: d.end! })}
       >
-        <p className="muted small">New thread on {name}</p>
+        <p className="muted small">{d.pending ? capital(name) : `New thread on ${name}`}</p>
         <Composer draft={d} label={`Comment on ${name}`} notice={noteText} warning={warning} quoteForFile={texts[d.side!].slice(d.start! - 1, d.end!).join('\n').slice(0, 2000)} />
       </div>
     )
@@ -350,7 +352,7 @@ function Sheet({ file, place, scroll, thread: target, bar, onPlace, source }: Pr
           <ThreadCard key={p.thread.id} thread={p.thread} where={p.start !== p.end || (p.side === 'old' && !deleted) ? capital(nameLines(p.side, p.start, p.end)) : undefined} />
         ))}
         {drafts.map((d) => composer(d))}
-        {again && !drafts.some((d) => d.side === again.side && d.start === again.start && d.end === again.end) && <button className="btn-small" onClick={() => (diff.current?.userMoves(), comment(again))}>New thread</button>}
+        {again && !drafts.some((d) => !d.pending && d.side === again.side && d.start === again.start && d.end === again.end) && <button className="btn-small" onClick={() => (diff.current?.userMoves(), comment(again))}>New thread</button>}
       </div>
     ))
   }
@@ -382,7 +384,7 @@ function Sheet({ file, place, scroll, thread: target, bar, onPlace, source }: Pr
       {(above.length > 0 || lost.length > 0) && (
         <section className="above" aria-label="Comments without a line in this diff">
           <h2>Comments without a line in this diff</h2>
-          {lost.map((d) => composer(d, `The lines of this comment changed after you wrote it (${nameLines(d.side!, d.start!, d.end!)}). Your text is safe. GitLab will place it on the version you read then.`))}
+          {lost.map((d) => composer(d, d.start ? `The lines of this comment changed after you wrote it (${nameLines(d.side!, d.start!, d.end!)}). Your text is safe. GitLab will place it on the version you read then.` : undefined))}
           {above.map((p) => (
             <div className="outdated" key={p.thread.id}>
               {p.top !== 'file' && source.was?.[p.thread.id] !== undefined && <pre><code>{source.was[p.thread.id]}</code></pre>}

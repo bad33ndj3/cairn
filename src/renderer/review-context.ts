@@ -1,9 +1,14 @@
 import { createContext, useContext } from 'react'
 import type { ReadingOrder } from '../shared/reading-order'
-import type { Draft, Problem, Snapshot, Thread } from '../shared/types'
+import type { Decision, Draft, Finished, Problem, Result, Snapshot, Thread } from '../shared/types'
 import type { TextContext } from './render'
 
 export type NewDraft = Pick<Draft, 'kind'> & Partial<Omit<Draft, 'id' | 'text' | 'state' | 'sent'>>
+
+/** A card on a page to go to. */
+export type Card = { thread: string } | { draft: string }
+export const selectorOf = (at: Card) => ('thread' in at ? `[data-thread="${CSS.escape(at.thread)}"]` : `[data-draft="${CSS.escape(at.draft)}"]`)
+export type Editing = { id: string; inList: boolean }
 
 /** What every part of the review can use. */
 export type ReviewActions = {
@@ -19,10 +24,16 @@ export type ReviewActions = {
   write(id: string, text: string, more?: Partial<Draft>): Promise<Problem | undefined>
   remove(id: string): void
   send(id: string, asFile: boolean): Promise<Problem | undefined>
+  /** Makes it a part of the review, or stores the new words of a pending comment. */
+  add(id: string, asFile: boolean): Promise<Problem | undefined>
+  /** The pending comment that the user changes now. It can stand at its place and in the list, and opens in one of them. */
+  editing?: Editing
+  edit(editing: Editing): void
+  finish(decision: Decision, anyway: boolean): Promise<Result<Finished>>
   resolve(thread: Thread, resolved: boolean): Promise<Problem | undefined>
   /** Is this the field that just opened? Then it takes the focus. Only true once. */
   takesFocus(id: string): boolean
-  openPage(path: string | undefined, thread?: string): void
+  openPage(path: string | undefined, at?: Card): void
   text: Omit<TextContext, 'definitions'>
 }
 
@@ -37,4 +48,5 @@ export function when(iso: string) {
   if (Number.isNaN(date.getTime())) return ''
   return date.toDateString() === new Date().toDateString() ? clock.format(date) : `${day.format(date)} ${clock.format(date)}`
 }
-export const lineName = (start: number, end: number) => (start === end ? `line ${start}` : `lines ${start} to ${end}`)
+/** A comment on the whole file has no lines. */
+export const lineName = (start: number, end: number) => (!start ? 'the whole file' : start === end ? `line ${start}` : `lines ${start} to ${end}`)

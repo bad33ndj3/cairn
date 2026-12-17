@@ -332,9 +332,14 @@ function Diff(props: Props) {
     found.focus({ preventScroll: true })
     // A field that moved is a new field, and that one starts before the words.
     if (found instanceof HTMLTextAreaElement) found.setSelectionRange(found.value.length, found.value.length)
-    found.scrollIntoView({ block: found.matches('textarea') ? 'nearest' : 'center' })
+    // The buttons below a field must be on screen too.
+    const field = found.matches('textarea') && found.closest<HTMLElement>('.composer')
+    const whole = field || found
+    whole.scrollIntoView({ block: field ? 'nearest' : 'center' })
     // The library can still think that the page is shorter. Then it did not come on screen yet.
-    if (!seen(found) && t.tries++ < 60) {
+    const box = whole.getBoundingClientRect()
+    const cut = field && box.bottom > frame().bottom && box.height < frame().height
+    if ((cut || !seen(whole)) && t.tries++ < 60) {
       target.current = t
       return void requestAnimationFrame(() => outer.current && showTarget())
     }
