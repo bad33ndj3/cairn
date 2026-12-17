@@ -60,6 +60,11 @@ describe('places threads at lines of code', () => {
     const send = (quote: string) => onLine(discussion(at({ position_type: 'file' }), `<!-- cairn:lines 3 -->\n\`a.md:3\`\n\n> ${quote}\n\nWhy?`))[0]
     expect(send('One new line here.')).toMatchObject({ start: 3, side: 'new' })
     expect(send('Something else')).toMatchObject({ top: 'lines-changed' })
+    // The marker does not say which version it is about. The words do.
+    expect(send('One old line here.')).toMatchObject({ start: 3, side: 'old' })
+    const longer = { old: 'const a = 1', new: 'export const a = 1 + 2', since: {} }
+    const body = '<!-- cairn:lines 1 -->\n`a.md:1`\n\n> const a = 1\n\nWhy?'
+    expect(placeOnLines([toThread(discussion(at({ position_type: 'file' }), body))!], 'head', longer)[0]).toMatchObject({ start: 1, side: 'old' })
   })
 })
 

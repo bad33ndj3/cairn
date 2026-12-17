@@ -537,6 +537,10 @@ test.describe('files without a useful diff', () => {
     await expect(page.locator('.code-notes[data-at="new:6"] .thread')).toContainText('Why this?')
     expect(sent(fake).type).toBe('file')
     expect(fake.writes().at(-1)!.body.body).toContain('<!-- cairn:lines 6 -->')
+    await number(page, 'old', 6).click()
+    await page.keyboard.type('Was this better?')
+    await send(page)
+    await expect(page.locator('.code-notes[data-at="old:6"] .thread')).toContainText('Was this better?')
   })
   test('Generated file: closed, with the number of changed lines', async () => {
     const { page } = await launch(createFake(all))

@@ -1,5 +1,5 @@
 import { blocksAt } from './blocks'
-import { commentBody, fileCommentBody, holdsQuote, readMarker } from './body'
+import { commentBody, fileCommentBody, holdsQuote, quoteLine, readMarker } from './body'
 import type { Row } from './compare'
 import { moveLines } from './lines'
 import { pathOf } from './order'
@@ -124,20 +124,27 @@ function placeAll(threads: Thread[], source: FileText, find: (at: { side: Side; 
   return [...threads].sort(oldest).map((thread): Placed => {
     const p = thread.place!
     const marker = p.type === 'file' ? readMarker(thread.notes[0].body) : undefined
-    let { side, start, end } = marker ? { side: 'new' as Side, start: marker.start, end: marker.end } : p
-    const above = (top: TopReason): Placed => ({ thread, rows: [], side, start, end, top })
-    if (p.type === 'file' && !marker) return above('file')
-    // A deleted file only has old lines.
-    if (marker && source.new === undefined) side = 'old'
-    const at = find({ side, start, end, head: p.head })
-    if (typeof at === 'string') return above(at)
-    ;({ start, end } = at)
-    if (marker) {
-      // Anyone can write a marker. The words of its quote must be there, in the source or as a reader sees them.
-      const lines = source[side]!.split('\n').slice(start - 1, end)
-      if (!holdsQuote(lines.join('\n'), marker.quote) && !holdsQuote(seen(at.rows, side), marker.quote)) return above('lines-changed')
+    if (p.type === 'file' && !marker) return { thread, rows: [], side: p.side, start: 0, end: 0, top: 'file' }
+    const { start, end } = marker ?? p
+    const look = (side: Side): Placed => {
+      const above = (top: TopReason): Placed => ({ thread, rows: [], side, start, end, top })
+      const at = find({ side, start, end, head: p.head })
+      if (typeof at === 'string') return above(at)
+      if (marker) {
+        // Anyone can write a marker. The words of its quote must be there, in the source or as a reader sees them.
+        const lines = source[side]!.split('\n').slice(at.start - 1, at.end)
+        if (!holdsQuote(lines.join('\n'), marker.quote) && !holdsQuote(seen(at.rows, side), marker.quote)) return above('lines-changed')
+      }
+      return { thread, side, ...at }
     }
-    return { thread, rows: at.rows, side, start, end }
+    if (!marker) return look(p.side)
+    // A marker does not say which version it is about. Its words are in one of them. A deleted file only has old lines.
+    if (source.new === undefined) return look('old')
+    const exact = (p: Placed) => !p.top && quoteLine(source[p.side]!.split('\n').slice(p.start - 1, p.end).join('\n')) === quoteLine(marker.quote)
+    const now = look('new')
+    if (source.old === undefined || exact(now)) return now
+    const was = look('old')
+    return exact(was) || (now.top && !was.top) ? was : now
   })
 }
 

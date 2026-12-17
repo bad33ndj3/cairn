@@ -245,7 +245,7 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 .outdated pre { overflow-x: auto; padding: var(--space-8) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg); }
 .code-page .composer { scroll-margin: var(--space-48) 0 var(--space-32); }
 .gap { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-24); padding: var(--space-6) var(--space-16); font-size: var(--text-small); background: var(--bg-bar); }
-.code-top .gap, .code-bottom .gap { padding-left: 72px; }
+.code-top .gap, .code-bottom .gap { padding-left: 62px; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-8) var(--space-16); }
 .facts dt { color: var(--text-muted); }
 .versions { display: flex; flex-wrap: wrap; gap: var(--space-24); }
