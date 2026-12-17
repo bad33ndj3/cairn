@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { readMarker } from '../shared/body'
 import { plainText, parseTree } from '../shared/blocks'
 import type { Draft, Note, Person, Problem, Thread } from '../shared/types'
+import { commentWords, holds } from './page-search'
 import { Text } from './render'
 import { useReview, when } from './review-context'
 
@@ -14,6 +15,16 @@ export const Avatar = ({ person }: { person: Person }) => (
 
 /** The words of a comment, without the hidden line of cairn. */
 const ownWords = (body: string) => readMarker(body)?.rest ?? body
+
+const wordsOf = new WeakMap<Thread, string>()
+/** All words of a thread, for the search. */
+export function threadWords(thread: Thread, me: number) {
+  const known = wordsOf.get(thread) ?? thread.notes.map((n) => commentWords(n.author.id === me ? 'You' : n.author.name, ownWords(n.body))).join('\n')
+  wordsOf.set(thread, known)
+  return known
+}
+/** The words of a pending comment, or of a field. */
+export const draftWords = (draft: Draft, words: string) => (draft.pending ? plainText(parseTree(ownWords(words))) : words)
 
 /** The first own words, for a thread that is only one line. */
 function firstWords(note: Note) {
@@ -41,7 +52,7 @@ export function ThreadCard({ thread, where, onPoint }: { thread: Thread; where?:
   return (
     <section className="card thread" data-thread={thread.id} tabIndex={-1} aria-label={`${thread.resolved ? 'Resolved thread' : 'Thread'} of ${first.author.name}${where ? `, ${where}` : ''}`} {...point}>
       {thread.resolved && (
-        <button className="one-line" aria-expanded={shown} onClick={() => setOpen(!open)}>
+        <button className="one-line" aria-expanded={shown} ref={shown ? undefined : holds(() => threadWords(thread, snapshot.me.id))} onClick={() => setOpen(!open)}>
           <Avatar person={first.author} />
           <span className="cut">{firstWords(first)}</span>
           <span className="muted">Resolved · {thread.notes.length}</span>
@@ -200,7 +211,8 @@ function Field({ draft, label, notice, warning, quoteForFile, inList }: Composer
   if (folded)
     return (
       <div className="composer" ref={box} data-draft={draft.id}>
-        <button className="one-line" onClick={() => (setFolded(false), setTimeout(() => field.current?.focus()))}>
+        {/* The search also opens this field, and then the focus stays in the search. */}
+        <button className="one-line" ref={holds(() => text)} onClick={(event) => (setFolded(false), event.isTrusted && setTimeout(() => field.current?.focus()))}>
           <span className="cut">{text}</span>
           <span className="muted">Not sent</span>
         </button>

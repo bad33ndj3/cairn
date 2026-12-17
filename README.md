@@ -19,6 +19,8 @@ Click "Sign in with GitLab" and allow cairn in your browser. cairn stores this l
 
 "Add to review" keeps a comment pending. Only you can see it, in cairn and as a draft in GitLab. "Finish review" shows all pending comments and sends them together, with Comment, Approve or Request changes. "Send now" sends one comment at once.
 
+Cmd+F, or Ctrl+F on Linux, finds text on the page you see, also in folded text and in lines that are not shown.
+
 For a GitLab other than gitlab.com, cairn uses the login of [`glab`](https://docs.gitlab.com/cli/). To use `glab` for gitlab.com too, start with `CAIRN_CLIENT_ID= npm start`.
 
 Run `./check --quick` while editing. Run `./check` for the full check, including hidden windows with an invented GitLab. See [verify-cairn](.agents/skills/verify-cairn/SKILL.md) for individual tests and screenshots.

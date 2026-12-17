@@ -15,6 +15,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Comments](comments.md) | writing-comments | Start a thread | [Threads](../../../../src/renderer/Threads.tsx) | `npm run test:app -- tests/app.spec.ts -g 'on a block, with the button'` |
 | [Pending comments](finish-review.md) | writing-comments | Add to review | [Pending](../../../../src/shared/pending.ts) | `npm run test:app -- tests/review.spec.ts -g 'Start a thread, and Add'` |
 | [Finish review](finish-review.md) | finishing-a-review | Everything is sent | [Finish](../../../../src/renderer/Finish.tsx) | `npm run test:app -- tests/review.spec.ts -g 'Everything is sent:'` |
+| [Find on the page](find.md) | find-on-page | Next and previous | [Find](../../../../src/renderer/page-search.ts) | `npm run test:app -- tests/search.spec.ts -g 'Next and previous'` |
 | [Login](login.md) | start-and-connection | Sign in on gitlab.com | [Login](../../../../src/main/oauth.ts) | `npm run test:app -- tests/login.spec.ts -g 'sign in from the start'` |
 
 To add a feature, copy [List](list.md), keep its four headings and add a row.
