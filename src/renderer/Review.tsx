@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { linkOf } from '../shared/link'
-import { isMarkdown, orderFiles, pathOf, shortName } from '../shared/order'
+import { isMarkdown, isOpenSpec, pathOf, shortName } from '../shared/order'
+import { readingOrder, reasonsFor, type OrderedFile } from '../shared/reading-order'
 import { isOpen, keepPlaces, threadsByFile } from '../shared/threads'
-import type { ChangedFile, Draft, Problem, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Snapshot } from '../shared/types'
+import { nextUnread, viewState } from '../shared/viewed'
+import type { ChangedFile, Draft, Mark, Problem, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Snapshot } from '../shared/types'
 import { Conversation } from './Conversation'
 import { MarkdownFile } from './MarkdownFile'
+import { LevelLabel, OrderCard, OrderProblems, OutdatedOrder, TopReasons } from './ReadingOrder'
 import { ReviewContext, when, type ReviewActions } from './review-context'
 import { Help } from './Start'
 import { Composer, ThreadCard } from './Threads'
 
-const states: Record<string, string> = { opened: 'Open', merged: 'Merged', closed: 'Closed', locked: 'Locked' }
+const statusNames: Record<string, string> = { opened: 'Open', merged: 'Merged', closed: 'Closed', locked: 'Locked' }
 
 export function Review({ first, onLeave }: { first: ReviewData & { note?: number }; onLeave(): void }) {
   const { ref } = first.snapshot
@@ -31,12 +34,15 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     return { path: snapshot.files.some((f) => pathOf(f) === first.progress.path) ? first.progress.path : undefined }
   }, [])
   const [page, setPage] = useState<{ path?: string; thread?: string; heading?: string }>(start)
-  const files = useMemo(() => orderFiles(snapshot.files), [snapshot.files])
+  const order = useMemo(() => readingOrder(snapshot.description, snapshot.files), [snapshot.description, snapshot.files])
+  const files = useMemo(() => order.files.map((f) => f.file), [order])
+  const [marks, setMarks] = useState(first.marks)
+  const [markProblem, setMarkProblem] = useState<string>()
   const homes = useMemo(() => threadsByFile(snapshot.threads, snapshot.files), [snapshot.threads, snapshot.files])
   const file = files.find((f) => pathOf(f) === page.path)
 
   // The place in every file, also after a restart.
-  const progress = useRef<Progress>({ ...first.progress, path: start.path })
+  const progress = useRef<Progress>({ ...first.progress, path: start.path, last: start.path ?? first.progress.last ?? first.progress.path })
   const timer = useRef(0)
   const save = useCallback(() => {
     clearTimeout(timer.current)
@@ -57,7 +63,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
   }, [])
 
   const openPage = useCallback((path: string | undefined, thread?: string, heading?: string) => {
-    progress.current = { ...progress.current, path }
+    progress.current = { ...progress.current, path, last: path ?? progress.current.last }
     save()
     setPage({ path, thread, heading })
   }, [])
@@ -133,6 +139,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
 
   const actions: ReviewActions = {
     snapshot,
+    order,
     drafts,
     text,
     openPage,
@@ -187,39 +194,97 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
 
   const open = snapshot.threads.filter(isOpen).length
   const count = (path: string) => (homes.byFile.get(path) ?? []).filter(isOpen).length
-  const at = file ? files.indexOf(file) : -1
-  const next = files[at + 1]
+  const paths = files.map(pathOf)
+  const states = useMemo(() => new Map(files.map((f) => [pathOf(f), viewState(marks[pathOf(f)], f, snapshot.refs)])), [files, marks, snapshot.refs])
+  const state = (path: string) => states.get(path)
+  const viewed = (path: string) => state(path) === 'viewed'
+  const numberOfViewed = paths.filter(viewed).length
+  const next = file && nextUnread(paths, viewed, pathOf(file))
+  const { last } = progress.current
+  const goOn = last && paths.includes(last) && !viewed(last) ? last : nextUnread(paths, viewed, last)
+
+  const mark = async (path: string, on: boolean) => {
+    const before = marks[path]
+    const { head, base } = snapshot.refs
+    const put = (value?: Mark) => setMarks(({ [path]: _, ...rest }) => (value ? { ...rest, [path]: value } : rest))
+    put(on ? { head, base } : undefined)
+    setMarkProblem(undefined)
+    setSaid(on ? `${path} is viewed.` : `${path} is not viewed.`)
+    const answer = await window.cairn.mark(ref, head, path, on)
+    if (answer.ok) {
+      // The fingerprint comes later. The user can have taken the mark away since.
+      if (answer.value) setMarks((now) => (now[path]?.head === head && now[path].base === base ? { ...now, [path]: answer.value! } : now))
+      return
+    }
+    put(before)
+    setMarkProblem(`cairn could not remember ${on ? 'that you viewed' : 'that you did not view'} ${path}.`)
+  }
+  const viewedAndNext = () => {
+    if (!file) return
+    if (!viewed(pathOf(file))) void mark(pathOf(file), true)
+    // After the last file, the conversation says what is left.
+    openPage(next)
+  }
+  const keys = useRef<() => void>(undefined)
+  keys.current = viewedAndNext
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => {
+      if (event.key !== 'v' || event.repeat || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || (event.target as HTMLElement).closest('input, textarea, select, [popover]')) return
+      event.preventDefault()
+      keys.current?.()
+    }
+    addEventListener('keydown', listen)
+    return () => removeEventListener('keydown', listen)
+  }, [])
+  const entry = order.files.find((f) => f.file === file)
   const bar = file && (
     <div className="bar-line">
+      {entry?.level && <LevelLabel level={entry.level} />}
       <code className="path">{pathOf(file)}</code>
       {file.kind !== 'changed' && <span className="label">{file.kind[0].toUpperCase() + file.kind.slice(1)}</span>}
+      {order.from === 'description' && !entry?.reasons.length && <span className="muted small">Not explained in the reading order</span>}
+      {state(pathOf(file)) === 'changed' && <span className="file-changed">Changed since you viewed it</span>}
       {file.tooLarge && <span className="muted small">GitLab does not show this diff, because it is too large.</span>}
       <span className="space" />
       <OpenFile snapshot={snapshot} file={file} />
-      {next && <button className="btn-small" onClick={() => openPage(pathOf(next))}>Next: {shortName(pathOf(next)).name}</button>}
+      {viewed(pathOf(file)) ? (
+        <>
+          <button className="btn-small viewed-label" aria-label="Viewed. Mark as not viewed" title="Mark as not viewed" onClick={() => void mark(pathOf(file), false)}><Tick />Viewed</button>
+          {next && <button className="btn-small" title={next} onClick={() => openPage(next)}>Next: {shortName(next).name}</button>}
+        </>
+      ) : (
+        <button className="btn-primary" aria-keyshortcuts="v" title={`${next ? `Then: ${next}` : 'This is the last file'} (v)`} onClick={viewedAndNext}>{next ? 'Viewed, next' : 'Viewed'}</button>
+      )}
     </div>
   )
-  const row = (f: ChangedFile) => {
+  const row = ({ file: f, number, level }: OrderedFile) => {
     const path = pathOf(f)
     const { name, folder } = shortName(path)
     const threads = count(path)
     const unsent = drafts.some((d) => (d.path === path || homes.byFile.get(path)?.some((t) => t.id === d.threadId)) && texts.current.get(d.id)?.trim())
+    const seen = state(path)
     return (
       <li key={path}>
-        <button className="file" aria-current={f === file ? 'page' : undefined} title={path} onClick={() => openPage(path)}>
-          <span className="file-name">
-            <span className="cut">{name}</span>
-            <span className="muted small cut folder">{folder || 'top folder'}</span>
+        <button className={`file${seen === 'viewed' ? ' viewed' : ''}`} aria-current={f === file ? 'page' : undefined} title={path} onClick={() => openPage(path)}>
+          <span className="file-number">
+            {seen === 'viewed' && <><Tick /><span className="unseen">Viewed, </span></>}
+            {number}
           </span>
-          {unsent && <span className="label" title="You have text here that is not sent">Not sent</span>}
-          {f.kind !== 'changed' && <span className="muted small">{f.kind}</span>}
-          {threads > 0 && <Count n={threads} />}
+          <span className="file-name">
+            <span className="name cut">{name}</span>
+            <span className="file-about">{f.kind !== 'changed' && <span className="kind">{f.kind} ·</span>}<span className="cut folder">{folder || 'top folder'}</span>{threads > 0 && <Count n={threads} />}</span>
+            {seen === 'changed' && <span className="file-changed">Changed since you viewed it</span>}
+            {unsent && <span className="file-changed" title="You have text here that is not sent">Not sent</span>}
+          </span>
+          {level && <LevelLabel level={level} />}
         </button>
       </li>
     )
   }
-  const texted = files.filter((f) => isMarkdown(pathOf(f)))
-  const others = files.filter((f) => !isMarkdown(pathOf(f)))
+  // The order of the author goes before our own groups.
+  const groups: [string, OrderedFile[]][] = order.from === 'description'
+    ? [['Reading order', order.files.filter((f) => f.reasons.length)], ['Not in the reading order, not explained', order.files.filter((f) => !f.reasons.length)]]
+    : [['OpenSpec', order.files.filter((f) => isOpenSpec(f.file))], ['Other files', order.files.filter((f) => !isOpenSpec(f.file))]]
 
   return (
     <ReviewContext value={actions}>
@@ -234,7 +299,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
           </div>
           <h1>{snapshot.title} <span className="muted">!{ref.iid}</span></h1>
           <p className="about">
-            <span className={`status ${snapshot.state}`}>{snapshot.draft && snapshot.state === 'opened' ? 'Draft' : (states[snapshot.state] ?? snapshot.state)}</span>
+            <span className={`status ${snapshot.state}`}>{snapshot.draft && snapshot.state === 'opened' ? 'Draft' : (statusNames[snapshot.state] ?? snapshot.state)}</span>
             <span><strong>{snapshot.author.name}</strong> wants to merge <code>{snapshot.sourceBranch}</code> into <code>{snapshot.targetBranch}</code></span>
           </p>
           <nav className="tabs" aria-label="Parts of this merge request">
@@ -267,16 +332,24 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
           )
         )}
         {snapshot.filesMissing && <div className="banner"><p>GitLab does not give all files of this merge request, because it is too large. This list is not complete.</p></div>}
+        {markProblem && <div className="banner banner-danger" role="alert"><p>{markProblem}</p></div>}
+        <OutdatedOrder order={order} snapshot={snapshot} />
         <div className="columns">
           <nav className="rail" aria-label="Changed files">
-            {texted.length > 0 && <h2>Documents</h2>}
-            <ul>{texted.map(row)}</ul>
-            {others.length > 0 && <h2>Other files</h2>}
-            <ul>{others.map(row)}</ul>
+            {files.length > 0 && <p className="progress">{numberOfViewed} of {files.length} viewed</p>}
+            <OrderProblems order={order} />
+            {groups.map(([name, list]) => list.length > 0 && (
+              <section key={name} aria-label={name}>
+                <h2>{name}</h2>
+                <ul>{list.map(row)}</ul>
+              </section>
+            ))}
           </nav>
           <main>
             {!file ? (
-              <Conversation key={snapshot.refs.head} homes={homes} files={files} target={page.thread} />
+              <Conversation key={snapshot.refs.head} homes={homes} files={files} target={page.thread}>
+                <OrderCard order={order} viewed={numberOfViewed} next={goOn} openThreads={open} complete={!snapshot.filesMissing} />
+              </Conversation>
             ) : isMarkdown(pathOf(file)) ? (
               <MarkdownFile
                 key={`${snapshot.refs.head} ${snapshot.refs.base} ${pathOf(file)}`}
@@ -290,6 +363,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
             ) : (
               <div className="page" key={pathOf(file)}>
                 <div className="sheet-head">{bar}</div>
+                <TopReasons reasons={reasonsFor(order, pathOf(file)).top} />
                 <div className="doc empty">
                   <p>cairn does not show the changes in this kind of file yet. Open it in GitLab to read them.</p>
                 </div>
@@ -317,6 +391,8 @@ export const Count = ({ n }: { n: number }) => (
   </span>
 )
 
+const Tick = () => <svg viewBox="0 0 16 16" aria-hidden><path d="M3 8.5 6.5 12 13 4.5" /></svg>
+
 function OpenFile({ snapshot, file }: { snapshot: Snapshot; file: ChangedFile }) {
   const open = async () => {
     // GitLab names the part of a file in its page by this number.
@@ -333,6 +409,7 @@ const Keys = () => (
       <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next or previous block</dd>
       <dt><kbd>Shift</kbd> <kbd>j</kbd> <kbd>k</kbd></dt><dd>Choose more blocks (also Shift and click)</dd>
       <dt><kbd>n</kbd></dt><dd>Next change</dd>
+      <dt><kbd>v</kbd></dt><dd>This file is viewed. Go to the next one.</dd>
       <dt><kbd>c</kbd></dt><dd>Comment on the block, the chosen blocks or the selected text</dd>
       <dt><kbd>Tab</kbd></dt><dd>From a block to its comments</dd>
       <dt><kbd>o</kbd></dt><dd>Show or hide all old text</dd>

@@ -1,13 +1,13 @@
-import { useEffect, useRef } from 'react'
-import { withoutCairnBlock } from '../shared/blocks'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { pathOf, shortName } from '../shared/order'
+import { withoutCairnBlock } from '../shared/reading-order'
 import { isOpen, type threadsByFile } from '../shared/threads'
 import type { ChangedFile } from '../shared/types'
 import { Text } from './render'
 import { lineName, useReview, when } from './review-context'
 import { Avatar, Composer, ThreadCard } from './Threads'
 
-export function Conversation({ homes, files, target }: { homes: ReturnType<typeof threadsByFile>; files: ChangedFile[]; target?: string }) {
+export function Conversation({ homes, files, target, children }: { homes: ReturnType<typeof threadsByFile>; files: ChangedFile[]; target?: string; children?: ReactNode }) {
   const { snapshot, drafts, begin, text, openPage } = useReview()
   const box = useRef<HTMLDivElement>(null)
   const description = withoutCairnBlock(snapshot.description)
@@ -34,6 +34,7 @@ export function Conversation({ homes, files, target }: { homes: ReturnType<typeo
           </header>
           <div className="card-body">{description ? <Text text={description} c={text} /> : <p className="muted">There is no description.</p>}</div>
         </section>
+        {children}
         {withThreads.length > 0 && (
           <section aria-label="Open threads in files">
             <h2>Open threads in files</h2>

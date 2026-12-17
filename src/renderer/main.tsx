@@ -5,6 +5,7 @@ import { Review } from './Review'
 import { Start } from './Start'
 import './tokens.css'
 import './style.css'
+import './reading-order.css'
 
 function App() {
   const [review, setReview] = useState<ReviewData & { note?: number }>()
