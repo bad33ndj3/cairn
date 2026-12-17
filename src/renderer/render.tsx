@@ -3,6 +3,7 @@ import { definitionsOf, frontMatterRows, parseTree, plainText, type Block, type 
 import { pathsOf, slugOf, targetOf, type Target } from '../shared/link'
 import { draw, type Drawing } from './draw'
 import { highlight } from './highlight'
+import { holds } from './page-search'
 import type { Find } from './paths'
 
 /** What a text needs from the screen it stands on. */
@@ -218,7 +219,7 @@ function Diagram({ source, ...at }: { source: string } & Lines) {
   }, [source])
   if (result && 'svg' in result)
     return (
-      <div {...at} className="diagram">
+      <div {...at} className="diagram" ref={holds(() => source)}>
         <img alt={`Diagram: ${source.replace(/\s+/g, ' ').slice(0, 300)}`} width={result.width} height={result.height} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(result.svg)}`} />
       </div>
     )

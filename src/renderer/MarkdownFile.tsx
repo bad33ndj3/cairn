@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import type { Block, Document } from '../shared/blocks'
-import { compareBlocks, compareWords, type Row } from '../shared/compare'
+import { compareBlocks, compareWords, type Row, type Words } from '../shared/compare'
 import { connectors } from '../shared/connectors'
 import { slugOf, type Target } from '../shared/link'
 import { compareSpec } from '../shared/openspec'
@@ -9,6 +9,7 @@ import { reasonsFor, type Lines, type Reason } from '../shared/reading-order'
 import { placeAt, placeThreads, rowsAt, threadsByFile, type Placed } from '../shared/threads'
 import type { ChangedFile, Draft, FileText, Problem, ReadingPlace, Side, Thread } from '../shared/types'
 import { PlaceKeeper } from './keeper'
+import { holds } from './page-search'
 import { BlockText, Check, type TextContext } from './render'
 import { ReasonCard, TopReasons } from './ReadingOrder'
 import { lineName, selectorOf, useReview, type Card } from './review-context'
@@ -99,7 +100,7 @@ export function MarkdownFile({ file, unchanged, place, target, heading, bar, onP
       <div className="page">
         <div className="sheet-head">{bar}</div>
         <TopReasons reasons={reasonsFor(order, path).top} />
-        <div className="doc empty" role="alert">
+        <div className="doc empty" role="alert" data-not-searched="This file did not load, so its text is not searched.">
           <p>{problem.kind === 'offline' ? 'This file needs a connection, because it was never fetched before.' : problem.message}</p>
           <button className="btn" onClick={load}>Try again</button>
         </div>
@@ -109,14 +110,14 @@ export function MarkdownFile({ file, unchanged, place, target, heading, bar, onP
     return (
       <div className="page">
         <div className="sheet-head">{bar}</div>
-        <div className="doc empty"><p className="muted" role="status">The file is loading.</p></div>
+        <div className="doc empty" data-not-searched="The file is loading."><p className="muted" role="status">The file is loading.</p></div>
       </div>
     )
   if (unchanged && page.source.new === undefined)
     return (
       <div className="page">
         <div className="sheet-head">{bar}</div>
-        <div className="doc empty"><p>cairn cannot show this kind of file. Open it in GitLab to see it.</p></div>
+        <div className="doc empty" data-not-searched="This file is not searched."><p>cairn cannot show this kind of file. Open it in GitLab to see it.</p></div>
       </div>
     )
   return <Sheet {...{ file, unchanged, reload: load, path, page, place, target, heading, bar, onPlace }} />
@@ -322,6 +323,11 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     setChosen(undefined)
   }
 
+  const below = useMemo(() => {
+    const below = new Map<string, Row[]>()
+    for (const row of rows) if (row.spec?.under) below.set(row.spec.under, [...(below.get(row.spec.under) ?? []), row])
+    return below
+  }, [rows])
   const changes = useMemo(() => rows.flatMap((r, i) => (r.change !== 'same' && !page.plain && (i === 0 || rows[i - 1].change === 'same') ? [i] : [])), [rows])
   const nextChange = () => {
     const now = Number(current()?.dataset.index ?? Number(firstSeen()?.dataset.index ?? 0) - 1)
@@ -604,6 +610,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
                 marked={marked.has(row.block.id)}
                 pointed={why.rows.has(row.block.id)}
                 hasNotes={!!own}
+                below={below.get(row.block.id)}
                 onToggle={toggle}
               >
                 {own && (
@@ -627,8 +634,8 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
 }
 
 const RowView = memo(
-  ({ row, index, side, context, opens, oldOpen, chosen, marked, pointed, onToggle, children }: {
-    row: Row; index: number; side: Side; context: TextContext; opens: boolean; oldOpen: boolean; chosen: boolean; marked: boolean; pointed: boolean; hasNotes: boolean; onToggle(id: string): void; children?: ReactNode
+  ({ row, index, side, context, opens, oldOpen, chosen, marked, pointed, below, onToggle, children }: {
+    row: Row; index: number; side: Side; context: TextContext; opens: boolean; oldOpen: boolean; chosen: boolean; marked: boolean; pointed: boolean; hasNotes: boolean; /** The folded rows under this one. */ below?: Row[]; onToggle(id: string): void; children?: ReactNode
   }) => {
     const { block, change, old, spec } = row
     if (block.hidden && change === 'same' && !children) return null
@@ -651,17 +658,17 @@ const RowView = memo(
           (!opens ? (
             <span className="bar" title={spec?.under ? 'Text of the current spec' : names[change].replace(' block', '')} />
           ) : (
-            <button className="bar" tabIndex={-1} title={change === 'changed' ? 'Changed. Click for the old text.' : 'Removed. Click for the text.'} aria-label={`${oldOpen ? 'Hide' : 'Show'} the old text`} aria-pressed={oldOpen} onClick={() => onToggle(block.id)} />
+            <button className="bar" tabIndex={-1} title={change === 'changed' ? 'Changed. Click for the old text.' : 'Removed. Click for the text.'} aria-label={`${oldOpen ? 'Hide' : 'Show'} the old text`} aria-pressed={oldOpen} ref={old && change === 'changed' && !oldOpen ? holds(() => oldAndNew(old, block).words) : undefined} onClick={() => onToggle(block.id)} />
           ))}
         {children}
         <div className={`block is-${block.node.type}${block.marker ? ' item' : ''}`} data-side={spec?.elsewhere ? 'current' : side} data-marker={block.checked == null ? block.marker : undefined}>
           {block.checked != null && <Check checked={block.checked} />}
           {folded ? (
-            <button className="gone" data-start={block.start} data-end={block.end} onClick={() => onToggle(block.id)}>Removed: {block.hidden ? 'hidden text' : block.text.replace(/\s+/g, ' ').slice(0, 80) || block.node.type}</button>
+            <button className="gone" ref={holds(() => (block.hidden ? hiddenText(block) : block.text))} data-start={block.start} data-end={block.end} onClick={() => onToggle(block.id)}>Removed: {block.hidden ? 'hidden text' : block.text.replace(/\s+/g, ' ').slice(0, 80) || block.node.type}</button>
           ) : old && change === 'changed' && oldOpen ? (
             <OldAndNew before={old} after={block} />
           ) : block.hidden ? (
-            <p className="muted small" data-start={block.start} data-end={block.end}>Hidden in GitLab: {(block.node.value ?? `[${block.node.label}]: ${block.node.url}`).slice(0, 200)}</p>
+            <p className="muted small" data-start={block.start} data-end={block.end}>Hidden in GitLab: {hiddenText(block)}</p>
           ) : (
             <BlockText block={block} c={context} />
           )}
@@ -669,7 +676,7 @@ const RowView = memo(
         {spec?.note && (
           <p className="spec-note">
             {spec.note}
-            {named && opens && <> <button className="btn-link" aria-expanded={oldOpen} onClick={() => onToggle(block.id)}>{oldOpen ? 'Hide' : 'Show'} the current text</button></>}
+            {named && opens && <> <button className="btn-link" aria-expanded={oldOpen} ref={oldOpen || !below ? undefined : holds(() => below.map((r) => r.block.text).join('\n'))} onClick={() => onToggle(block.id)}>{oldOpen ? 'Hide' : 'Show'} the current text</button></>}
           </p>
         )}
       </div>
@@ -679,16 +686,28 @@ const RowView = memo(
   (a, b) => !a.hasNotes && !b.hasNotes && a.row === b.row && a.index === b.index && a.context === b.context && a.oldOpen === b.oldOpen && a.chosen === b.chosen && a.marked === b.marked && a.pointed === b.pointed,
 )
 
-/** The old and the new words of one block. */
-function OldAndNew({ before, after }: { before: Row['block']; after: Row['block'] }) {
+const hiddenText = ({ node }: Block) => (node.value ?? `[${node.label}]: ${node.url}`).slice(0, 200)
+
+const compared = new WeakMap<Block, { before: Block; words: Words[]; code: boolean }>()
+function oldAndNew(before: Block, after: Block) {
+  const known = compared.get(after)
+  if (known?.before === before) return known
   // The words can be the same when only the signs changed, such as a link or bold text.
   const signs = before.text === after.text
-  const text = (b: Row['block']) => (signs ? b.key.slice(b.key.indexOf(' ', 2) + 1) : b.text)
+  const text = (b: Block) => (signs ? b.key.slice(b.key.indexOf(' ', 2) + 1) : b.text)
   const code = signs || after.node.type === 'code' || after.node.type === 'table' || after.node.type === 'front'
+  const result = { before, words: compareWords(text(before), text(after), code), code }
+  compared.set(after, result)
+  return result
+}
+
+/** The old and the new words of one block. */
+function OldAndNew({ before, after }: { before: Block; after: Block }) {
+  const { words, code } = oldAndNew(before, after)
   const Tag = after.node.type === 'heading' ? (`h${after.node.depth}` as 'h1') : 'p'
   return (
     <Tag className={`words${code ? ' as-code' : ''}`} data-start={after.start} data-end={after.end}>
-      {compareWords(text(before), text(after), code).map((w, i) => (w.change === 'new' ? <ins key={i}>{w.text}</ins> : w.change === 'removed' ? <del key={i}>{w.text}</del> : w.text))}
+      {words.map((w, i) => (w.change === 'new' ? <ins key={i}>{w.text}</ins> : w.change === 'removed' ? <del key={i}>{w.text}</del> : w.text))}
     </Tag>
   )
 }

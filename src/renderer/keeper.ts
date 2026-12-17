@@ -34,6 +34,8 @@ export class PlaceKeeper {
     const user = () => (this.userUntil = performance.now() + 400)
     scroller.addEventListener('wheel', user, options)
     scroller.addEventListener('touchmove', user, options)
+    // The search goes to a match.
+    scroller.addEventListener('cairn-go', user, options)
     // A press on the scroll bar lands on the scroller itself.
     scroller.addEventListener('pointerdown', (e) => e.target === scroller && (this.userUntil = Infinity), options)
     addEventListener('pointerup', () => this.userUntil === Infinity && user(), options)

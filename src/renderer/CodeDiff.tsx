@@ -23,6 +23,10 @@ export type DiffHandle = {
   keep(spot: Spot): void
   /** Goes to something that stands below a line, such as a thread. */
   show(selector: string, spot?: Spot): void
+  /** Brings a line on the screen. The focus stays where it is. */
+  reveal(spot: Spot): void
+  /** The lines that are drawn now. */
+  drawn(): { spot: Spot; element: HTMLElement }[]
 }
 
 type Props = {
@@ -102,6 +106,8 @@ const styles = `
   [data-chosen] { background-color: color-mix(in srgb, var(--accent) 26%, var(--bg)) !important; color: var(--text) !important; }
   [data-line-annotation] { border-block: 1px solid var(--border); }
   [data-gutter-buffer='annotation'] { border-block: 1px solid var(--border); }
+  ::highlight(cairn-find) { background-color: var(--action); color: var(--on-action); }
+  ::highlight(cairn-find-now) { background-color: var(--accent); color: var(--bg); }
 `
 
 const nameOf = (row: CodeRow, side: Side) => {
@@ -290,12 +296,12 @@ function Diff(props: Props) {
   }
 
   // Going to a line that is not drawn yet takes a few frames. `wanted` is what must get the focus then.
-  const wanted = useRef<{ spot: Spot; align: 'center' | 'nearest' }>(undefined)
+  const wanted = useRef<{ spot: Spot; align: 'center' | 'nearest'; quiet?: boolean }>(undefined)
   const focusWanted = () => {
     const spot = wanted.current?.spot
     const element = spot && elementOf(spot)
     if (!element) return false
-    const { align } = wanted.current!
+    const { align, quiet } = wanted.current!
     wanted.current = undefined
     view.current?.cancelScroll()
     // The library can still be drawing, so the line comes fully on screen by our own hand.
@@ -308,11 +314,11 @@ function Diff(props: Props) {
     if (place) keeper.current?.hold(place)
     current.current = spot
     dress()
-    element.focus({ preventScroll: true })
+    if (!quiet) element.focus({ preventScroll: true })
     return true
   }
-  const goTo = (spot: Spot, align: 'center' | 'nearest' = 'nearest') => {
-    wanted.current = { spot, align }
+  const goTo = (spot: Spot, align: 'center' | 'nearest' = 'nearest', quiet = false) => {
+    wanted.current = { spot, align, quiet }
     if (!focusWanted()) bring(spot, align)
   }
 
@@ -372,6 +378,12 @@ function Diff(props: Props) {
       target.current = { selector, spot, tries: 0 }
       showTarget()
     },
+    reveal: (spot) => (keeper.current?.userMoves(), goTo(spot, 'center', true)),
+    drawn: () => drawnLines().flatMap((element) => {
+      const row = rowOf(spotAt(element))
+      // An unchanged line is known by its new number, also in the old column.
+      return row === undefined ? [] : [{ spot: { side: rows[row].side, line: rows[row][rows[row].side]! }, element }]
+    }),
   }))
 
   /** The line next to this one. With `stay`, it never changes to the other column. */
@@ -644,6 +656,8 @@ function Diff(props: Props) {
           pointerEventsOnScroll: true,
           unsafeCSS: styles,
           onPostRender: drawn,
+          // cairn has its own search.
+          searchOptions: { disableShortcuts: true },
         }}
         renderCodeViewHeader={() => <div className="code-top">{top}</div>}
         renderCodeViewFooter={() => <div className="code-bottom">{bottom}</div>}

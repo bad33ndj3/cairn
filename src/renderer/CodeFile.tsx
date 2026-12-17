@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { asNewLines, countLines, findLine, hunksOf, linesAround, pickLines, rowsOf, showMore, viewOf, type Gap, type Hunk, type Range } from '../shared/code'
+import { asNewLines, countLines, findLine, hunksOf, linesAround, pickLines, rowsOf, showMore, viewOf, type CodeRow, type Gap, type Hunk, type Range } from '../shared/code'
 import { changesFromDiff, changesFromTexts, splitLines } from '../shared/lines'
 import { pathOf } from '../shared/order'
 import { reasonsFor, type Lines as ReasonLines, type Reason } from '../shared/reading-order'
 import { linesNow, placeOnLines, threadsByFile, type Placed } from '../shared/threads'
+import { parseTree, plainText } from '../shared/blocks'
+import type { Unit } from '../shared/find'
 import type { ChangedFile, Draft, FileSizes, FileText, Problem, ReadingPlace, Side } from '../shared/types'
-import { CodeDiff, spotKey, type DiffHandle, type Layout, type Lines } from './CodeDiff'
+import { CodeDiff, spotKey, type DiffHandle, type Layout, type Lines, type Spot } from './CodeDiff'
 import { ReasonCard, TopReasons } from './ReadingOrder'
+import { drawnUnits, unitOf, usePartlyDrawn, type Drawn } from './page-search'
 import { lineName, selectorOf, useReview, type Card } from './review-context'
-import { Composer, ThreadCard } from './Threads'
+import { Composer, draftWords, ThreadCard, threadWords } from './Threads'
 
 type Props = {
   file: ChangedFile
@@ -21,6 +24,15 @@ type Props = {
   onPlace(place: ReadingPlace): void
 }
 
+/** What the search says about a file without lines on the page. */
+const notSearched: Record<ReturnType<typeof viewOf>, string | undefined> = {
+  lines: undefined,
+  binary: 'This is not a text file, so it is not searched.',
+  'too-large': 'The lines are not searched. Choose “Compare both versions” first.',
+  generated: 'The lines are not searched. Choose “Show the changes” first.',
+  moved: 'The text did not change, so it is not searched.',
+  mode: 'The text did not change, so it is not searched.',
+}
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1)
 const linesText = (count: number) => `${count} ${count === 1 ? 'line' : 'lines'}`
 
@@ -37,7 +49,7 @@ export default function CodeFile(props: Props) {
     <div className="page">
       <div className="sheet-head">{bar}</div>
       <TopReasons reasons={reasonsFor(order, path).top} />
-      <div className="doc empty">
+      <div className="doc empty" data-not-searched={notSearched[view]}>
         <NoLines file={file} view={view} onOpen={() => setChosen(true)} />
       </div>
       <FileThreads file={file} />
@@ -160,13 +172,13 @@ function Loaded(props: Props) {
       {problem ? (
         <>
           <TopReasons reasons={reasonsFor(order, path).top} />
-          <div className="doc empty" role="alert">
+          <div className="doc empty" role="alert" data-not-searched="This file did not load, so its text is not searched.">
             <p>{problem.kind === 'offline' ? 'This file needs a connection, because it was never fetched before.' : problem.message}</p>
             <button className="btn" onClick={load}>Try again</button>
           </div>
         </>
       ) : (
-        <div className="doc empty"><p className="muted" role="status">The file is loading.</p></div>
+        <div className="doc empty" data-not-searched="The file is loading."><p className="muted" role="status">The file is loading.</p></div>
       )}
     </div>
   )
@@ -307,6 +319,58 @@ function Sheet({ file, place, scroll, target, bar, onPlace, source }: Props & { 
     diff.current?.show(selectorOf(target), key && { side: key[0] as Side, line: Number(key[1]) })
   }, [target])
 
+  // The search knows every line and every comment, also the ones that are not drawn.
+  const allLines = useRef<{ changes: typeof changes; texts: typeof texts; rows: CodeRow[]; units: Unit[] }>(undefined)
+  const box = useRef<HTMLDivElement>(null)
+  /** Where a thread, a field or a reason stands. */
+  const lineOf = (key: string): Spot | undefined => {
+    const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]
+    if (kind === 'old' || kind === 'new') return { side: kind, line: Number(id) }
+    if (kind === 'reason') return why.beside[Number(id)] && { side: 'new', line: why.beside[Number(id)].start }
+    const found = [...at].find(([, n]) => n.threads.some((p) => p.thread.id === id || drafts.some((d) => d.id === id && d.threadId === p.thread.id)) || n.drafts.some((d) => d.id === id))
+    return found && lineOf(found[0])
+  }
+  const drawnTop = () => drawnUnits(box.current!.querySelector('.code-top, .doc') ?? document.createElement('div'))
+  usePartlyDrawn({
+    units: () => {
+      if (allLines.current?.changes !== changes || allLines.current.texts !== texts) {
+        const every = rowsOf(hunksOf(changes, texts.old.length, texts.new.length, [[1, texts.new.length]]).hunks, texts.old, texts.new)
+        allLines.current = { changes, texts, rows: every, units: every.map((r) => ({ key: spotKey(r.side, r[r.side]!), text: r.text })) }
+      }
+      const { rows: every, units } = allLines.current
+      const draftUnit = (d: Draft): Unit => ({ key: `draft:${d.id}`, text: draftWords(d, words(d.id)) })
+      // What stands above and below a line. A comment can name an unchanged line by its old number.
+      const around = new Map<number, { above: Unit[]; below: Unit[] }>()
+      const put = (side: Side, line: number, where: 'above' | 'below', more: Unit[]) => {
+        const row = every.findIndex((r) => r[side] === line)
+        const own = around.get(row) ?? { above: [], below: [] }
+        own[where].push(...more)
+        around.set(row, own)
+      }
+      why.beside.forEach((b, i) => put('new', b.start, 'above', [{ key: `reason:${i}`, text: plainText(parseTree(b.reason.text)) }]))
+      for (const [key, here] of at) {
+        const { side, line } = lineOf(key)!
+        put(side, line, 'below', [
+          ...here.threads.flatMap(({ thread }) => [{ key: `thread:${thread.id}`, text: threadWords(thread, snapshot.me.id) }, ...drafts.filter((d) => d.threadId === thread.id).map(draftUnit)]),
+          ...here.drafts.map(draftUnit),
+        ])
+      }
+      return [...drawnTop().map(unitOf), ...units.flatMap((u, i) => (around.has(i) ? [...around.get(i)!.above, u, ...around.get(i)!.below] : u))]
+    },
+    drawn: () => {
+      // The library keeps what stands below a line, also when that line is not drawn.
+      const below = [...box.current!.querySelectorAll<HTMLElement>('.code-notes')].flatMap((notes) => drawnUnits(notes)).filter((u) => u.parts.some((p) => p.getClientRects().length))
+      return [...drawnTop(), ...(diff.current?.drawn() ?? []).map(({ spot, element }): Drawn => ({ key: spotKey(spot.side, spot.line), parts: [element] })), ...below]
+    },
+    bring: (key) => {
+      const spot = lineOf(key)
+      if (!spot) return true
+      if (!rows.some((r) => r[spot.side] === spot.line)) return show(linesAround(spot.line, spot.line)), false
+      diff.current?.reveal(spot)
+      return !!diff.current
+    },
+  })
+
   const deleted = source.new === undefined
   const nameLines = (side: Side, start: number, end: number) => `${side === 'old' && !deleted ? 'old ' : ''}${lineName(start, end)}`
   const noteText = file.noLines ? 'GitLab cannot place a comment on the lines of this file. It will show this comment at the file, and the text will name the lines. cairn shows it here.' : undefined
@@ -401,6 +465,7 @@ function Sheet({ file, place, scroll, target, bar, onPlace, source }: Props & { 
 
   return (
     <div
+      ref={box}
       className="code-page"
       data-testid="page"
       role="region"

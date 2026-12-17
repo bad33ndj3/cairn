@@ -501,7 +501,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
                 onPlace={saveSoon}
               />
             ) : (
-              <Suspense fallback={<div className="page"><div className="sheet-head">{bar}</div></div>}>
+              <Suspense fallback={<div className="page" data-not-searched="The file is loading."><div className="sheet-head">{bar}</div></div>}>
                 <CodeFile
                   key={`${snapshot.refs.head} ${snapshot.refs.base} ${pathOf(file)} ${page.visit}`}
                   file={file}
@@ -553,6 +553,7 @@ const Keys = () => (
       <dt><kbd>b</kbd></dt><dd>Back to the page you came from</dd>
       <dt><kbd>Tab</kbd></dt><dd>From a block or line to its comments</dd>
       <dt><kbd>o</kbd></dt><dd>Show or hide all old text of a document</dd>
+      <dt><kbd>Cmd</kbd> <kbd>f</kbd></dt><dd>Find on this page. Then Enter or Cmd+g for the next match, with Shift for the previous one.</dd>
       <dt><kbd>Cmd</kbd> <kbd>Enter</kbd></dt><dd>Add the comment to your review</dd>
       <dt><kbd>Cmd</kbd> <kbd>Shift</kbd> <kbd>Enter</kbd></dt><dd>Send this one comment now</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close the field. Your text stays.</dd>
