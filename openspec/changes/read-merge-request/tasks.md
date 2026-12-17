@@ -26,6 +26,8 @@ What is there, and what each task still needs:
 
 Done: group 2 and tasks 3.3a, 7.3, 7.5, 8.5, 8.7, 9.1 to 9.6 and 10.1. The skill of `reading-order-skill` is in `skills/reading-order/`.
 
+The app can also be opened from the Dock as `cairn.app`. That is the change `mac-app`.
+
 Not started: tasks 3.7, 6.3, 6.5, 7.2 and 10.2 to 10.4. The checks in the running app at the end of each group are still open, except those of groups 2 and 7.
 
 ## 1. Prototype: return to the same sentence

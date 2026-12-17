@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>cairn, small</title>
+  <defs>
+    <linearGradient id="slate" x2="0" y2="1">
+      <stop stop-color="#1f2328"/>
+      <stop offset="1" stop-color="#0b1020"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#ffffff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity=".04"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#slate)" stroke="url(#rim)" stroke-width="2" stroke-opacity=".55" d="M512 100 H630 C740 100 794 100 845 135 C862 147 877 162 889 179 C924 230 924 284 924 394 V630 C924 740 924 794 889 845 C877 862 862 877 845 889 C794 924 740 924 630 924 H394 C284 924 230 924 179 889 C162 877 147 862 135 845 C100 794 100 740 100 630 V394 C100 284 100 230 135 179 C147 162 162 147 179 135 C230 100 284 100 394 100 Z"/>
+  <g transform="translate(192 172) scale(40)">
+    <path fill="#9cdcfe" d="M5.5 5 Q4 5 4.75 3.5 L5.5 2 Q6 1 7 1 H10.5 Q11.5 1 12 2.5 L12.5 4 Q12.75 5 11.5 5 Z"/>
+    <path fill="#76f1d2" d="M9 6 C8.5 7 5.5 8 5 10 H3 Q1.25 10 2 8.5 L2.75 7 Q3.25 6 4.25 6 Z M10.5 6 H12 Q13 6 13.5 7 L14 8.5 Q14.5 10 13 10 H7 C7.5 9 10.5 8 10.5 6 Z"/>
+    <path fill="#b8a2ff" d="M5 11 C5.25 13 7.5 13.5 7.5 15 H2 Q0 15 .75 13.5 L1.5 12 Q2 11 3 11 Z M7.25 11 H13 Q14 11 14.5 12 L15.25 13.5 Q16 15 14 15 H10 C10 13.25 7.5 12.5 7.25 11 Z"/>
+  </g>
+</svg>

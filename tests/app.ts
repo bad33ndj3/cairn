@@ -2,13 +2,16 @@ import { _electron, expect, test as base, type ElectronApplication, type Page } 
 import { accessSync, constants, existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import type { Fake } from './fake-gitlab'
 
 export const newFolder = () => mkdtempSync(join(tmpdir(), 'cairn-app-'))
 export type Run = { app: ElectronApplication; page: Page }
 export const runs: Run[] = []
 const samples = new Set<Fake>()
+/** The tests can run on a packaged app (`CAIRN_MAC_INSPECT=1 npm run mac`) instead of on `electron .`. */
+const packaged = process.env.CAIRN_APP
+const appRoot = () => (packaged ? join(dirname(realpathSync(packaged)), '../Resources/app') : realpathSync('.'))
 
 export async function picture(page: Page, name: string) {
   const info = test.info()
@@ -48,7 +51,7 @@ export async function doctor({ app, page }: Run, folder: string, fake: Fake | un
     pid: process.pid, path: app.getAppPath(), data: app.getPath('userData'), glab: process.env.CAIRN_GLAB,
     fake: process.env.CAIRN_FAKE, visible: BrowserWindow.getAllWindows().some((w) => w.isVisible()),
   }))
-  expect(state).toEqual({ pid: app.process().pid, path: realpathSync('.'), data: folder, glab, fake: fake?.folder ?? '', visible: false })
+  expect(state).toEqual({ pid: app.process().pid, path: appRoot(), data: folder, glab, fake: fake?.folder ?? '', visible: false })
   if (fake) {
     expect(fake.state.mr.iid).toBe(12)
     if (glab !== '/nowhere/glab') accessSync(glab, constants.X_OK)
@@ -61,7 +64,8 @@ export async function start(folder: string, fake: Fake | undefined, env: Record<
   if (fake) samples.add(fake)
   const glab = env.CAIRN_GLAB ?? join(import.meta.dirname, 'fake-glab.mjs')
   const app = await _electron.launch({
-    args: ['-r', join(import.meta.dirname, 'no-dialog.cjs'), '.', '--host-resolver-rules=MAP * ~NOTFOUND', '--use-mock-keychain'],
+    executablePath: packaged,
+    args: ['-r', join(import.meta.dirname, 'no-dialog.cjs'), ...(packaged ? [] : ['.']), '--host-resolver-rules=MAP * ~NOTFOUND', '--use-mock-keychain'],
     env: {
       PATH: process.env.PATH!, HOME: folder, TMPDIR: tmpdir(), CAIRN_CLIENT_ID: '', ...env,
       CAIRN_USER_DATA: folder, CAIRN_WINDOW: 'hidden', CAIRN_GLAB: glab, CAIRN_FAKE: fake?.folder ?? '',
