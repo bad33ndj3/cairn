@@ -8,7 +8,7 @@ A desktop app to read the Markdown files of a GitLab merge request as pages, and
 
 ## Start
 
-You need Node 22.12 or newer.
+You need Node 22.13 or newer.
 
 ```bash
 npm install
