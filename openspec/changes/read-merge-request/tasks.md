@@ -6,7 +6,7 @@ Names between quotes are requirements in `specs/`. Every group ends with a check
 
 ## First usable version
 
-This version reads and comments on the Markdown files and the code files of a merge request. It exists before most groups are done, so below only group 2 and tasks 3.3a, 7.3, 8.5, 8.7 and 9.1 to 9.6 are ticked for it. It also writes comments and sends a whole review. That is the change `write-review`, which has its own tasks. "Read only" is therefore not true for this version: it writes to GitLab, but only after an action of the user that says so.
+This version reads and comments on the Markdown files and the code files of a merge request. It exists before most groups are done, so below only group 2 and tasks 3.3a, 7.3, 8.5, 8.7 and 9.1 to 9.6 are ticked for it. It also writes comments and sends a whole review. That is the change `write-review`, which has its own tasks. After new commits it shows what is new since the last review, and what happened to each question. That is the change `return-to-review`, also with its own tasks. "Read only" is therefore not true for this version: it writes to GitLab, but only after an action of the user that says so.
 
 What is there, and what each task still needs:
 
