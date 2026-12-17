@@ -6,7 +6,7 @@ Names between quotes are requirements in `specs/`. Every group ends with a check
 
 ## First usable version
 
-This version reads and comments on the Markdown files of a merge request. It exists before most groups are done, so nothing below is ticked for it. It also writes comments, which this change leaves to `write-review`. "Read only" is therefore not true for this version: it sends POST and PUT, but only to place, answer, resolve and reopen comments.
+This version reads and comments on the Markdown files and the code files of a merge request. It exists before most groups are done, so only finished tasks of group 9 are ticked for it. It also writes comments, which this change leaves to `write-review`. "Read only" is therefore not true for this version: it sends POST and PUT, but only to place, answer, resolve and reopen comments.
 
 What is there, and what each task still needs:
 
@@ -19,8 +19,10 @@ What is there, and what each task still needs:
 - **7.1, 7.4**: the fixed order with open threads, and the place in every Markdown file. Missing: levels, the tree and viewed files.
 - **8.1 to 8.4, 8.6**: pages, diagrams, pictures, changes and threads. Missing: other themes, and one test for each scenario.
 - **8.7**: links between files work. Missing: paths between backticks, and going back.
+- **9.1 to 9.3, 9.5, 9.6**: done. Code files with both layouts, more lines, threads, and files without a useful diff. `tests/code.spec.ts` has a test for each scenario, and also for writing on one line and on several lines.
+- **9.7**: the same line after another layout and a restart is tested. Missing: reading a change with VoiceOver.
 
-Not started: groups 2, 9 and 10, and tasks 3.7, 6.3, 6.5, 7.2, 7.3 and 8.5. The checks in the running app at the end of each group are still open.
+Not started: groups 2 and 10, and tasks 3.7, 6.3, 6.5, 7.2, 7.3, 8.5 and 9.4. The checks in the running app at the end of each group are still open.
 
 ## 1. Prototype: return to the same sentence
 
@@ -112,12 +114,12 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
 
 ## 9. Code files
 
-- [ ] 9.1 Build `CodeDiff` on the diff of GitLab. Verify "Diff with marked words" for a changed line, an unknown language and a long line.
-- [ ] 9.2 Add both layouts. Verify "Two layouts" at 1000 and 1440 pixels wide.
-- [ ] 9.3 Show more lines around a change. Verify "More lines around a change": the text on screen does not move.
+- [x] 9.1 Build `CodeDiff` on the diff of GitLab. Verify "Diff with marked words" for a changed line, an unknown language and a long line.
+- [x] 9.2 Add both layouts. Verify "Two layouts" at 1000 and 1440 pixels wide.
+- [x] 9.3 Show more lines around a change. Verify "More lines around a change": the text on screen does not move.
 - [ ] 9.4 Show reasons at their lines. Verify "Attention lines", also for lines that did not change.
-- [ ] 9.5 Show threads below their lines. Verify "Comments in the diff": several lines, several threads on one line, resolved and outdated.
-- [ ] 9.6 Handle files without a useful diff. Verify "Files without a useful diff" with one test per scenario.
+- [x] 9.5 Show threads below their lines. Verify "Comments in the diff": several lines, several threads on one line, resolved and outdated.
+- [x] 9.6 Handle files without a useful diff. Verify "Files without a useful diff" with one test per scenario.
 - [ ] 9.7 Check in the running app: stop at a wrapped line, switch the layout and restart. Verify the same line, and read a change with VoiceOver.
 
 ## 10. The whole review
