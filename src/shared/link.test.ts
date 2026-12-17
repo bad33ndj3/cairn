@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { linkOf, parseLink } from './link'
+import { linkOf, parseLink, slugOf, targetOf } from './link'
 
 const mr = { host: 'gitlab.example.com', project: 'parcels/api', iid: 12 }
 const base = 'https://gitlab.example.com/parcels/api/-/merge_requests/12'
@@ -22,3 +22,14 @@ test.each([
   'javascript:alert(1)',
 ])('refuses %j', (link) => expect(parseLink(link)).toBeUndefined())
 test('writes the link back', () => expect(linkOf(mr)).toBe(base))
+
+test('links in a text', () => {
+  const at = (url: string) => targetOf(url, 'docs/change/proposal.md')
+  expect(at('https://example.com/a')).toEqual({ kind: 'website', url: 'https://example.com/a' })
+  expect(at('./specs/spec.md#why-not')).toEqual({ kind: 'file', path: 'docs/change/specs/spec.md', heading: 'why-not' })
+  expect(at('../a%20b.md')).toEqual({ kind: 'file', path: 'docs/a b.md' })
+  expect(at('/README.md')).toEqual({ kind: 'file', path: 'README.md' })
+  expect(at('#why')).toEqual({ kind: 'heading', heading: 'why' })
+  for (const bad of ['javascript:alert(1)', 'JavaScript:alert(1)', 'file:///etc/passwd', 'data:text/html,x', 'mailto:a@b.c', '../../../x', '%', '']) expect(at(bad)).toBeUndefined()
+  expect(slugOf('Why, and why `not`?')).toBe('why-and-why-not')
+})

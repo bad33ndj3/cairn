@@ -1,0 +1,28 @@
+import { _electron, type ElectronApplication, type Page } from '@playwright/test'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Fake } from './fake-gitlab'
+
+export const newFolder = () => mkdtempSync(join(tmpdir(), 'cairn-app-'))
+export type Run = { app: ElectronApplication; page: Page }
+
+/** Starts a new process, with an invented glab. The folder is the only thing that survives. */
+export async function start(folder: string, fake: Fake | undefined, env: Record<string, string> = {}): Promise<Run> {
+  const app = await _electron.launch({
+    // No name can be resolved, so every outside request would fail.
+    args: ['-r', join(import.meta.dirname, 'no-dialog.cjs'), '.', '--host-resolver-rules=MAP * ~NOTFOUND'],
+    env: {
+      ...(process.env as Record<string, string>),
+      CAIRN_USER_DATA: folder,
+      CAIRN_WINDOW: 'hidden',
+      CAIRN_GLAB: join(import.meta.dirname, 'fake-glab.mjs'),
+      CAIRN_FAKE: fake?.folder ?? '',
+      ...env,
+    },
+  })
+  return { app, page: await app.firstWindow() }
+}
+
+/** Addresses outside the app that a screen tried to load. */
+export const outside = (app: ElectronApplication) => app.evaluate(() => (globalThis as any).__outside as string[])

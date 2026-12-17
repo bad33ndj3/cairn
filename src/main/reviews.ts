@@ -20,6 +20,15 @@ export function createReviews(gitlab: GitLab, store: Store) {
   const open = new Map<string, Open>()
   const sending = new Set<string>()
 
+  /** One thing at a time for each merge request. Otherwise a slow refresh could hide a comment that was just sent. */
+  const queues = new Map<string, Promise<unknown>>()
+  function inTurn<T>(ref: MrRef, work: () => Promise<T>): Promise<T> {
+    const key = keyOf(ref)
+    const result = (queues.get(key) ?? Promise.resolve()).then(work)
+    queues.set(key, result.catch(() => {}))
+    return result
+  }
+
   const opened = (ref: MrRef) => open.get(keyOf(ref)) ?? fail('other', 'This merge request is not open.')
   const version = (ref: MrRef, head: string) => opened(ref).versions.get(head) ?? fail('other', 'cairn does not know this version.')
   const fileOf = (s: Snapshot, path: string) => s.files.find((f) => pathOf(f) === path) ?? fail('other', 'This file is not in the merge request.')
@@ -77,15 +86,15 @@ export function createReviews(gitlab: GitLab, store: Store) {
       let stale: Review['stale']
       let s: Snapshot
       try {
-        s = await gitlab.snapshot(ref)
+        s = await inTurn(ref, () => gitlab.snapshot(ref).then(accept))
       } catch (error) {
         const before = store.snapshot(key)
         // Without a connection or a login, the last version stays readable.
         if (!(error instanceof ProblemError) || !before || !['offline', 'too-many', 'no-login', 'not-installed'].includes(error.problem.kind)) throw error
         s = before
         stale = error.problem
+        accept(s)
       }
-      accept(s)
       const progress = store.progress(key) ?? { places: {} }
       store.putRecent(key, { ref, title: s.title, path: progress.path, opened: new Date().toISOString() })
       store.tidy(key, s)
@@ -94,7 +103,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
 
     async refresh(ref: MrRef): Promise<Sent> {
       opened(ref)
-      return { snapshot: accept(await gitlab.snapshot(ref)), drafts: drafts(keyOf(ref)) }
+      return inTurn(ref, async () => ({ snapshot: accept(await gitlab.snapshot(ref)), drafts: drafts(keyOf(ref)) }))
     },
 
     async file(ref: MrRef, head: string, path: string): Promise<FileText> {
@@ -173,7 +182,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
     },
 
     /** Sends one draft. It never sends a text again before it looked whether the text is already there. */
-    async send(ref: MrRef, id: string, asFile: boolean): Promise<Sent> {
+    send: (ref: MrRef, id: string, asFile: boolean): Promise<Sent> => inTurn(ref, async () => {
       const key = keyOf(ref)
       const s = opened(ref).latest
       let draft = store.draft(key, id) ?? fail('other', 'This text was already sent or deleted.')
@@ -232,15 +241,15 @@ export function createReviews(gitlab: GitLab, store: Store) {
       } finally {
         sending.delete(id)
       }
-    },
+    }),
 
-    async resolve(ref: MrRef, threadId: string, resolved: boolean): Promise<Snapshot> {
+    resolve: (ref: MrRef, threadId: string, resolved: boolean): Promise<Snapshot> => inTurn(ref, async () => {
       const s = opened(ref).latest
       if (!s.threads.some((t) => t.id === threadId)) fail('other', 'This thread is not in the merge request.')
       const thread = await gitlab.resolve(s, threadId, resolved)
       const { latest } = opened(ref)
       return withThreads(latest, latest.threads.map((t) => (t.id === threadId && thread ? thread : t)))
-    },
+    }),
 
     saveProgress(ref: MrRef, progress: Progress) {
       const key = keyOf(ref)

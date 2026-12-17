@@ -89,12 +89,26 @@ export function rowsAt(rows: Row[], side: Side, start: number, end: number): str
   return blocksAt(list, start, end).map((b) => b.id)
 }
 
+/** Where lines of one version stand on this page. A text instead of a place says why there is none. */
+export function placeAt(rows: Row[], head: string, source: FileText, at: { side: Side; start: number; end: number; head: string }) {
+  let { side, start, end } = at
+  if (at.head !== head) {
+    // Written on another version. It only keeps its place when those lines are still the same.
+    const changes = side === 'new' ? source.since[at.head] : undefined
+    const moved = changes && moveLines(changes, start, end)
+    if (!moved) return 'other-version' as const
+    ;({ start, end } = moved)
+  }
+  if (end > (source[side]?.split('\n').length ?? 0)) return 'lines-changed' as const
+  const found = rowsAt(rows, side, start, end)
+  return found.length ? { rows: found, start, end } : ('lines-changed' as const)
+}
+
 /**
  * Finds the blocks of each thread. It never drops one:
  * a thread without a sure place stands above the page, with the reason.
  */
 export function placeThreads(threads: Thread[], rows: Row[], head: string, source: FileText): Placed[] {
-  const lines = { old: source.old?.split('\n') ?? [], new: source.new?.split('\n') ?? [] }
   return [...threads].sort(oldest).map((thread): Placed => {
     const p = thread.place!
     const marker = p.type === 'file' ? readMarker(thread.notes[0].body) : undefined
@@ -103,17 +117,17 @@ export function placeThreads(threads: Thread[], rows: Row[], head: string, sourc
     if (p.type === 'file' && !marker) return above('file')
     // A deleted file only has old lines.
     if (marker && source.new === undefined) side = 'old'
-    if (p.head !== head && side === 'new') {
-      // Written on another version. It only keeps its place when those lines are still the same.
-      const moved = source.since[p.head] && moveLines(source.since[p.head]!, start, end)
-      if (!moved) return above('other-version')
-      ;({ start, end } = moved)
-    } else if (p.head !== head) return above('other-version')
-    if (end > lines[side].length) return above('lines-changed')
-    // Anyone can write a marker. The words of its quote must be there.
-    if (marker && !holdsQuote(lines[side].slice(start - 1, end).join('\n'), marker.quote)) return above('lines-changed')
-    const found = rowsAt(rows, side, start, end)
-    return found.length ? { thread, rows: found, side, start, end } : above('lines-changed')
+    const at = placeAt(rows, head, source, { side, start, end, head: p.head })
+    if (typeof at === 'string') return above(at)
+    ;({ start, end } = at)
+    const found = at.rows
+    if (marker) {
+      // Anyone can write a marker. The words of its quote must be there, in the source or as a reader sees them.
+      const seen = rows.filter((r) => found.includes(r.block.id)).map((r) => (side === 'old' && r.old ? r.old : r.block).text)
+      const lines = source[side]!.split('\n').slice(start - 1, end)
+      if (!holdsQuote(lines.join('\n'), marker.quote) && !holdsQuote(seen.join('\n'), marker.quote)) return above('lines-changed')
+    }
+    return { thread, rows: found, side, start, end }
   })
 }
 

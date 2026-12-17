@@ -3,6 +3,7 @@ import { build } from 'vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { builtinModules } from 'node:module'
+import { resolve } from 'node:path'
 
 /** design/tokens.json is the only source of colors and sizes. This version has the dark theme. */
 const tokens = JSON.parse(readFileSync('design/tokens.json', 'utf8'))
@@ -16,7 +17,9 @@ writeFileSync('src/renderer/tokens.css', `/* Made by scripts/build.mjs from desi
 
 rmSync('dist', { recursive: true, force: true })
 const external = ['electron', ...builtinModules, /^node:/]
-const shared = { configFile: false, logLevel: 'warn' }
+// The browser version of this package needs a page. The main process and the worker have none.
+const alias = { 'decode-named-character-reference': resolve('node_modules/decode-named-character-reference/index.js') }
+const shared = { configFile: false, logLevel: 'warn', resolve: { alias } }
 
 await build({
   ...shared,
