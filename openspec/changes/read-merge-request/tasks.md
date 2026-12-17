@@ -6,7 +6,7 @@ Names between quotes are requirements in `specs/`. Every group ends with a check
 
 ## First usable version
 
-This version reads and comments on the Markdown files and the code files of a merge request. It exists before most groups are done, so below only group 2 and tasks 3.3a, 7.3, 8.5, 8.7 and 9.1 to 9.6 are ticked for it. It also writes comments and sends a whole review. That is the change `write-review`, which has its own tasks. "Read only" is therefore not true for this version: it writes to GitLab, but only after an action of the user that says so.
+This version reads and comments on the Markdown files and the code files of a merge request. It exists before most groups are done, so below only group 2 and tasks 3.3a, 7.3, 7.5, 8.5, 8.7, 9.1 to 9.6 and 10.1 are ticked for it. It also writes comments and sends a whole review. That is the change `write-review`, which has its own tasks. "Read only" is therefore not true for this version: it writes to GitLab, but only after an action of the user that says so.
 
 What is there, and what each task still needs:
 
@@ -14,7 +14,7 @@ What is there, and what each task still needs:
 - **3.3, 3.4**: both logins work, with the fakes and for real. Missing: a test with an empty `PATH`. "Read only" in the verify line of 3.3 is replaced by "Write only when asked" of `write-review`.
 - **3.3a**: done. The real sign-in on gitlab.com worked on 17 December 2026.
 - **3.5, 3.6**: all pages or a clear failure, and storage in SQLite. Missing: showing a list that is partly there, settings, and tests for a stop during a refresh and for the 21st merge request.
-- **4.1, 4.5**: tokens become CSS for the dark theme, and there is a list of keys. Missing: the other themes, the checks and the lint rule.
+- **4.1, 4.5**: tokens become CSS for the dark theme, and there is a list of keys. The quick check tests named values and contrast in three palettes. The app still needs light and OLED.
 - **5.1 to 5.5**: open by link, recent, signing in, refresh and stored versions. A link to a comment opens the file of that comment, not the conversation. Missing: the number of viewed files in the recent list, and waiting longer than a minute after too many requests.
 - **6.1, 6.2, 6.4**: the description, the reading order below it, and all comments. Missing: the code around a thread, and a test for a merge request without a description.
 - **7.1, 7.4**: the order of the description or the fixed order, with levels, reasons and open threads, and the place in every Markdown file and code file. Missing: the tree, and test files in a quieter color.
@@ -22,10 +22,11 @@ What is there, and what each task still needs:
 - **8.5, 8.7**: done. A spec file of a change is compared with the current spec, paths open in cairn, and going back returns to the same position. A code file that is not changed opens as one block of code. The reasons of the reading order stand at their own lines there too, and a file outside the merge request cannot be marked as viewed.
 - **9.1 to 9.6**: done. Code files with both layouts, more lines, threads, and files without a useful diff. The reasons of the reading order stand above their lines, also for lines that did not change. A reason about lines that do not exist stands above the file. `tests/code.spec.ts` and "Attention lines in code" in `tests/reading-order.spec.ts` have a test for each scenario.
 - **9.7**: the same line after another layout and a restart is tested. Missing: reading a change with VoiceOver.
+- **7.5 and 10.1**: the offline test reopens each of nine scrollable files with exactly two marks. On short pages the offline notice can still move the text.
 
-Done: group 2 and tasks 3.3a, 7.3, 8.5, 8.7 and 9.1 to 9.6. The skill of `reading-order-skill` is in `skills/reading-order/`.
+Done: group 2 and tasks 3.3a, 7.3, 7.5, 8.5, 8.7, 9.1 to 9.6 and 10.1. The skill of `reading-order-skill` is in `skills/reading-order/`.
 
-Not started: group 10, and tasks 3.7, 6.3, 6.5 and 7.2. The checks in the running app at the end of each group are still open, except the one of group 2.
+Not started: tasks 3.7, 6.3, 6.5, 7.2 and 10.2 to 10.4. The checks in the running app at the end of each group are still open, except those of groups 2 and 7.
 
 ## 1. Prototype: return to the same sentence
 
@@ -102,7 +103,7 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
 - [ ] 7.2 Group more than 50 files. Verify "Large merge requests" with 87 files.
 - [x] 7.3 Mark files as viewed and go to the next one. Verify "Viewed files" with one test per scenario, including an incomplete list.
 - [ ] 7.4 Save the reading place and go back to it. Verify "Return to the same place" with one test per scenario, using plain text for the file.
-- [ ] 7.5 Check in the running app: view two of nine files, restart, and continue at the same line with exactly two marks.
+- [x] 7.5 Check in the running app: view two of nine files, restart, and continue at the same line with exactly two marks.
 
 ## 8. Markdown files
 
@@ -127,7 +128,7 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
 
 ## 10. The whole review
 
-- [ ] 10.1 Review nine files and stop at every file, with the fake GitLab turned off after each restart. Verify that the place is right nine times and no unviewed file is marked.
+- [x] 10.1 Review nine files and stop at every file, with the fake GitLab turned off after each restart. Verify that the place is right nine times and no unviewed file is marked.
 - [ ] 10.2 Repeat with 87 files. Verify that start time, memory and scrolling stay within the limits from group 1.
 - [ ] 10.3 Try to run code, open a local file and send the token away from a description, comment, Markdown file and diagram. Verify that each attempt fails.
 - [ ] 10.4 Read one real merge request with a real login. Verify that cairn sends only GET requests and that the content is the same as in GitLab. Write down every difference.

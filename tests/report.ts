@@ -18,7 +18,10 @@ export default class Evidence implements Reporter {
     const repeat = `npm run test:app -- ${relative(process.cwd(), file)}:${line} -g '${title}$'`
     const steps: string[] = []
     function visit(step: TestStep) {
-      if (['test.step', 'pw:api', 'expect'].includes(step.category)) steps.push(step.title)
+      if (['test.step', 'pw:api', 'expect'].includes(step.category)) {
+        const at = step.location
+        steps.push(at ? `${step.title} (${relative(process.cwd(), at.file)}:${at.line})` : step.title)
+      }
       step.steps.forEach(visit)
     }
     result.steps.forEach(visit)

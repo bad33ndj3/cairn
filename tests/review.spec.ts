@@ -132,6 +132,8 @@ test.describe('pending comments', () => {
     await finish(page)
     await expect(item(page, 'It is')).toContainText('Answer to Sam, worker.ts:36')
     await decide(page, 'Comment').click()
+    // A pending reply has the same words as a published one. Wait for confirmation first.
+    await expect(page.locator('.top')).toContainText('You sent your comments')
     await expect(thread.locator('.comment', { hasText: 'It is' })).toBeVisible()
     await expect(page.locator('.pending')).toHaveCount(0)
     expect(fake.state.discussions.map((d) => d.notes.length)).toEqual([2, 2])

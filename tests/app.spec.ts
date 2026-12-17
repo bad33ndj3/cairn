@@ -567,7 +567,8 @@ test.describe('place and keys', () => {
     await file(page, 'tasks.md')
     await file(page, 'design.md')
     await expect(page.getByAltText(/^Diagram/)).toBeVisible()
-    expect(Math.abs((await height(page, words)) - before)).toBeLessThan(2)
+    // The diagram is visible before the resize observer corrects the reading place.
+    await expect.poll(async () => Math.abs((await height(page, words)) - before)).toBeLessThan(2)
     await page.waitForTimeout(300)
     await close(app)
     const again = await launch(fake, at)

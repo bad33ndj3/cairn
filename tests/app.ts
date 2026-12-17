@@ -42,19 +42,18 @@ export const test = base.extend<{ windows: void }>({
 
 /** Read-only. Refuse a stale build or a window, login or fake from another run. */
 export async function doctor({ app, page }: Run, folder: string, fake: Fake | undefined, glab: string) {
-  const restart = 'Wrong window or stale build. Stop this test and repeat npm run test:app.'
   const source = execFileSync(process.execPath, ['--input-type=module', '-e', "import hash from './scripts/source.mjs'; process.stdout.write(hash)"], { encoding: 'utf8' })
-  expect(readFileSync('out/source', 'utf8'), restart).toBe(source)
+  expect(readFileSync('out/source', 'utf8')).toBe(source)
   const state = await app.evaluate(({ app, BrowserWindow }) => ({
     pid: process.pid, path: app.getAppPath(), data: app.getPath('userData'), glab: process.env.CAIRN_GLAB,
     fake: process.env.CAIRN_FAKE, visible: BrowserWindow.getAllWindows().some((w) => w.isVisible()),
   }))
-  expect(state, restart).toEqual({ pid: app.process().pid, path: realpathSync('.'), data: folder, glab, fake: fake?.folder ?? '', visible: false })
+  expect(state).toEqual({ pid: app.process().pid, path: realpathSync('.'), data: folder, glab, fake: fake?.folder ?? '', visible: false })
   if (fake) {
-    expect(fake.state.mr.iid, restart).toBe(12)
+    expect(fake.state.mr.iid).toBe(12)
     if (glab !== '/nowhere/glab') accessSync(glab, constants.X_OK)
   }
-  await expect(page.getByLabel('Link to a merge request'), restart).toBeEditable()
+  await expect(page.getByLabel('Link to a merge request')).toBeEditable()
 }
 
 /** Starts a new process, with an invented glab. The folder is the only thing that survives. */
@@ -71,7 +70,11 @@ export async function start(folder: string, fake: Fake | undefined, env: Record<
   try {
     const run = { app, page: await app.firstWindow() }
     runs.push(run)
-    await doctor(run, folder, fake, glab)
+    await test.step('Check the build, window, profile and fake before driving', async () => {
+      await doctor(run, folder, fake, glab).catch((error) => {
+        throw new Error('Wrong window or stale build. Stop this test and repeat npm run test:app.', { cause: error })
+      })
+    })
     await picture(run.page, `before-${runs.length - 1}`)
     return run
   } catch (error) {

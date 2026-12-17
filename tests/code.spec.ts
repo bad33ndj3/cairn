@@ -94,6 +94,9 @@ test.describe('read code', () => {
     await open(page)
     for (const name of ['Side by side', 'Inline']) {
       await page.getByRole('button', { name }).click()
+      // Wait until the chosen layout has its final spans before measuring the wrap.
+      await expect(page.getByRole('list', { name: name === 'Inline' ? 'Changes' : 'New version' })).toBeVisible()
+      await expect(line(page, 'new', 36).locator('span').first()).toBeVisible()
       const starts = await line(page, 'new', 36).evaluate((e) => {
         const range = document.createRange()
         range.selectNodeContents(e)

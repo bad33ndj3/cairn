@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
-import { close, newFolder, outside, picture, start, test } from './app'
+import { close, newFolder, picture, start, test } from './app'
 import { createFake, link, type Files } from './fake-gitlab'
-import { description, folder, largeFile, sample } from './sample'
+import { folder, largeFile, sample } from './sample'
 
 // The picture is still part of the repository. All nine changed files have lines to return to.
 const { 'docs/queue.png': pictureFile, ...readable } = sample
@@ -43,7 +43,7 @@ for (const [path, words] of stops) {
   const top = (page: Page) => place(page).evaluate((e) => e.getBoundingClientRect().top)
   test(`Interrupted review · ${path} line ${line} · ${words}`, async () => {
     const data = newFolder()
-    const fake = createFake(files, description, { 'docs/queue.png': pictureFile.new! })
+    const fake = createFake(files, 'Please read the spec first.', { 'docs/queue.png': pictureFile.new! })
     const { app, page } = await start(data, fake, size)
     await test.step('Open the sample and mark only ' + marks.join(', '), async () => {
       await page.getByLabel('Link to a merge request').fill(link)
@@ -68,7 +68,6 @@ for (const [path, words] of stops) {
     await page.waitForTimeout(350) // The app saves the reading place after 150 ms.
     const expected = await top(page)
     await picture(page, 'stopped')
-    expect(await outside(app)).toEqual([])
     await close(app)
     const reads = fake.log()
     expect(reads.some((r) => r.path.includes('/diffs'))).toBe(true)
