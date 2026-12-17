@@ -140,7 +140,9 @@ svg path { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin:
   background: linear-gradient(to left, var(--bg-bar) calc(var(--size-note) - 1px), var(--border) calc(var(--size-note) - 1px), var(--border) var(--size-note), transparent var(--size-note)), var(--bg);
 }
 .doc.empty { background: var(--bg); }
+.legend > .banner { margin-bottom: var(--space-12); }
 .legend { margin-bottom: var(--space-16); padding-left: var(--space-12); color: var(--text-muted); font-size: var(--text-small); }
+.legend > * + .colors { margin-top: var(--space-8); }
 .colors { display: flex; gap: var(--space-16); }
 .colors span { padding-left: var(--space-8); border-left: 4px solid; line-height: 1; }
 .colors .new { border-color: var(--diff-added); }
@@ -202,10 +204,16 @@ button.bar:hover { width: 6px; }
 .diagram img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .diagram-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
 .gone { padding: 0; border: 0; background: none; color: var(--danger); text-align: left; text-decoration: underline; font-size: var(--text-ui); }
+.spec-note { padding: 0 var(--space-12) var(--space-4); color: var(--text-muted); font-size: var(--text-small); }
+.current > .bar { background: var(--border); }
+.path-link { text-decoration-color: var(--text-muted); }
+.said { position: sticky; bottom: 0; width: fit-content; padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg); box-shadow: var(--shadow-panel); }
+.said:empty { display: none; }
 .removed > .block > :not(.gone) { text-decoration: line-through; text-decoration-color: var(--diff-removed); }
 .words { white-space: pre-wrap; }
 .as-code { font: var(--text-small)/var(--leading-code) var(--font-mono); }
 ins { background: var(--diff-added-word); text-decoration: none; border-radius: var(--space-2); }
+.words del + ins { margin-left: var(--space-2); }
 .words del { background: var(--diff-removed-word); border-radius: var(--space-2); }
 
 /* Threads */

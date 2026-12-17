@@ -1,8 +1,9 @@
 import { createElement, Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { definitionsOf, frontMatterRows, parseTree, plainText, type Block, type Node } from '../shared/blocks'
-import { slugOf, targetOf, type Target } from '../shared/link'
+import { pathsOf, slugOf, targetOf, type Target } from '../shared/link'
 import { draw, type Drawing } from './draw'
 import { highlight } from './highlight'
+import type { Find } from './paths'
 
 /** What a text needs from the screen it stands on. */
 export type TextContext = {
@@ -11,6 +12,8 @@ export type TextContext = {
   definitions: Map<string, string>
   image(source: string): Promise<string>
   go(target: Target): void
+  /** Not there inside a link, because a link cannot stand in a link. */
+  find?: Find
 }
 
 const lines = (node: Node) => ({ 'data-start': node.position?.start.line, 'data-end': node.position?.end.line })
@@ -46,7 +49,7 @@ export function render(node: Node, key: number, c: TextContext): ReactNode {
     case 'front':
       return <FrontMatter {...at} value={node.value!} />
     case 'inlineCode':
-      return <code key={key}>{node.value}</code>
+      return <Words key={key} words={node.value!} c={c} />
     case 'html':
       // GitLab shows no comments either. Everything else stays text.
       return isComment(node) ? null : at['data-start'] ? <span {...at} className="html">{node.value}</span> : node.value
@@ -61,9 +64,10 @@ export function render(node: Node, key: number, c: TextContext): ReactNode {
     case 'thematicBreak':
       return <hr {...at} />
     case 'link':
-      return <Link key={key} url={node.url!} c={c}>{children()}</Link>
-    case 'linkReference':
-      return <Link key={key} url={c.definitions.get(node.identifier!) ?? ''} c={c}>{children()}</Link>
+    case 'linkReference': {
+      const inside = { ...c, find: undefined }
+      return <Link key={key} url={node.url ?? c.definitions.get(node.identifier!) ?? ''} c={c}>{node.children?.map((child, i) => render(child, i, inside))}</Link>
+    }
     case 'image':
       return <Picture key={key} url={node.url!} alt={node.alt ?? ''} c={c} />
     case 'imageReference':
@@ -91,8 +95,34 @@ const cells = (row: Node, key: number, Tag: 'th' | 'td', align: Node['align'], c
   </tr>
 )
 
+/** Words between backticks. When they are the path of a file, they open it. */
+function Words({ words, c }: { words: string; c: TextContext }) {
+  const [path, setPath] = useState<string>()
+  useEffect(() => {
+    const paths = c.find ? pathsOf(words, c.path) : []
+    let open = true
+    if (paths.length) c.find!(paths).then((found) => open && setPath(found?.kind === 'file' ? found.path : undefined), () => {})
+    return () => void (open = false)
+  }, [words, c.path, c.find])
+  const code = <code>{words}</code>
+  if (!path) return code
+  return (
+    <a className="path-link" href="#" title={`Open ${path}`} onClick={(event) => (event.preventDefault(), c.go({ kind: 'file', path }))} onAuxClick={(event) => event.preventDefault()}>
+      {code}
+    </a>
+  )
+}
+
 function Link({ url, c, children }: { url: string; c: TextContext; children: ReactNode }) {
   const target = targetOf(url, c.path)
+  const file = target?.kind === 'file' ? target.path : undefined
+  const [missing, setMissing] = useState(false)
+  useEffect(() => {
+    let open = true
+    if (file) c.find?.([file]).then((found) => open && setMissing(!found), () => {})
+    return () => void (open = false)
+  }, [file, c.find])
+  if (missing) return <span title={`${file} is not in the repository`}>{children}</span>
   // An address that cairn does not open. The reader still sees it.
   if (!target) return <span title={url || undefined}>{children}</span>
   return (

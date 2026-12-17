@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { newFolder, outside, start, type Run } from './app'
 import { createFake, discussion, link, people, sha, type Fake } from './fake-gitlab'
 import { description, folder, largeFile, sample } from './sample'
+import { archived, change, current, delta, deltaSpec, repository, specChange } from './spec-sample'
 
 const spec = `${folder}/specs/delivery/spec.md`
 const runs: Run[] = []
@@ -123,7 +124,7 @@ test.describe('read', () => {
     const limit = page.locator('.row.changed').first()
     await expect(limit).toHaveAccessibleName('Changed block, line 5')
     await limit.locator('.bar').click()
-    await expect(limit.locator('del')).toHaveText(['1', 'time'])
+    await expect(limit.locator('del')).toHaveText(['1 time'])
     await expect(page.locator('.row.new')).toHaveCount(3)
     await page.getByRole('button', { name: 'Show old text' }).click()
     await expect(page.locator('.row.changed:not(:has(ins))')).toHaveCount(0)
@@ -524,4 +525,265 @@ test.describe('size', () => {
       }
     })
   }
+})
+
+/** The line of these words in a text, as GitLab counts them. */
+const lineOf = (text: string, words: string) => text.split('\n').findIndex((l) => l.includes(words)) + 1
+const openSpec = async (name = 'pickup-points/spec.md', prepare?: (fake: Fake) => void) => {
+  const fake = createFake(specChange, 'Please read `docs/RULES.md` first.', repository)
+  prepare?.(fake)
+  const run = await launch(fake)
+  await open(run.page)
+  if (name) await file(run.page, name)
+  return { ...run, fake }
+}
+/** The requirement with this name, with everything below it up to the next one. */
+const marks = (page: Page, kind: string) => page.locator(`.row.${kind} > .block`).allTextContents().then((all) => all.map((t) => t.replace(/\s+/g, ' ').trim()))
+
+test.describe('Compare an OpenSpec change', () => {
+  test('Modified requirement: only the words that differ from the current spec are marked', async () => {
+    const { page } = await openSpec()
+    await expect(row(page, 'Requirement: Time to pick up')).toHaveClass(/same/)
+    const text = row(page, 'After that, the parcel goes back')
+    await expect(text).toHaveClass(/changed/)
+    await expect(row(page, 'sends it back to the sender')).toHaveClass(/same/)
+    // A scenario that is left out of the new text.
+    await expect(page.locator('.row.removed', { hasText: 'Removed: Scenario: The customer asks for more time' })).toBeVisible()
+    await text.getByRole('button', { name: 'Show the old text' }).click({ position: { x: 2, y: 10 } })
+    await expect(text.locator('del')).toHaveText('7')
+    await expect(text.locator('ins')).toHaveText('14')
+  })
+  test('Removed requirement: the name is marked, and a click shows the current text', async () => {
+    const { page } = await openSpec()
+    const name = row(page, 'Requirement: Paper list')
+    await expect(name).toHaveClass(/removed/)
+    await expect(name.locator('h3')).toHaveCSS('text-decoration-line', 'line-through')
+    await expect(page.getByText('print a list of all parcels')).toHaveCount(0)
+    await name.getByRole('button', { name: 'Show the current text' }).click()
+    await expect(row(page, 'print a list of all parcels')).toBeVisible()
+    await expect(row(page, 'the shop calls the help desk')).toBeVisible()
+    await name.getByRole('button', { name: 'Hide the current text' }).click()
+    await expect(page.getByText('print a list of all parcels')).toHaveCount(0)
+    await expect(row(page, 'Every shop has a screen now')).toHaveClass(/same/)
+  })
+  test('Renamed requirement: both names, and the text is compared under the old name', async () => {
+    const { page } = await openSpec()
+    await expect(row(page, 'FROM:')).toContainText('Show an ID')
+    await expect(row(page, 'TO:')).toContainText('Check the name')
+    await expect(row(page, 'Requirement: Check the name')).toContainText('Renamed. The old name is “Show an ID”.')
+    const text = row(page, 'on an ID or on a phone')
+    await expect(text).toHaveClass(/changed/)
+    await text.getByRole('button', { name: 'Show the old text' }).click({ position: { x: 2, y: 10 } })
+    await expect(text.locator('ins')).toHaveText('or on a phone')
+    await expect(text.locator('del')).toHaveCount(0)
+    await expect(row(page, 'the shop keeps the parcel')).toHaveClass(/same/)
+  })
+  test('Added requirement: it is marked as new, and nothing else is', async () => {
+    const { page } = await openSpec()
+    expect(await marks(page, 'new')).toEqual([
+      'Requirement: Reminder',
+      'The system SHALL send a second message 2 days before the parcel goes back.',
+      'Scenario: Already picked up',
+      'WHEN the customer has the parcel',
+      'THEN the system sends no second message',
+    ])
+  })
+  test('What it is compared with: the page names the file and the branch, also for an archived change', async () => {
+    const { page, fake } = await openSpec()
+    await expect(page.locator('.legend')).toContainText(`Compared with ${current} on main.`)
+    await expect(page.locator('.legend')).not.toContainText('New file')
+    fake.change((s) => (s.texts[sha('target')][current] = s.texts[sha('target')][current].replaceAll('7 days', '14 days')))
+    await file(page, 'opening-hours/spec.md')
+    await expect(page.locator('.legend')).toContainText('Was openspec/changes/opening-hours/specs/opening-hours/spec.md. Compared with openspec/specs/opening-hours/spec.md on main.')
+    await expect(row(page, 'until 30 days ahead')).toHaveClass(/changed/)
+  })
+  test('No current spec: the text is shown, and the page says that nothing was found', async () => {
+    const { page } = await openSpec()
+    await expect(row(page, 'Requirement: Night locker')).toContainText('The current requirement was not found.')
+    await expect(row(page, 'a code of 6 numbers')).toHaveClass(/same/)
+    await file(page, 'night-lockers/spec.md')
+    await expect(page.locator('.legend')).toContainText('There is no openspec/specs/night-lockers/spec.md on main yet.')
+    await expect(row(page, 'turn on the light at night')).toHaveClass(/new/)
+    await expect(row(page, 'Requirement: Old key')).toContainText('Removed. The current requirement was not found.')
+    await expect(row(page, 'There is a code now')).toBeVisible()
+  })
+  test('Direct edit of a current spec: compared with its previous version', async () => {
+    const { page } = await openSpec('returns/spec.md')
+    await expect(page.locator('.legend')).not.toContainText('Compared with')
+    expect(await marks(page, 'changed')).toEqual(['The label is free for 20 days.'])
+  })
+  test('when the current spec does not load, the page says so and can try again', async () => {
+    const { page } = await openSpec(undefined, (fake) => fake.change((s) => (s.faults = [{ match: encodeURIComponent(current), times: 1, act: 'drop' }])))
+    await expect(page.locator('.doc').getByRole('alert')).toContainText('did not load, so nothing is compared')
+    await expect(page.locator('.row:not(.same)')).toHaveCount(0)
+    await page.locator('.doc').getByRole('button', { name: 'Try again' }).click()
+    await expect(row(page, 'for 14 days. After that')).toHaveClass(/changed/)
+  })
+
+  test('comments land on the lines of the changed file, also at a removed requirement and at its current text', async () => {
+    const { page, fake } = await openSpec()
+    const say = async (words: string, text: string) => {
+      await row(page, words).locator('.block').click()
+      await page.keyboard.press('c')
+      await field(page).fill(text)
+      await send(page)
+      await expect(page.locator('.thread', { hasText: text })).toBeVisible()
+    }
+    await say('for 14 days. After that', 'one')
+    await say('a second message 2 days before', 'two')
+    await say('Requirement: Paper list', 'three')
+    await row(page, 'Requirement: Paper list').getByRole('button', { name: 'Show the current text' }).click()
+    await say('print a list of all parcels', 'four')
+    await say('Removed: Scenario: The customer asks', 'five')
+    const at = (words: string) => lineOf(deltaSpec, words)
+    const list = at('### Requirement: Paper list')
+    expect(notes(fake).map((n) => [n.body.split('\n').pop(), n.position.new_path, n.position.old_line ?? null, n.position.line_range?.start.new_line ?? n.position.new_line, n.position.new_line])).toEqual([
+      ['one', delta, null, at('for 14 days. After'), at('the parcel goes back to the sender.')],
+      ['two', delta, null, at('a second message 2 days'), at('a second message 2 days')],
+      ['three', delta, null, list, list],
+      ['four', delta, null, list, list],
+      ['five', delta, null, at('### Requirement: Time to pick up'), at('### Requirement: Time to pick up')],
+    ])
+    // The words of the current spec go along, because GitLab does not show them there.
+    expect(notes(fake)[3].body).toContain('> The system SHALL print a list of all parcels')
+    expect(notes(fake)[4].body).toContain('> Scenario: The customer asks for more time')
+    for (const text of ['three', 'four']) await expect(row(page, 'Requirement: Paper list').locator('.thread', { hasText: text })).toBeVisible()
+  })
+  test('selected words in the current text go along as quote', async () => {
+    const { page, fake } = await openSpec()
+    await row(page, 'Requirement: Paper list').getByRole('button', { name: 'Show the current text' }).click()
+    await row(page, 'print a list of all parcels').locator('p').selectText()
+    await page.keyboard.press('c')
+    await field(page).fill('Who uses this?')
+    await send(page)
+    await expect(page.locator('.thread', { hasText: 'Who uses this?' })).toBeVisible()
+    expect(notes(fake)[0]).toMatchObject({ body: expect.stringContaining('> The system SHALL print a list'), position: { new_line: lineOf(deltaSpec, '### Requirement: Paper list') } })
+  })
+  test('threads of GitLab stand at the right requirement, and old text of this file is not lost', async () => {
+    const before = deltaSpec.replace('14 days', '10 days').replace('Every shop has a screen now', 'Nobody reads it')
+    const fake = createFake({ ...specChange, [delta]: { old: before, new: deltaSpec } }, '', repository)
+    fake.change((s) => s.discussions.push(
+      discussion(people.sam, 'At the removed name', fake.position(delta, { new_line: lineOf(deltaSpec, '### Requirement: Paper list'), old_line: lineOf(before, '### Requirement: Paper list') })),
+      discussion(people.sam, 'At the old reason', fake.position(delta, { old_line: lineOf(before, 'Nobody reads it') })),
+    ))
+    const { page } = await launch(fake)
+    await open(page)
+    await file(page, 'pickup-points/spec.md')
+    await expect(row(page, 'Requirement: Paper list').locator('.thread')).toContainText('At the removed name')
+    await expect(page.getByRole('region', { name: 'Comments without a place' })).toContainText('At the old reason')
+    await expect(page.getByRole('region', { name: 'Comments without a place' })).toContainText('This page compares it with the current spec')
+  })
+  test('an archived change that only moved: the comment goes on the file and comes back at its requirement', async () => {
+    const { page, fake } = await openSpec('opening-hours/spec.md')
+    const name = row(page, 'Requirement: Sunday')
+    await name.getByRole('button', { name: 'Show the current text' }).click()
+    await row(page, 'hide shops that are closed').locator('.block').click()
+    await page.keyboard.press('c')
+    await field(page).fill('Still needed')
+    await page.getByRole('button', { name: /^Send/ }).click()
+    await expect(name.locator('.thread', { hasText: 'Still needed' })).toBeVisible()
+    expect(notes(fake)[0]).toMatchObject({ body: expect.stringMatching(/^<!-- cairn:lines 8 -->/), position: { position_type: 'file', new_path: archived } })
+  })
+  test('with the keys: next change, show the current text, and comment', async () => {
+    const { page } = await openSpec()
+    await page.keyboard.press('n')
+    await expect(page.locator('.row:focus')).toContainText('for 14 days. After that')
+    for (let i = 0; i < 30 && !(await page.locator('.row:focus').textContent())!.includes('Paper list'); i++) await page.keyboard.press('j')
+    await page.keyboard.press('o')
+    await expect(row(page, 'print a list of all parcels')).toBeVisible()
+    await page.keyboard.press('j')
+    await expect(page.locator('.row:focus')).toContainText('print a list of all parcels')
+    await expect(page.locator('.row:focus')).toHaveAccessibleName('Block of the current spec')
+  })
+})
+
+test.describe('Follow paths', () => {
+  const words = (page: Page, text: string) => page.locator('.block a.path-link', { hasText: text })
+
+  test('Path between backticks: the file opens in cairn, also when it is not changed', async () => {
+    const { page, app, fake } = await openSpec('proposal.md')
+    await words(page, 'docs/RULES.md').click()
+    await expect(page.locator('.path')).toHaveText('docs/RULES.md')
+    await expect(page.locator('.doc')).toContainText('This page is about the shops.')
+    await page.keyboard.press('b')
+    await words(page, 'src/pickup/reminder.ts:2').click()
+    await expect(page.locator('.doc')).toContainText('export const reminder = 2')
+    await page.keyboard.press('b')
+    // Beside the text, and a file of the merge request itself.
+    await words(page, 'specs/pickup-points/spec.md').last().click()
+    await expect(page.locator('.path')).toHaveText(delta)
+    await page.keyboard.press('b')
+    for (const text of ['and/or', 'docs/nothing.md', '14 days']) {
+      await expect(page.locator('.block code', { hasText: text })).toBeVisible()
+      await expect(words(page, text)).toHaveCount(0)
+    }
+    expect(await outside(app)).toEqual([])
+    const listings = fake.log().filter((l) => l.path.includes('/tree')).map((l) => l.path)
+    expect(new Set(listings).size).toBe(listings.length)
+  })
+  test('a link to a missing file is only text, and a link to a folder opens in GitLab', async () => {
+    const { page, app } = await openSpec('proposal.md')
+    await app.evaluate(({ shell }) => ((shell as any).openExternal = async (url: string) => ((globalThis as any).opened = url)))
+    await expect(page.locator('span[title="openspec/changes/gone.md is not in the repository"]')).toHaveText('page that is gone')
+    await page.getByRole('link', { name: 'folder with specs' }).click()
+    await expect.poll(() => app.evaluate(() => (globalThis as any).opened)).toBe(`https://gitlab.example.com/parcels/api/-/tree/${sha('head')}/openspec/specs`)
+  })
+  test('File that is not changed: it says so, has no bars, is not counted and takes no comment', async () => {
+    const { page, fake } = await openSpec('proposal.md')
+    const count = await page.locator('.file').count()
+    await words(page, 'docs/RULES.md').click()
+    await expect(page.locator('.sheet-head')).toContainText('Not changed')
+    await expect(page.locator('.legend')).toContainText('does not change this file')
+    await expect(page.locator('.row .bar')).toHaveCount(0)
+    await expect(page.locator('.file')).toHaveCount(count)
+    await expect(page.locator('.file[aria-current]')).toHaveCount(0)
+    await expect(page.getByRole('navigation', { name: 'Parts of this merge request' })).toContainText(`Files ${count}`)
+    await row(page, 'Rule 2:').hover()
+    await expect(page.locator('.adder')).toBeHidden()
+    await row(page, 'Rule 2:').locator('.block').click()
+    await page.keyboard.press('c')
+    await expect(page.getByText('GitLab takes no comments on the lines of a file that is not changed')).toBeVisible()
+    await expect(field(page)).toHaveCount(0)
+    expect(fake.writes()).toEqual([])
+  })
+  test('Link to a website: it opens in the browser, not in cairn', async () => {
+    const { page, app } = await openSpec('proposal.md')
+    await app.evaluate(({ shell }) => ((shell as any).openExternal = async (url: string) => ((globalThis as any).opened = url)))
+    await page.getByRole('link', { name: 'a website' }).click()
+    await expect.poll(() => app.evaluate(() => (globalThis as any).opened)).toBe('https://docs.example.net/pickup')
+    await expect(page.locator('.path')).toHaveText(`${change}/proposal.md`)
+  })
+  test('Go back: the previous file opens at the same position', async () => {
+    const { page } = await openSpec('proposal.md')
+    await page.getByRole('link', { name: 'rules of the shops' }).hover()
+    await page.mouse.wheel(0, -120)
+    await page.waitForTimeout(500)
+    const before = await height(page, 'In week 24')
+    await page.getByRole('link', { name: 'rules of the shops' }).click()
+    await expect(page.getByRole('heading', { name: 'The shop', exact: true })).toBeInViewport()
+    await words(page, 'docs/HELP.md').click()
+    await expect(page.locator('.doc')).toContainText('Call the help desk.')
+    await page.getByRole('button', { name: 'Back to RULES.md' }).click()
+    await expect(row(page, 'A shop checks every parcel')).toBeInViewport()
+    await page.getByRole('button', { name: 'Back to proposal.md' }).click()
+    await expect.poll(async () => Math.abs((await height(page, 'In week 24')) - before)).toBeLessThan(2)
+    await expect(page.getByRole('button', { name: /Back to/ })).toHaveCount(0)
+  })
+  test('back to the conversation, and a restart returns to a file that is not changed', async () => {
+    const { page, fake, app, at } = await openSpec('')
+    await page.getByTestId('conversation').getByRole('link', { name: 'docs/RULES.md' }).click()
+    await page.getByRole('button', { name: 'Back to the conversation' }).click()
+    await page.getByTestId('conversation').getByRole('link', { name: 'docs/RULES.md' }).click()
+    await expect(row(page, 'Rule 1:')).toBeVisible()
+    await app.close()
+    const again = await launch(fake, at)
+    await again.page.getByRole('button', { name: /Send failed parcels again/ }).click()
+    await expect(again.page.locator('.path')).toHaveText('docs/RULES.md')
+    await expect(row(again.page, 'Rule 1:')).toBeVisible()
+  })
+  test('a file that is not text says so', async () => {
+    const { page } = await openSpec('', (fake) => fake.change((s) => (s.mr.description = 'See `docs/film.mp4`.')))
+    await page.getByRole('link', { name: 'docs/film.mp4' }).click()
+    await expect(page.locator('.doc')).toContainText('cairn cannot show this kind of file')
+  })
 })

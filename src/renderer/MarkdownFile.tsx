@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
-import type { Document } from '../shared/blocks'
+import type { Block, Document } from '../shared/blocks'
 import { compareBlocks, compareWords, type Row } from '../shared/compare'
 import { slugOf, type Target } from '../shared/link'
-import { pathOf } from '../shared/order'
+import { compareSpec } from '../shared/openspec'
+import { isMarkdown, pathOf } from '../shared/order'
 import { placeAt, placeThreads, threadsByFile, type Placed } from '../shared/threads'
 import type { ChangedFile, Draft, FileText, Problem, ReadingPlace, Side, Thread } from '../shared/types'
 import { PlaceKeeper } from './keeper'
@@ -20,15 +21,32 @@ const parse = (text: string, prefix: string) =>
     worker.postMessage({ text, prefix })
   })
 
-type Page = { source: FileText; rows: Row[]; definitions: Record<Side, Map<string, string>>; plain: boolean }
+type Page = { source: FileText; rows: Row[]; definitions: Record<Side | 'current', Map<string, string>>; plain: boolean }
 const none = new Map<string, string>()
 
+/** A file that is not Markdown, as one block of code. */
+function codeBlock(text: string, path: string): Block {
+  const value = text.replace(/\n$/, '')
+  const end = value.split('\n').length
+  const node = { type: 'code', value, lang: /\.(\w+)$/.exec(path)?.[1] ?? '', position: { start: { line: 1, offset: 0 }, end: { line: end, offset: value.length } } }
+  return { id: 'n0', start: 1, end, node, indent: 0, hidden: false, key: '', text: value }
+}
+
 async function readPage(file: ChangedFile, source: FileText): Promise<Page> {
+  const { current } = source
+  if (current) {
+    // A spec of a change. Its requirements are compared with the current spec, not with its own old text.
+    const [own, now] = await Promise.all([parse(source.new!, 'n'), parse(current.text ?? '', 'c')])
+    const definitions = { old: none, new: own.definitions, current: now.definitions }
+    if (!current.problem) return { source, definitions, plain: false, rows: compareSpec(source.new!, own.blocks, current.text, now.blocks) }
+    return { source, definitions, plain: true, rows: own.blocks.map((block) => ({ block, change: 'same', spec: { elsewhere: false, home: block } })) }
+  }
+  if (source.new !== undefined && !isMarkdown(file.newPath)) return { source, definitions: { old: none, new: none, current: none }, plain: true, rows: [{ block: codeBlock(source.new, file.newPath), change: 'same' }] }
   const [before, after] = await Promise.all([source.old === undefined ? undefined : parse(source.old, 'o'), source.new === undefined ? undefined : parse(source.new, 'n')])
-  const definitions = { old: before?.definitions ?? none, new: after?.definitions ?? none }
+  const definitions = { old: before?.definitions ?? none, new: after?.definitions ?? none, current: none }
   if (before && after) return { source, definitions, plain: false, rows: compareBlocks(before.blocks, after.blocks) }
   // One text and nothing to compare it with.
-  return { source, definitions, plain: true, rows: (after ?? before)!.blocks.map((block) => ({ block, change: 'same', ...(!after && { old: block }) })) }
+  return { source, definitions, plain: true, rows: ((after ?? before)?.blocks ?? []).map((block) => ({ block, change: 'same', ...(!after && { old: block }) })) }
 }
 
 type Notes = { threads: Placed[]; drafts: Draft[] }
@@ -37,10 +55,13 @@ const reasons = {
   file: 'On the whole file',
   'other-version': 'Written on another version. The text at these lines is different now',
   'lines-changed': 'The text at these lines is different now',
+  'old-text': 'On old text of this file. This page compares it with the current spec, so that text is not here',
 }
 
-export function MarkdownFile({ file, place, thread, heading, bar, onPlace }: {
+export function MarkdownFile({ file, unchanged, place, thread, heading, bar, onPlace }: {
   file: ChangedFile
+  /** The merge request does not change this file. It is only there to read. */
+  unchanged?: boolean
   place?: ReadingPlace
   /** Go to this thread after opening. */
   thread?: string
@@ -87,11 +108,18 @@ export function MarkdownFile({ file, place, thread, heading, bar, onPlace }: {
         <div className="doc empty"><p className="muted" role="status">The file is loading.</p></div>
       </div>
     )
-  return <Sheet {...{ file, path, page, place, thread, heading, bar, onPlace }} />
+  if (unchanged && page.source.new === undefined)
+    return (
+      <div className="page">
+        <div className="sheet-head">{bar}</div>
+        <div className="doc empty"><p>cairn cannot show this kind of file. Open it in GitLab to see it.</p></div>
+      </div>
+    )
+  return <Sheet {...{ file, unchanged, reload: load, path, page, place, thread, heading, bar, onPlace }} />
 }
 
-function Sheet({ file, path, page, place, thread: target, heading, bar, onPlace }: {
-  file: ChangedFile; path: string; page: Page; place?: ReadingPlace; thread?: string; heading?: string; bar: ReactNode; onPlace(place: ReadingPlace): void
+function Sheet({ file, unchanged, reload, path, page, place, thread: target, heading, bar, onPlace }: {
+  file: ChangedFile; unchanged?: boolean; reload(): void; path: string; page: Page; place?: ReadingPlace; thread?: string; heading?: string; bar: ReactNode; onPlace(place: ReadingPlace): void
 }) {
   const { snapshot, drafts, begin, text } = useReview()
   const { rows, source } = page
@@ -105,7 +133,13 @@ function Sheet({ file, path, page, place, thread: target, heading, bar, onPlace 
   /** The blocks the user chose, as numbers in `rows`. */
   const [chosen, setChosen] = useState<{ from: number; to: number }>()
   const deleted = file.kind === 'deleted'
-  const sideOf = (row: Row): Side => (deleted || row.change === 'removed' ? 'old' : 'new')
+  // A spec of a change only has new lines. What it removes, stands in another file.
+  const sideOf = (row: Row): Side => (row.spec ? 'new' : deleted || row.change === 'removed' ? 'old' : 'new')
+  const [said, setSaid] = useState('')
+  useEffect(() => {
+    const timer = said && setTimeout(() => setSaid(''), 6000)
+    return () => clearTimeout(timer || undefined)
+  }, [said])
 
   // Every thread and every unsent text gets a place. What has none, stands above the page.
   const { notes, marked, above, lost } = useMemo(() => {
@@ -119,11 +153,11 @@ function Sheet({ file, path, page, place, thread: target, heading, bar, onPlace 
       at(p.rows[p.rows.length - 1]).threads.push(p)
       if (!p.thread.resolved) p.rows.forEach((id) => marked.add(id))
     }
-    const lost: Draft[] = []
+    const lost: { draft: Draft; oldText: boolean }[] = []
     for (const d of drafts) {
       if (d.kind !== 'thread' || d.path !== path) continue
       const p = placeAt(rows, head, source, { side: d.side!, start: d.start!, end: d.end!, head: d.head! })
-      if (typeof p === 'string') lost.push(d)
+      if (typeof p === 'string') lost.push({ draft: d, oldText: p === 'old-text' })
       else {
         at(p.rows[p.rows.length - 1]).drafts.push(d)
         p.rows.forEach((id) => marked.add(id))
@@ -133,18 +167,18 @@ function Sheet({ file, path, page, place, thread: target, heading, bar, onPlace 
   }, [snapshot.threads, drafts, rows, source, head])
 
   const contexts = useMemo(() => {
-    const make = (side: Side): TextContext => ({
+    const make = (side: Side, from = side === 'old' ? file.oldPath : file.newPath, definitions = page.definitions[side]): TextContext => ({
       ...text,
-      path: side === 'old' ? file.oldPath : file.newPath,
-      definitions: page.definitions[side],
+      path: from,
+      definitions,
       image: async (url) => {
-        const answer = await (/^https?:/i.test(url) ? window.cairn.outsideImage(url) : window.cairn.image(snapshot.ref, head, path, side, url))
+        const answer = await (/^https?:/i.test(url) ? window.cairn.outsideImage(url) : window.cairn.image(snapshot.ref, head, source.current?.path === from ? from : path, side, url))
         if (!answer.ok) throw new Error(answer.problem.message)
         return answer.value
       },
       go: (t: Target) => (t.kind === 'heading' ? goToHeading(t.heading) : text.go(t)),
     })
-    return { old: make('old'), new: make('new') }
+    return { old: make('old'), new: make('new'), current: make('new', source.current?.path, page.definitions.current) }
   }, [page.definitions, text])
 
   const all = () => [...doc.current!.querySelectorAll<HTMLElement>('[data-index]')]
@@ -186,7 +220,7 @@ function Sheet({ file, path, page, place, thread: target, heading, bar, onPlace 
     const button = adder.current!
     button.style.top = `${row.offsetTop}px`
     button.dataset.for = row.dataset.index
-    button.hidden = false
+    button.hidden = !!unchanged
   }
 
   /** What the user selected with the mouse, as whole lines and the exact words. */
@@ -231,6 +265,7 @@ function Sheet({ file, path, page, place, thread: target, heading, bar, onPlace 
   }
 
   const comment = (index?: number) => {
+    if (unchanged) return setSaid('You cannot comment here. GitLab takes no comments on the lines of a file that is not changed.')
     const picked = selection()
     const at = index ?? Number((current() ?? inView(element(Number(adder.current!.dataset.for ?? -1))) ?? firstSeen())?.dataset.index ?? -1)
     const range = picked ?? (chosen && at >= chosen.from && at <= chosen.to ? chosen : { from: at, to: at })
@@ -239,10 +274,14 @@ function Sheet({ file, path, page, place, thread: target, heading, bar, onPlace 
     // Lines of the new text go first. Only removed text has old lines.
     const side: Side = list.some((r) => sideOf(r) === 'new') ? 'new' : 'old'
     const own = list.filter((r) => sideOf(r) === side)
-    const whole = { start: Math.min(...own.map((r) => r.block.start)), end: Math.max(...own.map((r) => r.block.end)) }
-    const exact = picked && sideOf(rows[picked.from]) === side && sideOf(rows[picked.to]) === side && picked.start <= picked.end ? { start: picked.start, end: picked.end } : whole
+    const homes = own.map((r) => r.spec?.home ?? r.block)
+    const whole = { start: Math.min(...homes.map((b) => b.start)), end: Math.max(...homes.map((b) => b.end)) }
+    // Text of the current spec has no lines in this file. The comment goes to its requirement, and the quote has the words.
+    const elsewhere = own.every((r) => r.spec?.elsewhere)
+    const quote = picked?.quote ?? (elsewhere ? own.map((r) => r.block.text).join('\n') : undefined)
+    const exact = picked && !rows[picked.from].spec?.elsewhere && !rows[picked.to].spec?.elsewhere && sideOf(rows[picked.from]) === side && sideOf(rows[picked.to]) === side && picked.start <= picked.end ? { start: picked.start, end: picked.end } : whole
     keeper.current?.userMoves()
-    begin({ kind: 'thread', path, side, ...exact, head, ...(picked && { quote: picked.quote }) })
+    begin({ kind: 'thread', path, side, ...exact, head, ...(quote && { quote }) })
     getSelection()?.removeAllRanges()
     setChosen(undefined)
   }
@@ -291,7 +330,7 @@ function Sheet({ file, path, page, place, thread: target, heading, bar, onPlace 
   const placeAtPoint = (x: number, y: number): ReadingPlace | undefined => {
     const caret = document.caretPositionFromPoint(x, y)
     const block = caret?.offsetNode.parentElement?.closest<HTMLElement>('.block [data-start]')
-    if (!caret || !block || caret.offsetNode.nodeType !== Node.TEXT_NODE) return
+    if (!caret || !block || caret.offsetNode.nodeType !== Node.TEXT_NODE || block.closest('[data-side="current"]')) return
     const textOffset = offsetIn(block, caret.offsetNode, caret.offset)
     const box = boxAt(block, textOffset)
     if (!box) return
@@ -414,7 +453,7 @@ function Sheet({ file, path, page, place, thread: target, heading, bar, onPlace 
 
   const noteText = file.noLines ? `GitLab cannot place a comment on the lines of this file. It will show this comment at the file, and the text will name the lines. cairn shows it here.` : undefined
   const composer = (d: Draft, warning?: string) => {
-    const list = rows.filter((r) => (d.side === 'old' ? sideOf(r) === 'old' : sideOf(r) === 'new') && !r.block.hidden && r.block.start <= d.end! && r.block.end >= d.start!)
+    const list = rows.filter((r) => !r.spec?.elsewhere && (d.side === 'old' ? sideOf(r) === 'old' : sideOf(r) === 'new') && !r.block.hidden && r.block.start <= d.end! && r.block.end >= d.start!)
     return (
       <div className="card card-body" key={d.id}>
         <p className="muted small">{d.side === 'old' && !deleted ? `Old ${lineName(d.start!, d.end!)}` : `${lineName(d.start!, d.end!)[0].toUpperCase()}${lineName(d.start!, d.end!).slice(1)}`}</p>
@@ -422,12 +461,24 @@ function Sheet({ file, path, page, place, thread: target, heading, bar, onPlace 
       </div>
     )
   }
-  const kind = {
+  const { current: spec } = source
+  const was = file.kind === 'renamed' ? `Was ${file.oldPath}. ` : ''
+  const kind = unchanged ? (snapshot.filesMissing ? 'This file is not in the list that GitLab gives. You can read it here, but not comment on it.' : 'This merge request does not change this file. You can read it here, but GitLab takes no comments on its lines.')
+    : spec ? undefined
+    : {
     new: 'New file. There is no old text to compare it with.',
     deleted: 'Deleted file. This is the text as it was.',
     renamed: `Was ${file.oldPath}.${changes.length ? '' : ' The text is the same.'}`,
     changed: changes.length ? '' : 'The text of this file is the same.',
   }[file.kind]
+  const about = spec && (spec.problem ? (
+    <div className="banner" role="alert">
+      <p>The current spec <code>{spec.path}</code> did not load, so nothing is compared. {spec.problem.message}</p>
+      <button className="btn-small" onClick={reload}>Try again</button>
+    </div>
+  ) : (
+    <p>{was}{spec.text === undefined ? <>There is no <code>{spec.path}</code> on <code>{snapshot.targetBranch}</code> yet.</> : <>Compared with <code>{spec.path}</code> on <code>{snapshot.targetBranch}</code>.</>}</p>
+  ))
 
   return (
     <div className="page" ref={scroller} data-testid="page" role="region" aria-label={path} onFocus={() => keeper.current?.userMoves()}>
@@ -446,7 +497,7 @@ function Sheet({ file, path, page, place, thread: target, heading, bar, onPlace 
       {(above.length > 0 || lost.length > 0) && (
         <section className="above" aria-label="Comments without a place in the text">
           <h2>Comments without a place in this text</h2>
-          {lost.map((d) => composer(d, `The lines of this comment changed after you wrote it (${lineName(d.start!, d.end!)}). Your text is safe. GitLab will place it on the version you read then.`))}
+          {lost.map(({ draft: d, oldText }) => composer(d, oldText ? `You wrote this on old text of this file (${lineName(d.start!, d.end!)}). That text is not on this page.` : `The lines of this comment changed after you wrote it (${lineName(d.start!, d.end!)}). Your text is safe. GitLab will place it on the version you read then.`))}
           {above.map((p) => (
             <ThreadCard key={p.thread.id} thread={p.thread} where={`${reasons[p.top!]}${p.start ? ` (${p.side === 'old' ? 'old ' : ''}${lineName(p.start, p.end)})` : ''}`} />
           ))}
@@ -467,6 +518,7 @@ function Sheet({ file, path, page, place, thread: target, heading, bar, onPlace 
         }}
       >
         <div className="legend">
+          {about}
           {kind && <p>{kind}</p>}
           {!page.plain && changes.length > 0 && <p className="colors"><span className="new">New</span><span className="changed">Changed</span><span className="removed">Removed</span></p>}
         </div>
@@ -484,6 +536,8 @@ function Sheet({ file, path, page, place, thread: target, heading, bar, onPlace 
           <svg viewBox="0 0 16 16" aria-hidden><path d="M2.5 3h11v8h-6l-3 2.5V11h-2z M8 5v4 M6 7h4" /></svg>
         </button>
         {rows.map((row, index) => {
+          const under = row.spec?.under
+          if (under && !allOld && !opened.has(under)) return null
           const own = notes.get(row.block.id)
           return (
             <RowView
@@ -491,7 +545,8 @@ function Sheet({ file, path, page, place, thread: target, heading, bar, onPlace 
               row={row}
               index={index}
               side={sideOf(row)}
-              context={contexts[sideOf(row)]}
+              context={contexts[row.spec?.elsewhere ? 'current' : sideOf(row)]}
+              opens={row.change === 'changed' ? !!row.old : row.change === 'removed' && !under && (!row.spec || row.spec.elsewhere || rows[index + 1]?.spec?.under === row.block.id)}
               oldOpen={allOld || opened.has(row.block.id)}
               chosen={!!chosen && index >= chosen.from && index <= chosen.to}
               marked={marked.has(row.block.id)}
@@ -511,20 +566,24 @@ function Sheet({ file, path, page, place, thread: target, heading, bar, onPlace 
         })}
         {!rows.length && <p className="muted">This file is empty.</p>}
       </div>
+      {unchanged && <div className="said" role="status">{said}</div>}
     </div>
   )
 }
 
 const RowView = memo(
-  ({ row, index, side, context, oldOpen, chosen, marked, onToggle, children }: {
-    row: Row; index: number; side: Side; context: TextContext; oldOpen: boolean; chosen: boolean; marked: boolean; hasNotes: boolean; onToggle(id: string): void; children?: ReactNode
+  ({ row, index, side, context, opens, oldOpen, chosen, marked, onToggle, children }: {
+    row: Row; index: number; side: Side; context: TextContext; opens: boolean; oldOpen: boolean; chosen: boolean; marked: boolean; hasNotes: boolean; onToggle(id: string): void; children?: ReactNode
   }) => {
-    const { block, change, old } = row
+    const { block, change, old, spec } = row
     if (block.hidden && change === 'same' && !children) return null
-    const name = `${names[change]}, ${lineName(block.start, block.end)}`
+    const name = spec?.elsewhere ? `${spec.under ? 'Block' : names.removed} of the current spec` : `${names[change]}, ${lineName(block.start, block.end)}`
+    // The name of a removed requirement always stays. Only the text below it opens.
+    const named = change === 'removed' && !!spec && !spec.elsewhere
+    const folded = change === 'removed' && !named && !spec?.under && !oldOpen
     return (
       <div
-        className={`row ${change}${chosen ? ' chosen' : ''}${marked ? ' marked' : ''}`}
+        className={`row ${spec?.under ? 'current' : change}${chosen ? ' chosen' : ''}${marked ? ' marked' : ''}`}
         data-index={index}
         data-row={block.id}
         tabIndex={-1}
@@ -534,24 +593,30 @@ const RowView = memo(
         style={block.indent || block.marker ? ({ '--indent': block.indent + (block.marker ? 1 : 0) } as CSSProperties) : undefined}
       >
         {change !== 'same' &&
-          (change === 'new' ? (
-            <span className="bar" title="New" />
+          (!opens ? (
+            <span className="bar" title={spec?.under ? 'Text of the current spec' : names[change].replace(' block', '')} />
           ) : (
             <button className="bar" tabIndex={-1} title={change === 'changed' ? 'Changed. Click for the old text.' : 'Removed. Click for the text.'} aria-label={`${oldOpen ? 'Hide' : 'Show'} the old text`} aria-pressed={oldOpen} onClick={() => onToggle(block.id)} />
           ))}
         {children}
-        <div className={`block is-${block.node.type}${block.marker ? ' item' : ''}`} data-side={side} data-marker={block.checked == null ? block.marker : undefined}>
+        <div className={`block is-${block.node.type}${block.marker ? ' item' : ''}`} data-side={spec?.elsewhere ? 'current' : side} data-marker={block.checked == null ? block.marker : undefined}>
           {block.checked != null && <Check checked={block.checked} />}
-          {change === 'removed' && !oldOpen ? (
+          {folded ? (
             <button className="gone" data-start={block.start} data-end={block.end} onClick={() => onToggle(block.id)}>Removed: {block.hidden ? 'hidden text' : block.text.replace(/\s+/g, ' ').slice(0, 80) || block.node.type}</button>
-          ) : change === 'changed' && oldOpen ? (
-            <OldAndNew before={old!} after={block} />
+          ) : old && change === 'changed' && oldOpen ? (
+            <OldAndNew before={old} after={block} />
           ) : block.hidden ? (
             <p className="muted small" data-start={block.start} data-end={block.end}>Hidden in GitLab: {(block.node.value ?? `[${block.node.label}]: ${block.node.url}`).slice(0, 200)}</p>
           ) : (
             <BlockText block={block} c={context} />
           )}
         </div>
+        {spec?.note && (
+          <p className="spec-note">
+            {spec.note}
+            {named && opens && <> <button className="btn-link" aria-expanded={oldOpen} onClick={() => onToggle(block.id)}>{oldOpen ? 'Hide' : 'Show'} the current text</button></>}
+          </p>
+        )}
       </div>
     )
   },
@@ -568,7 +633,7 @@ function OldAndNew({ before, after }: { before: Row['block']; after: Row['block'
   const Tag = after.node.type === 'heading' ? (`h${after.node.depth}` as 'h1') : 'p'
   return (
     <Tag className={`words${code ? ' as-code' : ''}`} data-start={after.start} data-end={after.end}>
-      {compareWords(text(before), text(after)).map((w, i) => (w.change === 'new' ? <ins key={i}>{w.text}</ins> : w.change === 'removed' ? <del key={i}>{w.text}</del> : w.text))}
+      {compareWords(text(before), text(after), code).map((w, i) => (w.change === 'new' ? <ins key={i}>{w.text}</ins> : w.change === 'removed' ? <del key={i}>{w.text}</del> : w.text))}
     </Tag>
   )
 }

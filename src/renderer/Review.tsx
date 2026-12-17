@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { linkOf } from '../shared/link'
 import { isMarkdown, orderFiles, pathOf, shortName } from '../shared/order'
 import { isOpen, keepPlaces, threadsByFile } from '../shared/threads'
 import type { ChangedFile, Draft, Problem, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Snapshot } from '../shared/types'
 import { Conversation } from './Conversation'
 import { MarkdownFile } from './MarkdownFile'
+import { createFind } from './paths'
 import { ReviewContext, when, type ReviewActions } from './review-context'
 import { Help } from './Start'
 import { Composer, ThreadCard } from './Threads'
+
+/** A page the user came from, and where they were on it. */
+type Visit = { path?: string; place?: ReadingPlace; scroll: number }
+type Open = { path?: string; thread?: string; heading?: string; back?: Visit; visit: number }
 
 const states: Record<string, string> = { opened: 'Open', merged: 'Merged', closed: 'Closed', locked: 'Locked' }
 
@@ -28,12 +33,16 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     const thread = snapshot.threads.find((t) => t.notes.some((n) => n.id === first.note))
     const of = thread && [...threadsByFile([thread], snapshot.files).byFile.keys()][0]
     if (thread) return { path: of, thread: thread.id }
-    return { path: snapshot.files.some((f) => pathOf(f) === first.progress.path) ? first.progress.path : undefined }
+    return { path: first.progress.unchanged || snapshot.files.some((f) => pathOf(f) === first.progress.path) ? first.progress.path : undefined }
   }, [])
-  const [page, setPage] = useState<{ path?: string; thread?: string; heading?: string }>(start)
+  const [page, setPage] = useState<Open>({ ...start, visit: 0 })
+  /** The pages the user came from by following a path. */
+  const [trail, setTrail] = useState<Visit[]>([])
   const files = useMemo(() => orderFiles(snapshot.files), [snapshot.files])
   const homes = useMemo(() => threadsByFile(snapshot.threads, snapshot.files), [snapshot.threads, snapshot.files])
-  const file = files.find((f) => pathOf(f) === page.path)
+  const listed = files.find((f) => pathOf(f) === page.path)
+  // A path can also open a file that the merge request does not change.
+  const file: ChangedFile | undefined = listed ?? (page.path ? { oldPath: page.path, newPath: page.path, kind: 'changed', tooLarge: false, noLines: true, diff: '' } : undefined)
 
   // The place in every file, also after a restart.
   const progress = useRef<Progress>({ ...first.progress, path: start.path })
@@ -56,10 +65,42 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     }
   }, [])
 
-  const openPage = useCallback((path: string | undefined, thread?: string, heading?: string) => {
-    progress.current = { ...progress.current, path }
+  const show = (next: Omit<Open, 'visit'>) => {
+    const { path } = next
+    progress.current = { places: progress.current.places, path, ...(path && !shown.current.files.some((f) => pathOf(f) === path) && { unchanged: true }) }
     save()
-    setPage({ path, thread, heading })
+    setPage((now) => ({ ...next, visit: now.visit + 1 }))
+  }
+  const openPage = useCallback((path: string | undefined, thread?: string) => {
+    setTrail([])
+    show({ path, thread })
+  }, [])
+  const main = useRef<HTMLElement>(null)
+  const pageNow = useRef(page)
+  pageNow.current = page
+  const follow = (path: string, heading?: string) => {
+    const from = pageNow.current.path
+    setTrail((now) => [...now, { path: from, place: from ? progress.current.places[from] : undefined, scroll: main.current!.querySelector('.page')?.scrollTop ?? 0 }])
+    show({ path, heading })
+  }
+  const goBack = () => {
+    const back = trail[trail.length - 1]
+    if (!back) return
+    setTrail(trail.slice(0, -1))
+    show({ path: back.path, back })
+  }
+  useLayoutEffect(() => {
+    if (page.back && !page.path) main.current!.querySelector('.page')!.scrollTop = page.back.scroll
+  }, [page])
+  const keys = useRef<(event: KeyboardEvent) => void>(undefined)
+  keys.current = (event) => {
+    if (event.key !== 'b' || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || (event.target as HTMLElement).closest('input, textarea, select, [popover]')) return
+    goBack()
+  }
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => keys.current?.(event)
+    addEventListener('keydown', listen)
+    return () => removeEventListener('keydown', listen)
   }, [])
 
   const shown = useRef(snapshot)
@@ -114,6 +155,8 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
   const list = useRef(drafts)
   list.current = drafts
 
+  const inGitLab = (path: string, kind: 'blob' | 'tree') => `https://${ref.host}/${ref.project}/-/${kind}/${shown.current.refs.head}/${path.split('/').map(encodeURIComponent).join('/')}`
+  const find = useMemo(() => createFind(ref, () => shown.current.refs.head), [])
   const text = useMemo<ReviewActions['text']>(() => ({
     path: '',
     image: async (url) => {
@@ -125,10 +168,13 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     go: (target) => {
       if (target.kind === 'website') return window.cairn.openLink(target.url)
       if (target.kind === 'heading') return
-      const known = shown.current.files.find((f) => pathOf(f) === target.path)
-      if (known) openPage(target.path, undefined, target.heading)
-      else window.cairn.openLink(`https://${ref.host}/${ref.project}/-/blob/${shown.current.refs.head}/${target.path.split('/').map(encodeURIComponent).join('/')}`)
+      void find([target.path]).catch(() => undefined).then((found) => {
+        // cairn has no page for a folder. GitLab has one.
+        if (found?.kind === 'folder') window.cairn.openLink(inGitLab(target.path, 'tree'))
+        else follow(target.path, target.heading)
+      })
     },
+    find,
   }), [])
 
   const actions: ReviewActions = {
@@ -187,15 +233,17 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
 
   const open = snapshot.threads.filter(isOpen).length
   const count = (path: string) => (homes.byFile.get(path) ?? []).filter(isOpen).length
-  const at = file ? files.indexOf(file) : -1
-  const next = files[at + 1]
+  const next = listed && files[files.indexOf(listed) + 1]
+  const before = trail[trail.length - 1]
   const bar = file && (
     <div className="bar-line">
+      {before && <button className="btn-small" title="Back (b)" aria-keyshortcuts="b" onClick={goBack}>‹ Back to {before.path ? shortName(before.path).name : 'the conversation'}</button>}
       <code className="path">{pathOf(file)}</code>
+      {!listed && <span className="label">Not changed</span>}
       {file.kind !== 'changed' && <span className="label">{file.kind[0].toUpperCase() + file.kind.slice(1)}</span>}
       {file.tooLarge && <span className="muted small">GitLab does not show this diff, because it is too large.</span>}
       <span className="space" />
-      <OpenFile snapshot={snapshot} file={file} />
+      {listed ? <OpenFile snapshot={snapshot} file={file} /> : <button className="btn-small" onClick={() => window.cairn.openLink(inGitLab(pathOf(file), 'blob'))}>Open in GitLab</button>}
       {next && <button className="btn-small" onClick={() => openPage(pathOf(next))}>Next: {shortName(pathOf(next)).name}</button>}
     </div>
   )
@@ -251,7 +299,8 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
                 if (timer.current) save()
                 setSnapshot(newer)
                 setNewer(undefined)
-                if (page.path && !newer.files.some((f) => pathOf(f) === page.path)) openPage(undefined)
+                setPage((now) => ({ ...now, back: undefined }))
+                if (listed && !newer.files.some((f) => pathOf(f) === page.path)) openPage(undefined)
               }}
             >
               Show the newer version
@@ -274,15 +323,16 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
             {others.length > 0 && <h2>Other files</h2>}
             <ul>{others.map(row)}</ul>
           </nav>
-          <main>
+          <main ref={main}>
             {!file ? (
               <Conversation key={snapshot.refs.head} homes={homes} files={files} target={page.thread} />
-            ) : isMarkdown(pathOf(file)) ? (
+            ) : !listed || isMarkdown(pathOf(file)) ? (
               <MarkdownFile
-                key={`${snapshot.refs.head} ${snapshot.refs.base} ${pathOf(file)}`}
+                key={`${snapshot.refs.head} ${snapshot.refs.base} ${pathOf(file)} ${page.visit}`}
                 file={file}
+                unchanged={!listed}
                 bar={bar}
-                place={page.heading || page.thread ? undefined : progress.current.places[pathOf(file)]}
+                place={page.back ? page.back.place : page.heading || page.thread ? undefined : progress.current.places[pathOf(file)]}
                 thread={page.thread}
                 heading={page.heading}
                 onPlace={saveSoon}
@@ -334,6 +384,7 @@ const Keys = () => (
       <dt><kbd>Shift</kbd> <kbd>j</kbd> <kbd>k</kbd></dt><dd>Choose more blocks (also Shift and click)</dd>
       <dt><kbd>n</kbd></dt><dd>Next change</dd>
       <dt><kbd>c</kbd></dt><dd>Comment on the block, the chosen blocks or the selected text</dd>
+      <dt><kbd>b</kbd></dt><dd>Back to the page you came from</dd>
       <dt><kbd>Tab</kbd></dt><dd>From a block to its comments</dd>
       <dt><kbd>o</kbd></dt><dd>Show or hide all old text</dd>
       <dt><kbd>Cmd</kbd> <kbd>Enter</kbd></dt><dd>Send the comment</dd>
