@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { builtinModules } from 'node:module'
 import { resolve } from 'node:path'
+import { skill } from './skill.mjs'
 
 /** design/tokens.json is the only source of colors and sizes. This version has the dark theme. */
 const tokens = JSON.parse(readFileSync('design/tokens.json', 'utf8'))
@@ -49,3 +50,5 @@ await build({
   ...shared,
   build: { outDir: 'out', emptyOutDir: false, target: 'node22', lib: { entry: 'tests/fake-gitlab.ts', formats: ['es'], fileName: () => 'fake-gitlab.mjs' }, rollupOptions: { external } },
 })
+
+await build(skill)
