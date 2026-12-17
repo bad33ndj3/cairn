@@ -12,6 +12,9 @@ export const yes = (value: unknown): boolean => (typeof value === 'boolean' ? va
 export const side = (value: unknown): Side => (value === 'old' || value === 'new' ? value : bad())
 export const id = (value: unknown): string => (/^[\w-]{1,80}$/.test(text(value)) ? (value as string) : bad())
 
+/** Never more than fits on one page. */
+export const paths = (value: unknown): string[] => (Array.isArray(value) && value.length <= 1000 ? value.map((p) => text(p, 1500)) : bad())
+
 export function ref(value: unknown): MrRef {
   const { host, project, iid } = object(value)
   return { host: text(host, 300), project: text(project, 1000), iid: whole(iid, 1, 9_999_999_999) }
@@ -36,7 +39,7 @@ function place(value: unknown): ReadingPlace {
 export function progress(value: unknown): Progress {
   const p = object(value)
   const places = Object.entries(object(p.places)).slice(0, 5000)
-  return { ...(p.path !== undefined && { path: text(p.path) }), places: Object.fromEntries(places.map(([k, v]) => [text(k), place(v)])) }
+  return { ...(p.path !== undefined && { path: text(p.path) }), ...(p.unchanged !== undefined && { unchanged: yes(p.unchanged) }), places: Object.fromEntries(places.map(([k, v]) => [text(k), place(v)])) }
 }
 
 /** Only links to websites open, and only in the browser. */

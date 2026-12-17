@@ -1,7 +1,7 @@
 import { changesFromDiff, changesFromTexts, linePairs, type Change, type Pair } from '../shared/lines'
 import { toPerson, toThread } from '../shared/threads'
 import type { ChangedFile, MrRef, Person, Refs, Side, Snapshot, Thread } from '../shared/types'
-import { fail } from './problem'
+import { fail, ProblemError } from './problem'
 import { createHash } from 'node:crypto'
 
 export type Method = 'GET' | 'POST' | 'PUT'
@@ -40,6 +40,10 @@ function problemOf(answer: Answer, host: string): never {
   return fail('refused', `GitLab refused this: ${reason(answer)}`, host)
 }
 
+const isCommit = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f]{40,64}$/.test(id)
+/** For a question where "it is not there" is a good answer. Every other problem stays a problem. */
+const nothing = (error: unknown) => (error instanceof ProblemError && error.problem.kind === 'no-access' ? undefined : Promise.reject(error))
+
 const atOnce = 6
 
 export function createGitLab(sendNow: SendRequest) {
@@ -72,7 +76,7 @@ export function createGitLab(sendNow: SendRequest) {
 
   /** A list is complete only when its last page is there. One failed page fails the list. */
   async function list(host: string, path: string): Promise<any[]> {
-    const page = (n: number | string) => get(host, `${path}?per_page=100&page=${n}`)
+    const page = (n: number | string) => get(host, `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${n}`)
     const answers = [await page(1)]
     const total = Number(answers[0].headers.get('x-total-pages'))
     if (total > 1) answers.push(...(await Promise.all(Array.from({ length: total - 1 }, (_, i) => page(i + 2)))))
@@ -116,12 +120,20 @@ export function createGitLab(sendNow: SendRequest) {
     }
   }
 
+  /** The last commit of a branch. Undefined when the branch is gone. */
+  async function headOf(ref: MrRef, branch: string): Promise<string | undefined> {
+    const answer = await get(ref.host, `${project(ref)}/repository/branches/${encodeURIComponent(branch)}`).catch(nothing)
+    const id = answer && json(answer).commit?.id
+    return isCommit(id) ? id : undefined
+  }
+
   async function snapshot(ref: MrRef): Promise<Snapshot> {
     for (let turn = 0; ; turn++) {
       const path = mergeRequest(ref)
       const user = me(ref.host)
       const first = get(ref.host, path).then(json)
-      const [mr, files, all, person] = await Promise.all([first, list(ref.host, `${path}/diffs`), threads(ref), user]).catch(async (error) => {
+      const branch = first.then((mr) => (mr.state === 'opened' ? headOf(ref, String(mr.target_branch)) : undefined))
+      const [mr, files, all, person, target] = await Promise.all([first, list(ref.host, `${path}/diffs`), threads(ref), user, branch]).catch(async (error) => {
         // Without a login, a private project looks like it does not exist. The real reason comes first.
         people.delete(ref.host)
         await me(ref.host)
@@ -146,6 +158,7 @@ export function createGitLab(sendNow: SendRequest) {
         webUrl: String(mr.web_url ?? ''),
         created: String(mr.created_at ?? ''),
         refs: { base: String(r.base_sha), start: String(r.start_sha), head: String(r.head_sha) },
+        ...(target && { target }),
         files: files.map(toFile),
         filesMissing: count.endsWith('+') || Number(count) > files.length,
         threads: all,
@@ -155,8 +168,16 @@ export function createGitLab(sendNow: SendRequest) {
     }
   }
 
+  /** The names of the files and folders in one folder. A folder that does not exist is empty. */
+  async function folder(ref: MrRef, path: string, commit: string): Promise<{ files: string[]; folders: string[] }> {
+    if (!isCommit(commit)) fail('other', 'cairn does not know this version.')
+    const items = await list(ref.host, `${project(ref)}/repository/tree?ref=${commit}&path=${encodeURIComponent(path)}`).catch(nothing)
+    const of = (type: string) => (items ?? []).filter((i) => i?.type === type).map((i) => String(i.name))
+    return { files: of('blob'), folders: of('tree') }
+  }
+
   async function raw(ref: MrRef, path: string, commit: string): Promise<Buffer> {
-    if (!/^[0-9a-f]{40,64}$/.test(commit)) fail('other', 'cairn does not know this version.')
+    if (!isCommit(commit)) fail('other', 'cairn does not know this version.')
     if (!path || path.split('/').some((p) => p === '' || p === '.' || p === '..')) fail('other', 'This path is not a file in the repository.')
     return (await get(ref.host, `${project(ref)}/repository/files/${encodeURIComponent(path)}/raw?ref=${commit}`)).body
   }
@@ -175,6 +196,7 @@ export function createGitLab(sendNow: SendRequest) {
     forgetPeople: () => people.clear(),
     snapshot,
     threads,
+    folder,
     raw,
     text: async (ref: MrRef, path: string, commit: string) => new TextDecoder().decode(await raw(ref, path, commit)),
     async createThread(s: Snapshot, body: string, position: object): Promise<Thread | undefined> {

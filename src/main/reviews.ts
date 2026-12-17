@@ -1,17 +1,19 @@
 import { posix } from 'node:path'
 import { changesFromTexts } from '../shared/lines'
 import { keyOf, parseLink } from '../shared/link'
+import { currentSpecOf, isDelta } from '../shared/openspec'
 import { pathOf } from '../shared/order'
 import { bodyOf, findArrived, lastNote, toPerson } from '../shared/threads'
 import type { ChangedFile, Draft, FileText, MrRef, Note, Progress, Review, Sent, Side, Snapshot, Thread } from '../shared/types'
 import { fail, ProblemError } from './problem'
 import { changesOf, filePosition, positionOf, type GitLab } from './gitlab'
-import type { Store, StoredDraft } from './store'
+import { targetOf, type Store, type StoredDraft } from './store'
 
 const pictures: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml',
 }
 const pictureLimit = 10_000_000
+const textLimit = 2_000_000
 const dataUrl = (type: string, body: Uint8Array) => `data:${type};base64,${Buffer.from(body).toString('base64')}`
 
 /** The merge requests that are open now, and everything the user can do with them. */
@@ -31,7 +33,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
 
   const opened = (ref: MrRef) => open.get(keyOf(ref)) ?? fail('other', 'This merge request is not open.')
   const version = (ref: MrRef, head: string) => opened(ref).versions.get(head) ?? fail('other', 'cairn does not know this version.')
-  const fileOf = (s: Snapshot, path: string) => s.files.find((f) => pathOf(f) === path) ?? fail('other', 'This file is not in the merge request.')
+  const known = (s: Snapshot, path: string) => s.files.find((f) => pathOf(f) === path)
+  const fileOf = (s: Snapshot, path: string) => known(s, path) ?? fail('other', 'This file is not in the merge request.')
 
   /** The screens do not need the place in the words of GitLab. */
   const drafts = (key: string): Draft[] => store.drafts(key).map(({ position, filePosition, ...draft }) => draft)
@@ -74,6 +77,49 @@ export function createReviews(gitlab: GitLab, store: Store) {
     return { old: before, new: after }
   }
 
+  /** Any file of the repository. A text can point to a film or a program, so cairn looks before it keeps it. */
+  async function unchanged(ref: MrRef, path: string, commit: string): Promise<{ new?: string }> {
+    const stored = store.file(keyOf(ref), commit, path)
+    if (stored !== undefined) return { new: stored }
+    const body = await gitlab.raw(ref, path, commit)
+    if (body.length > textLimit || body.includes(0)) return {}
+    const fresh = new TextDecoder().decode(body)
+    store.putFile(keyOf(ref), commit, path, fresh)
+    return { new: fresh }
+  }
+
+  /** The current spec, for a spec file of an OpenSpec change. No answer is something else than no spec. */
+  async function currentSpec(s: Snapshot, path: string, own: string | undefined): Promise<FileText['current']> {
+    const at = currentSpecOf(path)
+    if (!at || own === undefined || !isDelta(own)) return
+    return text(s.ref, at, targetOf(s)).then(
+      (text) => ({ path: at, text }),
+      (error) => {
+        if (!(error instanceof ProblemError)) throw error
+        return error.problem.kind === 'no-access' ? { path: at } : { path: at, problem: error.problem }
+      },
+    )
+  }
+
+  /** One listing for each folder and commit, kept with the files of that commit. */
+  const listings = new Map<string, Promise<{ files: string[]; folders: string[] }>>()
+  function folder(ref: MrRef, commit: string, path: string) {
+    const key = keyOf(ref)
+    // A file cannot have this name, so it never takes the place of one.
+    const name = `${path}//`
+    const id = `${key} ${commit} ${path}`
+    const now = listings.get(id) ?? (async () => {
+      const stored = store.file(key, commit, name)
+      if (stored !== undefined) return JSON.parse(stored)
+      const fresh = await gitlab.folder(ref, path, commit)
+      store.putFile(key, commit, name, JSON.stringify(fresh))
+      return fresh
+    })()
+    listings.set(id, now)
+    now.catch(() => listings.delete(id))
+    return now
+  }
+
   const withThreads = (s: Snapshot, threads: Thread[]) => accept({ ...s, threads, fetched: new Date().toISOString() })
 
   return {
@@ -108,8 +154,11 @@ export function createReviews(gitlab: GitLab, store: Store) {
 
     async file(ref: MrRef, head: string, path: string): Promise<FileText> {
       const s = version(ref, head)
-      const file = fileOf(s, path)
+      const file = known(s, path)
+      // The merge request does not change it. There is nothing to compare, and no comment can be on it.
+      if (!file) return { ...(await unchanged(ref, path, head)), since: {} }
       const now = await sides(s, file)
+      const current = await currentSpec(s, file.newPath, now.new)
       const heads = new Map<string, string>()
       const all = [...s.threads, ...opened(ref).latest.threads]
       for (const { place: p } of all) if (p && p.head !== head && (p.newPath === file.newPath || p.oldPath === file.oldPath)) heads.set(p.head, p.newPath)
@@ -120,19 +169,34 @@ export function createReviews(gitlab: GitLab, store: Store) {
           since[commit] = now.new === undefined ? null : await text(ref, at, commit).then((t) => changesFromTexts(t, now.new!), () => null)
         }),
       )
-      return { ...now, since }
+      return { ...now, since, ...(current && { current }) }
+    },
+
+    async find(ref: MrRef, head: string, paths: string[]): Promise<Record<string, 'file' | 'folder'>> {
+      const s = version(ref, head)
+      const kindOf = async (path: string): Promise<'file' | 'folder' | undefined> => {
+        if (s.files.some((f) => f.newPath === path && f.kind !== 'deleted')) return 'file'
+        const parts = path.split('/')
+        const name = parts.pop()!
+        // From the top down, so a path that does not exist never asks for a folder that does not exist.
+        for (let i = 0; i < parts.length; i++) if (!(await folder(ref, head, parts.slice(0, i).join('/'))).folders.includes(parts[i])) return
+        const { files, folders } = await folder(ref, head, parts.join('/'))
+        return files.includes(name) ? 'file' : folders.includes(name) ? 'folder' : undefined
+      }
+      const found = await Promise.all([...new Set(paths)].map(async (path) => [path, await kindOf(path)] as const))
+      return Object.fromEntries(found.flatMap(([path, kind]) => (kind ? [[path, kind]] : [])))
     },
 
     async image(ref: MrRef, head: string, path: string, side: Side, source: string): Promise<string> {
       const s = version(ref, head)
-      const file = path ? fileOf(s, path) : undefined
+      const file = path ? known(s, path) : undefined
       let target: string
       try {
         target = decodeURIComponent(source.split(/[?#]/)[0])
       } catch {
         return fail('other', 'The path of this picture is not right.')
       }
-      const from = file ? (side === 'old' ? file.oldPath : file.newPath) : ''
+      const from = file ? (side === 'old' ? file.oldPath : file.newPath) : path
       const full = target.startsWith('/') ? posix.normalize(target.slice(1)) : posix.join(posix.dirname(from), target)
       const type = pictures[posix.extname(full).slice(1).toLowerCase()] ?? fail('other', 'This is not a picture that cairn can show.')
       const body = await gitlab.raw(ref, full, side === 'old' ? s.refs.base : s.refs.head)

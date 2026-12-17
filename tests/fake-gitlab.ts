@@ -16,6 +16,8 @@ export type State = {
   mr: any
   me: any
   texts: Record<string, Record<string, string>>
+  /** Files of the repository that the merge request does not change. */
+  rest: Record<string, string>
   diffs: any[]
   discussions: any[]
   faults: Fault[]
@@ -50,8 +52,8 @@ export type Files = Record<string, { old?: string; new?: string; from?: string }
 /** Makes a new version. An undefined side means that the file is not there. */
 function version(state: State, name: string, files: Files) {
   const [base, head] = [sha('base'), sha(name)]
-  state.texts[base] ??= {}
-  state.texts[head] = {}
+  state.texts[base] ??= { ...state.rest }
+  state.texts[head] = { ...state.rest }
   state.diffs = Object.entries(files).map(([path, f]) => {
     const oldPath = f.from ?? path
     if (f.old !== undefined) state.texts[base][oldPath] = f.old
@@ -60,6 +62,8 @@ function version(state: State, name: string, files: Files) {
     const large = diff.length > 204_800
     return { old_path: oldPath, new_path: path, new_file: f.old === undefined, deleted_file: f.new === undefined, renamed_file: oldPath !== path, diff: large ? '' : diff, too_large: large, collapsed: false }
   })
+  // The target branch went on after this branch was made. Tests can change its files.
+  state.texts[sha('target')] ??= { ...state.texts[base] }
   state.mr.diff_refs = { base_sha: base, start_sha: base, head_sha: head }
   state.mr.changes_count = String(state.diffs.length)
 }
@@ -74,7 +78,7 @@ export function discussion(author: any, body: string, position?: object, more: o
   }
 }
 
-export function createFake(files: Files, description = 'Why we do this.') {
+export function createFake(files: Files, description = 'Why we do this.', rest: Record<string, string> = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'cairn-fake-'))
   const state: State = {
     me: people.robin,
@@ -82,7 +86,7 @@ export function createFake(files: Files, description = 'Why we do this.') {
       iid: 12, project_id: project.id, title: 'Send failed parcels again', description, state: 'opened', draft: false, author: people.sam,
       source_branch: 'retry-parcels', target_branch: 'main', web_url: link, created_at: '2026-01-05T09:00:00Z',
     },
-    texts: {}, diffs: [], discussions: [], faults: [], pageSize: 100, delay: 0,
+    texts: {}, rest, diffs: [], discussions: [], faults: [], pageSize: 100, delay: 0,
   }
   version(state, 'head', files)
   write(folder, state)
@@ -172,6 +176,13 @@ function work(folder: string, state: State, method: string, path: string, body: 
     return json(items.slice((page - 1) * state.pageSize, page * state.pageSize), 200, { 'X-Next-Page': page < pages ? String(page + 1) : '', 'X-Total-Pages': String(pages) })
   }
   if (parts[2] === 'repository') {
+    if (parts[3] === 'branches') return parts[4] === state.mr.target_branch ? json({ name: parts[4], commit: { id: sha('target') } }) : json({ message: '404 Branch Not Found' }, 404)
+    if (parts[3] === 'tree') {
+      const at = url.searchParams.get('path') ? `${url.searchParams.get('path')}/` : ''
+      const names = new Map<string, string>()
+      for (const path of Object.keys(state.texts[url.searchParams.get('ref')!] ?? {})) if (path.startsWith(at)) names.set(path.slice(at.length).split('/')[0], path.slice(at.length).includes('/') ? 'tree' : 'blob')
+      return names.size ? list([...names].map(([name, type]) => ({ name, type, path: at + name }))) : json({ message: '404 invalid revision or path Not Found' }, 404)
+    }
     const text = state.texts[url.searchParams.get('ref')!]?.[parts[4]]
     if (text === undefined) return json({ message: '404 File Not Found' }, 404)
     return { status: 200, headers: { 'Content-Type': 'application/octet-stream' }, body: text.startsWith('base64:') ? Buffer.from(text.slice(7), 'base64') : text }

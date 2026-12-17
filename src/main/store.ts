@@ -6,6 +6,9 @@ import type { Draft, Progress, Recent, Snapshot } from '../shared/types'
 /** A draft as it is stored. The place in GitLab is made once, for the version the user read. */
 export type StoredDraft = Draft & { position?: object; filePosition?: object }
 
+/** The commit of the target branch that a spec is compared with. */
+export const targetOf = (s: Snapshot) => s.target ?? s.refs.start
+
 const keep = 20
 
 /** Everything that stays on this computer. Only this file knows the database. */
@@ -26,7 +29,7 @@ export function openStore(folder: string) {
   const sql = {
     getContent: db.prepare('SELECT value FROM content WHERE mr = ? AND name = ?'),
     putContent: db.prepare('INSERT OR REPLACE INTO content VALUES (?, ?, ?)'),
-    oldFiles: db.prepare("DELETE FROM content WHERE mr = ? AND name LIKE 'file:%' AND name NOT LIKE ? AND name NOT LIKE ?"),
+    oldFiles: db.prepare("DELETE FROM content WHERE mr = ? AND name LIKE 'file:%' AND name NOT LIKE ? AND name NOT LIKE ? AND name NOT LIKE ?"),
     getDraft: db.prepare('SELECT value FROM draft WHERE mr = ? AND id = ?'),
     drafts: db.prepare('SELECT value FROM draft WHERE mr = ? ORDER BY rowid'),
     putDraft: db.prepare('INSERT INTO draft VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value'),
@@ -44,7 +47,7 @@ export function openStore(folder: string) {
     putFile: (mr: string, commit: string, path: string, text: string) => void sql.putContent.run(mr, `file:${commit}:${path}`, JSON.stringify(text)),
     /** Removes files of versions that are gone, and the content of all but the last merge requests. */
     tidy(mr: string, s: Snapshot) {
-      sql.oldFiles.run(mr, `file:${s.refs.head}:%`, `file:${s.refs.base}:%`)
+      sql.oldFiles.run(mr, `file:${s.refs.head}:%`, `file:${s.refs.base}:%`, `file:${targetOf(s)}:%`)
       sql.trim.run(keep)
     },
     drafts: (mr: string) => (sql.drafts.all(mr) as unknown[]).map((row) => read<StoredDraft>(row)!),

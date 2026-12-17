@@ -270,3 +270,85 @@ test('reads what glab prints', () => {
   expect(readAnswer(Buffer.from('HTTP/1.1 200 OK\r\nA: b\r\n\r\nx\n\ny'))!.body.toString()).toBe('x\n\ny')
   expect(readAnswer(Buffer.from('ERROR: no such host'))).toBeUndefined()
 })
+
+const change = 'openspec/changes/limit'
+const delta = '## MODIFIED Requirements\n\n### Requirement: Limit\nAt most 8.\n\n## REMOVED Requirements\n\n### Requirement: Old\n'
+const currentSpec = '## Requirements\n\n### Requirement: Limit\nAt most 1.\n\n### Requirement: Old\nGone soon.\n'
+const repository = { 'openspec/specs/parcels/spec.md': currentSpec, 'docs/RULES.md': '# Rules\n', 'src/deep/down/b.ts': 'b\n', 'film.mp4': 'a\0b', Makefile: 'all:\n' }
+const changed: Files = {
+  [`${change}/specs/parcels/spec.md`]: { new: delta },
+  [`${change}/specs/labels/spec.md`]: { new: '## ADDED Requirements\n\n### Requirement: Label\nPrint it.\n' },
+  [`${change}/specs/plain/spec.md`]: { new: '# Not a delta\n' },
+  'docs/plan.md': { old: 'a\n', new: 'b\n' },
+}
+
+describe('Compare an OpenSpec change', () => {
+  const specs = () => setup(createFake(changed, '', repository))
+  test('What it is compared with: the target branch as it is now, not as it was when the branch was made', async () => {
+    const { reviews, fake } = specs()
+    fake.change((s) => (s.texts[sha('target')]['openspec/specs/parcels/spec.md'] = currentSpec.replace('most 1', 'most 2')))
+    expect((await reviews.open(link)).snapshot.target).toBe(sha('target'))
+    const file = await reviews.file(ref, sha('head'), `${change}/specs/parcels/spec.md`)
+    expect(file.current).toEqual({ path: 'openspec/specs/parcels/spec.md', text: currentSpec.replace('most 1', 'most 2') })
+    expect((await reviews.file(ref, sha('head'), `${change}/specs/plain/spec.md`)).current).toBeUndefined()
+    expect((await reviews.file(ref, sha('head'), 'docs/plan.md')).current).toBeUndefined()
+  })
+  test('No current spec: the file is not there, which is not the same as no answer', async () => {
+    const { reviews, fake } = specs()
+    await reviews.open(link)
+    expect((await reviews.file(ref, sha('head'), `${change}/specs/labels/spec.md`)).current).toEqual({ path: 'openspec/specs/labels/spec.md' })
+    fake.change((s) => (s.faults = [{ match: encodeURIComponent('openspec/specs/parcels'), times: 1, act: 'drop' }]))
+    expect((await reviews.file(ref, sha('head'), `${change}/specs/parcels/spec.md`)).current).toMatchObject({ problem: { kind: 'offline' } })
+    expect((await reviews.file(ref, sha('head'), `${change}/specs/parcels/spec.md`)).current).toMatchObject({ text: currentSpec })
+  })
+  test('the current spec stays readable without a connection, and a merged request uses the version of then', async () => {
+    const { reviews, fake, folder } = specs()
+    await reviews.open(link)
+    await reviews.file(ref, sha('head'), `${change}/specs/parcels/spec.md`)
+    fake.change((s) => (s.faults = [{ match: '', times: 99, act: 'drop' }]))
+    const again = setup(fake, folder)
+    await again.reviews.open(link)
+    await again.reviews.open(link)
+    expect((await again.reviews.file(ref, sha('head'), `${change}/specs/parcels/spec.md`)).current).toMatchObject({ text: currentSpec })
+    const merged = specs()
+    merged.fake.change((s) => (s.mr.state = 'merged'))
+    expect((await merged.reviews.open(link)).snapshot.target).toBeUndefined()
+    expect((await merged.reviews.file(ref, sha('head'), `${change}/specs/parcels/spec.md`)).current).toMatchObject({ text: currentSpec })
+  })
+})
+
+describe('Follow paths', () => {
+  const asked = (fake: Fake) => fake.log().filter((l) => l.path.includes('/tree')).map((l) => new URL(l.path, 'https://x').searchParams.get('path'))
+  test('finds files and folders with one listing for each folder that exists', async () => {
+    const { reviews, fake, folder } = setup(createFake(changed, '', repository))
+    fake.change((s) => (s.pageSize = 2))
+    await reviews.open(link)
+    const paths = ['docs/RULES.md', 'docs/nothing.md', 'docs/plan.md', 'Makefile', 'src/deep', 'src/deep/down/b.ts', 'src/a/b/c.ts', 'and/or', '../x', 'a//b', '']
+    const found = { 'docs/RULES.md': 'file', 'docs/plan.md': 'file', Makefile: 'file', 'src/deep': 'folder', 'src/deep/down/b.ts': 'file' }
+    expect(await reviews.find(ref, sha('head'), paths)).toEqual(found)
+    expect([...new Set(asked(fake))].sort()).toEqual(['', 'docs', 'src', 'src/deep', 'src/deep/down'])
+    const before = asked(fake).length
+    fake.change((s) => (s.faults = [{ match: 'tree', times: 99, act: 'drop' }]))
+    expect(await reviews.find(ref, sha('head'), paths)).toEqual(found)
+    const again = setup(fake, folder)
+    await again.reviews.open(link)
+    expect(await again.reviews.find(ref, sha('head'), paths)).toEqual(found)
+    expect(asked(fake)).toHaveLength(before)
+  })
+  test('no answer is a problem, not an empty folder', async () => {
+    const { reviews, fake } = setup(createFake(changed, '', repository))
+    await reviews.open(link)
+    fake.change((s) => (s.faults = [{ match: 'tree', times: 1, act: 'drop' }]))
+    expect(await kind(reviews.find(ref, sha('head'), ['Makefile']))).toBe('offline')
+    expect(await reviews.find(ref, sha('head'), ['Makefile'])).toEqual({ Makefile: 'file' })
+  })
+  test('File that is not changed: only its text, and no comment can be on it', async () => {
+    const { reviews } = setup(createFake(changed, '', repository))
+    await reviews.open(link)
+    expect(await reviews.file(ref, sha('head'), 'docs/RULES.md')).toEqual({ new: '# Rules\n', since: {} })
+    expect(await reviews.file(ref, sha('head'), 'film.mp4')).toEqual({ since: {} })
+    expect(await kind(reviews.file(ref, sha('head'), 'docs/nothing.md'))).toBe('no-access')
+    expect(await kind(reviews.file(ref, sha('head'), '../secret'))).toBe('other')
+    expect(await kind(reviews.saveDraft(ref, draft({ path: 'docs/RULES.md', start: 1, end: 1 })))).toBe('other')
+  })
+})
