@@ -41,29 +41,48 @@ The system SHALL list merge requests that were opened before, newest first, with
 - **WHEN** no merge request was opened before
 - **THEN** only the field for a link is shown, with one line that says merge requests will come back here
 
-### Requirement: Sign in with glab
-The system SHALL use the login of `glab` for the GitLab host in the link. It SHALL NOT store or show the token.
+### Requirement: Sign in
+The system SHALL have its own login on gitlab.com, which the user gives in the browser. For every other GitLab host, it SHALL use the login of `glab`. It SHALL NOT show a token, write it to a log, or store it as plain text.
 
-#### Scenario: Signed in
-- **WHEN** `glab` has a valid login for the host
-- **THEN** the user does not have to sign in again
+#### Scenario: Sign in on gitlab.com
+- **WHEN** the user chooses to sign in and allows cairn in the browser
+- **THEN** cairn can read and comment on gitlab.com, also after a restart
 
-#### Scenario: Missing glab
-- **WHEN** `glab` is missing
-- **THEN** the system offers installation instructions and a button to check again
+#### Scenario: Sign-in that does not finish
+- **WHEN** the user refuses, stops or waits too long, or when an answer does not belong to this sign-in
+- **THEN** the user is not signed in and no token is stored
+- **AND** the system says why and lets the user try again
+
+#### Scenario: Not signed in on gitlab.com
+- **WHEN** the link points to gitlab.com and cairn has no login
+- **THEN** the system offers to sign in, and opens the merge request after that
 - **AND** the pasted link stays in the field
 
-#### Scenario: Not signed in
-- **WHEN** `glab` is installed but has no login for the host
-- **THEN** the system shows the command that signs in to that host, and a button to check again
-
 #### Scenario: Login expired
-- **WHEN** GitLab no longer accepts the login while the user is reading
-- **THEN** the open page stays readable and the system asks the user to sign in again
+- **WHEN** GitLab no longer accepts the login while the user is reading or writing
+- **THEN** the open page stays readable, text that was not sent stays, and the system asks the user to sign in again
+
+#### Scenario: No safe place for the login
+- **WHEN** the computer cannot encrypt the login
+- **THEN** the login is not stored, and the system says that the user must sign in again next time
+
+#### Scenario: Sign out
+- **WHEN** the user signs out
+- **THEN** the login is removed from this computer and ended at GitLab
+- **AND** the system says so when GitLab did not confirm this
 
 #### Scenario: Self-hosted GitLab
 - **WHEN** the link points to another host than gitlab.com and `glab` has a login for that host
 - **THEN** the merge request opens in the same way
+
+#### Scenario: Missing glab
+- **WHEN** `glab` is needed but missing
+- **THEN** the system offers installation instructions and a button to check again
+- **AND** the pasted link stays in the field
+
+#### Scenario: Not signed in with glab
+- **WHEN** `glab` is needed and has no login for the host
+- **THEN** the system shows the command that signs in to that host, and a button to check again
 
 ### Requirement: Refresh
 The system SHALL fetch the merge request again when it is opened, when the window gets focus after at least one minute, and when the user asks for it.

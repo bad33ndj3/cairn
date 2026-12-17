@@ -36,7 +36,7 @@ Plain Vite builds the three parts below. The Vite plugin of Electron Forge is [s
 ### 2. Three parts with a narrow door between them
 
 ```text
-main process       talks to glab, stores data, opens links
+main process       talks to GitLab, stores data, opens links
   │  a short list of typed functions, checked on both sides
 preload            passes only those functions
   │
@@ -61,14 +61,25 @@ Two things the prototype taught us:
 - The preload is built as CommonJS, the older module format of Node. [A preload in the sandbox cannot use ESM](https://www.electronjs.org/docs/latest/tutorial/esm), the newer format.
 - The protocol reads its files with `fs`. `net.fetch` with a `file://` address goes through the same filter that blocks outside requests, so it was refused too.
 
-### 3. `glab` makes the requests
+### 3. cairn signs in by itself on gitlab.com
 
-The main process starts `glab api --hostname <host> --method GET --include <path>` for each request. cairn never asks for the token, so it cannot leak it. The alternative is to read the token from `glab` and call GitLab directly. That is faster, but then cairn handles the token.
+The first plan was to let `glab` make every request, so cairn never had a token. We changed that: nobody should need a command line tool to read a merge request, and starting a program for each request is slow. The price is that cairn now holds tokens itself.
+
+One function sends a request: host, method, path and body go in, and status, headers and body come out. The rest of cairn does not know who sends it. At most six requests run at the same time.
+
+**gitlab.com: the login of cairn.** This is [OAuth with PKCE](https://docs.gitlab.com/api/oauth2/), for an application without a secret.
+
+- The browser asks for the password. cairn listens on `http://127.0.0.1:47823/callback`, only while signing in and for at most five minutes. It takes one answer, and only with the right `state`.
+- The scope is `api`. cairn needs it to place comments.
+- Only the main process has the tokens. They go only to `https://gitlab.com`. cairn does not follow a redirect to another host.
+- `safeStorage` of Electron encrypts them, with a key in the keychain. Without a safe place, cairn keeps them in memory only.
+- The access token lasts two hours. A refresh replaces both tokens, so only one refresh runs at a time, and the new pair is stored before it is used.
+
+**Other hosts: `glab`.** An application on gitlab.com does not work on another GitLab. There the main process starts `glab api --hostname <host> --method <method> --include <path>`. cairn never asks for the token. `glab` also does gitlab.com when the client id is empty (`CAIRN_CLIENT_ID=`).
 
 - There is no shell in between, and every part of the path is encoded.
 - The method is always set. [`glab` switches to POST](https://docs.gitlab.com/cli/api/) as soon as a field is added.
 - `--include` returns the headers. cairn needs these for pages and for the waiting time after too many requests.
-- At most six requests run at the same time.
 - An app that starts from the Finder does not get the `PATH` of the terminal, so `glab` may seem to be missing. cairn asks the login shell for the `PATH` once, and then looks in the usual folders.
 
 ### 4. What cairn fetches
@@ -169,7 +180,7 @@ A small script turns `design/tokens.json` into CSS variables, colors for Shiki a
 ### 10. Tests
 
 - **Rules** in `shared/`: small tests with Vitest.
-- **GitLab**: the real code with a fake `glab` that gives recorded, invented answers. It fails on every request that is not GET.
+- **GitLab**: the real code with a fake `glab` and a fake sign-in that give recorded, invented answers. It fails on every request that is not GET.
 - **The app**: Playwright drives the real Electron window. Its [Electron support is experimental](https://playwright.dev/docs/api/class-electron), so it also has to prove itself in task group 1.
 - **Screen reader**: by hand with VoiceOver, at the end of each group with a new reading view.
 
@@ -178,6 +189,9 @@ A small script turns `design/tokens.json` into CSS variables, colors for Shiki a
 - [The diff library is wrong for a keyboard or a screen reader] → The keyboard works in the prototype, with our own code around the library. VoiceOver is not tried yet. Only `CodeDiff` knows the library.
 - [An update of the diff library breaks our code around it] → Fix the exact version. Tests check the keyboard, the names of the rows and the place.
 - [A very large diff uses about 1 GB of memory while scrolling] → This is memory that can be freed: 371 MB was left after a forced cleanup. Set a limit in `./check`.
+- [cairn holds tokens that can write to every project of the user] → Only one file has them. They are encrypted on disk, and tests look for them in the screens, the log and all stored files.
+- [Another program on the computer listens on port 47823 first] → It gets a code that is useless without the PKCE verifier. cairn says that the port is in use.
+- [A crash just after a refresh loses the new tokens] → The user signs in again. Text that was not sent is stored apart from the login.
 - [Starting `glab` for each request is slow] → Measure it in group 3 with 87 files. Fetch whole files only when they are opened.
 - [Text moves after it was restored] → Correct the position until the user scrolls, and test with a diagram that loads late.
 - [Electron needs frequent security updates] → Follow a [supported version](https://www.electronjs.org/docs/latest/tutorial/electron-timelines). Plan automatic updates before others use cairn.

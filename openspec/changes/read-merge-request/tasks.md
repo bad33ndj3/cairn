@@ -4,6 +4,24 @@ Names between quotes are requirements in `specs/`. Every group ends with a check
 
 `agent-ready-repo` has its own tasks for `./setup`, `./check` and the fake GitLab. Build its first part together with group 3.
 
+## First usable version
+
+This version reads and comments on the Markdown files of a merge request. It exists before most groups are done, so nothing below is ticked for it. It also writes comments, which this change leaves to `write-review`. "Read only" is therefore not true for this version: it sends POST and PUT, but only to place, answer, resolve and reopen comments.
+
+What is there, and what each task still needs:
+
+- **3.1, 3.2**: the three parts, the typed functions and the blocks on navigation and network are there. Missing: a test for a message from an unknown sender, and for a local file link.
+- **3.3, 3.3a, 3.4**: both logins work with the fakes. Missing: the one real sign-in on gitlab.com, and a test with an empty `PATH`.
+- **3.5, 3.6**: all pages or a clear failure, and storage in SQLite. Missing: showing a list that is partly there, settings, and tests for a stop during a refresh and for the 21st merge request.
+- **4.1, 4.5**: tokens become CSS for the dark theme, and there is a list of keys. Missing: the other themes, the checks and the lint rule.
+- **5.1 to 5.5**: open by link, recent, signing in, refresh and stored versions. A link to a comment opens the file of that comment, not the conversation. Missing: the number of viewed files, and waiting longer than a minute after too many requests.
+- **6.1, 6.2, 6.4**: the description and all comments. Missing: the reading order beside it, the code around a thread, and a test for a merge request without a description.
+- **7.1, 7.4**: the fixed order with open threads, and the place in every Markdown file. Missing: levels, the tree and viewed files.
+- **8.1 to 8.4, 8.6**: pages, diagrams, pictures, changes and threads. Missing: other themes, and one test for each scenario.
+- **8.7**: links between files work. Missing: paths between backticks, and going back.
+
+Not started: groups 2, 9 and 10, and tasks 3.7, 6.3, 6.5, 7.2, 7.3 and 8.5. The checks in the running app at the end of each group are still open.
+
 ## 1. Prototype: return to the same sentence
 
 This code may be thrown away. Use two local files and no GitLab.
@@ -39,6 +57,7 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
 - [ ] 3.1 Create the folders, the three Vite builds and the typed functions between the parts. Verify that a test refuses a message from an unknown sender.
 - [ ] 3.2 Block navigation, new windows and network access in the renderer. Verify with tests that a script, a local file link and an outside request are refused.
 - [ ] 3.3 Run `glab` with a fixed host and GET, and read its headers and errors. Verify "Read only": the fake `glab` fails on every other method, and the token is in no log.
+- [ ] 3.3a Sign in to gitlab.com with OAuth and PKCE, and store the tokens encrypted. Verify with a fake server: a good login, a wrong `state`, a refusal, a timeout, a port in use, one refresh for six requests, an expired refresh and signing out. No token is in the renderer, the log or a stored file. Then sign in once on the real gitlab.com.
 - [ ] 3.4 Find `glab` when cairn starts from the Finder. Verify with an empty `PATH`, and with a missing `glab`.
 - [ ] 3.5 Fetch all pages of a list and mark what is missing. Verify with tests for three pages, a failed second page, and a wait after too many requests.
 - [ ] 3.6 Store content, progress and settings in SQLite. Verify that a stop during a refresh keeps the old version, and that the 21st merge request removes only the oldest content.
@@ -58,7 +77,7 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
 
 - [ ] 5.1 Read a pasted link. Verify "Open by link" with one test per scenario, including a link to a comment.
 - [ ] 5.2 List recent merge requests. Verify "Recently opened" with the same number in two projects.
-- [ ] 5.3 Show what to do without `glab`, without a login and with an expired login. Verify "Sign in with glab": the link stays in the field.
+- [ ] 5.3 Show what to do without a login, with an expired login and without `glab`. Verify "Sign in" with one test per scenario: the link stays in the field.
 - [ ] 5.4 Refresh on opening, on focus after one minute and on request. Verify "Refresh": a new commit or comment does not move the text on screen.
 - [ ] 5.5 Show an old version when GitLab does not answer. Verify "Connection problems" with one test per scenario.
 - [ ] 5.6 Check in the running app: open a link, lose the connection, restart, and continue to read the stored parts.
