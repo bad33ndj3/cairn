@@ -1,0 +1,149 @@
+/** Types that main, preload and renderer share. */
+
+export type MrRef = { host: string; project: string; iid: number }
+
+/** The three commits that GitLab uses for one version of a merge request. */
+export type Refs = { base: string; start: string; head: string }
+
+export type Side = 'old' | 'new'
+
+export type ChangedFile = {
+  oldPath: string
+  newPath: string
+  kind: 'new' | 'deleted' | 'renamed' | 'changed'
+  /** GitLab does not show this diff, and refuses comments on its lines. */
+  tooLarge: boolean
+  /** The diff of GitLab. Empty when GitLab leaves it out. */
+  diff: string
+}
+
+export type Person = { id: number; name: string; username: string }
+
+export type Note = { id: number; author: Person; body: string; created: string }
+
+/** Where a thread stands, as GitLab says it. */
+export type ThreadPlace = {
+  type: 'text' | 'file'
+  oldPath: string
+  newPath: string
+  side: Side
+  /** 0 when the thread is on the whole file. */
+  start: number
+  end: number
+  head: string
+}
+
+export type Thread = {
+  id: string
+  resolvable: boolean
+  resolved: boolean
+  resolvedBy?: string
+  notes: Note[]
+  place?: ThreadPlace
+}
+
+/** One complete version of a merge request. */
+export type Snapshot = {
+  ref: MrRef
+  projectId: number
+  title: string
+  description: string
+  state: string
+  draft: boolean
+  author: Person
+  sourceBranch: string
+  targetBranch: string
+  webUrl: string
+  created: string
+  refs: Refs
+  files: ChangedFile[]
+  /** GitLab does not list every file of a very large merge request. */
+  filesMissing: boolean
+  threads: Thread[]
+  me: Person
+  /** When cairn fetched it. */
+  fetched: string
+}
+
+export type DraftKind = 'thread' | 'reply' | 'general'
+
+/** Text that is not sent yet. It stays on this computer. */
+export type Draft = {
+  id: string
+  kind: DraftKind
+  text: string
+  /** The thread that a reply belongs to. */
+  threadId?: string
+  path?: string
+  side?: Side
+  start?: number
+  end?: number
+  /** The version these lines belong to. */
+  refs?: Refs
+  quote?: string
+  /** `sending` means: it left this computer, and no answer came yet. */
+  state: 'draft' | 'sending'
+  /** The exact text that was sent, to find it again. */
+  sent?: { body: string; afterNote: number }
+}
+
+/** A place in a file that survives another window size and a restart. */
+export type ReadingPlace = {
+  path: string
+  side: Side
+  startLine: number
+  endLine: number
+  /** Characters from the start of the block. */
+  textOffset: number
+  /** A few words from this offset on. */
+  quote: string
+  /** Distance from the text to the top of the window, in pixels. */
+  top: number
+}
+
+export type Progress = {
+  /** The file that was open. Undefined means the conversation. */
+  path?: string
+  places: Record<string, ReadingPlace>
+}
+
+export type Recent = { ref: MrRef; title: string; path?: string; opened: string }
+
+export type Review = { snapshot: Snapshot; drafts: Draft[]; progress: Progress; stale?: Problem }
+
+export type FileText = { old?: string; new?: string }
+
+export type ProblemKind =
+  | 'bad-link'
+  | 'no-glab'
+  | 'no-login'
+  | 'no-access'
+  | 'not-allowed'
+  | 'offline'
+  | 'too-many'
+  | 'refused'
+  | 'refused-line'
+  | 'unknown-result'
+  | 'other'
+
+export type Problem = { kind: ProblemKind; message: string; host?: string }
+
+export type Result<T> = { ok: true; value: T } | { ok: false; problem: Problem }
+
+export type Sent = { snapshot: Snapshot; drafts: Draft[] }
+
+/** Everything the screens can ask. There is no path or method of GitLab in it. */
+export type CairnApi = {
+  recent(): Promise<Recent[]>
+  open(link: string): Promise<Result<Review & { note?: number }>>
+  refresh(ref: MrRef): Promise<Result<Snapshot>>
+  file(ref: MrRef, head: string, path: string): Promise<Result<FileText>>
+  image(ref: MrRef, head: string, path: string, side: Side, source: string): Promise<Result<string>>
+  outsideImage(url: string): Promise<Result<string>>
+  saveDraft(ref: MrRef, draft: Draft): Promise<Result<null>>
+  deleteDraft(ref: MrRef, id: string): Promise<Result<null>>
+  send(ref: MrRef, id: string, asFile: boolean): Promise<Result<Sent>>
+  resolve(ref: MrRef, threadId: string, resolved: boolean): Promise<Result<Snapshot>>
+  saveProgress(ref: MrRef, progress: Progress): void
+  openLink(url: string): void
+}
