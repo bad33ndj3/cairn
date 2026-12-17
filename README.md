@@ -8,10 +8,10 @@ A desktop app to review a GitLab merge request. It shows Markdown files as pages
 
 ## Start
 
-You need Node 22.13 or newer.
+For development on macOS, install Git 2 or later and Node 22.20 or newer with npm.
 
 ```bash
-npm install
+./setup
 npm start
 ```
 
@@ -21,7 +21,7 @@ Click "Sign in with GitLab" and allow cairn in your browser. cairn stores this l
 
 For a GitLab other than gitlab.com, cairn uses the login of [`glab`](https://docs.gitlab.com/cli/). To use `glab` for gitlab.com too, start with `CAIRN_CLIENT_ID= npm start`.
 
-`npm test` runs all tests with an invented GitLab. `npm run types` checks the types.
+Run `./check --quick` while editing. Run `./check` for the full check, including hidden windows with an invented GitLab. See [verify-cairn](.agents/skills/verify-cairn/SKILL.md) for individual tests and screenshots.
 
 ## Reading order
 
@@ -31,11 +31,10 @@ The skill in [`skills/reading-order/`](skills/reading-order/SKILL.md) lets a cod
 
 ## How we work
 
-Every change starts as an [OpenSpec](https://github.com/Fission-AI/OpenSpec) proposal in `openspec/changes/`. OpenSpec keeps proposals, specs and tasks as Markdown files in the repository. Use version 2.4.1 or newer:
+Every change starts as an [OpenSpec](https://github.com/Fission-AI/OpenSpec) proposal in `openspec/changes/`. OpenSpec keeps proposals, specs and tasks as Markdown files in the repository. Setup installs the locked version locally:
 
 ```bash
-npm install -g @fission-ai/openspec@2.4.1
-openspec validate --all --strict
+./node_modules/.bin/openspec validate --all --strict
 ```
 
 The skills for coding agents are in `.agents/skills/`. Claude Code finds them through links in `.claude/skills/`.

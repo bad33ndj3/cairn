@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+fail() { echo "setup: $*" >&2; exit 1; }
+command -v git >/dev/null || fail "Install Git 2 or later from git-scm.com."
+node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || major === 22 && minor >= 20 ? 0 : 1)' ||
+  fail "Install Node 22.20 or newer with npm from nodejs.org."
+command -v npm >/dev/null || fail "Install npm with Node 22.20 or newer from nodejs.org."
+npm ci --no-fund --no-audit || fail "Check the npm error above for the package and locked version. Restore registry access and repeat ./setup."
+# Electron downloads its binary on first use. Do it now, while online.
+node -e 'require("node:fs").accessSync(require("electron"), require("node:fs").constants.X_OK)' ||
+  fail "Cannot install Electron $(node -p 'require("./package.json").devDependencies.electron'). Allow GitHub release downloads and repeat ./setup."
