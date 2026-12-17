@@ -1,0 +1,36 @@
+:root {
+  color-scheme: dark;
+  --bg: #1f1f1f;
+  --bar: #181818;
+  --hover: #2f3136;
+  --border: #3c3c3c;
+  --text: #e4e4e4;
+  --muted: #a6a6a6;
+  --accent: #5aaefc;
+  font: 15px/1.6 system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); overflow: hidden; }
+#root { display: flex; flex-direction: column; }
+header { display: flex; gap: 8px; align-items: center; height: 48px; flex: none; padding: 0 16px; background: var(--bar); border-bottom: 1px solid var(--border); }
+button { font: inherit; font-size: 13px; color: var(--text); background: none; border: 1px solid var(--muted); border-radius: 6px; padding: 3px 10px; }
+button[aria-pressed='true'] { background: var(--hover); border-color: var(--accent); }
+button:disabled { opacity: 0.5; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.gap { flex: 1; }
+output { font-size: 13px; color: var(--muted); min-width: 170px; text-align: right; }
+.reader { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; }
+.diff { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.reader:focus-visible { outline-offset: -2px; }
+article { max-width: 780px; margin: 0 auto; padding: 24px 24px 60vh 64px; position: relative; }
+/* The line number of each block, beside the text. */
+article > [data-start]::before { content: attr(data-start); position: absolute; left: 8px; font: 12px/24px ui-monospace, monospace; color: var(--muted); }
+article img { max-width: 100%; display: block; }
+article pre { background: var(--bar); padding: 12px; overflow-x: auto; }
+article code { font-family: ui-monospace, monospace; font-size: 13px; }
+.path { border: 0; padding: 0 2px; color: var(--accent); text-decoration: underline; font-family: ui-monospace, monospace; }
+blockquote { margin-inline: 0; padding-left: 16px; border-left: 3px solid var(--border); color: var(--muted); }
+td { border: 1px solid var(--border); padding: 4px 12px; }
+.thread { font: 14px/1.5 system-ui, sans-serif; color: var(--text); background: var(--bar); border: 1px solid var(--border); border-radius: 8px; margin: 8px 12px; padding: 10px 14px; white-space: normal; }
+.thread p { margin: 4px 0 0; }

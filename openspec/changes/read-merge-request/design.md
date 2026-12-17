@@ -29,7 +29,7 @@ These facts shape the design:
 
 ### 1. Electron with React and TypeScript
 
-Electron brings the same browser to every computer, so scrolling and text layout can be tested once. Tauri is smaller, but uses the browser of the operating system, and adds Rust as a second language. Tauri is the alternative if the prototype in task group 1 is too slow or too heavy.
+Electron brings the same browser to every computer, so scrolling and text layout can be tested once. Tauri is smaller, but uses the browser of the operating system, and adds Rust as a second language. Tauri is the alternative if the prototype in task group 1 is too slow or too heavy. It was not too slow: see [Prototype results](#prototype-results).
 
 Plain Vite builds the three parts below. The Vite plugin of Electron Forge is [still marked as experimental](https://www.electronforge.io/config/plugins/vite), so we do not depend on it. Choose a packaging tool when we start to distribute cairn.
 
@@ -55,6 +55,11 @@ design/tokens.json   # the only source of colors and sizes
 The renderer runs in a sandbox with context isolation and a strict content security policy. The main process checks the sender of each message, blocks navigation and opens only `http` and `https` links in the browser. These are points of the [Electron security list](https://www.electronjs.org/docs/latest/tutorial/security).
 
 The app and the images load through [custom protocols](https://www.electronjs.org/docs/latest/api/protocol) and not through `file://`.
+
+Two things the prototype taught us:
+
+- The preload is built as CommonJS, the older module format of Node. [A preload in the sandbox cannot use ESM](https://www.electronjs.org/docs/latest/tutorial/esm), the newer format.
+- The protocol reads its files with `fs`. `net.fetch` with a `file://` address goes through the same filter that blocks outside requests, so it was refused too.
 
 ### 3. `glab` makes the requests
 
@@ -108,6 +113,8 @@ type ReadingPlace = Place & {
 
 To return, cairn renders the file, finds the line, measures the text at `textOffset` and scrolls so it stands at `top`. A diagram or picture that loads later can push the text down. cairn then corrects the position until the user scrolls.
 
+One small part does this for Markdown and for code. It holds one piece of text at one height, and only the user can move it. The diff library draws a moment after the scroll. So cairn reads the place in a diff only after that draw.
+
 If the line changed, cairn looks for `quote` nearby. If that is gone too, it uses the nearest line that still exists and says that the text changed.
 
 A percentage of the page is simpler, but is wrong after another text size, window width or theme.
@@ -127,6 +134,15 @@ A percentage of the page is simpler, but is wrong after another text size, windo
 [`@pierre/diffs`](https://diffs.com/docs) has side-by-side and inline layouts, wrapped lines, marked words, line selection and content between lines. It uses [Shiki](https://shiki.style/) for the colors. Building this ourselves costs weeks.
 
 It stays behind one component of our own, `CodeDiff`. Only that file imports the library. The prototype must show that the keyboard, a screen reader and returning to a wrapped line work. If not, we build the rows ourselves and keep Shiki.
+
+The prototype shows that returning to a wrapped line works, and that the keyboard works after we add it. VoiceOver itself still needs a person. `CodeDiff` has to add or set these things, because version 1.7.3 does not do them for us:
+
+- **Keyboard and names.** The rows have no role, no name, no Tab stop and no arrow keys. `CodeDiff` adds them to each row the library draws.
+- **Focus.** The library replaces rows when colors arrive and removes rows that scroll away. The focus then falls out of the diff. `CodeDiff` gives it back.
+- **Order of lines.** By default the library puts changed lines that look alike next to each other. The order is then not the order of GitLab. [`disableLineMatching`](https://diffs.com/docs) turns this off.
+- **Wrapped text.** It starts at the left edge. Starting at the indentation needs our own CSS through [`unsafeCSS`](https://diffs.com/docs). The documentation advises to check the row heights with `__devOnlyValidateItemHeights` after such a change. Do that in group 8.
+
+All this depends on the HTML that the library makes, and that can change in any version. So fix the exact version, and run the tests for keyboard, names and place before each update.
 
 The diff of GitLab stays leading for line numbers, because comments depend on it. The whole files are fetched only when the user asks for more lines.
 
@@ -159,7 +175,9 @@ A small script turns `design/tokens.json` into CSS variables, colors for Shiki a
 
 ## Risks / Trade-offs
 
-- [The diff library is wrong for a keyboard or a screen reader] → Test this in the prototype. Only `CodeDiff` knows the library.
+- [The diff library is wrong for a keyboard or a screen reader] → The keyboard works in the prototype, with our own code around the library. VoiceOver is not tried yet. Only `CodeDiff` knows the library.
+- [An update of the diff library breaks our code around it] → Fix the exact version. Tests check the keyboard, the names of the rows and the place.
+- [A very large diff uses about 1 GB of memory while scrolling] → This is memory that can be freed: 371 MB was left after a forced cleanup. Set a limit in `./check`.
 - [Starting `glab` for each request is slow] → Measure it in group 3 with 87 files. Fetch whole files only when they are opened.
 - [Text moves after it was restored] → Correct the position until the user scrolls, and test with a diagram that loads late.
 - [Electron needs frequent security updates] → Follow a [supported version](https://www.electronjs.org/docs/latest/tutorial/electron-timelines). Plan automatic updates before others use cairn.
@@ -170,5 +188,94 @@ A small script turns `design/tokens.json` into CSS variables, colors for Shiki a
 
 ## Open Questions
 
-- How much memory and start time is acceptable? Advice: measure the prototype first and then fix a limit in `./check`.
+- How much memory and start time is acceptable? The prototype is measured now. Advice for the limits in `./check`, on a computer like the one below: text on screen within 1 second (median), at most 400 MB for a normal file, at most 1.5 GB for 50,000 lines, and no frame longer than 50 ms.
+- Do we continue with Electron and `@pierre/diffs`? Advice: yes, if the VoiceOver check passes. See [The choice](#the-choice).
 - Which computers after macOS? Advice: Linux first, because the routine checks already run there.
+
+## Prototype results
+
+The code is in `prototype/` and may be thrown away. Measured on 17 December 2026.
+
+### How we measured
+
+- **Computer**: MacBook with Apple M1 Pro, 10 cores, 32 GB, macOS 27.2.1, on power, screen of 120 Hz. Other programs were running too (load about 4).
+- **Versions**: Electron 45.8.1 (Chrome 156, Node 24.24.0), React 19.3.1, Vite 8.4.4, `@pierre/diffs` 1.7.3, Mermaid 13.0.0.
+- **Build**: a packaged production build, not signed and not installed. Each start is a new process.
+- **Repeat**: `npm run measure` in `prototype/`. It writes `out/numbers.json`.
+
+The big diff is an invented file with exactly 50,000 lines in 1,000 changed parts.
+
+### Start time
+
+From starting the process until the content is drawn.
+
+| Opens with | Median | Fastest | Slowest | Starts |
+| --- | --- | --- | --- | --- |
+| Markdown | 375 ms | 361 ms | 1,946 ms | 15 |
+| Small code diff | 409 ms | 378 ms | 435 ms | 15 |
+| Diff of 50,000 lines | 440 ms | 426 ms | 523 ms | 7 |
+
+The slowest start is the very first one after packaging. It took about 2 seconds in two separate measurements. We did not find out why.
+
+The text of the big diff is there at once. Its colors come about 3 seconds later.
+
+### Memory
+
+All processes of the app together. "Real use" counts shared memory once (the macOS tool `footprint`). "Sum" adds the processes as Electron reports them, so it counts shared memory more than once.
+
+| State | Real use | Sum |
+| --- | --- | --- |
+| Markdown with a diagram | 216 MB | 564 MB |
+| Small code diff | 242 MB | 609 MB |
+| 50,000 lines, just opened, inline | 617 MB | 910 MB |
+| 50,000 lines, after scrolling, inline | 1,035 MB | 1,300 MB |
+| 50,000 lines, just opened, side by side | 624 MB | 916 MB |
+| 50,000 lines, after scrolling, side by side | 773 MB | 1,068 MB |
+
+A separate check, inline, shows that this is not a leak. It ran on the build just before the last change to `CodeDiff`, the indentation of wrapped text: 1,093 MB after the first scroll, 743 MB after three times up and down, and 371 MB after a forced cleanup.
+
+### Scrolling in 50,000 lines
+
+Time per frame. The screen shows a new frame every 8.3 ms. "95%" means that 95 of 100 frames were this fast or faster.
+
+| Layout | How | Median | 95% | 99% | Longest |
+| --- | --- | --- | --- | --- | --- |
+| Inline | steady | 8.3 ms | 10.0 ms | 10.4 ms | 18.3 ms |
+| Inline | very fast | 10.0 ms | 25.0 ms | 26.7 ms | 35.0 ms |
+| Inline | jumps | 8.3 ms | 10.3 ms | 17.1 ms | 17.2 ms |
+| Side by side | steady | 8.4 ms | 16.7 ms | 18.1 ms | 25.1 ms |
+| Side by side | very fast | 23.5 ms | 33.3 ms | 34.3 ms | 35.3 ms |
+| Side by side | jumps | 8.3 ms | 24.4 ms | 26.7 ms | 33.3 ms |
+
+No frame took more than 50 ms. Very fast scrolling side by side is clearly less smooth: about 40 frames per second.
+
+The test scrolled through 98% of the inline diff and 78% of the side-by-side diff.
+
+### Size
+
+The app is 272 MB on disk. Our own code and its libraries are 20 MB of that. The rest is Electron.
+
+### Place and keyboard
+
+- After a real restart without internet, a sentence and a wrapped code line came back within 0.1 pixel. The limit was 2 pixels. We did not turn off the internet: the app could not look up any outside address, and it asked for none. This also held below a late diagram, in another window width, in the other layout, and near line 32,000 of the big diff.
+- Ten rounds from sentence to code and back, with a restart in each round, gave 0.00 pixels of difference.
+- One Tab enters the diff and the arrow keys visit every line. The accessibility tree, which is what a screen reader gets from the app, names a line for example "Removed, old line 3" or "Added, line 3".
+
+### Not tested
+
+- VoiceOver itself. `tasks.md` has the steps at 1.5.
+- Another computer, Linux, or a signed and installed app.
+- A diff from a real GitLab. There were two invented diffs.
+- A text that changed after the place was saved. `quote` is stored, but not used yet.
+- Whether old lines stay visible for a moment during very fast scrolling.
+- Scrolling when the colors are made without a separate worker.
+
+### The choice
+
+Advice: **continue with Electron and `@pierre/diffs`, behind `CodeDiff`**, on the condition that a person does the VoiceOver check of task 1.5. The user decides.
+
+- The hardest promise holds, with a lot of room.
+- Start and scrolling are fast enough, also with 50,000 lines. So there is no reason to take on Tauri and Rust.
+- The library misses the keyboard and names for a screen reader, but we could add them in one file. In the prototype `CodeDiff` is about 350 lines, with the place included. Building the rows ourselves would need this same code, and the rest of the library too.
+
+If VoiceOver does not read the rows well, and that cannot be fixed in `CodeDiff`, build the rows ourselves and keep Shiki. Electron can stay in that case.
