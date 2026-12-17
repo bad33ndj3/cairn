@@ -1,0 +1,254 @@
+import { posix } from 'node:path'
+import { changesFromTexts } from '../shared/lines'
+import { keyOf, parseLink } from '../shared/link'
+import { pathOf } from '../shared/order'
+import { bodyOf, findArrived, lastNote, toPerson } from '../shared/threads'
+import type { ChangedFile, Draft, FileText, MrRef, Note, Progress, Review, Sent, Side, Snapshot, Thread } from '../shared/types'
+import { fail, ProblemError } from './problem'
+import { changesOf, filePosition, positionOf, type GitLab } from './gitlab'
+import type { Store, StoredDraft } from './store'
+
+const pictures: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml',
+}
+const pictureLimit = 10_000_000
+const dataUrl = (type: string, body: Uint8Array) => `data:${type};base64,${Buffer.from(body).toString('base64')}`
+
+/** The merge requests that are open now, and everything the user can do with them. */
+export function createReviews(gitlab: GitLab, store: Store) {
+  type Open = { latest: Snapshot; versions: Map<string, Snapshot> }
+  const open = new Map<string, Open>()
+  const sending = new Set<string>()
+
+  const opened = (ref: MrRef) => open.get(keyOf(ref)) ?? fail('other', 'This merge request is not open.')
+  const version = (ref: MrRef, head: string) => opened(ref).versions.get(head) ?? fail('other', 'cairn does not know this version.')
+  const fileOf = (s: Snapshot, path: string) => s.files.find((f) => pathOf(f) === path) ?? fail('other', 'This file is not in the merge request.')
+
+  /** The screens do not need the place in the words of GitLab. */
+  const drafts = (key: string): Draft[] => store.drafts(key).map(({ position, filePosition, ...draft }) => draft)
+
+  function accept(s: Snapshot) {
+    const key = keyOf(s.ref)
+    const now = open.get(key) ?? { latest: s, versions: new Map() }
+    now.latest = s
+    now.versions.set(s.refs.head, s)
+    open.set(key, now)
+    store.putSnapshot(key, s)
+    // A comment that was on its way when cairn stopped.
+    for (const draft of store.drafts(key)) if (draft.state === 'sending' && !sending.has(draft.id)) settle(key, draft, s)
+    return s
+  }
+
+  /** Did the sent text arrive? Then the draft is done, unless the user typed something else since. */
+  function settle(key: string, draft: StoredDraft, s: Snapshot): Note | undefined {
+    const note = findArrived(s.threads, draft, s.me)
+    if (!note) return
+    if ([bodyOf(draft, false), draft.kind === 'thread' ? bodyOf(draft, true) : ''].includes(draft.sent!.body)) store.dropDraft(key, draft.id)
+    else store.putDraft(key, { ...draft, state: 'draft', sent: undefined })
+    return note
+  }
+
+  async function text(ref: MrRef, path: string, commit: string) {
+    const key = keyOf(ref)
+    const known = store.file(key, commit, path)
+    if (known !== undefined) return known
+    const fresh = await gitlab.text(ref, path, commit)
+    store.putFile(key, commit, path, fresh)
+    return fresh
+  }
+
+  const sides = async (s: Snapshot, file: ChangedFile) => {
+    const [before, after] = await Promise.all([
+      file.kind === 'new' ? undefined : text(s.ref, file.oldPath, s.refs.base),
+      file.kind === 'deleted' ? undefined : text(s.ref, file.newPath, s.refs.head),
+    ])
+    return { old: before, new: after }
+  }
+
+  const withThreads = (s: Snapshot, threads: Thread[]) => accept({ ...s, threads, fetched: new Date().toISOString() })
+
+  return {
+    recent: () => store.recent(),
+
+    async open(link: string): Promise<Review & { note?: number }> {
+      const found = parseLink(link) ?? fail('bad-link', 'This is not a link to a merge request in GitLab.')
+      const { note, ...ref } = found
+      const key = keyOf(ref)
+      let stale: Review['stale']
+      let s: Snapshot
+      try {
+        s = await gitlab.snapshot(ref)
+      } catch (error) {
+        const before = store.snapshot(key)
+        // Without a connection or a login, the last version stays readable.
+        if (!(error instanceof ProblemError) || !before || !['offline', 'too-many', 'no-login', 'not-installed'].includes(error.problem.kind)) throw error
+        s = before
+        stale = error.problem
+      }
+      accept(s)
+      const progress = store.progress(key) ?? { places: {} }
+      store.putRecent(key, { ref, title: s.title, path: progress.path, opened: new Date().toISOString() })
+      store.tidy(key, s)
+      return { snapshot: s, drafts: drafts(key), progress, ...(note && { note }), ...(stale && { stale }) }
+    },
+
+    async refresh(ref: MrRef): Promise<Sent> {
+      opened(ref)
+      return { snapshot: accept(await gitlab.snapshot(ref)), drafts: drafts(keyOf(ref)) }
+    },
+
+    async file(ref: MrRef, head: string, path: string): Promise<FileText> {
+      const s = version(ref, head)
+      const file = fileOf(s, path)
+      const now = await sides(s, file)
+      const heads = new Map<string, string>()
+      const all = [...s.threads, ...opened(ref).latest.threads]
+      for (const { place: p } of all) if (p && p.head !== head && (p.newPath === file.newPath || p.oldPath === file.oldPath)) heads.set(p.head, p.newPath)
+      for (const d of store.drafts(keyOf(ref))) if (d.path === path && d.head && d.head !== head) heads.set(d.head, path)
+      const since: FileText['since'] = {}
+      await Promise.all(
+        [...heads].map(async ([commit, at]) => {
+          since[commit] = now.new === undefined ? null : await text(ref, at, commit).then((t) => changesFromTexts(t, now.new!), () => null)
+        }),
+      )
+      return { ...now, since }
+    },
+
+    async image(ref: MrRef, head: string, path: string, side: Side, source: string): Promise<string> {
+      const s = version(ref, head)
+      const file = path ? fileOf(s, path) : undefined
+      let target: string
+      try {
+        target = decodeURIComponent(source.split(/[?#]/)[0])
+      } catch {
+        return fail('other', 'The path of this picture is not right.')
+      }
+      const from = file ? (side === 'old' ? file.oldPath : file.newPath) : ''
+      const full = target.startsWith('/') ? posix.normalize(target.slice(1)) : posix.join(posix.dirname(from), target)
+      const type = pictures[posix.extname(full).slice(1).toLowerCase()] ?? fail('other', 'This is not a picture that cairn can show.')
+      const body = await gitlab.raw(ref, full, side === 'old' ? s.refs.base : s.refs.head)
+      if (body.length > pictureLimit) fail('other', 'This picture is too large.')
+      return dataUrl(type, body)
+    },
+
+    /** Only after a click of the user. The other computer sees the address of the user, so the screen says which one it is. */
+    async outsideImage(url: string): Promise<string> {
+      const answer = new URL(url).protocol === 'https:' ? await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20_000) }).catch(() => undefined) : undefined
+      const type = answer?.headers.get('content-type')?.split(';')[0].trim() ?? ''
+      if (!answer?.ok || !Object.values(pictures).includes(type) || Number(answer.headers.get('content-length')) > pictureLimit) return fail('other', 'This picture did not load.')
+      const body = await answer.arrayBuffer()
+      if (body.byteLength > pictureLimit) fail('other', 'This picture is too large.')
+      return dataUrl(type, new Uint8Array(body))
+    },
+
+    async saveDraft(ref: MrRef, draft: Draft) {
+      const key = keyOf(ref)
+      opened(ref)
+      const before = store.draft(key, draft.id)
+      // The screens only give the words and the place. What was sent, only this process knows.
+      let next: StoredDraft = { ...draft, state: before?.state ?? 'draft', sent: before?.sent }
+      if (before && before.path === draft.path && before.start === draft.start && before.end === draft.end && before.side === draft.side && before.head === draft.head) {
+        next = { ...next, position: before.position, filePosition: before.filePosition }
+      } else if (draft.kind === 'thread') {
+        const s = version(ref, draft.head!)
+        const file = fileOf(s, draft.path!)
+        // First on disk, then the place: a crash must not take the words.
+        store.putDraft(key, next)
+        const { old = '', new: now = '' } = file.diff || file.noLines ? {} : await sides(s, file)
+        const at = { side: draft.side!, start: draft.start!, end: draft.end! }
+        next = {
+          ...(store.draft(key, draft.id) ?? next),
+          ...(!file.noLines && { position: positionOf(file, s.refs, changesOf(file, old, now), at) }),
+          filePosition: { position_type: 'file', ...filePosition(file, s.refs) },
+        }
+      }
+      store.putDraft(key, next)
+      return null
+    },
+
+    deleteDraft(ref: MrRef, id: string) {
+      opened(ref)
+      store.dropDraft(keyOf(ref), id)
+      return null
+    },
+
+    /** Sends one draft. It never sends a text again before it looked whether the text is already there. */
+    async send(ref: MrRef, id: string, asFile: boolean): Promise<Sent> {
+      const key = keyOf(ref)
+      const s = opened(ref).latest
+      let draft = store.draft(key, id) ?? fail('other', 'This text was already sent or deleted.')
+      if (sending.has(id)) return fail('other', 'cairn is sending this text.')
+      if (!draft.text.trim()) return fail('other', 'There is nothing to send yet.')
+      sending.add(id)
+      try {
+        if (draft.state === 'sending') {
+          const now = withThreads(s, await gitlab.threads(ref).catch(() => fail('unknown-result', 'GitLab does not answer. Your text is safe. It may have arrived, so cairn looks first before it sends again.')))
+          const note = settle(key, draft, now)
+          if (note) {
+            if (store.draft(key, id)) return fail('other', 'Your earlier text did arrive. The text you typed after that is still here.')
+            return { snapshot: now, drafts: drafts(key) }
+          }
+          draft = store.draft(key, id)!
+        }
+        if (draft.kind === 'thread' && !(asFile ? draft.filePosition : draft.position)) return fail('refused-line', 'GitLab cannot place a comment on these lines.')
+        const body = bodyOf(draft, asFile)
+        store.putDraft(key, { ...draft, state: 'sending', sent: { body, afterNote: lastNote(opened(ref).latest.threads) } })
+        let threads = opened(ref).latest.threads
+        try {
+          if (draft.kind === 'thread') {
+            const thread = await gitlab.createThread(s, body, (asFile ? draft.filePosition : draft.position)!)
+            if (thread) threads = [...threads, thread]
+          } else if (draft.kind === 'reply') {
+            const n = await gitlab.reply(s, draft.threadId!, body)
+            const note: Note = { id: Number(n.id), author: toPerson(n.author), body: String(n.body), created: String(n.created_at) }
+            threads = threads.map((t) => (t.id === draft.threadId ? { ...t, resolvable: true, notes: [...t.notes, note] } : t))
+          } else {
+            const n = await gitlab.general(s, body)
+            // The answer has no id of the thread. So read the list again, or show the words without a thread.
+            const own: Thread = { id: `note-${n.id}`, resolvable: false, resolved: false, notes: [{ id: Number(n.id), author: toPerson(n.author), body: String(n.body), created: String(n.created_at) }] }
+            threads = await gitlab.threads(ref).catch(() => [...threads, own])
+          }
+        } catch (error) {
+          const problem = error instanceof ProblemError ? error.problem : undefined
+          if (problem && !['offline', 'other'].includes(problem.kind)) {
+            // A clear refusal: nothing was placed.
+            store.putDraft(key, { ...(store.draft(key, id) ?? draft), state: 'draft', sent: undefined })
+            if (problem.kind === 'refused' && draft.kind === 'thread' && !asFile && /line_code|position/i.test(problem.message)) return fail('refused-line', 'GitLab cannot place a comment on these lines.')
+            throw error
+          }
+          // No clear answer. Look what arrived.
+          const now = await gitlab.threads(ref).then((t) => withThreads(s, t), () => undefined)
+          const waiting = store.draft(key, id)
+          if (now && waiting && settle(key, waiting, now)) return { snapshot: now, drafts: drafts(key) }
+          return fail(
+            'unknown-result',
+            now
+              ? 'GitLab did not answer, and your comment is not there. Your text is safe. You can send it again.'
+              : 'GitLab does not answer. Your text is safe. It may have arrived, so cairn looks first before it sends again.',
+          )
+        }
+        store.dropDraft(key, id)
+        return { snapshot: withThreads(opened(ref).latest, threads), drafts: drafts(key) }
+      } finally {
+        sending.delete(id)
+      }
+    },
+
+    async resolve(ref: MrRef, threadId: string, resolved: boolean): Promise<Snapshot> {
+      const s = opened(ref).latest
+      if (!s.threads.some((t) => t.id === threadId)) fail('other', 'This thread is not in the merge request.')
+      const thread = await gitlab.resolve(s, threadId, resolved)
+      const { latest } = opened(ref)
+      return withThreads(latest, latest.threads.map((t) => (t.id === threadId && thread ? thread : t)))
+    },
+
+    saveProgress(ref: MrRef, progress: Progress) {
+      const key = keyOf(ref)
+      const s = opened(ref).latest
+      store.putProgress(key, progress)
+      const before = store.recent().find((r) => keyOf(r.ref) === key)
+      if (before && before.path !== progress.path) store.putRecent(key, { ...before, title: s.title, path: progress.path })
+    },
+  }
+}
+export type Reviews = ReturnType<typeof createReviews>

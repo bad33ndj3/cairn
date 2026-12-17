@@ -1,0 +1,158 @@
+import { app, BrowserWindow, ipcMain, Menu, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { readFile } from 'node:fs/promises'
+import { extname, join, normalize, sep } from 'node:path'
+import type { CairnApi, Result } from '../shared/types'
+import * as check from './check'
+import { createGlab } from './glab'
+import { createGitLab } from './gitlab'
+import { ProblemError } from './problem'
+import { createReviews } from './reviews'
+import { openStore } from './store'
+
+const env = process.env
+process.umask(0o077)
+if (env.CAIRN_USER_DATA) app.setPath('userData', env.CAIRN_USER_DATA)
+
+/** Addresses outside the app that a screen tried to load. The tests read this. */
+const outside: string[] = []
+;(globalThis as any).__outside = outside
+
+const rendererDir = join(import.meta.dirname, '../renderer')
+// For tests: a window that nobody sees, or that does not take the focus.
+const hidden = env.CAIRN_WINDOW === 'hidden'
+const quiet = hidden || env.CAIRN_WINDOW === 'inactive'
+
+// The app and the diagram frame have different hosts, so different origins.
+protocol.registerSchemesAsPrivileged([{ scheme: 'cairn', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
+app.enableSandbox()
+if (quiet && process.platform === 'darwin') app.setActivationPolicy('accessory')
+
+const csp: Record<string, string> = {
+  app: "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src cairn://frame; base-uri 'none'; form-action 'none'",
+  // The frame has an opaque origin, so 'self' does not match there.
+  frame: "default-src 'none'; script-src cairn://frame; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+}
+const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }
+
+async function serve(request: Request): Promise<Response> {
+  const url = new URL(request.url)
+  const file = normalize(join(rendererDir, decodeURIComponent(url.pathname)))
+  if (!csp[url.host] || !file.startsWith(rendererDir + sep)) return new Response('Not found', { status: 404 })
+  // Read with fs: net.fetch('file://…') also goes through the request filter below and is refused there.
+  const body = await readFile(file).catch(() => undefined)
+  if (!body) return new Response('Not found', { status: 404 })
+  const headers = new Headers({
+    'Content-Type': types[extname(file)] ?? 'application/octet-stream',
+    'Content-Security-Policy': csp[url.host],
+    'X-Content-Type-Options': 'nosniff',
+  })
+  if (url.host === 'frame') headers.set('Access-Control-Allow-Origin', '*')
+  return new Response(new Uint8Array(body), { headers })
+}
+
+const trusted = (event: IpcMainEvent | IpcMainInvokeEvent) => {
+  const frame = event.senderFrame
+  return frame?.parent === null && frame.origin === 'cairn://app'
+}
+
+app.on('web-contents-created', (_, contents) => {
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  contents.on('will-navigate', (event) => event.preventDefault())
+  contents.on('will-attach-webview', (event) => event.preventDefault())
+})
+
+function listen() {
+  const store = openStore(app.getPath('userData'))
+  const reviews = createReviews(createGitLab(createGlab()), store)
+  app.on('quit', () => store.close())
+
+  const on = (name: keyof CairnApi, work: (...args: unknown[]) => unknown) =>
+    ipcMain.handle(name, async (event, ...args): Promise<Result<unknown>> => {
+      if (!trusted(event)) throw new Error('unknown sender')
+      try {
+        return { ok: true, value: await work(...args) }
+      } catch (error) {
+        if (error instanceof ProblemError) return { ok: false, problem: error.problem }
+        // The name and place of the mistake, without any text of a merge request.
+        console.error(`cairn: ${name} failed: ${error instanceof Error ? error.stack : 'unknown'}`)
+        return { ok: false, problem: { kind: 'other', message: 'Something went wrong in cairn itself.' } }
+      }
+    })
+  const tell = (name: keyof CairnApi, work: (...args: unknown[]) => void) =>
+    ipcMain.on(name, (event, ...args) => {
+      if (trusted(event)) work(...args)
+    })
+
+  on('recent', () => reviews.recent())
+  on('open', (link) => reviews.open(check.text(link)))
+  on('refresh', (ref) => reviews.refresh(check.ref(ref)))
+  on('file', (ref, head, path) => reviews.file(check.ref(ref), check.id(head), check.text(path)))
+  on('image', (ref, head, path, side, source) => reviews.image(check.ref(ref), check.id(head), check.text(path), check.side(side), check.text(source)))
+  on('outsideImage', (url) => reviews.outsideImage(check.website(url)))
+  on('saveDraft', (ref, draft) => reviews.saveDraft(check.ref(ref), check.draft(draft)))
+  on('deleteDraft', (ref, id) => reviews.deleteDraft(check.ref(ref), check.id(id)))
+  on('send', (ref, id, asFile) => reviews.send(check.ref(ref), check.id(id), check.yes(asFile)))
+  on('resolve', (ref, thread, resolved) => reviews.resolve(check.ref(ref), check.id(thread), check.yes(resolved)))
+  tell('saveProgress', (ref, progress) => reviews.saveProgress(check.ref(ref), check.progress(progress)))
+  tell('openLink', (url) => void shell.openExternal(check.website(url)))
+}
+
+let window: BrowserWindow | undefined
+
+function createWindow() {
+  const area = screen.getPrimaryDisplay().workAreaSize
+  window = new BrowserWindow({
+    width: Number(env.CAIRN_WIDTH ?? Math.min(1440, area.width)),
+    height: Number(env.CAIRN_HEIGHT ?? Math.min(1000, area.height)),
+    minWidth: 600,
+    minHeight: 400,
+    show: false,
+    paintWhenInitiallyHidden: true,
+    backgroundColor: '#1f1f1f',
+    title: 'cairn',
+    webPreferences: {
+      preload: join(import.meta.dirname, '../preload/preload.cjs'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+      backgroundThrottling: !quiet,
+    },
+  })
+  window.once('ready-to-show', () => {
+    if (hidden) return
+    if (quiet) window?.showInactive()
+    else window?.show()
+  })
+  window.loadURL('cairn://app/index.html')
+}
+
+// Two copies of cairn could send the same text twice.
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', () => {
+    if (window?.isMinimized()) window.restore()
+    window?.focus()
+  })
+  app.whenReady().then(() => {
+    protocol.handle('cairn', serve)
+    session.defaultSession.setPermissionRequestHandler((_, __, done) => done(false))
+    session.defaultSession.setPermissionCheckHandler(() => false)
+    session.defaultSession.webRequest.onBeforeRequest((details, done) => {
+      const local = /^(cairn|data|blob|devtools):/.test(details.url)
+      if (!local) outside.push(details.url)
+      done({ cancel: !local })
+    })
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : [{ role: 'fileMenu' as const }]),
+        { role: 'editMenu' },
+        { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' }] },
+        { role: 'windowMenu' },
+      ]),
+    )
+    listen()
+    createWindow()
+  })
+  app.on('window-all-closed', () => app.quit())
+}

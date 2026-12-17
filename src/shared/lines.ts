@@ -138,3 +138,13 @@ export function linePairs(changes: Change[]) {
     },
   }
 }
+
+/** Where these lines of one version stand in the other. Undefined when one of them changed. */
+export function moveLines(changes: Change[], start: number, end: number): { start: number; end: number } | undefined {
+  const pairs = linePairs(changes)
+  const [a, b] = [pairs.atOld(start).new, pairs.atOld(end).new]
+  if (a === null || b === null || b - a !== end - start) return
+  // Nothing may have changed in between.
+  if (changes.some((c) => c.old + c.oldCount > start && c.old <= end && !(c.oldCount === 0 && c.old <= start))) return
+  return { start: a, end: b }
+}

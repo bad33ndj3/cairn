@@ -1,4 +1,5 @@
 /** Types that main, preload and renderer share. */
+import type { Change } from './lines'
 
 export type MrRef = { host: string; project: string; iid: number }
 
@@ -11,8 +12,10 @@ export type ChangedFile = {
   oldPath: string
   newPath: string
   kind: 'new' | 'deleted' | 'renamed' | 'changed'
-  /** GitLab does not show this diff, and refuses comments on its lines. */
+  /** GitLab does not show this diff. */
   tooLarge: boolean
+  /** GitLab has no lines to put a comment on: the diff is too large, or the file only got another name. */
+  noLines: boolean
   /** The diff of GitLab. Empty when GitLab leaves it out. */
   diff: string
 }
@@ -79,7 +82,7 @@ export type Draft = {
   start?: number
   end?: number
   /** The version these lines belong to. */
-  refs?: Refs
+  head?: string
   quote?: string
   /** `sending` means: it left this computer, and no answer came yet. */
   state: 'draft' | 'sending'
@@ -111,11 +114,16 @@ export type Recent = { ref: MrRef; title: string; path?: string; opened: string 
 
 export type Review = { snapshot: Snapshot; drafts: Draft[]; progress: Progress; stale?: Problem }
 
-export type FileText = { old?: string; new?: string }
+export type FileText = {
+  old?: string
+  new?: string
+  /** For each other version that a comment was written on: what changed since, or null when it cannot be read. */
+  since: Record<string, Change[] | null>
+}
 
 export type ProblemKind =
   | 'bad-link'
-  | 'no-glab'
+  | 'not-installed'
   | 'no-login'
   | 'no-access'
   | 'not-allowed'
@@ -134,9 +142,9 @@ export type Sent = { snapshot: Snapshot; drafts: Draft[] }
 
 /** Everything the screens can ask. There is no path or method of GitLab in it. */
 export type CairnApi = {
-  recent(): Promise<Recent[]>
+  recent(): Promise<Result<Recent[]>>
   open(link: string): Promise<Result<Review & { note?: number }>>
-  refresh(ref: MrRef): Promise<Result<Snapshot>>
+  refresh(ref: MrRef): Promise<Result<Sent>>
   file(ref: MrRef, head: string, path: string): Promise<Result<FileText>>
   image(ref: MrRef, head: string, path: string, side: Side, source: string): Promise<Result<string>>
   outsideImage(url: string): Promise<Result<string>>

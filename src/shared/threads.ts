@@ -1,8 +1,9 @@
 import { blocksAt } from './blocks'
 import { commentBody, fileCommentBody, holdsQuote, readMarker } from './body'
 import type { Row } from './compare'
+import { moveLines } from './lines'
 import { pathOf } from './order'
-import type { ChangedFile, Draft, Note, Person, Side, Thread, ThreadPlace } from './types'
+import type { ChangedFile, Draft, FileText, Note, Person, Side, Thread, ThreadPlace } from './types'
 
 const number = (value: unknown) => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0)
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -92,25 +93,27 @@ export function rowsAt(rows: Row[], side: Side, start: number, end: number): str
  * Finds the blocks of each thread. It never drops one:
  * a thread without a sure place stands above the page, with the reason.
  */
-export function placeThreads(threads: Thread[], rows: Row[], head: string, source: { old?: string; new?: string }): Placed[] {
+export function placeThreads(threads: Thread[], rows: Row[], head: string, source: FileText): Placed[] {
   const lines = { old: source.old?.split('\n') ?? [], new: source.new?.split('\n') ?? [] }
   return [...threads].sort(oldest).map((thread): Placed => {
     const p = thread.place!
-    const above = (top: TopReason, at = p): Placed => ({ thread, rows: [], side: at.side, start: at.start, end: at.end, top })
-    if (p.type === 'file') {
-      const marker = readMarker(thread.notes[0].body)
-      if (!marker) return above('file')
-      const at = { ...p, start: marker.start, end: marker.end }
-      // The same words must still be there. A new commit can move the lines, and anyone can write a marker.
-      const side = (['new', 'old'] as const).find(
-        (s) => marker.end <= lines[s].length && holdsQuote(lines[s].slice(marker.start - 1, marker.end).join('\n'), marker.quote),
-      )
-      const found = side ? rowsAt(rows, side, marker.start, marker.end) : []
-      return found.length ? { thread, rows: found, side: side!, start: marker.start, end: marker.end } : above('lines-changed', at)
-    }
-    if (p.head !== head) return above('other-version')
-    const found = p.end <= lines[p.side].length ? rowsAt(rows, p.side, p.start, p.end) : []
-    return found.length ? { thread, rows: found, side: p.side, start: p.start, end: p.end } : above('lines-changed')
+    const marker = p.type === 'file' ? readMarker(thread.notes[0].body) : undefined
+    let { side, start, end } = marker ? { side: 'new' as Side, start: marker.start, end: marker.end } : p
+    const above = (top: TopReason): Placed => ({ thread, rows: [], side, start, end, top })
+    if (p.type === 'file' && !marker) return above('file')
+    // A deleted file only has old lines.
+    if (marker && source.new === undefined) side = 'old'
+    if (p.head !== head && side === 'new') {
+      // Written on another version. It only keeps its place when those lines are still the same.
+      const moved = source.since[p.head] && moveLines(source.since[p.head]!, start, end)
+      if (!moved) return above('other-version')
+      ;({ start, end } = moved)
+    } else if (p.head !== head) return above('other-version')
+    if (end > lines[side].length) return above('lines-changed')
+    // Anyone can write a marker. The words of its quote must be there.
+    if (marker && !holdsQuote(lines[side].slice(start - 1, end).join('\n'), marker.quote)) return above('lines-changed')
+    const found = rowsAt(rows, side, start, end)
+    return found.length ? { thread, rows: found, side, start, end } : above('lines-changed')
   })
 }
 

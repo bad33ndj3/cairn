@@ -1,0 +1,22 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { CairnApi } from '../shared/types'
+
+const ask = (name: keyof CairnApi) => (...args: unknown[]) => ipcRenderer.invoke(name, ...args)
+const tell = (name: keyof CairnApi) => (...args: unknown[]) => ipcRenderer.send(name, ...args)
+
+const api = {
+  recent: ask('recent'),
+  open: ask('open'),
+  refresh: ask('refresh'),
+  file: ask('file'),
+  image: ask('image'),
+  outsideImage: ask('outsideImage'),
+  saveDraft: ask('saveDraft'),
+  deleteDraft: ask('deleteDraft'),
+  send: ask('send'),
+  resolve: ask('resolve'),
+  saveProgress: tell('saveProgress'),
+  openLink: tell('openLink'),
+} as unknown as CairnApi
+
+contextBridge.exposeInMainWorld('cairn', api)

@@ -1,0 +1,197 @@
+import { changesFromDiff, changesFromTexts, linePairs, type Change, type Pair } from '../shared/lines'
+import { toPerson, toThread } from '../shared/threads'
+import type { ChangedFile, MrRef, Person, Refs, Side, Snapshot, Thread } from '../shared/types'
+import { fail } from './problem'
+import { createHash } from 'node:crypto'
+
+export type Method = 'GET' | 'POST' | 'PUT'
+export type Answer = { status: number; headers: Map<string, string>; body: Buffer }
+/** Sends one request with the login of the user. It fails with the problem `offline` when there is no answer. */
+export type SendRequest = (host: string, method: Method, path: string, body?: object) => Promise<Answer>
+
+const project = (ref: MrRef) => `projects/${encodeURIComponent(ref.project)}`
+const mergeRequest = (ref: MrRef) => `${project(ref)}/merge_requests/${ref.iid}`
+const json = (answer: Answer): any => {
+  try {
+    return JSON.parse(answer.body.toString('utf8'))
+  } catch {
+    return fail('other', 'GitLab gave an answer that cairn cannot read.')
+  }
+}
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+/** What GitLab says about a refusal. It can contain text of others, so it is only shown as text. */
+function reason(answer: Answer) {
+  try {
+    const { message, error } = JSON.parse(answer.body.toString('utf8'))
+    const text = message ?? error
+    return (typeof text === 'string' ? text : JSON.stringify(text)).slice(0, 300)
+  } catch {
+    return `HTTP ${answer.status}`
+  }
+}
+
+function problemOf(answer: Answer, host: string): never {
+  if (answer.status === 401) return fail('no-login', `You are not signed in to ${host}, or the login has expired.`, host)
+  if (answer.status === 403) return fail('not-allowed', `Your login is not allowed to do this. GitLab says: ${reason(answer)}`, host)
+  if (answer.status === 404) return fail('no-access', 'It does not exist, or your account has no access to it.', host)
+  if (answer.status === 429) return fail('too-many', 'GitLab got too many requests. Try again in a minute.', host)
+  if (answer.status >= 500) return fail('offline', `GitLab has a problem (HTTP ${answer.status}).`, host)
+  return fail('refused', `GitLab refused this: ${reason(answer)}`, host)
+}
+
+export function createGitLab(send: SendRequest) {
+  const people = new Map<string, Promise<Person>>()
+
+  async function get(host: string, path: string): Promise<Answer> {
+    for (let turn = 0; ; turn++) {
+      const answer = await send(host, 'GET', path)
+      if (answer.status < 400) return answer
+      const seconds = Number(answer.headers.get('retry-after') ?? 10)
+      if (answer.status !== 429 || turn === 3 || !(seconds <= 60)) problemOf(answer, host)
+      await wait(Math.max(1, seconds) * 1000)
+    }
+  }
+
+  /** A list is complete only when its last page is there. One failed page fails the list. */
+  async function list(host: string, path: string): Promise<any[]> {
+    const page = (n: number | string) => get(host, `${path}?per_page=100&page=${n}`)
+    const answers = [await page(1)]
+    const total = Number(answers[0].headers.get('x-total-pages'))
+    if (total > 1) answers.push(...(await Promise.all(Array.from({ length: total - 1 }, (_, i) => page(i + 2)))))
+    for (let next = answers[answers.length - 1].headers.get('x-next-page'); next; next = answers[answers.length - 1].headers.get('x-next-page')) {
+      if (!/^\d+$/.test(next) || Number(next) <= answers.length) break
+      answers.push(await page(next))
+    }
+    return answers.flatMap((answer) => {
+      const items = json(answer)
+      return Array.isArray(items) ? items : fail('other', 'GitLab gave an answer that cairn cannot read.')
+    })
+  }
+
+  const me = (host: string) => {
+    const known = people.get(host) ?? get(host, 'user').then((a) => toPerson(json(a)))
+    people.set(host, known)
+    known.catch(() => people.delete(host))
+    return known
+  }
+
+  async function threads(ref: MrRef): Promise<Thread[]> {
+    const found = new Map<string, Thread>()
+    // A new comment can push a thread to the next page while we read. Then it comes twice.
+    for (const item of await list(ref.host, `${mergeRequest(ref)}/discussions`)) {
+      const thread = toThread(item)
+      if (thread) found.set(thread.id, thread)
+    }
+    return [...found.values()]
+  }
+
+  function toFile(d: any): ChangedFile {
+    const diff = typeof d.diff === 'string' ? d.diff : ''
+    const tooLarge = d.too_large === true
+    return {
+      oldPath: String(d.old_path),
+      newPath: String(d.new_path),
+      kind: d.new_file ? 'new' : d.deleted_file ? 'deleted' : d.renamed_file ? 'renamed' : 'changed',
+      tooLarge,
+      noLines: tooLarge || (!diff && d.renamed_file === true && d.collapsed !== true),
+      diff,
+    }
+  }
+
+  async function snapshot(ref: MrRef): Promise<Snapshot> {
+    for (let turn = 0; ; turn++) {
+      const path = mergeRequest(ref)
+      const user = me(ref.host)
+      const first = get(ref.host, path).then(json)
+      const [mr, files, all, person] = await Promise.all([first, list(ref.host, `${path}/diffs`), threads(ref), user]).catch(async (error) => {
+        // Without a login, a private project looks like it does not exist. The real reason comes first.
+        people.delete(ref.host)
+        await me(ref.host)
+        throw error
+      })
+      const r = mr.diff_refs
+      if (!r?.head_sha || !r.base_sha || !r.start_sha) fail('other', 'GitLab is still preparing this merge request. Try again in a moment.')
+      // A push in between would mix two versions.
+      const after = json(await get(ref.host, path))
+      if (after.diff_refs?.head_sha !== r.head_sha && turn < 3) continue
+      const count = String(mr.changes_count ?? '')
+      return {
+        ref,
+        projectId: Number(mr.project_id),
+        title: String(mr.title ?? ''),
+        description: String(mr.description ?? ''),
+        state: String(mr.state ?? ''),
+        draft: mr.draft === true,
+        author: toPerson(mr.author),
+        sourceBranch: String(mr.source_branch ?? ''),
+        targetBranch: String(mr.target_branch ?? ''),
+        webUrl: String(mr.web_url ?? ''),
+        created: String(mr.created_at ?? ''),
+        refs: { base: String(r.base_sha), start: String(r.start_sha), head: String(r.head_sha) },
+        files: files.map(toFile),
+        filesMissing: count.endsWith('+') || Number(count) > files.length,
+        threads: all,
+        me: person,
+        fetched: new Date().toISOString(),
+      }
+    }
+  }
+
+  async function raw(ref: MrRef, path: string, commit: string): Promise<Buffer> {
+    if (!/^[0-9a-f]{40,64}$/.test(commit)) fail('other', 'cairn does not know this version.')
+    if (!path || path.split('/').some((p) => p === '' || p === '.' || p === '..')) fail('other', 'This path is not a file in the repository.')
+    return (await get(ref.host, `${project(ref)}/repository/files/${encodeURIComponent(path)}/raw?ref=${commit}`)).body
+  }
+
+  /** The only function that writes. The path always starts with the merge request itself. */
+  async function write(s: Snapshot, method: Exclude<Method, 'GET'>, rest: string, body: object): Promise<any> {
+    const only = process.env.CAIRN_WRITE_PROJECT
+    if (only && String(s.projectId) !== only) fail('not-allowed', 'This run of cairn may only write to the test project.')
+    const answer = await send(s.ref.host, method, `projects/${s.projectId}/merge_requests/${s.ref.iid}/${rest}`, body)
+    if (answer.status >= 400) problemOf(answer, s.ref.host)
+    return json(answer)
+  }
+
+  return {
+    snapshot,
+    threads,
+    raw,
+    text: async (ref: MrRef, path: string, commit: string) => new TextDecoder().decode(await raw(ref, path, commit)),
+    async createThread(s: Snapshot, body: string, position: object): Promise<Thread | undefined> {
+      return toThread(await write(s, 'POST', 'discussions', { body, position }))
+    },
+    general: (s: Snapshot, body: string) => write(s, 'POST', 'notes', { body }),
+    reply: (s: Snapshot, threadId: string, body: string) => write(s, 'POST', `discussions/${encodeURIComponent(threadId)}/notes`, { body }),
+    async resolve(s: Snapshot, threadId: string, resolved: boolean): Promise<Thread | undefined> {
+      return toThread(await write(s, 'PUT', `discussions/${encodeURIComponent(threadId)}`, { resolved }))
+    },
+  }
+}
+export type GitLab = ReturnType<typeof createGitLab>
+
+/** The diff of GitLab goes first. Only when there is none, we compare the texts ourselves. */
+export const changesOf = (file: ChangedFile, before: string, after: string): Change[] => (file.diff ? changesFromDiff(file.diff) : changesFromTexts(before, after))
+
+/** The place of a comment, in the words of GitLab. */
+export function positionOf(file: ChangedFile, refs: Refs, changes: Change[], at: { side: Side; start: number; end: number }) {
+  const pairs = linePairs(changes)
+  const name = createHash('sha1').update(file.newPath || file.oldPath).digest('hex')
+  const line = (n: number) => (at.side === 'new' ? pairs.atNew(n) : pairs.atOld(n))
+  const numbers = (p: Pair) => ({ ...(p.old !== null && { old_line: p.old }), ...(p.new !== null && { new_line: p.new }) })
+  const end = (p: Pair) => ({ line_code: `${name}_${p.oldPos}_${p.newPos}`, type: p.old === null ? 'new' : p.new === null ? 'old' : null, ...numbers(p) })
+  return {
+    position_type: 'text',
+    ...filePosition(file, refs),
+    ...numbers(line(at.end)),
+    ...(at.start !== at.end && { line_range: { start: end(line(at.start)), end: end(line(at.end)) } }),
+  }
+}
+
+export const filePosition = (file: ChangedFile, refs: Refs) => ({
+  base_sha: refs.base,
+  start_sha: refs.start,
+  head_sha: refs.head,
+  old_path: file.oldPath,
+  new_path: file.newPath,
+})

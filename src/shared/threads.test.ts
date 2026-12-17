@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { readDocument } from './blocks'
 import { bodyOf, findArrived, keepPlaces, placeThreads, rowsAt, threadsByFile, toThread } from './threads'
 import { compareBlocks } from './compare'
+import { changesFromTexts } from './lines'
 import type { ChangedFile, Draft, Thread } from './types'
 
 const me = { id: 1, name: 'Robin', username: 'robin' }
@@ -11,13 +12,14 @@ const discussion = (position?: object, body = 'Why?', more: object = {}) => ({
   notes: [{ id, body, author: { id: 2, name: 'Sam', username: 'sam' }, created_at: '2026-01-01T00:00:00Z', system: false, resolvable: true, resolved: false, position, ...more }],
 })
 const at = (p: object) => ({ position_type: 'text', old_path: 'a.md', new_path: 'a.md', head_sha: 'head', old_line: null, new_line: null, ...p })
-const file = (path: string, oldPath = path): ChangedFile => ({ oldPath, newPath: path, kind: 'changed', tooLarge: false, diff: '' })
+const file = (path: string, oldPath = path): ChangedFile => ({ oldPath, newPath: path, kind: 'changed', tooLarge: false, noLines: false, diff: '' })
 
 const before = '# T\n\nOne old line here.\n\nGone for ever.\n\nSame.\n'
 const after = '# T\n\nOne new line here.\n\nSame.\n\n- a\n- b\n'
 const rows = compareBlocks(readDocument(before, 'o').blocks, readDocument(after).blocks)
+const since = { older: changesFromTexts('# T\n\nAnother line.\n\nSame.\n', after), unknown: null }
 const words = (ids: string[]) => ids.map((i) => rows.find((r) => r.block.id === i)!.block.text)
-const place = (d: object) => placeThreads([toThread(d)!], rows, 'head', { old: before, new: after })[0]
+const place = (d: object) => placeThreads([toThread(d)!], rows, 'head', { old: before, new: after, since })[0]
 
 describe('reads discussions', () => {
   test('a range, a removed line and a whole file', () => {
@@ -43,6 +45,9 @@ describe('places threads at blocks', () => {
   })
   test('another version and a line that does not exist stand above the page', () => {
     expect(place(discussion(at({ new_line: 3, head_sha: 'older' })))).toMatchObject({ rows: [], top: 'other-version', start: 3 })
+    expect(words(place(discussion(at({ new_line: 5, head_sha: 'older' }))).rows)).toEqual(['Same.'])
+    expect(place(discussion(at({ new_line: 5, head_sha: 'unknown' })))).toMatchObject({ top: 'other-version' })
+    expect(place(discussion(at({ old_line: 5, head_sha: 'older' })))).toMatchObject({ top: 'other-version' })
     expect(place(discussion(at({ new_line: 900 })))).toMatchObject({ rows: [], top: 'lines-changed' })
   })
   test('the marker of cairn, only when the words are still there', () => {

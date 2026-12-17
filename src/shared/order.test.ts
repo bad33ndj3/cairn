@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { orderFiles, pathOf, shortName } from './order'
 import type { ChangedFile } from './types'
 
-const file = (path: string, kind: ChangedFile['kind'] = 'changed'): ChangedFile => ({ oldPath: path, newPath: path, kind, tooLarge: false, diff: '' })
+const file = (path: string, kind: ChangedFile['kind'] = 'changed'): ChangedFile => ({ oldPath: path, newPath: path, kind, tooLarge: false, noLines: false, diff: '' })
 
 test('OpenSpec, then other Markdown, then code', () => {
   const paths = [

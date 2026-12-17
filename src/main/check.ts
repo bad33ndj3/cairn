@@ -1,0 +1,46 @@
+import type { Draft, MrRef, Progress, ReadingPlace, Side } from '../shared/types'
+
+/** Checks everything that a screen sends. A screen shows text of others, so it is not trusted. */
+
+const bad = (): never => {
+  throw new Error('unexpected message')
+}
+export const text = (value: unknown, max = 4000): string => (typeof value === 'string' && value.length <= max ? value : bad())
+const object = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : bad())
+const whole = (value: unknown, min = 0, max = 10_000_000): number => (Number.isInteger(value) && (value as number) >= min && (value as number) <= max ? (value as number) : bad())
+export const yes = (value: unknown): boolean => (typeof value === 'boolean' ? value : bad())
+export const side = (value: unknown): Side => (value === 'old' || value === 'new' ? value : bad())
+export const id = (value: unknown): string => (/^[\w-]{1,80}$/.test(text(value)) ? (value as string) : bad())
+
+export function ref(value: unknown): MrRef {
+  const { host, project, iid } = object(value)
+  return { host: text(host, 300), project: text(project, 1000), iid: whole(iid, 1, 9_999_999_999) }
+}
+
+export function draft(value: unknown): Draft {
+  const d = object(value)
+  const own = { id: id(d.id), text: text(d.text, 1_000_000), state: 'draft' as const }
+  if (d.kind === 'general') return { ...own, kind: 'general' }
+  if (d.kind === 'reply') return { ...own, kind: 'reply', threadId: id(d.threadId) }
+  if (d.kind !== 'thread') return bad()
+  const start = whole(d.start, 1)
+  return { ...own, kind: 'thread', path: text(d.path), side: side(d.side), start, end: whole(d.end, start), head: id(d.head), quote: text(d.quote ?? '', 1_000_000) }
+}
+
+function place(value: unknown): ReadingPlace {
+  const p = object(value)
+  if (typeof p.top !== 'number' || !Number.isFinite(p.top)) return bad()
+  return { path: text(p.path), side: side(p.side), startLine: whole(p.startLine), endLine: whole(p.endLine), textOffset: whole(p.textOffset), quote: text(p.quote, 200), top: p.top }
+}
+
+export function progress(value: unknown): Progress {
+  const p = object(value)
+  const places = Object.entries(object(p.places)).slice(0, 5000)
+  return { ...(p.path !== undefined && { path: text(p.path) }), places: Object.fromEntries(places.map(([k, v]) => [text(k), place(v)])) }
+}
+
+/** Only links to websites open, and only in the browser. */
+export function website(value: unknown): string {
+  const url = new URL(text(value, 8000))
+  return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : bad()
+}
