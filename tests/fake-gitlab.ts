@@ -18,6 +18,8 @@ export type State = {
   texts: Record<string, Record<string, string>>
   diffs: any[]
   discussions: any[]
+  /** The ids of the commits, newest first. */
+  commits: string[]
   faults: Fault[]
   pageSize: number
   delay: number
@@ -60,6 +62,7 @@ function version(state: State, name: string, files: Files) {
     const large = diff.length > 204_800
     return { old_path: oldPath, new_path: path, new_file: f.old === undefined, deleted_file: f.new === undefined, renamed_file: oldPath !== path, diff: large ? '' : diff, too_large: large, collapsed: false }
   })
+  state.commits.unshift(head)
   state.mr.diff_refs = { base_sha: base, start_sha: base, head_sha: head }
   state.mr.changes_count = String(state.diffs.length)
 }
@@ -82,7 +85,7 @@ export function createFake(files: Files, description = 'Why we do this.') {
       iid: 12, project_id: project.id, title: 'Send failed parcels again', description, state: 'opened', draft: false, author: people.sam,
       source_branch: 'retry-parcels', target_branch: 'main', web_url: link, created_at: '2026-01-05T09:00:00Z',
     },
-    texts: {}, diffs: [], discussions: [], faults: [], pageSize: 100, delay: 0,
+    texts: {}, diffs: [], discussions: [], commits: [], faults: [], pageSize: 100, delay: 0,
   }
   version(state, 'head', files)
   write(folder, state)
@@ -182,7 +185,13 @@ function work(folder: string, state: State, method: string, path: string, body: 
     if (!rest.length) return json(state.mr)
     if (rest[0] === 'diffs') return list(state.diffs)
     if (rest[0] === 'discussions') return list(state.discussions)
+    if (rest[0] === 'commits') return list(state.commits.map((id) => ({ id })))
     return json({ message: '404' }, 404)
+  }
+  if (method === 'PUT' && !rest.length) {
+    state.mr.description = body.description
+    write(folder, state)
+    return json(state.mr)
   }
   // Number notes like GitLab: always higher than before.
   const next = Math.max(5000, ...state.discussions.flatMap((d) => d.notes.map((n: any) => n.id))) + 1

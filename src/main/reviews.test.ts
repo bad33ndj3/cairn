@@ -1,8 +1,10 @@
 import { mkdtempSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vitest'
 import { createFake, discussion, handle, link, people, sha, type Fake, type Files } from '../../tests/fake-gitlab'
+import { viewState } from '../shared/viewed'
 import type { Draft } from '../shared/types'
 import { draft as checkDraft, ref as checkRef, website } from './check'
 import { createGitLab, type SendRequest } from './gitlab'
@@ -228,6 +230,78 @@ describe('never twice, never lost', () => {
     await again.saveDraft(ref, draft({ text: 'Why not?' }))
     await again.send(ref, 'd1', false).catch(() => {})
     expect(fake.writes()[0].body).toMatchObject({ body: '> Parcel 10\n\nWhy not?', position: { head_sha: sha('head'), new_line: 19 } })
+  })
+})
+
+describe('Viewed files', () => {
+  const state = async (reviews: ReturnType<typeof setup>['reviews'], path: string) => {
+    const { snapshot, marks } = await reviews.open(link)
+    return viewState(marks[path], snapshot.files.find((f) => f.newPath === path)!, snapshot.refs)
+  }
+  const picture = (letter: string) => `base64:${Buffer.from(`\0${letter}`).toString('base64')}`
+
+  test('Continue later: the marks survive a restart, and can be taken away', async () => {
+    const { reviews, fake, folder } = setup()
+    await reviews.open(link)
+    await reviews.mark(ref, sha('head'), 'docs/plan.md', true)
+    const again = setup(fake, folder).reviews
+    expect(await state(again, 'docs/plan.md')).toBe('viewed')
+    expect(await state(again, 'src/a.ts')).toBeUndefined()
+    expect(await again.mark(ref, sha('head'), 'docs/plan.md', false)).toBeNull()
+    expect(await state(again, 'docs/plan.md')).toBeUndefined()
+    expect(fake.writes()).toEqual([])
+  })
+  test('File changed after viewing, and Rebase without changes', async () => {
+    const more: Files = { ...files, 'a.png': { old: picture('a'), new: picture('b') }, 'b.png': { old: picture('a'), new: picture('b') } }
+    const { reviews, fake } = setup(createFake(more))
+    await reviews.open(link)
+    const all = Object.keys(more)
+    for (const path of all) await reviews.mark(ref, sha('head'), path, true)
+    // Text above the change moves it. The change itself is the same.
+    fake.push('rebased', { ...more, 'docs/plan.md': { old: `First.\n\n${before.join('')}`, new: `First.\n\n${after.join('')}` } })
+    for (const path of all) expect([path, await state(reviews, path)]).toEqual([path, 'viewed'])
+    fake.push('changed', { ...more, 'docs/large.md': { new: lines(9001).join('') }, 'src/a.ts': { old: 'a\n', new: 'c\n' }, 'a.png': { old: picture('a'), new: picture('c') } })
+    for (const path of all) expect([path, await state(reviews, path)]).toEqual([path, ['docs/large.md', 'src/a.ts', 'a.png'].includes(path) ? 'changed' : 'viewed'])
+  })
+  test('a file that cannot be read counts as changed in the next version', async () => {
+    const { reviews, fake } = setup()
+    await reviews.open(link)
+    fake.change((s) => (s.faults = [{ match: 'repository', times: 2, act: 'drop' }]))
+    expect(await reviews.mark(ref, sha('head'), 'docs/large.md', true)).toEqual({ head: sha('head'), base: sha('base') })
+    expect(await state(reviews, 'docs/large.md')).toBe('viewed')
+    fake.push('newer', files)
+    expect(await state(reviews, 'docs/large.md')).toBe('changed')
+  })
+  test('only files of this merge request, in a version that was opened', async () => {
+    const { reviews } = setup()
+    await reviews.open(link)
+    expect(await kind(reviews.mark(ref, sha('head'), 'other.md', true))).not.toBe('fine')
+    expect(await kind(reviews.mark(ref, sha('other'), 'src/a.ts', true))).not.toBe('fine')
+  })
+  test('a database of an older cairn gets the new table', () => {
+    const { store, folder } = setup()
+    store.close()
+    const db = new DatabaseSync(join(folder, 'cairn.db'))
+    db.exec('DROP TABLE viewed')
+    db.close()
+    expect(openStore(folder).marks('x')).toEqual({})
+  })
+})
+
+describe('Outdated order', () => {
+  const order = (head: string) => `Why.\n\n<!-- cairn:v1 head=${head} -->\n1. **high** \`src/a.ts\`: Look.\n<!-- /cairn -->`
+  test('the commits are only asked when the order is for another commit', async () => {
+    const { reviews, fake } = setup(createFake(files, order(sha('head'))))
+    expect((await reviews.open(link)).snapshot.commits).toBeUndefined()
+    expect(fake.log().some((l) => l.path.includes('/commits'))).toBe(false)
+    fake.push('second', files)
+    fake.push('third', files)
+    expect((await reviews.refresh(ref)).snapshot.commits).toEqual([sha('third'), sha('second'), sha('head')])
+  })
+  test('without an answer about the commits, the merge request still opens', async () => {
+    const { reviews, fake } = setup(createFake(files, order(sha('gone'))))
+    fake.change((s) => (s.faults = [{ match: '/commits', times: 9, act: 404 }]))
+    expect((await reviews.open(link)).snapshot).toMatchObject({ files: { length: 4 } })
   })
 })
 

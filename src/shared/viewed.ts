@@ -1,0 +1,26 @@
+import type { ChangedFile, Mark, Refs } from './types'
+
+/**
+ * The added and removed lines of a diff, without where they stand. A rebase keeps them the same.
+ * Empty when the diff has no lines, such as for a picture or a file that is too large.
+ */
+export function changedLines(diff: string): string {
+  const lines = diff.split('\n')
+  const first = lines.findIndex((line) => line.startsWith('@@'))
+  return first < 0 ? '' : lines.slice(first).filter((line) => line[0] === '+' || line[0] === '-' || line[0] === '\\').join('\n')
+}
+
+export type ViewState = 'viewed' | 'changed' | undefined
+
+/** A mark counts for the version it was made on, and for every version where the file has the same changes. */
+export function viewState(mark: Mark | undefined, file: ChangedFile, refs: Refs): ViewState {
+  if (!mark) return
+  if (mark.head === refs.head && mark.base === refs.base) return 'viewed'
+  return mark.print && mark.print === file.print ? 'viewed' : 'changed'
+}
+
+/** The next file that is not viewed, and after the last one the first that was left. */
+export function nextUnread(paths: string[], viewed: (path: string) => boolean, current?: string): string | undefined {
+  const at = current === undefined ? -1 : paths.indexOf(current)
+  return [...paths.slice(at + 1), ...paths.slice(0, Math.max(at, 0))].find((path) => !viewed(path))
+}

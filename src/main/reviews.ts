@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { changesFromTexts } from '../shared/lines'
 import { keyOf, parseLink } from '../shared/link'
-import { pathOf } from '../shared/order'
+import { isMarkdown, pathOf } from '../shared/order'
 import { bodyOf, findArrived, lastNote, toPerson } from '../shared/threads'
-import type { ChangedFile, Draft, FileText, MrRef, Note, Progress, Review, Sent, Side, Snapshot, Thread } from '../shared/types'
+import { changedLines, viewState } from '../shared/viewed'
+import type { ChangedFile, Draft, FileText, Mark, MrRef, Note, Progress, Review, Sent, Side, Snapshot, Thread } from '../shared/types'
 import { fail, ProblemError } from './problem'
 import { changesOf, filePosition, positionOf, type GitLab } from './gitlab'
 import type { Store, StoredDraft } from './store'
@@ -12,6 +14,7 @@ const pictures: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml',
 }
 const pictureLimit = 10_000_000
+const hash = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
 const dataUrl = (type: string, body: Uint8Array) => `data:${type};base64,${Buffer.from(body).toString('base64')}`
 
 /** The merge requests that are open now, and everything the user can do with them. */
@@ -74,6 +77,37 @@ export function createReviews(gitlab: GitLab, store: Store) {
     return { old: before, new: after }
   }
 
+  /** For a file without lines in its diff: the old and the new content. */
+  async function printOfContent(s: Snapshot, file: ChangedFile) {
+    const read = isMarkdown(pathOf(file)) ? text : gitlab.raw
+    const [before, after] = await Promise.all([
+      file.kind === 'new' ? '' : read(s.ref, file.oldPath, s.refs.base).then(hash),
+      file.kind === 'deleted' ? '' : read(s.ref, file.newPath, s.refs.head).then(hash),
+    ])
+    return hash(`${before} ${after}`)
+  }
+
+  /**
+   * Gives every file its fingerprint. Reading whole files costs a request,
+   * so that only happens for a file that was viewed in another version.
+   */
+  async function withPrints(s: Snapshot): Promise<Snapshot> {
+    const key = keyOf(s.ref)
+    const marks = store.marks(key)
+    const before = store.snapshot(key)
+    const known = new Map(before?.refs.head === s.refs.head && before.refs.base === s.refs.base ? before.files.map((f) => [pathOf(f), f.print]) : [])
+    const files = await Promise.all(s.files.map(async (file) => {
+      const path = pathOf(file)
+      const lines = changedLines(file.diff)
+      const mark = marks[path]
+      const needed = mark?.print && viewState(mark, file, s.refs) !== 'viewed'
+      // Without an answer, the user hears that the file changed. That is the safe side.
+      const print = lines ? hash(lines) : (known.get(path) ?? (needed ? await printOfContent(s, file).catch(() => undefined) : undefined))
+      return print ? { ...file, print } : file
+    }))
+    return { ...s, files }
+  }
+
   const withThreads = (s: Snapshot, threads: Thread[]) => accept({ ...s, threads, fetched: new Date().toISOString() })
 
   return {
@@ -86,7 +120,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       let stale: Review['stale']
       let s: Snapshot
       try {
-        s = await inTurn(ref, () => gitlab.snapshot(ref).then(accept))
+        s = await inTurn(ref, () => gitlab.snapshot(ref).then(withPrints).then(accept))
       } catch (error) {
         const before = store.snapshot(key)
         // Without a connection or a login, the last version stays readable.
@@ -98,12 +132,12 @@ export function createReviews(gitlab: GitLab, store: Store) {
       const progress = store.progress(key) ?? { places: {} }
       store.putRecent(key, { ref, title: s.title, path: progress.path, opened: new Date().toISOString() })
       store.tidy(key, s)
-      return { snapshot: s, drafts: drafts(key), progress, ...(note && { note }), ...(stale && { stale }) }
+      return { snapshot: s, drafts: drafts(key), progress, marks: store.marks(key), ...(note && { note }), ...(stale && { stale }) }
     },
 
     async refresh(ref: MrRef): Promise<Sent> {
       opened(ref)
-      return inTurn(ref, async () => ({ snapshot: accept(await gitlab.snapshot(ref)), drafts: drafts(keyOf(ref)) }))
+      return inTurn(ref, async () => ({ snapshot: accept(await withPrints(await gitlab.snapshot(ref))), drafts: drafts(keyOf(ref)) }))
     },
 
     async file(ref: MrRef, head: string, path: string): Promise<FileText> {
@@ -250,6 +284,25 @@ export function createReviews(gitlab: GitLab, store: Store) {
       const { latest } = opened(ref)
       return withThreads(latest, latest.threads.map((t) => (t.id === threadId && thread ? thread : t)))
     }),
+
+    async mark(ref: MrRef, head: string, path: string, viewed: boolean): Promise<Mark | null> {
+      const key = keyOf(ref)
+      const s = version(ref, head)
+      const file = fileOf(s, path)
+      if (!viewed) {
+        store.dropMark(key, path)
+        return null
+      }
+      const mark: Mark = { head: s.refs.head, base: s.refs.base, ...(file.print && { print: file.print }) }
+      store.putMark(key, path, mark)
+      if (mark.print) return mark
+      const print = await printOfContent(s, file).catch(() => undefined)
+      const now = store.marks(key)[path]
+      // The user can take the mark away while GitLab answers.
+      if (!print || now?.head !== mark.head || now.base !== mark.base) return now ?? null
+      store.putMark(key, path, { ...mark, print })
+      return { ...mark, print }
+    },
 
     saveProgress(ref: MrRef, progress: Progress) {
       const key = keyOf(ref)

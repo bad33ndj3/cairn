@@ -1,4 +1,6 @@
+import { toFile } from '../shared/files'
 import { changesFromDiff, changesFromTexts, linePairs, type Change, type Pair } from '../shared/lines'
+import { findBlocks, sameCommit } from '../shared/reading-order'
 import { toPerson, toThread } from '../shared/threads'
 import type { ChangedFile, MrRef, Person, Refs, Side, Snapshot, Thread } from '../shared/types'
 import { fail } from './problem'
@@ -103,19 +105,6 @@ export function createGitLab(sendNow: SendRequest) {
     return [...found.values()]
   }
 
-  function toFile(d: any): ChangedFile {
-    const diff = typeof d.diff === 'string' ? d.diff : ''
-    const tooLarge = d.too_large === true
-    return {
-      oldPath: String(d.old_path),
-      newPath: String(d.new_path),
-      kind: d.new_file ? 'new' : d.deleted_file ? 'deleted' : d.renamed_file ? 'renamed' : 'changed',
-      tooLarge,
-      noLines: tooLarge || (!diff && d.renamed_file === true && d.collapsed !== true),
-      diff,
-    }
-  }
-
   async function snapshot(ref: MrRef): Promise<Snapshot> {
     for (let turn = 0; ; turn++) {
       const path = mergeRequest(ref)
@@ -129,6 +118,9 @@ export function createGitLab(sendNow: SendRequest) {
       })
       const r = mr.diff_refs
       if (!r?.head_sha || !r.base_sha || !r.start_sha) fail('other', 'GitLab is still preparing this merge request. Try again in a moment.')
+      const written = findBlocks(String(mr.description ?? ''))[0]?.head
+      // Without this list, the warning about an old order only says less.
+      const commits = written && !sameCommit(written, String(r.head_sha)) ? await list(ref.host, `${path}/commits`).then((all) => all.map((c) => String(c.id)), () => undefined) : undefined
       // A push in between would mix two versions.
       const after = json(await get(ref.host, path))
       if (after.diff_refs?.head_sha !== r.head_sha && turn < 3) continue
@@ -146,6 +138,7 @@ export function createGitLab(sendNow: SendRequest) {
         webUrl: String(mr.web_url ?? ''),
         created: String(mr.created_at ?? ''),
         refs: { base: String(r.base_sha), start: String(r.start_sha), head: String(r.head_sha) },
+        ...(commits && { commits }),
         files: files.map(toFile),
         filesMissing: count.endsWith('+') || Number(count) > files.length,
         threads: all,

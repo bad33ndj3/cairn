@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { blocksAt, frontMatterRows, readDocument, withoutCairnBlock } from './blocks'
+import { blocksAt, frontMatterRows, readDocument } from './blocks'
 
 const places = (text: string) => readDocument(text).blocks.map((b) => [b.start, b.end, b.marker ?? b.node.type, b.indent, b.text])
 
@@ -51,12 +51,4 @@ test('a line always finds a block', () => {
   expect(at(1)).toEqual(['one'])
   expect(at(7, 10)).toEqual(['two', 'a', 'b'])
   expect(at(99)).toEqual(['b'])
-})
-
-test('the cairn block is left out of the description', () => {
-  const block = '<!-- cairn:v1 head=abc123 -->\n1. **high** `a.md`: read this\n<!-- /cairn -->\n'
-  expect(withoutCairnBlock(`Why\n\n${block}\nAfter`)).toBe('Why\n\n\nAfter')
-  expect(withoutCairnBlock(block)).toBe('')
-  expect(withoutCairnBlock('Text <!-- cairn:v1 --> in a line')).toBe('Text <!-- cairn:v1 --> in a line')
-  expect(withoutCairnBlock('<!-- cairn:v1 head=a -->\nnever closed')).toContain('never closed')
 })

@@ -1,0 +1,38 @@
+import { describe, expect, test } from 'vitest'
+import type { ChangedFile } from './types'
+import { changedLines, nextUnread, viewState } from './viewed'
+
+const refs = (head: string, base = 'base') => ({ head, base, start: base })
+const file = (print?: string): ChangedFile => ({ oldPath: 'a', newPath: 'a', kind: 'changed', tooLarge: false, noLines: false, diff: '', print })
+
+describe('the fingerprint of a file', () => {
+  const diff = '@@ -10,3 +10,3 @@ func a\n same\n-old\n+new\n same\n'
+  test('Rebase without changes: other line numbers and other lines around it', () => {
+    expect(changedLines('@@ -90,4 +95,4 @@ func b\n other\n-old\n+new\n same\n text\n')).toBe(changedLines(diff))
+  })
+  test('a changed line gives another one', () => {
+    expect(changedLines(diff.replace('+new', '+newer'))).not.toBe(changedLines(diff))
+    expect(changedLines(diff.replace('-old', ' old'))).not.toBe(changedLines(diff))
+    expect(changedLines(`${diff}\\ No newline at end of file\n`)).not.toBe(changedLines(diff))
+  })
+  test('a diff without lines has none', () => {
+    for (const none of ['', 'Binary files a/x.png and b/x.png differ\n', '--- a\n+++ b\n']) expect(changedLines(none)).toBe('')
+  })
+})
+
+describe('Viewed files', () => {
+  const mark = { head: 'one', base: 'base', print: 'p' }
+  test('Rebase without changes', () => expect(viewState(mark, file('p'), refs('two', 'other'))).toBe('viewed'))
+  test('File changed after viewing', () => expect(viewState(mark, file('q'), refs('two'))).toBe('changed'))
+  test('in the same version no fingerprint is needed, in another version it is', () => {
+    expect(viewState({ head: 'one', base: 'base' }, file(), refs('one'))).toBe('viewed')
+    expect(viewState({ head: 'one', base: 'base' }, file(), refs('two'))).toBe('changed')
+    expect(viewState({ head: 'one', base: 'base' }, file(), refs('one', 'other'))).toBe('changed')
+    expect(viewState(undefined, file('p'), refs('one'))).toBeUndefined()
+  })
+  const next = (viewed: string, current?: string) => nextUnread(['a', 'b', 'c', 'd'], (p) => viewed.includes(p), current)
+  test('Viewed and next', () => expect(next('abc', 'b')).toBe('d'))
+  test('Earlier file left unread', () => expect(next('bd', 'd')).toBe('a'))
+  test('no file is left', () => expect(next('abcd', 'd')).toBeUndefined())
+  test('from the conversation, the first one', () => expect(next('a')).toBe('b'))
+})

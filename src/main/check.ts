@@ -36,7 +36,7 @@ function place(value: unknown): ReadingPlace {
 export function progress(value: unknown): Progress {
   const p = object(value)
   const places = Object.entries(object(p.places)).slice(0, 5000)
-  return { ...(p.path !== undefined && { path: text(p.path) }), places: Object.fromEntries(places.map(([k, v]) => [text(k), place(v)])) }
+  return { ...(p.path !== undefined && { path: text(p.path) }), ...(p.last !== undefined && { last: text(p.last) }), places: Object.fromEntries(places.map(([k, v]) => [text(k), place(v)])) }
 }
 
 /** Only links to websites open, and only in the browser. */
