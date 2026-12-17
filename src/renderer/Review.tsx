@@ -2,15 +2,17 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { linkOf } from '../shared/link'
 import { isMarkdown, isOpenSpec, pathOf, shortName } from '../shared/order'
 import { readingOrder, type OrderedFile } from '../shared/reading-order'
-import { isOpen, keepPlaces, threadsByFile } from '../shared/threads'
+import { goThrough, needsYou } from '../shared/since'
+import { hasRange, isOpen, keepPlaces, threadsByFile } from '../shared/threads'
 import { nextUnread, viewState } from '../shared/viewed'
-import type { ChangedFile, Draft, Mark, Finished, Problem, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Snapshot } from '../shared/types'
+import type { ChangedFile, Draft, Mark, Finished, Problem, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Since, Snapshot } from '../shared/types'
 import { Conversation } from './Conversation'
 import { Finish } from './Finish'
 import { MarkdownFile } from './MarkdownFile'
 import { createFind } from './paths'
 import { LevelLabel, OrderCard, OrderProblems, OutdatedOrder } from './ReadingOrder'
-import { ReviewContext, when, type Editing, type ReviewActions, type Card } from './review-context'
+import { ReviewContext, when, type Editing, type ReviewActions, type Target } from './review-context'
+import { anythingNew, NotNew, SinceBar, type View } from './Since'
 import { Help } from './Start'
 
 // The diff library is large. It loads when the first code file opens, so a page of text never waits for it.
@@ -18,7 +20,7 @@ const CodeFile = lazy(() => import('./CodeFile'))
 
 /** A page the user came from, and where they were on it. */
 type Visit = { path?: string; place?: ReadingPlace; scroll: number }
-type Open = { path?: string; target?: Card; heading?: string; back?: Visit; visit: number }
+type Open = { path?: string; target?: Target; heading?: string; back?: Visit; visit: number }
 
 const statusNames: Record<string, string> = { opened: 'Open', merged: 'Merged', closed: 'Closed', locked: 'Locked' }
 
@@ -52,6 +54,23 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
   const [marks, setMarks] = useState(first.marks)
   const [markProblem, setMarkProblem] = useState<string>()
   const homes = useMemo(() => threadsByFile(snapshot.threads, snapshot.files), [snapshot.threads, snapshot.files])
+
+  /** What is new since the last review. It comes after the page, so that opening never waits for it. */
+  const [look, setLook] = useState<{ head: string; since?: Since | null; problem?: Problem }>()
+  /** Goes up when the user sends a review here, or wants cairn to look again. */
+  const [looks, setLooks] = useState(0)
+  const { head, base } = snapshot.refs
+  useEffect(() => {
+    let here = true
+    // Without GitLab there is no answer. After the next refresh there is.
+    if (!stale) void window.cairn.since(ref, head).then((a) => here && setLook({ head, ...(a.ok ? { since: a.value } : { problem: a.problem }) }))
+    return () => void (here = false)
+  }, [head, base, snapshot.reviewed?.note, looks, !stale])
+  const news = look?.head === head && anythingNew(look.since) ? look.since : undefined
+  const [wanted, setWanted] = useState<View>('all')
+  const view: View = news ? wanted : 'all'
+  /** The files in the list. */
+  const inView = useMemo(() => (view === 'since' ? files.filter((f) => news!.files.includes(pathOf(f))) : files), [files, news, view])
   const listed = files.find((f) => pathOf(f) === page.path)
   // A path can also open a file that the merge request does not change.
   const file: ChangedFile | undefined = listed ?? (page.path ? { oldPath: page.path, newPath: page.path, kind: 'changed', tooLarge: false, noLines: true, diff: '' } : undefined)
@@ -79,6 +98,8 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
 
   const show = (next: Omit<Open, 'visit'>) => {
     const { path } = next
+    // A file without new changes only has something to show in the other view.
+    if (news && !news.files.includes(path!) && files.some((f) => pathOf(f) === path)) setWanted('all')
     const { places, last } = progress.current
     const inList = shown.current.files.some((f) => pathOf(f) === path)
     // A file outside the list has no place in the reading order, so the user goes on where they left it.
@@ -86,21 +107,24 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     save()
     setPage((now) => ({ ...next, visit: now.visit + 1 }))
   }
-  const openPage = useCallback((path: string | undefined, target?: Card) => {
+  // These stay the same function, and always use the latest view.
+  const showNow = useRef(show)
+  showNow.current = show
+  const openPage = useCallback((path: string | undefined, target?: Target) => {
     setTrail([])
-    show({ path, target })
+    showNow.current({ path, target })
   }, [])
   const main = useRef<HTMLElement>(null)
   const pageNow = useRef(page)
   pageNow.current = page
-  const follow = (path: string, heading?: string) => {
+  const follow = (path: string, to: Pick<Open, 'heading' | 'target'>) => {
     const from = pageNow.current.path
     const scroller = main.current!.querySelector('.page, .reader')
     // High above the code, no line is on the screen. Then the last line that was, says nothing about where the user is.
     const above = scroller?.querySelector('.code-top')
     const noLine = above && above.getBoundingClientRect().bottom >= scroller!.getBoundingClientRect().bottom
     setTrail((now) => [...now, { path: from, place: from && !noLine ? progress.current.places[from] : undefined, scroll: scroller?.scrollTop ?? 0 }])
-    show({ path, heading })
+    showNow.current({ path, ...to })
   }
   const goBack = () => {
     const back = trail[trail.length - 1]
@@ -199,7 +223,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
       void find([target.path]).catch(() => undefined).then((found) => {
         // cairn has no page for a folder. GitLab has one.
         if (found?.kind === 'folder') window.cairn.openLink(inGitLab(target.path, 'tree'))
-        else follow(target.path, target.heading)
+        else follow(target.path, { heading: target.heading })
       })
     },
     find,
@@ -211,6 +235,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     drafts,
     text,
     openPage,
+    goToLine: (path, line) => follow(path, { target: { line } }),
     words: (id) => texts.current.get(id) ?? '',
     begin(next) {
       const same = list.current.find((d) => !d.pending && d.kind === next.kind && d.threadId === next.threadId && d.path === next.path && d.side === next.side && d.start === next.start && d.end === next.end && d.head === next.head && (next.quote ?? '') === (d.quote ?? ''))
@@ -286,6 +311,10 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
       takeDrafts(drafts, 'summary')
       if (problem?.kind === 'sign-in') setStale(problem)
       setDone(decided)
+      if (decided) {
+        setWanted('all')
+        setLooks((n) => n + 1)
+      }
       if (decided) texts.current.delete('summary')
       return answer
     },
@@ -305,14 +334,57 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
 
   const open = snapshot.threads.filter(isOpen).length
   const count = (path: string) => (homes.byFile.get(path) ?? []).filter(isOpen).length
-  const paths = files.map(pathOf)
+  const all = files.map(pathOf)
+  /** The user goes through the files that are in the list. */
+  const paths = inView.map(pathOf)
   const states = useMemo(() => new Map(files.map((f) => [pathOf(f), viewState(marks[pathOf(f)], f, snapshot.refs)])), [files, marks, snapshot.refs])
   const state = (path: string) => states.get(path)
   const viewed = (path: string) => state(path) === 'viewed'
-  const numberOfViewed = paths.filter(viewed).length
+  const numberOfViewed = all.filter(viewed).length
   const next = listed && nextUnread(paths, viewed, pathOf(listed))
   const { last } = progress.current
-  const goOn = last && paths.includes(last) && !viewed(last) ? last : nextUnread(paths, viewed, last)
+  const goOn = last && all.includes(last) && !viewed(last) ? last : nextUnread(all, viewed, last)
+  const changed = (path: string) => news!.files.includes(path)
+  const nextChanged = news && (nextUnread(all, (p) => !changed(p) || viewed(p), page.path) ?? nextUnread(all, (p) => !changed(p), page.path))
+
+  const choose = (to: View) => {
+    if (to === view) return
+    if (timer.current) save()
+    setWanted(to)
+    setSaid(to === 'since' ? 'Only the changes since your review are shown.' : 'All changes are shown.')
+    // The same file stays open, at the place where the user is now.
+    if (page.path) setPage((now) => ({ path: now.path, visit: now.visit + 1 }))
+    else if (to === 'since' && nextChanged) openPage(nextChanged)
+  }
+  /** Both views have the same new text, but not the same old text. */
+  const placeIn = (p: ReadingPlace | undefined): ReadingPlace | undefined => (view !== 'since' || p?.side !== 'old' ? p : p.near === undefined ? undefined : { ...p, side: 'new', startLine: p.near, endLine: p.near, textOffset: 0, quote: '' })
+  const keepPlace = (p: ReadingPlace) => {
+    const place = placeIn(p)
+    if (place) saveSoon(place)
+  }
+
+  // The threads of the user with news, one after another.
+  const through = useMemo(() => goThrough(snapshot.threads, files), [snapshot.threads, files])
+  /** Threads with changed lines that GitLab wrote nothing about. */
+  const [unseen, setUnseen] = useState<string[]>([])
+  useEffect(() => {
+    let here = true
+    const own = stale ? [] : snapshot.threads.filter((t) => isOpen(t) && t.notes[0].author.id === snapshot.me.id && t.place?.type === 'text' && t.place.head === head && hasRange(t.place))
+    void Promise.all(own.map((t) => window.cairn.happened(ref, head, t.id).then((a) => (a.ok && a.value?.unseen ? [t.id] : [])))).then((found) => here && setUnseen(found.flat()))
+    return () => void (here = false)
+  }, [snapshot.threads, head, !stale])
+  const waiting = through.filter((t) => needsYou(unseen.includes(t.id) ? { ...t, changed: Infinity } : t, snapshot.me, drafts))
+  const [hadThreads, setHadThreads] = useState(false)
+  if (waiting.length && !hadThreads) setHadThreads(true)
+  const lastThread = useRef<string>(undefined)
+  const nextThread = () => {
+    const at = through.findIndex((t) => t.id === lastThread.current)
+    const next = [...through.slice(at + 1), ...through.slice(0, at + 1)].find((t) => waiting.includes(t))
+    if (!next) return
+    lastThread.current = next.id
+    openPage([...homes.byFile].find(([, list]) => list.includes(next))?.[0], { thread: next.id })
+  }
+  const firstFile = news ? nextUnread(all, (p) => !changed(p) || viewed(p)) : nextUnread(all, viewed)
 
   const mark = async (path: string, on: boolean) => {
     const before = marks[path]
@@ -342,6 +414,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     if (event.repeat || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || (event.target as HTMLElement).closest('input, textarea, select, [popover]')) return
     if (event.key === 'b') goBack()
     else if (event.key === 'v') viewedAndNext()
+    else if (event.key === 't') nextThread()
     else return
     event.preventDefault()
   }
@@ -421,9 +494,10 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     )
   }
   // The order of the author goes before our own groups.
+  const ordered = order.files.filter((f) => inView.includes(f.file))
   const groups: [string, OrderedFile[]][] = order.from === 'description'
-    ? [['Reading order', order.files.filter((f) => f.reasons.length)], ['Not in the reading order, not explained', order.files.filter((f) => !f.reasons.length)]]
-    : [['OpenSpec', order.files.filter((f) => isOpenSpec(f.file))], ['Other files', order.files.filter((f) => !isOpenSpec(f.file))]]
+    ? [['Reading order', ordered.filter((f) => f.reasons.length)], ['Not in the reading order, not explained', ordered.filter((f) => !f.reasons.length)]]
+    : [['OpenSpec', ordered.filter((f) => isOpenSpec(f.file))], ['Other files', ordered.filter((f) => !isOpenSpec(f.file))]]
 
   return (
     <ReviewContext value={actions}>
@@ -447,7 +521,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
           </p>
           <nav className="tabs" aria-label="Parts of this merge request">
             <button className="tab" aria-current={!file ? 'page' : undefined} onClick={() => openPage(undefined)}>Conversation{open ? ` · ${open} open` : ''}</button>
-            <button className="tab" aria-current={file ? 'page' : undefined} disabled={!files.length} onClick={() => !file && openPage(pathOf(files[0]))}>Files {files.length}</button>
+            <button className="tab" aria-current={file ? 'page' : undefined} disabled={!inView.length} onClick={() => !file && openPage(paths[0])}>Files {inView.length}</button>
           </nav>
         </header>
         <Finish total={files.length} viewed={numberOfViewed} onNewer={showNewer} />
@@ -473,9 +547,20 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
         {snapshot.filesMissing && <div className="banner"><p>GitLab does not give all files of this merge request, because it is too large. This list is not complete.</p></div>}
         {markProblem && <div className="banner banner-danger" role="alert"><p>{markProblem}</p></div>}
         <OutdatedOrder order={order} snapshot={snapshot} />
+        <SinceBar
+          since={look?.head === head ? look.since : undefined}
+          problem={look?.head === head && !stale ? look.problem : undefined}
+          view={view}
+          threads={hadThreads ? waiting.length : undefined}
+          first={firstFile}
+          onView={choose}
+          onAgain={() => setLooks((n) => n + 1)}
+          onThread={nextThread}
+          onFirst={() => openPage(firstFile)}
+        />
         <div className="columns">
           <nav className="rail" aria-label="Changed files">
-            {files.length > 0 && <p className="progress">{numberOfViewed} of {files.length} viewed</p>}
+            {files.length > 0 && <p className="progress">{inView.length ? `${paths.filter(viewed).length} of ${inView.length} viewed` : 'No file changed'}</p>}
             <OrderProblems order={order} />
             {groups.map(([name, list]) => list.length > 0 && (
               <section key={name} aria-label={name}>
@@ -483,33 +568,46 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
                 <ul>{list.map(row)}</ul>
               </section>
             ))}
+            {view === 'since' && news!.gone.length > 0 && (
+              <section aria-label="No longer in this merge request">
+                <h2>No longer in this merge request</h2>
+                <ul className="gone-files">{news!.gone.map((path) => <li key={path} className="cut" title={path}>{shortName(path).name}</li>)}</ul>
+              </section>
+            )}
           </nav>
           <main ref={main}>
             {!file ? (
               <Conversation key={snapshot.refs.head} homes={homes} files={files} target={page.target}>
                 <OrderCard order={order} viewed={numberOfViewed} next={goOn} openThreads={open} pending={pending} complete={!snapshot.filesMissing} />
               </Conversation>
+            ) : listed && !inView.includes(listed) ? (
+              <div className="page" data-testid="page" role="region" aria-label={pathOf(file)}>
+                <div className="sheet-head">{bar}</div>
+                <NotNew next={nextChanged} onNext={() => openPage(nextChanged)} onAll={() => choose('all')} />
+              </div>
             ) : !listed || isMarkdown(pathOf(file)) ? (
               <MarkdownFile
-                key={`${snapshot.refs.head} ${snapshot.refs.base} ${pathOf(file)} ${page.visit}`}
+                key={`${snapshot.refs.head} ${snapshot.refs.base} ${pathOf(file)} ${page.visit} ${view}`}
                 file={file}
                 unchanged={!listed}
+                reviewed={!!listed && view === 'since'}
                 bar={bar}
-                place={page.back ? page.back.place : page.heading || page.target ? undefined : progress.current.places[pathOf(file)]}
+                place={placeIn(page.back ? page.back.place : page.heading || page.target ? undefined : progress.current.places[pathOf(file)])}
                 target={page.target}
                 heading={page.heading}
-                onPlace={saveSoon}
+                onPlace={keepPlace}
               />
             ) : (
               <Suspense fallback={<div className="page"><div className="sheet-head">{bar}</div></div>}>
                 <CodeFile
-                  key={`${snapshot.refs.head} ${snapshot.refs.base} ${pathOf(file)} ${page.visit}`}
+                  key={`${snapshot.refs.head} ${snapshot.refs.base} ${pathOf(file)} ${page.visit} ${view}`}
                   file={file}
+                  reviewed={view === 'since'}
                   bar={bar}
-                  place={page.back ? page.back.place : page.target ? undefined : progress.current.places[pathOf(file)]}
+                  place={placeIn(page.back ? page.back.place : page.target ? undefined : progress.current.places[pathOf(file)])}
                   scroll={page.back?.scroll}
                   target={page.target}
-                  onPlace={saveSoon}
+                  onPlace={keepPlace}
                 />
               </Suspense>
             )}
@@ -549,6 +647,7 @@ const Keys = () => (
       <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Old or new version, side by side</dd>
       <dt><kbd>n</kbd></dt><dd>Next change</dd>
       <dt><kbd>v</kbd></dt><dd>This file is viewed. Go to the next one.</dd>
+      <dt><kbd>t</kbd></dt><dd>Next thread of yours with an answer or changed lines</dd>
       <dt><kbd>c</kbd></dt><dd>Comment on the block or line, the chosen ones or the selected text</dd>
       <dt><kbd>b</kbd></dt><dd>Back to the page you came from</dd>
       <dt><kbd>Tab</kbd></dt><dd>From a block or line to its comments</dd>

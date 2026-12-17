@@ -7,6 +7,8 @@ export type NewDraft = Pick<Draft, 'kind'> & Partial<Omit<Draft, 'id' | 'text' |
 
 /** A card on a page to go to. */
 export type Card = { thread: string } | { draft: string }
+/** Where to go on a page: a card, or a line of the new text. */
+export type Target = Card | { line: number }
 export const selectorOf = (at: Card) => ('thread' in at ? `[data-thread="${CSS.escape(at.thread)}"]` : `[data-draft="${CSS.escape(at.draft)}"]`)
 export type Editing = { id: string; inList: boolean }
 
@@ -34,6 +36,8 @@ export type ReviewActions = {
   /** Is this the field that just opened? Then it takes the focus. Only true once. */
   takesFocus(id: string): boolean
   openPage(path: string | undefined, at?: Card): void
+  /** Goes to a line of the new text. The user can go back. */
+  goToLine(path: string, line: number): void
   text: Omit<TextContext, 'definitions'>
 }
 

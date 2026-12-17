@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { changesFromDiff, changesFromTexts, linePairs, moveLines, splitLines } from './lines'
+import { changesFromDiff, changesFromTexts, linePairs, moveLines, nearNew, splitLines } from './lines'
 
 const folder = mkdtempSync(join(tmpdir(), 'cairn-lines-'))
 /** The diff that Git itself makes. GitLab uses the same one. */
@@ -97,4 +97,9 @@ test('lines of an older version find their new place, unless they changed', () =
   expect(moveLines(changes, 2, 4)).toBeUndefined()
   expect(moveLines(changes, 4, 5)).toEqual({ start: 5, end: 6 })
   expect(moveLines(changesFromTexts('a\nb\n', 'a\nnew\nb\n'), 1, 2)).toBeUndefined()
+})
+
+test('the new line nearest to an old one', () => {
+  const changes = changesFromTexts('a\nb\nc\nd\ne\nf\n', 'a\nB\nC\ne\n')
+  expect([1, 2, 3, 4, 5, 6].map((n) => nearNew(changes, n))).toEqual([1, 2, 3, 3, 4, 5])
 })

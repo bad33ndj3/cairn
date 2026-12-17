@@ -23,6 +23,8 @@ export type DiffHandle = {
   keep(spot: Spot): void
   /** Goes to something that stands below a line, such as a thread. */
   show(selector: string, spot?: Spot): void
+  /** Goes to a line. */
+  go(spot: Spot): void
 }
 
 type Props = {
@@ -347,6 +349,7 @@ function Diff(props: Props) {
     const line = t.spot && elementOf(t.spot)
     const place = line && makePlace(line, 0)
     if (place) keeper.current?.hold(place)
+    if (found.matches('.thread')) keeper.current?.keep(found)
   }
 
   const changes = useMemo(() => rows.flatMap((r, i) => (r.kind !== 'same' && (i === 0 || rows[i - 1].kind === 'same') ? [i] : [])), [rows])
@@ -368,6 +371,7 @@ function Diff(props: Props) {
       dress()
       element.focus({ preventScroll: true })
     },
+    go: (spot) => (keeper.current?.userMoves(), goTo(spot, 'center')),
     show: (selector, spot) => {
       target.current = { selector, spot, tries: 0 }
       showTarget()

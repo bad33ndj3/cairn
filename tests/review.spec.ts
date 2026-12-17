@@ -44,7 +44,8 @@ const panel = (page: Page) => page.getByRole('dialog', { name: 'Finish review' }
 const finish = (page: Page) => page.locator('.top').getByRole('button', { name: /^Finish review/ }).click()
 const item = (page: Page, words: string) => panel(page).getByRole('listitem').filter({ hasText: words })
 const decide = (page: Page, name: 'Approve' | 'Request changes' | 'Comment') => panel(page).getByRole('button', { name, exact: true })
-const bodies = (fake: Fake) => fake.state.discussions.flatMap((d) => d.notes.map((n: any) => n.body))
+/** What people wrote, without the news of GitLab. */
+const bodies = (fake: Fake) => fake.state.discussions.flatMap((d) => d.notes.filter((n: any) => !n.system).map((n: any) => n.body))
 /** A fault that did its work stays in the list, so a new one gets another number. */
 const faults = (fake: Fake, ...list: Fake['state']['faults']) => fake.change((s) => (s.faults = [...s.faults.map((f) => ({ ...f, times: 0 })), ...list]))
 const published = (fake: Fake) => fake.writes().filter((w) => w.path.includes('publish'))
@@ -139,7 +140,7 @@ test.describe('pending comments', () => {
     await decide(page, 'Comment').click()
     await expect(thread.locator('.comment', { hasText: 'It is' })).toBeVisible()
     await expect(page.locator('.pending')).toHaveCount(0)
-    expect(fake.state.discussions.map((d) => d.notes.length)).toEqual([2, 2])
+    expect(fake.state.discussions.filter((d) => !d.notes[0].system).map((d) => d.notes.length)).toEqual([2, 2])
   })
 
   test('Offline, and then a restart: kept on this computer, and in GitLab when it answers again', async () => {

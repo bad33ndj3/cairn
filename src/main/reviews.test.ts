@@ -117,14 +117,6 @@ describe('code files', () => {
     expect(await kind(reviews.sizes(ref, sha('head'), 'secret.txt'))).toBe('other')
     expect(fake.log().filter((l) => l.path.includes('/files/')).map((l) => l.method)).toEqual(['HEAD', 'HEAD', 'HEAD'])
   })
-  test('a comment on another version comes with the lines it was written on', async () => {
-    const fake = createFake(code)
-    const { reviews } = setup(fake)
-    fake.change((s) => s.discussions.push(discussion(people.sam, 'Why?', fake.position('src/a.ts', { new_line: 2 }))))
-    fake.push('newer', { ...code, 'src/a.ts': { old: 'a\nb\n', new: 'a\nC\n' } })
-    const { snapshot } = await reviews.open(link)
-    expect((await reviews.file(ref, sha('newer'), 'src/a.ts')).was).toEqual({ [snapshot.threads[0].id]: 'B' })
-  })
   test('lines from a removed to an unchanged line', async () => {
     const { reviews, fake } = setup(createFake({ 'src/a.ts': { old: 'a\nb\nc\n', new: 'a\nc\n' } }))
     await reviews.open(link)
@@ -506,7 +498,8 @@ test('the target branch, the commits and the fingerprints survive a comment, a r
 describe('a review', () => {
   const general = (id: string, text: string): Draft => ({ id, kind: 'general', text, state: 'draft' })
   const seen = (drafts: Draft[]) => drafts.filter((d) => d.pending).map(({ id, text }) => ({ id, text }))
-  const bodies = (fake: Fake) => fake.state.discussions.flatMap((d) => d.notes.map((n: any) => n.body))
+  /** What people wrote, without the news of GitLab. */
+  const bodies = (fake: Fake) => fake.state.discussions.flatMap((d) => d.notes.filter((n: any) => !n.system).map((n: any) => n.body))
   const offline = (times = 99) => [{ match: '', times, act: 'drop' as const }, ...['POST', 'PUT', 'DELETE'].map((method) => ({ method, match: '', times, act: 'drop' as const }))]
   /** Faults leave a mark in the folder, so a second one needs another number. */
   const faults = (fake: Fake, list: Fake['state']['faults']) => fake.change((s) => (s.faults = [...s.faults.map((f) => ({ ...f, times: 0 })), ...list]))

@@ -1,22 +1,24 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { asNewLines, countLines, findLine, hunksOf, linesAround, pickLines, rowsOf, showMore, viewOf, type Gap, type Hunk, type Range } from '../shared/code'
-import { changesFromDiff, changesFromTexts, splitLines } from '../shared/lines'
+import { changesFromDiff, changesFromTexts, nearNew, splitLines } from '../shared/lines'
 import { pathOf } from '../shared/order'
 import { reasonsFor, type Lines as ReasonLines, type Reason } from '../shared/reading-order'
 import { linesNow, placeOnLines, threadsByFile, type Placed } from '../shared/threads'
 import type { ChangedFile, Draft, FileSizes, FileText, Problem, ReadingPlace, Side } from '../shared/types'
 import { CodeDiff, spotKey, type DiffHandle, type Layout, type Lines } from './CodeDiff'
 import { ReasonCard, TopReasons } from './ReadingOrder'
-import { lineName, selectorOf, useReview, type Card } from './review-context'
+import { lineName, selectorOf, useReview, type Target } from './review-context'
 import { Composer, ThreadCard } from './Threads'
 
 type Props = {
   file: ChangedFile
+  /** Only what is new since the review of the user. */
+  reviewed: boolean
   place?: ReadingPlace
   /** How far the page was scrolled when the user left it. Only when the user goes back. */
   scroll?: number
-  /** Go to this card after opening. */
-  target?: Card
+  /** Go here after opening. */
+  target?: Target
   bar: ReactNode
   onPlace(place: ReadingPlace): void
 }
@@ -25,10 +27,12 @@ const capital = (text: string) => text[0].toUpperCase() + text.slice(1)
 const linesText = (count: number) => `${count} ${count === 1 ? 'line' : 'lines'}`
 
 export default function CodeFile(props: Props) {
-  const { file, bar, target } = props
+  const { file, bar, target, reviewed } = props
   const { drafts, order } = useReview()
   const path = pathOf(file)
-  const view = viewOf(file)
+  const own = viewOf(file)
+  // It only moved, but its text can be another one than the user reviewed.
+  const view = reviewed && (own === 'moved' || own === 'mode') ? 'lines' : own
   const [chosen, setChosen] = useState(false)
   // Text that is not sent yet, the card the user asked for, and a place where the user was, are never behind a button.
   const open = view === 'lines' || ((view === 'generated' || view === 'too-large') && (chosen || !!target || !!props.place || drafts.some((d) => d.kind === 'thread' && d.path === path)))
@@ -38,6 +42,7 @@ export default function CodeFile(props: Props) {
       <div className="sheet-head">{bar}</div>
       <TopReasons reasons={reasonsFor(order, path).top} />
       <div className="doc empty">
+        {reviewed && view === 'binary' && <p className="muted small">This file changed since your review. cairn shows all its changes here.</p>}
         <NoLines file={file} view={view} onOpen={() => setChosen(true)} />
       </div>
       <FileThreads file={file} />
@@ -130,14 +135,14 @@ function Picture({ side, path, at, name }: { side: Side; path: string; at: strin
 }
 
 function Loaded(props: Props) {
-  const { file, bar } = props
+  const { file, bar, reviewed } = props
   const { snapshot, drafts, order } = useReview()
   const path = pathOf(file)
   const [source, setSource] = useState<FileText>()
   const [problem, setProblem] = useState<Problem>()
   const load = useCallback(async () => {
     setProblem(undefined)
-    const answer = await window.cairn.file(snapshot.ref, snapshot.refs.head, path)
+    const answer = await window.cairn.file(snapshot.ref, snapshot.refs.head, path, reviewed)
     if (answer.ok) setSource(answer.value)
     else setProblem(answer.problem)
   }, [])
@@ -150,7 +155,7 @@ function Loaded(props: Props) {
   useEffect(() => {
     if (!unknown) return
     asked.current.add(unknown)
-    void window.cairn.file(snapshot.ref, snapshot.refs.head, path).then((a) => a.ok && setSource((s) => s && { ...s, since: a.value.since, was: a.value.was }))
+    void window.cairn.file(snapshot.ref, snapshot.refs.head, path, reviewed).then((a) => a.ok && setSource((s) => s && { ...s, since: a.value.since }))
   }, [unknown])
 
   if (source) return <Sheet {...props} source={source} />
@@ -202,7 +207,7 @@ function useLayout() {
   return [wide ? preferred : narrow, choose] as const
 }
 
-function Sheet({ file, place, scroll, target, bar, onPlace, source }: Props & { source: FileText }) {
+function Sheet({ file, reviewed, place, scroll, target, bar, onPlace, source }: Props & { source: FileText }) {
   const { snapshot, drafts, begin, write, words, order } = useReview()
   const path = pathOf(file)
   const head = snapshot.refs.head
@@ -216,15 +221,16 @@ function Sheet({ file, place, scroll, target, bar, onPlace, source }: Props & { 
 
   const texts = useMemo(() => ({ old: splitLines(before), new: splitLines(after) }), [before, after])
   // The lines of GitLab lead. Only without them, cairn compares by itself.
-  const changes = useMemo(() => (file.diff ? changesFromDiff(file.diff) : changesFromTexts(before, after)), [file.diff, before, after])
+  const changes = useMemo(() => (file.diff && !reviewed ? changesFromDiff(file.diff) : changesFromTexts(before, after)), [file.diff, before, after])
 
   const start = useMemo(() => {
     const at = place && findLine(texts[place.side], place)
     return at && { place: at, lines: asNewLines(changes, at.side, at.startLine, at.endLine) }
   }, [])
   /** Unchanged lines that the user wants to see. */
-  const id = JSON.stringify([snapshot.ref, head, path])
-  const [more, setMore] = useState<Range[]>(() => [...(asked.get(id) ?? []), ...(start?.lines ? [linesAround(...start.lines)] : [])])
+  const id = JSON.stringify([snapshot.ref, head, path, reviewed])
+  const line = target && 'line' in target ? Math.max(1, Math.min(target.line, texts.new.length)) : undefined
+  const [more, setMore] = useState<Range[]>(() => [...(asked.get(id) ?? []), ...(start?.lines ? [linesAround(...start.lines)] : []), ...(line ? [linesAround(line, line)] : [])])
   const show = (range: Range) => {
     asked.set(id, [...(asked.get(id) ?? []), range])
     setMore((now) => [...now, range])
@@ -281,7 +287,12 @@ function Sheet({ file, place, scroll, target, bar, onPlace, source }: Props & { 
   /** The field where the user writes now. Shift and click gives it more lines. */
   const writing = useRef<string>(undefined)
   const refocus = useRef<string>(undefined)
-  const comment = useCallback((lines: Lines) => begin({ kind: 'thread', path, ...lines, head }), [path, head, begin])
+  const [said, setSaid] = useState('')
+  const comment = useCallback((lines: Lines) => {
+    if (lines.side === 'old' && reviewed) return setSaid('You cannot comment on these old lines here. Choose All changes, or comment on a new line.')
+    setSaid('')
+    begin({ kind: 'thread', path, ...lines, head })
+  }, [path, head, begin])
   const extend = (row: number) => {
     const draft = drafts.find((d) => d.id === writing.current && d.head === head && !d.pending)
     if (!draft) return false
@@ -303,6 +314,7 @@ function Sheet({ file, place, scroll, target, bar, onPlace, source }: Props & { 
 
   useEffect(() => {
     if (!target) return
+    if ('line' in target) return line ? diff.current?.go({ side: 'new', line }) : undefined
     const key = [...at].find(([, n]) => ('thread' in target ? n.threads.some((p) => p.thread.id === target.thread) : n.drafts.some((d) => d.id === target.draft)))?.[0].split(':')
     diff.current?.show(selectorOf(target), key && { side: key[0] as Side, line: Number(key[1]) })
   }, [target])
@@ -368,7 +380,7 @@ function Sheet({ file, place, scroll, target, bar, onPlace, source }: Props & { 
     notes.set(key, <>{notes.get(key)}{gapRow(gap, false, false)}</>)
   }
 
-  const kind = {
+  const kind = reviewed ? (source.old === undefined ? 'This file is new since your review.' : deleted ? 'Deleted since your review. This is the text as you reviewed it.' : 'Compared with the text that you reviewed.') : {
     new: 'New file. There is no old text to compare it with.',
     deleted: 'Deleted file. This is the text as it was.',
     renamed: `Was ${file.oldPath}.`,
@@ -384,11 +396,10 @@ function Sheet({ file, place, scroll, target, bar, onPlace, source }: Props & { 
       {(above.length > 0 || lost.length > 0) && (
         <section className="above" aria-label="Comments without a line in this diff">
           <h2>Comments without a line in this diff</h2>
-          {lost.map((d) => composer(d, d.start ? `The lines of this comment changed after you wrote it (${nameLines(d.side!, d.start!, d.end!)}). Your text is safe. GitLab will place it on the version you read then.` : undefined))}
+          {lost.map((d) => composer(d, !d.start ? undefined : reviewed && d.side === 'old' ? `You wrote this on ${nameLines(d.side, d.start, d.end!)}. Choose All changes to see it there.` : `The lines of this comment changed after you wrote it (${nameLines(d.side!, d.start!, d.end!)}). Your text is safe. GitLab will place it on the version you read then.`))}
           {above.map((p) => (
             <div className="outdated" key={p.thread.id}>
-              {p.top !== 'file' && source.was?.[p.thread.id] !== undefined && <pre><code>{source.was[p.thread.id]}</code></pre>}
-              <ThreadCard thread={p.thread} where={p.top === 'file' ? 'On the whole file' : `Outdated thread${p.start ? `, ${nameLines(p.side, p.start, p.end)} of the version it was written on` : ''}`} />
+              <ThreadCard thread={p.thread} where={p.top === 'file' ? 'On the whole file' : p.top === 'old-text' ? `On ${nameLines(p.side, p.start, p.end)}. Choose All changes to see it there` : `Outdated thread${p.start ? `, ${nameLines(p.side, p.start, p.end)} of the version it was written on` : ''}`} />
             </div>
           ))}
         </section>
@@ -398,6 +409,8 @@ function Sheet({ file, place, scroll, target, bar, onPlace, source }: Props & { 
     </>
   )
   const end = gaps[gaps.length - 1]
+  // The other view has other old lines. There the nearest new line counts.
+  const keepPlace = (p: ReadingPlace) => onPlace(p.side === 'old' ? { ...p, near: nearNew(changes, p.startLine) } : p)
 
   return (
     <div
@@ -429,7 +442,8 @@ function Sheet({ file, place, scroll, target, bar, onPlace, source }: Props & { 
       {rows.length ? (
         <CodeDiff
           ref={diff}
-          {...{ path, before, after, hunks, rows, layout, notes, marked, pointed, top, onPlace }}
+          {...{ path, before, after, hunks, rows, layout, notes, marked, pointed, top }}
+          onPlace={keepPlace}
           bottom={end && gapRow(end, false, true)}
           place={target ? undefined : start?.place}
           scroll={scroll}
@@ -443,6 +457,7 @@ function Sheet({ file, place, scroll, target, bar, onPlace, source }: Props & { 
           {end && before && after && <button className="btn" onClick={() => show([1, texts.new.length])}>Show the text</button>}
         </div>
       )}
+      <div className="said" role="status">{said}</div>
     </div>
   )
 }

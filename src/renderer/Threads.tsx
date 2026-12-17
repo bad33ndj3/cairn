@@ -1,9 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { readMarker } from '../shared/body'
 import { plainText, parseTree } from '../shared/blocks'
-import type { Draft, Note, Person, Problem, Thread } from '../shared/types'
+import { hasRange } from '../shared/threads'
+import type { Draft, Happened as What, Note, Person, Problem, Thread } from '../shared/types'
 import { Text } from './render'
 import { useReview, when } from './review-context'
+import { Happened } from './Since'
 
 const colors = ['purple', 'green', 'blue', 'pink', 'brown', 'grey']
 export const Avatar = ({ person }: { person: Person }) => (
@@ -30,6 +32,17 @@ export function ThreadCard({ thread, where, onPoint }: { thread: Thread; where?:
   const answers = drafts.filter((d) => d.threadId === thread.id)
   const first = thread.notes[0]
   const shown = open || !thread.resolved || answers.length > 0
+  const { head } = snapshot.refs
+  const { place } = thread
+  // GitLab moves a thread along while its line is the same. Of more lines it only looks at the last one.
+  const ask = place?.type === 'text' && (place.head !== head || hasRange(place))
+  const [what, setWhat] = useState<What | null>()
+  useEffect(() => {
+    let here = true
+    if (ask && shown) void window.cairn.happened(snapshot.ref, head, thread.id).then((a) => here && setWhat(a.ok ? a.value : null))
+    return () => void (here = false)
+  }, [thread.id, place?.head, head, ask && shown])
+  const same = place?.type === 'text' && !thread.resolved && (!ask || what?.kind === 'same')
   const change = async (resolved: boolean) => {
     setBusy(true)
     const problem = await resolve(thread, resolved)
@@ -50,6 +63,8 @@ export function ThreadCard({ thread, where, onPoint }: { thread: Thread; where?:
       {shown && (
         <div className="card-body">
           {where && <p className="muted small">{where}</p>}
+          {ask && what && <Happened what={what} path={place.newPath} />}
+          {same && thread.notes.some((n) => n.author.id !== first.author.id) && <p className="muted small">The lines did not change.</p>}
           {thread.notes.map((note) => (
             <article key={note.id} className="comment" aria-label={`Comment of ${note.author.name}`}>
               <header>

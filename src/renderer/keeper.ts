@@ -18,6 +18,8 @@ const scrollKeys = new Set(['PageUp', 'PageDown', 'Home', 'End', ' ', 'ArrowUp',
  */
 export class PlaceKeeper {
   private held?: ReadingPlace
+  /** The user went to this card. Until the user moves, it keeps its height. */
+  private card?: { element: HTMLElement; top: number; sizes: ResizeObserver }
   private userUntil = 0
   /** The user scrolled, and the new place is not known yet. */
   private moved = false
@@ -47,11 +49,13 @@ export class PlaceKeeper {
 
   /** The user goes somewhere with the keyboard or a button. What scrolls now, is on purpose. */
   userMoves() {
+    this.letGo()
     this.userUntil = performance.now() + 400
   }
 
   /** The user pointed at this text, or this is the saved place. */
   hold(place: ReadingPlace) {
+    this.letGo()
     this.held = place
     this.userUntil = 0
     this.moved = false
@@ -60,10 +64,28 @@ export class PlaceKeeper {
     this.correct()
   }
 
+  /** The user went to this card. The cards above it can still grow, and must not push it away. */
+  keep(element: HTMLElement) {
+    this.letGo()
+    this.userUntil = 0
+    this.follow()
+    this.card = { element, top: element.getBoundingClientRect().top, sizes: new ResizeObserver(this.correct) }
+    this.card.sizes.observe(element.parentElement!)
+  }
+  private letGo() {
+    this.card?.sizes.disconnect()
+    this.card = undefined
+  }
+
   /** Call this when the layout changed. */
   correct = () => {
     cancelAnimationFrame(this.frame)
     if (this.moved) return this.follow()
+    if (this.card?.element.isConnected) {
+      const distance = this.card.element.getBoundingClientRect().top - this.card.top
+      if (Math.abs(distance) >= 0.5) this.reader.scroller.scrollTop += distance
+      return
+    }
     if (!this.held) return
     const box = this.reader.locate(this.held)
     if (!box) {
@@ -80,6 +102,7 @@ export class PlaceKeeper {
 
   private scrolled() {
     if (performance.now() > this.userUntil) return this.correct()
+    this.letGo()
     if (this.userUntil !== Infinity) this.userUntil = performance.now() + 400
     this.moved = true
     if (!this.reader.bring) return this.follow()
@@ -103,6 +126,7 @@ export class PlaceKeeper {
   }
 
   destroy() {
+    this.letGo()
     this.stop.abort()
     cancelAnimationFrame(this.frame)
   }

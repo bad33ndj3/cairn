@@ -4,10 +4,10 @@ import { withoutCairnBlock } from '../shared/reading-order'
 import { isOpen, type threadsByFile } from '../shared/threads'
 import type { ChangedFile } from '../shared/types'
 import { Text } from './render'
-import { lineName, selectorOf, useReview, when, type Card } from './review-context'
+import { lineName, selectorOf, useReview, when, type Target } from './review-context'
 import { Avatar, Composer, ThreadCard } from './Threads'
 
-export function Conversation({ homes, files, target, children }: { homes: ReturnType<typeof threadsByFile>; files: ChangedFile[]; target?: Card; children?: ReactNode }) {
+export function Conversation({ homes, files, target, children }: { homes: ReturnType<typeof threadsByFile>; files: ChangedFile[]; target?: Target; children?: ReactNode }) {
   const { snapshot, drafts, begin, text, openPage } = useReview()
   const box = useRef<HTMLDivElement>(null)
   const description = withoutCairnBlock(snapshot.description)
@@ -16,7 +16,7 @@ export function Conversation({ homes, files, target, children }: { homes: Return
   const lost = drafts.filter((d) => d.kind === 'thread' && !files.some((f) => pathOf(f) === d.path))
   const answers = drafts.filter((d) => d.kind === 'reply' && !snapshot.threads.some((t) => t.id === d.threadId))
   useEffect(() => {
-    const card = target && box.current?.querySelector<HTMLElement>(selectorOf(target))
+    const card = target && !('line' in target) && box.current?.querySelector<HTMLElement>(selectorOf(target))
     if (!card) return
     card.querySelector<HTMLElement>('.one-line[aria-expanded="false"]')?.click()
     card.focus({ preventScroll: true })

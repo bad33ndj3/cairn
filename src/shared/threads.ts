@@ -12,7 +12,7 @@ export const toPerson = (a: any): Person => ({ id: number(a?.id), name: text(a?.
 
 export function toPlace(p: any): ThreadPlace | undefined {
   if (!p || typeof p !== 'object') return
-  const at = { oldPath: text(p.old_path) || text(p.new_path), newPath: text(p.new_path) || text(p.old_path), head: text(p.head_sha) }
+  const at = { oldPath: text(p.old_path) || text(p.new_path), newPath: text(p.new_path) || text(p.old_path), head: text(p.head_sha), ...(p.base_sha && { base: text(p.base_sha) }) }
   const from = p.line_range?.start
   // Lines that start at a removed line and end at an unchanged one only stand together in the old version.
   // Lines between two unchanged ones can hold removed lines too. Then the types tell that they are old.
@@ -24,6 +24,8 @@ export function toPlace(p: any): ThreadPlace | undefined {
   return { type: 'text', ...at, side, start: Math.min(start, end), end }
 }
 
+const linesChanged = /^changed this (line|file) in \[?version /
+
 /** Reads a discussion of GitLab. Undefined when it only tells what happened, such as "added 1 commit". */
 export function toThread(d: any): Thread | undefined {
   const notes: Note[] = (Array.isArray(d?.notes) ? d.notes : [])
@@ -33,6 +35,7 @@ export function toThread(d: any): Thread | undefined {
   const first = d.notes.find((n: any) => !n.system)
   const resolvable = d.notes.some((n: any) => n.resolvable)
   const place = toPlace(first.position)
+  const changed = Math.max(0, ...d.notes.filter((n: any) => n.system && linesChanged.test(text(n.body))).map((n: any) => number(n.id)))
   return {
     id: text(d.id),
     resolvable,
@@ -40,6 +43,7 @@ export function toThread(d: any): Thread | undefined {
     resolvedBy: text(d.notes.find((n: any) => n.resolved_by)?.resolved_by?.name) || undefined,
     notes,
     ...(place && { place }),
+    ...(changed && { changed }),
   }
 }
 
@@ -95,6 +99,8 @@ export function rowsAt(rows: Row[], side: Side, start: number, end: number): str
 /** Where lines of one version are in the version on screen. A text instead of lines says why they have no place. */
 export function linesNow(head: string, source: FileText, at: { side: Side; start: number; end: number; head: string }) {
   let { start, end } = at
+  // The old text on screen is the one that the user reviewed. GitLab only has lines for the text of the target branch.
+  if (at.side === 'old' && source.reviewed) return 'old-text' as const
   if (at.head !== head) {
     // Written on another version. It only keeps its place when those lines are still the same.
     const changes = at.side === 'new' ? source.since[at.head] : undefined
@@ -187,6 +193,12 @@ export const lastNote = (threads: Thread[]) => threads.reduce((max, t) => t.note
  * Known threads stay where they are. Answers and states are taken over.
  */
 export function keepPlaces(shown: Thread[], latest: Thread[]): Thread[] {
-  const places = new Map(shown.map((t) => [t.id, t.place]))
-  return latest.map((t) => (places.has(t.id) ? { ...t, place: places.get(t.id) } : t))
+  const before = new Map(shown.map((t) => [t.id, t]))
+  return latest.map((t) => {
+    const b = before.get(t.id)
+    return b ? { ...t, place: b.place, changed: b.changed } : t
+  })
 }
+
+/** Is this thread on more than one line of the new text? */
+export const hasRange = (p: ThreadPlace) => p.side === 'new' && p.start < p.end

@@ -13,6 +13,8 @@ const api = {
   open: ask('open'),
   refresh: ask('refresh'),
   file: ask('file'),
+  since: ask('since'),
+  happened: ask('happened'),
   find: ask('find'),
   sizes: ask('sizes'),
   image: ask('image'),

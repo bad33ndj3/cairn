@@ -45,6 +45,8 @@ export type ThreadPlace = {
   start: number
   end: number
   head: string
+  /** Not there in a thread that an older cairn stored. */
+  base?: string
 }
 
 export type Thread = {
@@ -54,6 +56,48 @@ export type Thread = {
   resolvedBy?: string
   notes: Note[]
   place?: ThreadPlace
+  /** The number of the last note of GitLab that says: the lines of this thread changed. */
+  changed?: number
+}
+
+export type Commit = {
+  id: string
+  title: string
+  message: string
+  /** When the author wrote it. A rebase keeps this. */
+  written: string
+}
+
+/** A decision of the user: approved, asked for changes, or sent comments as a review. */
+export type Reviewed = { note: number; at: string }
+
+/** What is new since the last review of the user. */
+export type Since = {
+  /** The new commits, oldest first. Empty when the author only changed earlier commits. */
+  commits: Commit[]
+  /** The files with other changes than in the review. */
+  files: string[]
+  /** Files that were in the merge request, and are not anymore. */
+  gone: string[]
+  /** Why cairn can only show all changes. */
+  missing?: string
+}
+
+/** Some lines, with their first and last number. `more` is the number of lines that are left out. */
+export type Excerpt = { start: number; end: number; text: string; more?: number }
+
+/** What happened to the lines of a thread since it was written. */
+export type Happened = {
+  /** `back`: a comment on a removed line, and that line is in the file again. */
+  kind: 'same' | 'changed' | 'removed' | 'back'
+  side: Side
+  before: Excerpt
+  /** The lines as they are now. For removed lines, the line that stands there now. Missing when the file is gone. */
+  now?: Excerpt
+  /** The commit that changed them, or the target branch. Missing when cairn cannot tell. */
+  by?: Commit | 'target'
+  /** GitLab wrote nothing about it in the thread, and it happened after the last words of the user there. */
+  unseen?: true
 }
 
 /** One complete version of a merge request. */
@@ -81,6 +125,10 @@ export type Snapshot = {
   me: Person
   /** What the user may decide. Missing when GitLab did not say it. */
   standing?: Standing
+  /** The last decision of the user that GitLab knows. */
+  reviewed?: Reviewed
+  /** The highest number of all notes, also of the news that GitLab writes. Missing in a version that an older cairn stored. */
+  lastNote?: number
   /** The state of the latest pipeline, such as `failed`. Missing when there is none. */
   pipeline?: string
   /** When cairn fetched it. */
@@ -143,6 +191,8 @@ export type ReadingPlace = {
   textOffset: number
   /** A few words from this offset on. */
   quote: string
+  /** For a place in old text: the line of the new text that stands there. The other view has other old text. */
+  near?: number
   /** Distance from the text to the top of the window, in pixels. */
   top: number
 }
@@ -167,10 +217,10 @@ export type FileText = {
   new?: string
   /** For a spec file of an OpenSpec change: the current spec. Without `text`, there is none yet. */
   current?: { path: string; text?: string; problem?: Problem }
+  /** `old` is the text as the user reviewed it, and not the text of the target branch. */
+  reviewed?: boolean
   /** For each other version that a comment was written on: what changed since, or null when it cannot be read. */
   since: Record<string, Change[] | null>
-  /** For each thread on another version: the lines it was written on. */
-  was?: Record<string, string>
 }
 
 /** In bytes. A side is missing when the file is not there. */
@@ -220,7 +270,12 @@ export type CairnApi = {
   recent(): Promise<Result<Recent[]>>
   open(link: string): Promise<Result<Review & { note?: number }>>
   refresh(ref: MrRef): Promise<Result<Sent>>
-  file(ref: MrRef, head: string, path: string): Promise<Result<FileText>>
+  /** With `reviewed`, the old text is the one of the last review. Ask `since` first. */
+  file(ref: MrRef, head: string, path: string, reviewed: boolean): Promise<Result<FileText>>
+  /** What is new since the last review of the user. Null when there was none. */
+  since(ref: MrRef, head: string): Promise<Result<Since | null>>
+  /** Null when cairn cannot read the version that the thread was written on. */
+  happened(ref: MrRef, head: string, threadId: string): Promise<Result<Happened | null>>
   /** What stands at these paths in the repository. A path that does not exist is not in the answer. */
   find(ref: MrRef, head: string, paths: string[]): Promise<Result<Record<string, 'file' | 'folder'>>>
   sizes(ref: MrRef, head: string, path: string): Promise<Result<FileSizes>>
