@@ -40,8 +40,25 @@ function problemOf(answer: Answer, host: string): never {
   return fail('refused', `GitLab refused this: ${reason(answer)}`, host)
 }
 
-export function createGitLab(send: SendRequest) {
+const atOnce = 6
+
+export function createGitLab(sendNow: SendRequest) {
   const people = new Map<string, Promise<Person>>()
+  let running = 0
+  const waiting: (() => void)[] = []
+
+  const send: SendRequest = async (...request) => {
+    if (running >= atOnce) await new Promise<void>((go) => waiting.push(go))
+    else running++
+    try {
+      return await sendNow(...request)
+    } finally {
+      // The next one takes over this turn.
+      const next = waiting.shift()
+      if (next) next()
+      else running--
+    }
+  }
 
   async function get(host: string, path: string): Promise<Answer> {
     for (let turn = 0; ; turn++) {
@@ -154,6 +171,8 @@ export function createGitLab(send: SendRequest) {
   }
 
   return {
+    /** After signing in or out, it can be someone else. */
+    forgetPeople: () => people.clear(),
     snapshot,
     threads,
     raw,

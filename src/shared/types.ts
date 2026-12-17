@@ -125,6 +125,9 @@ export type ProblemKind =
   | 'bad-link'
   | 'not-installed'
   | 'no-login'
+  /** The login of cairn itself is missing or has ended. */
+  | 'sign-in'
+  | 'cancelled'
   | 'no-access'
   | 'not-allowed'
   | 'offline'
@@ -140,8 +143,17 @@ export type Result<T> = { ok: true; value: T } | { ok: false; problem: Problem }
 
 export type Sent = { snapshot: Snapshot; drafts: Draft[] }
 
+/** The login on gitlab.com. `glab` means that cairn has no login of its own. Tokens are never part of a message. */
+export type Login = 'glab' | 'out' | 'in' | 'in-until-quit'
+
 /** Everything the screens can ask. There is no path or method of GitLab in it. */
 export type CairnApi = {
+  login(): Promise<Result<Login>>
+  /** Opens the browser, and answers when the user is back. */
+  signIn(): Promise<Result<Login>>
+  stopSignIn(): void
+  /** False: GitLab did not confirm that the login has ended there. */
+  signOut(): Promise<Result<boolean>>
   recent(): Promise<Result<Recent[]>>
   open(link: string): Promise<Result<Review & { note?: number }>>
   refresh(ref: MrRef): Promise<Result<Sent>>

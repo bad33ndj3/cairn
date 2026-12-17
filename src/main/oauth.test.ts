@@ -1,0 +1,242 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { createFakeOAuth, testClient, type FakeOAuth } from '../../tests/fake-oauth'
+import { createOAuth, type Vault } from './oauth'
+
+let fake: FakeOAuth
+let other: Awaited<ReturnType<typeof createFakeOAuth>>
+beforeEach(async () => {
+  fake = await createFakeOAuth()
+  other = await createFakeOAuth()
+})
+afterEach(() => Promise.all([fake.close(), other.close()]))
+
+const freePort = () =>
+  new Promise<number>((done) => {
+    const s = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = s.address() as AddressInfo
+      s.close(() => done(port))
+    })
+  })
+/** A vault in memory, that writes down what happened. */
+function memory(works = true) {
+  const v = { text: undefined as string | undefined, saves: 0, before: async () => {} }
+  const vault: Vault = {
+    load: async () => v.text,
+    save: async (text) => {
+      await v.before()
+      v.saves++
+      if (works) v.text = text
+      return works
+    },
+    clear: async () => void (v.text = undefined),
+  }
+  return Object.assign(v, { vault })
+}
+async function setup(more: Partial<Parameters<typeof createOAuth>[0]> = {}, box = memory()) {
+  const port = await freePort()
+  const pages: { status: number; text: string }[] = []
+  const visit = async (url: string) => {
+    const answer = await fetch(url)
+    pages.push({ status: answer.status, text: await answer.text() })
+  }
+  const oauth = createOAuth({ clientId: testClient, vault: box.vault, server: fake.url, port, openBrowser: async (url) => void visit(url).catch(() => {}), ...more })
+  return { oauth, box, port, pages, get: (path = 'user') => oauth.send('gitlab.com', 'GET', path) }
+}
+const problem = (work: Promise<unknown>) => work.then(() => undefined, (error) => ({ kind: error.problem?.kind, message: String(error.message) }))
+
+describe('sign in', () => {
+  test('a good login is stored and used', async () => {
+    const { oauth, box, get, port, pages } = await setup()
+    expect(await oauth.login()).toBe('out')
+    expect(await problem(get())).toMatchObject({ kind: 'sign-in' })
+    await oauth.signIn()
+    expect(await oauth.login()).toBe('in')
+    await expect.poll(() => pages).toEqual([{ status: 200, text: expect.stringContaining('You are signed in') }])
+    const answer = await get('projects/a%2Fb?page=2')
+    expect(JSON.parse(answer.body.toString())).toMatchObject({ path: 'projects/a%2Fb?page=2', method: 'GET' })
+    expect(answer.headers.get('x-test')).toBe('yes')
+    const post = await oauth.send('gitlab.com', 'POST', 'notes', { body: 'é' })
+    expect(JSON.parse(post.body.toString()).body).toBe('{"body":"é"}')
+    // The address is open only while signing in.
+    await expect(fetch(`http://127.0.0.1:${port}/callback`)).rejects.toThrow()
+    const later = await setup({}, box)
+    expect(await later.oauth.login()).toBe('in')
+    expect((await later.get()).status).toBe(200)
+  })
+  test('an answer with the wrong state is not used, and the right one still works', async () => {
+    let address = ''
+    const { oauth, port } = await setup({ openBrowser: async (url) => void (address = url) })
+    const done = oauth.signIn()
+    await expect.poll(() => address).not.toBe('')
+    for (const query of ['code=stolen&state=guess', 'code=stolen', 'error=access_denied&state=']) {
+      const wrong = await fetch(`http://127.0.0.1:${port}/callback?${query}`)
+      expect([wrong.status, await wrong.text()]).toEqual([400, expect.not.stringContaining('stolen')])
+    }
+    expect((await fetch(`http://127.0.0.1:${port}/else`)).status).toBe(404)
+    expect(await oauth.login()).toBe('out')
+    await fetch(address)
+    await done
+    expect(await oauth.login()).toBe('in')
+  })
+  test('the user says no', async () => {
+    fake.deny = true
+    const { oauth, pages } = await setup()
+    expect(await problem(oauth.signIn())).toEqual({ kind: 'sign-in', message: 'You did not give cairn access in GitLab.' })
+    await expect.poll(() => pages[0]).toMatchObject({ status: 400, text: expect.not.stringContaining('<b>') })
+    fake.deny = false
+    await oauth.signIn()
+    expect(await oauth.login()).toBe('in')
+  })
+  test('no answer in time, and stopping', async () => {
+    const { oauth } = await setup({ limit: 40, openBrowser: async () => {} })
+    expect(await problem(oauth.signIn())).toMatchObject({ kind: 'sign-in', message: expect.stringContaining('too long') })
+    const slow = await setup({ openBrowser: async () => {} })
+    const done = problem(slow.oauth.signIn())
+    slow.oauth.stopSignIn()
+    expect(await done).toMatchObject({ kind: 'cancelled' })
+    expect(await slow.oauth.login()).toBe('out')
+  })
+  test('stopping while GitLab answers leaves no login behind', async () => {
+    fake.slow = 300
+    const { oauth, box } = await setup()
+    const done = problem(oauth.signIn())
+    // The code and the verifier: GitLab now works on the tokens.
+    await expect.poll(() => fake.secrets.length).toBe(2)
+    oauth.stopSignIn()
+    expect(await done).toMatchObject({ kind: 'cancelled' })
+    await expect.poll(() => fake.revoked.length).toBe(2)
+    expect([await oauth.login(), box.text]).toEqual(['out', undefined])
+    const issued = fake.secrets.filter((s) => /access|refresh/.test(s))
+    expect(fake.revoked.sort()).toEqual(issued.sort())
+  })
+  test('the port is in use', async () => {
+    const { oauth, port } = await setup()
+    const busy = createServer().listen(port, '127.0.0.1')
+    expect(await problem(oauth.signIn())).toMatchObject({ kind: 'sign-in', message: expect.stringContaining(`port ${port}`) })
+    await new Promise((done) => busy.close(done))
+    await oauth.signIn()
+    expect(await oauth.login()).toBe('in')
+  })
+  test('two clicks are one sign-in', async () => {
+    let opened = 0
+    const { oauth } = await setup({ openBrowser: async (url) => void (opened++, fetch(url)) })
+    await Promise.all([oauth.signIn(), oauth.signIn()])
+    expect(opened).toBe(1)
+  })
+  test('without a safe place, the login is only in memory', async () => {
+    const { oauth, box, get } = await setup({}, memory(false))
+    await oauth.signIn()
+    expect(await oauth.login()).toBe('in-until-quit')
+    expect((await get()).status).toBe(200)
+    expect(box.text).toBeUndefined()
+  })
+  test('a stored login of another server or application is not used', async () => {
+    const { oauth, box } = await setup()
+    await oauth.signIn()
+    expect(await (await setup({ server: other.url }, box)).oauth.login()).toBe('out')
+    expect(await (await setup({ clientId: 'else' }, box)).oauth.login()).toBe('out')
+    expect(other.api).toEqual([])
+  })
+})
+
+describe('refresh', () => {
+  const six = (get: (path: string) => Promise<{ status: number }>) => Promise.all(Array.from({ length: 6 }, (_, i) => get(`n/${i}`).then((a) => a.status)))
+  test('six requests at once refresh one time, before the end', async () => {
+    fake.seconds = 30
+    const { oauth, get, box } = await setup()
+    await oauth.signIn()
+    fake.seconds = 7200
+    expect(await six(get)).toEqual(Array(6).fill(200))
+    expect(fake.refreshes).toBe(1)
+    expect(JSON.parse(box.text!).tokens.access).toBe(fake.secrets.at(-2))
+  })
+  test('six requests at once refresh one time, after GitLab ended the token early', async () => {
+    const { oauth, get } = await setup()
+    await oauth.signIn()
+    fake.expire()
+    expect(await six(get)).toEqual(Array(6).fill(200))
+    expect(fake.refreshes).toBe(1)
+  })
+  test('the new pair is stored before it is used', async () => {
+    const { oauth, get, box } = await setup()
+    await oauth.signIn()
+    fake.expire()
+    const seen = fake.api.length
+    box.before = async () => {
+      await new Promise((done) => setTimeout(done, 30))
+      expect(fake.api.slice(seen).some((r) => r.authorization!.includes(fake.secrets.at(-2)!))).toBe(false)
+    }
+    await get()
+    expect(box.saves).toBe(2)
+  })
+  test('a refresh that GitLab refuses asks to sign in, and removes the tokens', async () => {
+    const { oauth, get, box } = await setup()
+    await oauth.signIn()
+    fake.end()
+    const all = await Promise.all(Array.from({ length: 6 }, () => problem(get())))
+    for (const p of all) expect(p).toMatchObject({ kind: 'sign-in' })
+    for (const p of [...all, await problem(get())]) expect(p!.message).toContain('has ended')
+    expect([fake.refreshes, box.text, await oauth.login()]).toEqual([1, undefined, 'out'])
+  })
+  test('a refresh without a clear answer keeps the login', async () => {
+    const { oauth, get } = await setup()
+    await oauth.signIn()
+    fake.expire()
+    fake.tokenFaults = [503]
+    expect(await problem(get())).toMatchObject({ kind: 'offline' })
+    expect(await oauth.login()).toBe('in')
+    expect((await get()).status).toBe(200)
+  })
+})
+
+describe('the token goes only to GitLab', () => {
+  test('a project that moved is followed, another host is not', async () => {
+    const { oauth, get } = await setup()
+    await oauth.signIn()
+    fake.moveTo = `${fake.url}/api/v4/projects/7`
+    expect(JSON.parse((await get('projects/a')).body.toString()).path).toBe('projects/7')
+    for (const to of [`${other.url}/api/v4/projects/7`, `${fake.url}/else`, '//example.com/api/v4/']) {
+      fake.moveTo = to
+      expect(await problem(get())).toMatchObject({ kind: 'other' })
+    }
+    fake.moveTo = `${fake.url}/api/v4/projects/7`
+    expect(await problem(oauth.send('gitlab.com', 'POST', 'notes', {}))).toMatchObject({ kind: 'other' })
+    expect(other.api).toEqual([])
+  })
+  test('a path cannot leave the API', async () => {
+    const { oauth, get } = await setup()
+    await oauth.signIn()
+    const before = fake.api.length
+    for (const path of ['../../oauth/token', 'projects/../user', 'projects/%2e%2e/user', 'a\\b']) expect(await problem(get(path))).toMatchObject({ kind: 'other' })
+    expect(fake.api.length).toBe(before)
+  })
+  test('no error names a token', async () => {
+    const { oauth, get } = await setup()
+    await oauth.signIn()
+    await fake.close()
+    const p = await problem(get())
+    expect(p).toMatchObject({ kind: 'offline' })
+    for (const secret of fake.secrets) expect(JSON.stringify(p)).not.toContain(secret)
+  })
+})
+
+describe('sign out', () => {
+  test('ends the login at GitLab and here', async () => {
+    const { oauth, box, get } = await setup()
+    await oauth.signIn()
+    const [access, refresh] = fake.secrets.slice(-2)
+    expect(await oauth.signOut()).toBe(true)
+    expect(fake.revoked.sort()).toEqual([access, refresh].sort())
+    expect([box.text, await oauth.login()]).toEqual([undefined, 'out'])
+    expect(await problem(get())).toMatchObject({ kind: 'sign-in' })
+  })
+  test('without a connection, the tokens here are gone and the user knows that GitLab did not confirm', async () => {
+    const { oauth, box } = await setup()
+    await oauth.signIn()
+    await fake.close()
+    expect(await oauth.signOut()).toBe(false)
+    expect([box.text, await oauth.login()]).toEqual([undefined, 'out'])
+  })
+})

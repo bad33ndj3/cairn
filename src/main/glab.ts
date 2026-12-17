@@ -60,13 +60,10 @@ async function find(): Promise<Found | undefined> {
   return late ? { file: late, path: full } : undefined
 }
 
-const atOnce = 6
 const limit = 120_000
 
 export function createGlab(): SendRequest {
   let found: Promise<Found | undefined> | undefined
-  let running = 0
-  const waiting: (() => void)[] = []
 
   const run = (tool: Found, args: string[], input?: string) =>
     new Promise<Buffer>((done, stop) => {
@@ -97,17 +94,9 @@ export function createGlab(): SendRequest {
       found = undefined
       return fail('not-installed', 'cairn cannot find glab.')
     }
-    if (running >= atOnce) await new Promise<void>((go) => waiting.push(go))
-    running++
-    try {
-      // The method is always set: glab switches to POST by itself when there is a body.
-      const args = ['api', '--hostname', host, '--method', method, '--include', path]
-      if (body) args.push('--header', 'Content-Type: application/json', '--input', '-')
-      const answer = readAnswer(await run(tool, args, body && JSON.stringify(body)))
-      return answer ?? fail('offline', 'GitLab did not answer.')
-    } finally {
-      running--
-      waiting.shift()?.()
-    }
+    // The method is always set: glab switches to POST by itself when there is a body.
+    const args = ['api', '--hostname', host, '--method', method, '--include', path]
+    if (body) args.push('--header', 'Content-Type: application/json', '--input', '-')
+    return readAnswer(await run(tool, args, body && JSON.stringify(body))) ?? fail('offline', 'GitLab did not answer.')
   }
 }

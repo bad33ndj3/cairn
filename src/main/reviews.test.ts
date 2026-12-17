@@ -253,6 +253,17 @@ test('messages from a screen are checked', () => {
   expect(() => website('file:///etc/passwd')).toThrow()
   expect(() => website('javascript:alert(1)')).toThrow()
 })
+test('at most six requests at once', async () => {
+  let [now, most] = [0, 0]
+  const gitlab = createGitLab(async () => {
+    most = Math.max(most, ++now)
+    await new Promise((done) => setTimeout(done, 5))
+    now--
+    return { status: 200, headers: new Map(), body: Buffer.from('text') }
+  })
+  await Promise.all(Array.from({ length: 20 }, (_, i) => gitlab.text(ref, `${i}.md`, sha('head'))))
+  expect([now, most]).toEqual([0, 6])
+})
 test('reads what glab prints', () => {
   const answer = readAnswer(Buffer.from('HTTP/2.0 404 Not Found\nX-Next-Page: \nLink: <https://a:b>\n\n{"a":\n\n1}'))!
   expect([answer.status, answer.headers.get('link'), answer.headers.get('x-next-page'), answer.body.toString()]).toEqual([404, '<https://a:b>', '', '{"a":\n\n1}'])
