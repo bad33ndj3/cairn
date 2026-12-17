@@ -63,7 +63,7 @@ textarea { display: block; max-height: 50vh; resize: vertical; }
 .banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-12) var(--space-16); padding: var(--space-12) var(--space-16); border: 1px solid var(--diff-changed); border-radius: var(--radius-medium); background: var(--bg-bar); }
 .banner-danger { border-color: var(--danger); }
 .banner > div { display: grid; gap: var(--space-8); }
-.review > .banner { margin: var(--space-12) var(--space-24) 0; }
+.review > .banner { margin: var(--space-12) var(--space-24); }
 .card { border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg); }
 .card-head { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--border); }
 .card-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-12); padding: var(--space-12); }
@@ -79,6 +79,9 @@ kbd { display: inline-block; min-width: 22px; padding: var(--space-2) var(--spac
 .start form { margin-top: var(--space-32); }
 .start label { display: block; margin-bottom: var(--space-8); font-weight: var(--weight-strong); }
 .start .banner { margin-top: var(--space-16); }
+.start .login { display: grid; justify-items: start; gap: var(--space-12); margin-top: var(--space-32); }
+.start .login p:empty { display: none; }
+.sign-in { display: grid; justify-items: start; gap: var(--space-8); }
 .start h2 { margin: var(--space-48) 0 var(--space-12); font-size: var(--text-title-4); }
 .field { display: flex; gap: var(--space-8); }
 .recent { list-style: none; border: 1px solid var(--border); border-radius: var(--radius-large); overflow: hidden; }

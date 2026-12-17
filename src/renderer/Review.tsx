@@ -167,11 +167,13 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
         takeDrafts(answer.value.drafts, id)
         return
       }
+      if (answer.problem.kind === 'sign-in') setStale(answer.problem)
       if (answer.problem.kind === 'unknown-result') setDrafts((now) => now.map((d) => (d.id === id ? { ...d, state: 'sending' } : d)))
       return answer.problem
     },
     async resolve(thread, resolved) {
       const answer = await window.cairn.resolve(ref, thread.id, resolved)
+      if (!answer.ok && answer.problem.kind === 'sign-in') setStale(answer.problem)
       if (!answer.ok) return answer.problem
       setSaid(resolved ? 'The thread is resolved.' : 'The thread is open again.')
       take(answer.value)
@@ -257,7 +259,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
           </div>
         )}
         {stale && (
-          stale.kind === 'no-login' || stale.kind === 'not-installed' ? <Help problem={stale} again={refresh} /> : (
+          ['no-login', 'not-installed', 'sign-in'].includes(stale.kind) ? <Help problem={stale} again={refresh} /> : (
             <div className="banner banner-danger" role="alert">
               <p>{stale.message} You read the version of {when(snapshot.fetched)}.</p>
               <button className="btn" onClick={refresh}>Try again</button>

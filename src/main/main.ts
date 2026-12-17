@@ -5,9 +5,11 @@ import type { CairnApi, Result } from '../shared/types'
 import * as check from './check'
 import { createGlab } from './glab'
 import { createGitLab } from './gitlab'
+import { clientId, createOAuth, oauthHost } from './oauth'
 import { ProblemError } from './problem'
 import { createReviews } from './reviews'
 import { openStore } from './store'
+import { openVault } from './vault'
 
 const env = process.env
 process.umask(0o077)
@@ -61,9 +63,22 @@ app.on('web-contents-created', (_, contents) => {
   contents.on('will-attach-webview', (event) => event.preventDefault())
 })
 
+/** Only a test may use another server: one on this computer, with its own user data. So a real login cannot end up there. */
+const testServer = () => {
+  const server = env.CAIRN_OAUTH_SERVER
+  if (!server) return
+  if (!env.CAIRN_USER_DATA || !/^http:\/\/127\.0\.0\.1:\d+$/.test(server)) throw new Error('CAIRN_OAUTH_SERVER is only for tests on this computer')
+  return server
+}
+
 function listen() {
   const store = openStore(app.getPath('userData'))
-  const reviews = createReviews(createGitLab(createGlab()), store)
+  // An empty client id turns the login of cairn off. Then glab does everything.
+  const client = env.CAIRN_CLIENT_ID ?? clientId
+  const oauth = client ? createOAuth({ clientId: client, vault: openVault(app.getPath('userData')), openBrowser: (url) => shell.openExternal(url), server: testServer() }) : undefined
+  const glab = createGlab()
+  const gitlab = createGitLab((host, ...request) => (oauth && host === oauthHost ? oauth.send : glab)(host, ...request))
+  const reviews = createReviews(gitlab, store)
   app.on('quit', () => store.close())
 
   const on = (name: keyof CairnApi, work: (...args: unknown[]) => unknown) =>
@@ -83,6 +98,22 @@ function listen() {
       if (trusted(event)) work(...args)
     })
 
+  on('login', () => oauth?.login() ?? 'glab')
+  on('signIn', async () => {
+    await oauth?.signIn()
+    gitlab.forgetPeople()
+    if (!quiet) {
+      app.focus({ steal: true })
+      window?.show()
+    }
+    return oauth?.login() ?? 'glab'
+  })
+  tell('stopSignIn', () => oauth?.stopSignIn())
+  on('signOut', async () => {
+    const sure = (await oauth?.signOut()) ?? true
+    gitlab.forgetPeople()
+    return sure
+  })
   on('recent', () => reviews.recent())
   on('open', (link) => reviews.open(check.text(link)))
   on('refresh', (ref) => reviews.refresh(check.ref(ref)))

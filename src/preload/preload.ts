@@ -5,6 +5,10 @@ const ask = (name: keyof CairnApi) => (...args: unknown[]) => ipcRenderer.invoke
 const tell = (name: keyof CairnApi) => (...args: unknown[]) => ipcRenderer.send(name, ...args)
 
 const api = {
+  login: ask('login'),
+  signIn: ask('signIn'),
+  stopSignIn: tell('stopSignIn'),
+  signOut: ask('signOut'),
   recent: ask('recent'),
   open: ask('open'),
   refresh: ask('refresh'),
