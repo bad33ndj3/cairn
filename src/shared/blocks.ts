@@ -146,8 +146,3 @@ export function frontMatterRows(value: string): [string, string][] {
   }
   return rows
 }
-
-/** The description without the reading order that an agent wrote for cairn. */
-export function withoutCairnBlock(description: string) {
-  return description.replace(/^[ \t]*<!-- cairn:v\d+(?: [^\n]*?)?-->[ \t]*\r?\n[\s\S]*?^[ \t]*<!-- \/cairn -->[ \t]*(?:\r?\n|$)/gm, '').trim()
-}

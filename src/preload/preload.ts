@@ -21,6 +21,7 @@ const api = {
   send: ask('send'),
   resolve: ask('resolve'),
   saveProgress: tell('saveProgress'),
+  mark: ask('mark'),
   openLink: tell('openLink'),
 } as unknown as CairnApi
 

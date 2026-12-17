@@ -18,7 +18,14 @@ export type ChangedFile = {
   noLines: boolean
   /** The diff of GitLab. Empty when GitLab leaves it out. */
   diff: string
+  /** The same for every version with the same added and removed lines. Missing when it is not known yet. */
+  print?: string
 }
+
+/** The user viewed a file in this version. `print` is missing when GitLab did not answer. */
+export type Mark = { head: string; base: string; print?: string }
+/** One mark for each path. */
+export type Marks = Record<string, Mark>
 
 export type Person = { id: number; name: string; username: string }
 
@@ -61,6 +68,8 @@ export type Snapshot = {
   refs: Refs
   /** The last commit of the target branch. Not there in a version that an older cairn stored. */
   target?: string
+  /** All commits, newest first. Only fetched when the reading order names another commit than the latest. */
+  commits?: string[]
   files: ChangedFile[]
   /** GitLab does not list every file of a very large merge request. */
   filesMissing: boolean
@@ -111,12 +120,14 @@ export type Progress = {
   path?: string
   /** The open file is not a part of the merge request. */
   unchanged?: boolean
+  /** The last file of the merge request that was open, also when another page is open now. */
+  last?: string
   places: Record<string, ReadingPlace>
 }
 
 export type Recent = { ref: MrRef; title: string; path?: string; opened: string }
 
-export type Review = { snapshot: Snapshot; drafts: Draft[]; progress: Progress; stale?: Problem }
+export type Review = { snapshot: Snapshot; drafts: Draft[]; progress: Progress; marks: Marks; stale?: Problem }
 
 export type FileText = {
   old?: string
@@ -174,5 +185,7 @@ export type CairnApi = {
   send(ref: MrRef, id: string, asFile: boolean): Promise<Result<Sent>>
   resolve(ref: MrRef, threadId: string, resolved: boolean): Promise<Result<Snapshot>>
   saveProgress(ref: MrRef, progress: Progress): void
+  /** Marks a file as viewed in the version `head`, or takes the mark away. */
+  mark(ref: MrRef, head: string, path: string, viewed: boolean): Promise<Result<Mark | null>>
   openLink(url: string): void
 }

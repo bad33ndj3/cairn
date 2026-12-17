@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Draft, Progress, Recent, Snapshot } from '../shared/types'
+import type { Draft, Mark, Marks, Progress, Recent, Snapshot } from '../shared/types'
 
 /** A draft as it is stored. The place in GitLab is made once, for the version the user read. */
 export type StoredDraft = Draft & { position?: object; filePosition?: object }
@@ -23,6 +23,7 @@ export function openStore(folder: string) {
     CREATE TABLE IF NOT EXISTS content (mr TEXT, name TEXT, value TEXT, PRIMARY KEY (mr, name));
     CREATE TABLE IF NOT EXISTS draft (mr TEXT, id TEXT, value TEXT, PRIMARY KEY (mr, id));
     CREATE TABLE IF NOT EXISTS progress (mr TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE IF NOT EXISTS viewed (mr TEXT, path TEXT, value TEXT, PRIMARY KEY (mr, path));
     CREATE TABLE IF NOT EXISTS recent (mr TEXT PRIMARY KEY, value TEXT, opened INTEGER);
   `)
   const read = <T>(row: unknown) => (row ? (JSON.parse((row as { value: string }).value) as T) : undefined)
@@ -36,6 +37,9 @@ export function openStore(folder: string) {
     dropDraft: db.prepare('DELETE FROM draft WHERE mr = ? AND id = ?'),
     getProgress: db.prepare('SELECT value FROM progress WHERE mr = ?'),
     putProgress: db.prepare('INSERT OR REPLACE INTO progress VALUES (?, ?)'),
+    marks: db.prepare('SELECT path, value FROM viewed WHERE mr = ?'),
+    putMark: db.prepare('INSERT OR REPLACE INTO viewed VALUES (?, ?, ?)'),
+    dropMark: db.prepare('DELETE FROM viewed WHERE mr = ? AND path = ?'),
     recent: db.prepare('SELECT value FROM recent ORDER BY opened DESC LIMIT 20'),
     putRecent: db.prepare('INSERT OR REPLACE INTO recent VALUES (?, ?, ?)'),
     trim: db.prepare('DELETE FROM content WHERE mr NOT IN (SELECT mr FROM recent ORDER BY opened DESC LIMIT ?)'),
@@ -56,6 +60,10 @@ export function openStore(folder: string) {
     dropDraft: (mr: string, id: string) => void sql.dropDraft.run(mr, id),
     progress: (mr: string) => read<Progress>(sql.getProgress.get(mr)),
     putProgress: (mr: string, progress: Progress) => void sql.putProgress.run(mr, JSON.stringify(progress)),
+    /** The files that the user viewed. A refresh never removes them. */
+    marks: (mr: string): Marks => Object.fromEntries((sql.marks.all(mr) as { path: string; value: string }[]).map((row) => [row.path, JSON.parse(row.value) as Mark])),
+    putMark: (mr: string, path: string, mark: Mark) => void sql.putMark.run(mr, path, JSON.stringify(mark)),
+    dropMark: (mr: string, path: string) => void sql.dropMark.run(mr, path),
     recent: () => (sql.recent.all() as unknown[]).map((row) => read<Recent>(row)!),
     putRecent: (mr: string, recent: Recent) => void sql.putRecent.run(mr, JSON.stringify(recent), Date.parse(recent.opened)),
     close: () => db.close(),

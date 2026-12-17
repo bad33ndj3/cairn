@@ -6,7 +6,7 @@ Names between quotes are requirements in `specs/`. Every group ends with a check
 
 ## First usable version
 
-This version reads and comments on the Markdown files of a merge request. It exists before most groups are done, so only tasks 8.5 and 8.7 are ticked for it. It also writes comments, which this change leaves to `write-review`. "Read only" is therefore not true for this version: it sends POST and PUT, but only to place, answer, resolve and reopen comments.
+This version reads and comments on the Markdown files of a merge request. It exists before most groups are done, so below only group 2 and tasks 7.3, 8.5 and 8.7 are ticked for it. It also writes comments, which this change leaves to `write-review`. "Read only" is therefore not true for this version: it sends POST and PUT, but only to place, answer, resolve and reopen comments.
 
 What is there, and what each task still needs:
 
@@ -14,13 +14,16 @@ What is there, and what each task still needs:
 - **3.3, 3.3a, 3.4**: both logins work with the fakes. Missing: the one real sign-in on gitlab.com, and a test with an empty `PATH`.
 - **3.5, 3.6**: all pages or a clear failure, and storage in SQLite. Missing: showing a list that is partly there, settings, and tests for a stop during a refresh and for the 21st merge request.
 - **4.1, 4.5**: tokens become CSS for the dark theme, and there is a list of keys. Missing: the other themes, the checks and the lint rule.
-- **5.1 to 5.5**: open by link, recent, signing in, refresh and stored versions. A link to a comment opens the file of that comment, not the conversation. Missing: the number of viewed files, and waiting longer than a minute after too many requests.
-- **6.1, 6.2, 6.4**: the description and all comments. Missing: the reading order beside it, the code around a thread, and a test for a merge request without a description.
-- **7.1, 7.4**: the fixed order with open threads, and the place in every Markdown file. Missing: levels, the tree and viewed files.
+- **5.1 to 5.5**: open by link, recent, signing in, refresh and stored versions. A link to a comment opens the file of that comment, not the conversation. Missing: the number of viewed files in the recent list, and waiting longer than a minute after too many requests.
+- **6.1, 6.2, 6.4**: the description, the reading order below it, and all comments. Missing: the code around a thread, and a test for a merge request without a description.
+- **7.1, 7.4**: the order of the description or the fixed order, with levels, reasons and open threads, and the place in every Markdown file. Missing: the tree, and test files in a quieter color.
+- **9.4**: for a code file, the reasons and their lines stand above the file. Missing: the reasons at the lines, because there is no diff yet.
 - **8.1 to 8.4, 8.6**: pages, diagrams, pictures, changes and threads. Missing: other themes, and one test for each scenario.
-- **8.5, 8.7**: done. A spec file of a change is compared with the current spec, paths open in cairn, and going back returns to the same position. A code file that is not changed opens as one block of code.
+- **8.5, 8.7**: done. A spec file of a change is compared with the current spec, paths open in cairn, and going back returns to the same position. A code file that is not changed opens as one block of code. The reasons of the reading order stand at their own lines there too, and a file outside the merge request cannot be marked as viewed.
 
-Not started: groups 2, 9 and 10, and tasks 3.7, 6.3, 6.5, 7.2 and 7.3. The checks in the running app at the end of each group are still open.
+Done: group 2 and tasks 7.3, 8.5 and 8.7. The skill of `reading-order-skill` is in `skills/reading-order/`.
+
+Not started: the rest of group 9, group 10, and tasks 3.7, 6.3, 6.5 and 7.2. The checks in the running app at the end of each group are still open, except the one of group 2.
 
 ## 1. Prototype: return to the same sentence
 
@@ -46,11 +49,11 @@ This code may be thrown away. Use two local files and no GitLab.
 
 These are plain functions in `shared/` and need no GitLab. `reading-order-skill` can start as soon as 2.1 passes, so it can be tested with the real parser.
 
-- [ ] 2.1 Read the block. Verify "Order from the description" and "Format of the block" with one test per scenario.
-- [ ] 2.2 Make an order without a block. Verify "Order without a block" with one test per scenario.
-- [ ] 2.3 Calculate the fingerprint of a file. Verify with tests that a rebase keeps it and a changed line does not.
-- [ ] 2.4 Compare the commit in the block with the commits of the merge request. Verify "Outdated order" for a newer commit and for a commit that is gone.
-- [ ] 2.5 Check in the running app: the window from group 1 shows the order, levels, reasons and skipped steps of a sample description.
+- [x] 2.1 Read the block. Verify "Order from the description" and "Format of the block" with one test per scenario.
+- [x] 2.2 Make an order without a block. Verify "Order without a block" with one test per scenario.
+- [x] 2.3 Calculate the fingerprint of a file. Verify with tests that a rebase keeps it and a changed line does not.
+- [x] 2.4 Compare the commit in the block with the commits of the merge request. Verify "Outdated order" for a newer commit and for a commit that is gone.
+- [x] 2.5 Check in the running app: the window from group 1 shows the order, levels, reasons and skipped steps of a sample description.
 
 ## 3. Window, storage and GitLab
 
@@ -95,7 +98,7 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
 
 - [ ] 7.1 Show the order and the file tree. Verify "Four levels" and "File tree", including long paths and open threads.
 - [ ] 7.2 Group more than 50 files. Verify "Large merge requests" with 87 files.
-- [ ] 7.3 Mark files as viewed and go to the next one. Verify "Viewed files" with one test per scenario, including an incomplete list.
+- [x] 7.3 Mark files as viewed and go to the next one. Verify "Viewed files" with one test per scenario, including an incomplete list.
 - [ ] 7.4 Save the reading place and go back to it. Verify "Return to the same place" with one test per scenario, using plain text for the file.
 - [ ] 7.5 Check in the running app: view two of nine files, restart, and continue at the same line with exactly two marks.
 

@@ -4,10 +4,12 @@ import { compareBlocks, compareWords, type Row } from '../shared/compare'
 import { slugOf, type Target } from '../shared/link'
 import { compareSpec } from '../shared/openspec'
 import { isMarkdown, pathOf } from '../shared/order'
-import { placeAt, placeThreads, threadsByFile, type Placed } from '../shared/threads'
+import { reasonsFor, type Lines, type Reason } from '../shared/reading-order'
+import { placeAt, placeThreads, rowsAt, threadsByFile, type Placed } from '../shared/threads'
 import type { ChangedFile, Draft, FileText, Problem, ReadingPlace, Side, Thread } from '../shared/types'
 import { PlaceKeeper } from './keeper'
 import { BlockText, Check, type TextContext } from './render'
+import { ReasonCard, TopReasons } from './ReadingOrder'
 import { lineName, useReview } from './review-context'
 import { boxAt, offsetIn, quoteAt } from './text'
 import { Composer, ThreadCard } from './Threads'
@@ -49,7 +51,7 @@ async function readPage(file: ChangedFile, source: FileText): Promise<Page> {
   return { source, definitions, plain: true, rows: ((after ?? before)?.blocks ?? []).map((block) => ({ block, change: 'same', ...(!after && { old: block }) })) }
 }
 
-type Notes = { threads: Placed[]; drafts: Draft[] }
+type Notes = { reasons: (Lines & { reason: Reason })[]; threads: Placed[]; drafts: Draft[] }
 const names = { same: 'Block', new: 'New block', changed: 'Changed block', removed: 'Removed block' }
 const reasons = {
   file: 'On the whole file',
@@ -69,7 +71,7 @@ export function MarkdownFile({ file, unchanged, place, thread, heading, bar, onP
   bar: ReactNode
   onPlace(place: ReadingPlace): void
 }) {
-  const { snapshot, drafts } = useReview()
+  const { snapshot, drafts, order } = useReview()
   const path = pathOf(file)
   const [page, setPage] = useState<Page>()
   const [problem, setProblem] = useState<Problem>()
@@ -95,6 +97,7 @@ export function MarkdownFile({ file, unchanged, place, thread, heading, bar, onP
     return (
       <div className="page">
         <div className="sheet-head">{bar}</div>
+        <TopReasons reasons={reasonsFor(order, path).top} />
         <div className="doc empty" role="alert">
           <p>{problem.kind === 'offline' ? 'This file needs a connection, because it was never fetched before.' : problem.message}</p>
           <button className="btn" onClick={load}>Try again</button>
@@ -121,7 +124,7 @@ export function MarkdownFile({ file, unchanged, place, thread, heading, bar, onP
 function Sheet({ file, unchanged, reload, path, page, place, thread: target, heading, bar, onPlace }: {
   file: ChangedFile; unchanged?: boolean; reload(): void; path: string; page: Page; place?: ReadingPlace; thread?: string; heading?: string; bar: ReactNode; onPlace(place: ReadingPlace): void
 }) {
-  const { snapshot, drafts, begin, text } = useReview()
+  const { snapshot, drafts, begin, text, order } = useReview()
   const { rows, source } = page
   const head = snapshot.refs.head
   const scroller = useRef<HTMLDivElement>(null)
@@ -142,10 +145,10 @@ function Sheet({ file, unchanged, reload, path, page, place, thread: target, hea
   }, [said])
 
   // Every thread and every unsent text gets a place. What has none, stands above the page.
-  const { notes, marked, above, lost } = useMemo(() => {
+  const { notes, marked, above, lost, why } = useMemo(() => {
     const notes = new Map<string, Notes>()
     const marked = new Set<string>()
-    const at = (id: string) => notes.get(id) ?? (notes.set(id, { threads: [], drafts: [] }), notes.get(id)!)
+    const at = (id: string) => notes.get(id) ?? (notes.set(id, { reasons: [], threads: [], drafts: [] }), notes.get(id)!)
     const placed = placeThreads(threadsByFile(snapshot.threads, snapshot.files).byFile.get(path) ?? [], rows, head, source)
     const above = placed.filter((p) => !p.rows.length)
     for (const p of placed) {
@@ -163,8 +166,19 @@ function Sheet({ file, unchanged, reload, path, page, place, thread: target, hea
         p.rows.forEach((id) => marked.add(id))
       }
     }
-    return { notes, marked, above, lost }
-  }, [snapshot.threads, drafts, rows, source, head])
+    const { top, beside } = reasonsFor(order, path, source.new?.replace(/\n$/, '').split('\n').length)
+    const why = { top: [...top], beside: [] as (Lines & { reason: Reason; row: string })[], rows: new Set<string>() }
+    for (const b of beside) {
+      const found = rowsAt(rows, 'new', b.start, b.end)
+      if (found.length) {
+        // The first block, because the user reads the reason before the lines.
+        at(found[0]).reasons.push(b)
+        why.beside.push({ ...b, row: found[0] })
+        found.forEach((id) => why.rows.add(id))
+      } else if (!why.top.includes(b.reason)) why.top.push(b.reason)
+    }
+    return { notes, marked, above, lost, why }
+  }, [snapshot.threads, drafts, rows, source, head, order])
 
   const contexts = useMemo(() => {
     const make = (side: Side, from = side === 'old' ? file.oldPath : file.newPath, definitions = page.definitions[side]): TextContext => ({
@@ -403,7 +417,7 @@ function Sheet({ file, unchanged, reload, path, page, place, thread: target, hea
     }
   }, [])
   // A new comment can move the text in a narrow window. Put it back before the user sees it.
-  useLayoutEffect(() => keeper.current?.correct(), [notes, above, lost])
+  useLayoutEffect(() => keeper.current?.correct(), [notes, above, lost, why])
   // Another element took the place of the active one, or there is none yet.
   useEffect(() => {
     if (!active()) all()[0]?.setAttribute('tabindex', '0')
@@ -494,6 +508,10 @@ function Sheet({ file, unchanged, reload, path, page, place, thread: target, hea
           <button className="btn-small" popoverTarget="keys">Keys</button>
         </div>
       </div>
+      <TopReasons
+        reasons={why.top}
+        beside={why.beside.map((b) => ({ name: lineName(b.start, b.end), level: b.reason.level, go: () => goTo(element(rows.findIndex((r) => r.block.id === b.row))!, 'center') }))}
+      />
       {(above.length > 0 || lost.length > 0) && (
         <section className="above" aria-label="Comments without a place in the text">
           <h2>Comments without a place in this text</h2>
@@ -550,11 +568,13 @@ function Sheet({ file, unchanged, reload, path, page, place, thread: target, hea
               oldOpen={allOld || opened.has(row.block.id)}
               chosen={!!chosen && index >= chosen.from && index <= chosen.to}
               marked={marked.has(row.block.id)}
+              pointed={why.rows.has(row.block.id)}
               hasNotes={!!own}
               onToggle={toggle}
             >
               {own && (
                 <div className="notes">
+                  {own.reasons.map((r) => <ReasonCard key={`${r.start} ${r.end} ${r.reason.text}`} reason={r.reason} at={r} />)}
                   {own.threads.map((p) => (
                     <ThreadCard key={p.thread.id} thread={p.thread} where={p.rows.length > 1 ? `On ${p.rows.length} blocks, ${lineName(p.start, p.end)}` : undefined} onPoint={point} />
                   ))}
@@ -572,8 +592,8 @@ function Sheet({ file, unchanged, reload, path, page, place, thread: target, hea
 }
 
 const RowView = memo(
-  ({ row, index, side, context, opens, oldOpen, chosen, marked, onToggle, children }: {
-    row: Row; index: number; side: Side; context: TextContext; opens: boolean; oldOpen: boolean; chosen: boolean; marked: boolean; hasNotes: boolean; onToggle(id: string): void; children?: ReactNode
+  ({ row, index, side, context, opens, oldOpen, chosen, marked, pointed, onToggle, children }: {
+    row: Row; index: number; side: Side; context: TextContext; opens: boolean; oldOpen: boolean; chosen: boolean; marked: boolean; pointed: boolean; hasNotes: boolean; onToggle(id: string): void; children?: ReactNode
   }) => {
     const { block, change, old, spec } = row
     if (block.hidden && change === 'same' && !children) return null
@@ -583,7 +603,7 @@ const RowView = memo(
     const folded = change === 'removed' && !named && !spec?.under && !oldOpen
     return (
       <div
-        className={`row ${spec?.under ? 'current' : change}${chosen ? ' chosen' : ''}${marked ? ' marked' : ''}`}
+        className={`row ${spec?.under ? 'current' : change}${chosen ? ' chosen' : ''}${marked ? ' marked' : ''}${pointed ? ' pointed' : ''}`}
         data-index={index}
         data-row={block.id}
         tabIndex={-1}
@@ -621,7 +641,7 @@ const RowView = memo(
     )
   },
   // The notes are new elements every time. Only blocks with notes draw again.
-  (a, b) => !a.hasNotes && !b.hasNotes && a.row === b.row && a.index === b.index && a.context === b.context && a.oldOpen === b.oldOpen && a.chosen === b.chosen && a.marked === b.marked,
+  (a, b) => !a.hasNotes && !b.hasNotes && a.row === b.row && a.index === b.index && a.context === b.context && a.oldOpen === b.oldOpen && a.chosen === b.chosen && a.marked === b.marked && a.pointed === b.pointed,
 )
 
 /** The old and the new words of one block. */

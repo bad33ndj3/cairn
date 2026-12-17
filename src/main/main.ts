@@ -125,6 +125,7 @@ function listen() {
   on('deleteDraft', (ref, id) => reviews.deleteDraft(check.ref(ref), check.id(id)))
   on('send', (ref, id, asFile) => reviews.send(check.ref(ref), check.id(id), check.yes(asFile)))
   on('resolve', (ref, thread, resolved) => reviews.resolve(check.ref(ref), check.id(thread), check.yes(resolved)))
+  on('mark', (ref, head, path, viewed) => reviews.mark(check.ref(ref), check.id(head), check.text(path), check.yes(viewed)))
   tell('saveProgress', (ref, progress) => reviews.saveProgress(check.ref(ref), check.progress(progress)))
   tell('openLink', (url) => void shell.openExternal(check.website(url)))
 }

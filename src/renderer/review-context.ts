@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { ReadingOrder } from '../shared/reading-order'
 import type { Draft, Problem, Snapshot, Thread } from '../shared/types'
 import type { TextContext } from './render'
 
@@ -7,6 +8,8 @@ export type NewDraft = Pick<Draft, 'kind'> & Partial<Omit<Draft, 'id' | 'text' |
 /** What every part of the review can use. */
 export type ReviewActions = {
   snapshot: Snapshot
+  /** The files in the order to read them. `reasonsFor(order, path, lines)` gives what a view of a file shows. */
+  order: ReadingOrder
   drafts: Draft[]
   /** The words as they are now. They change with every key, so they are not in `drafts`. */
   words(id: string): string
