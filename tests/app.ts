@@ -15,6 +15,11 @@ const samples = new Set<Fake>()
 const servers = new Map<Fake | undefined, FakeOAuth>()
 /** The main process uses Node's fetch, which ignores `--host-resolver-rules`. Only this address keeps a test away from the real gitlab.com. */
 const loopback = /^http:\/\/127\.0\.0\.1:\d+$/
+/**
+ * The updater uses Chromium's fetch in its own session, which passes neither the guard in `no-dialog.cjs` nor the filter of the window.
+ * The resolver rules let it reach only 127.0.0.1, and every test checks the addresses it asked for.
+ */
+const updateAddress = /^http:\/\/127\.0\.0\.1:\d+\//
 /** The tests can run on a packaged app (`CAIRN_MAC_INSPECT=1 npm run mac`) instead of on `electron .`. */
 const packaged = process.env.CAIRN_APP
 const appRoot = () => (packaged ? join(dirname(realpathSync(packaged)), '../Resources/app') : realpathSync('.'))
@@ -116,7 +121,7 @@ export async function start(folder: string, fake: Fake | undefined, env: Record<
   const keychain: Record<string, string> = process.platform === 'darwin' ? { CAIRN_KEYCHAIN: testKeychain(env.CAIRN_KEYCHAIN ?? `${folder}.keychain-db`)! } : {}
   const app = await _electron.launch({
     executablePath: packaged,
-    args: ['-r', join(import.meta.dirname, 'no-dialog.cjs'), ...(packaged ? [] : ['.']), '--host-resolver-rules=MAP * ~NOTFOUND', '--use-mock-keychain'],
+    args: ['-r', join(import.meta.dirname, 'no-dialog.cjs'), ...(packaged ? [] : ['.']), '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--use-mock-keychain'],
     env: {
       // The size of a big Mac screen. The screen of a CI Mac is smaller and would give the narrow layout.
       CAIRN_WIDTH: '1440', CAIRN_HEIGHT: '1000',
@@ -160,7 +165,11 @@ export const outside = (app: ElectronApplication) => app.evaluate(() => (globalT
 async function checkNetwork(app: ElectronApplication) {
   expect(await outside(app)).toEqual([])
   expect(await app.evaluate(() => (globalThis as any).blocked)).toEqual([])
+  expect((await updateRequests(app)).filter((url) => !updateAddress.test(url))).toEqual([])
 }
+
+/** Every address the updater asked for. */
+export const updateRequests = (app: ElectronApplication) => app.evaluate(() => ((globalThis as any).__updateRequests ?? []) as string[])
 
 /** Check the first window too, before a test closes it to restart. */
 export async function close(app: ElectronApplication) {

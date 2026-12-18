@@ -9,6 +9,11 @@ process.on('unhandledRejection', stop)
 // Without a keychain of the test, the login would go to the login keychain of the person who runs the tests.
 if (process.platform === 'darwin' && !process.env.CAIRN_KEYCHAIN) stop('a test without CAIRN_KEYCHAIN')
 dialog.showErrorBox = (title, content) => stop(`${title}\n${content}`)
+// cairn never asks anything in a dialog, never notifies and never bounces the Dock, also not about an update.
+for (const name of ['showMessageBox', 'showMessageBoxSync', 'showOpenDialog', 'showOpenDialogSync', 'showSaveDialog', 'showSaveDialogSync']) dialog[name] = () => stop(`unexpected dialog: ${name}`)
+const { app, Notification } = require('electron')
+Notification.prototype.show = () => stop('unexpected notification')
+if (app.dock) app.dock.bounce = () => stop('unexpected bounce of the Dock icon')
 
 // Never use the desktop clipboard or launch a browser from a test.
 const { clipboard, shell } = require('electron')
