@@ -38,4 +38,4 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 ## 5. Check in the running app
 
 - [ ] 5.1 Go from Cmd+K to a word in another file and through its matches, with only the keyboard. Verify with screenshots that the window and the Cmd+F bar cover no button and the current match stands out.
-- [ ] 5.2 Search with VoiceOver. Verify that the number of results and the group of the chosen result are read, and that typing is not interrupted.
+- [x] ~~5.2 Search with VoiceOver. Verify that the number of results and the group of the chosen result are read, and that typing is not interrupted.~~ Dropped by the owner on 18-12: no VoiceOver check. Task 2.3 tests the status text and `aria-activedescendant`.
