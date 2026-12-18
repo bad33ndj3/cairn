@@ -116,6 +116,11 @@ export function findFromLine(words: string) {
   // A page that cannot show the line says why. The bar opens anyway.
   waitTimer = window.setTimeout(lineShown, 3000)
 }
+/** The review closed before its line was shown. */
+export function forgetLine() {
+  waiting = undefined
+  clearTimeout(waitTimer)
+}
 /** A page calls this when the line of a target has the focus. */
 export function lineShown() {
   const words = waiting

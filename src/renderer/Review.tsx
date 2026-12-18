@@ -13,7 +13,7 @@ import { Conversation } from './Conversation'
 import { Count, FileTree, Tick } from './FileTree'
 import { Finish } from './Finish'
 import { MarkdownFile } from './MarkdownFile'
-import { findFromLine } from './page-search'
+import { findFromLine, forgetLine } from './page-search'
 import { createFind } from './paths'
 import { LevelLabel, OrderCard, OrderProblems, OutdatedOrder } from './ReadingOrder'
 import { ReviewContext, when, type Editing, type ReviewActions, type Target } from './review-context'
@@ -512,6 +512,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     addEventListener('keydown', listen)
     return () => removeEventListener('keydown', listen)
   }, [])
+  useEffect(() => forgetLine, [])
   useOffer({
     actions: {
       'viewed-next': !!listed && viewedAndNext,
