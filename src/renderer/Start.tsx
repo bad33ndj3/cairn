@@ -145,7 +145,8 @@ export function Help({ problem, again, onLogin }: { problem: Problem; again(): v
       ) : (
         <p>{message}</p>
       )}
-      {kind !== 'bad-link' && kind !== 'sign-in' && <button className="btn" onClick={again}>Try again</button>}
+      {/* Trying again changes nothing for a wrong link or another server. */}
+      {!['bad-link', 'other-server', 'sign-in'].includes(kind) && <button className="btn" onClick={again}>Try again</button>}
     </div>
   )
 }
