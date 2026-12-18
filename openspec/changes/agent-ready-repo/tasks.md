@@ -15,6 +15,7 @@
 ## 3. Pull requests
 
 Decision 18-12 (later that day): the repo is public, so GitHub runs `Quick` on every pull request and `Full (macOS)` on ready ones. Both are required for a merge into main.
+The live checks: pull request #19 for 3.1 and 3.2, and pull request #18 (never merged) for 3.3.
 
 - [ ] 3.1 On GitHub verify a pull request runs quick checks and a second push cancels the old run.
 - [ ] 3.2 On GitHub verify ready-for-review and subsequent commits run the full macOS check for that revision, including hidden windows and offline restarts.
