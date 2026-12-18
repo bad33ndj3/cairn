@@ -1,6 +1,6 @@
 import { expect, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, readdirSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { releasePage } from '../src/shared/updates'
 import { close, newFolder, picture, start, test, updateRequests } from './app'
@@ -128,6 +128,8 @@ test.describe('Look for a new version quietly', () => {
 test.describe('Install only an intact release', () => {
   const failsToInstall = async (page: Page, app: ElectronApplication, at: string, target: string) => {
     await checkForUpdates(app)
+    // The line may still show the last round. Wait for this check to end first.
+    await expect.poll(() => state(page)).toEqual({ state: { kind: 'failed', when: 'install' }, asked: true })
     await expect(line(page)).toContainText('cairn could not install the update.')
     await expect(line(page).getByRole('button', { name: 'Release page' })).toBeVisible()
     expect(existsSync(join(at, 'update'))).toBe(false)
@@ -288,5 +290,21 @@ test.describe('Own updater replaces the app when cairn quits', () => {
     expect(existsSync(join(at, 'update'))).toBe(false)
     await checkForUpdates(app)
     await expect(line(page)).toContainText(readyText)
+  })
+
+  test('Swap fails after the old app moved: the script puts the old app back', async () => {
+    const feed = await newFeed()
+    const at = newFolder()
+    const target = installed(at)
+    feed.publish(higher)
+    const { page } = await launch(at, { feed, target, first: 0 })
+    await expect(line(page)).toContainText(readyText)
+    // The new app is gone: the old one moves aside, the second step fails, and the old one must come back.
+    rmSync(join(at, 'update', higher, 'cairn.app'), { recursive: true })
+    await line(page).getByRole('button', { name: 'Restart now' }).click()
+    await expect.poll(() => swapResult(at), { timeout: 30_000 }).toBe('failed')
+    expect(versionOf(target)).toBe(running)
+    expect(readdirSync(join(target, '..'))).toEqual(['cairn.app'])
+    expect(openCommand(at)).toBe(`/usr/bin/open ${target}`)
   })
 })
