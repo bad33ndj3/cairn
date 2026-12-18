@@ -31,7 +31,12 @@ cpSync(electronApp, app, { recursive: true, verbatimSymlinks: true })
 const files = join(contents, 'Resources/app')
 mkdirSync(files, { recursive: true })
 cpSync('dist', join(files, 'dist'), { recursive: true })
-writeFileSync(join(files, 'package.json'), JSON.stringify({ name, version, type: 'module', main: 'dist/main/main.js' }, null, 2) + '\n')
+// Only a release build gets the address of its feed. A build without it never looks for updates.
+const updateFeed = process.env.CAIRN_UPDATE_FEED
+if (updateFeed !== undefined && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/latest\/download\/cairn-darwin-arm64\.json$/.test(updateFeed)) {
+  throw new Error('CAIRN_UPDATE_FEED must be https://github.com/<owner>/<repo>/releases/latest/download/cairn-darwin-arm64.json')
+}
+writeFileSync(join(files, 'package.json'), JSON.stringify({ name, version, type: 'module', main: 'dist/main/main.js', ...(updateFeed ? { updateFeed } : {}) }, null, 2) + '\n')
 rmSync(join(contents, 'Resources/default_app.asar'))
 
 // The icon: draw the logo, make every size, and join them into one .icns file. At 16 pixels the simple drawing is clearer.

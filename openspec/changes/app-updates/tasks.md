@@ -37,8 +37,9 @@ The riskiest part comes first. If 1.1 or 1.2 shows a question from macOS, stop a
 - [x] 3.1 Add the rules in `src/shared/updates.ts`: compare versions, read the feed, check that the zip belongs to the same releases, the text of the quiet line, and when to check.
   - Verify: tests beside it cover one minute after start, every six hours, a manual check, offline, a lower version, a broken feed and a zip from elsewhere.
   - Proof: `src/shared/updates.test.ts`, 10 tests.
-- [ ] 3.2 Let `scripts/mac-app.mjs` write `updateFeed` into the `package.json` inside the app, only when `CAIRN_UPDATE_FEED` is set. Add `scripts/release-feed.mjs`: zip the app with `ditto -c -k --keepParent` and write the feed.
+- [x] 3.2 Let `scripts/mac-app.mjs` write `updateFeed` into the `package.json` inside the app, only when `CAIRN_UPDATE_FEED` is set. Add `scripts/release-feed.mjs`: zip the app with `ditto -c -k --keepParent` and write the feed.
   - Verify: a test beside the script checks the feed against design decision 4, and that the zip unpacks with `ditto -x -k` into an app that passes `codesign --verify --deep --strict`.
+  - Proof: `src/main/release-feed.test.ts` (the test folder of vitest), 2 tests on a tiny invented app. The real `npm run mac` build with `CAIRN_UPDATE_FEED` gave a feed of 124944739 bytes, and its zip unpacked into an app that passed the strict check. Without the variable the `package.json` has no `updateFeed`.
 - [ ] 3.3 Add `src/main/updates.ts`: check, download with `net.fetch` in its own session, check size and SHA-256, unpack, check the signature, identifier and version. Only with `updateFeed`, and only from `/Applications`. Tests may give a feed and a target only on `127.0.0.1` with `CAIRN_USER_DATA`.
   - Verify: `npm run types` passes, and window tests cover "Newer version exists", "Already the newest", "Feed missing or broken", "Wrong checksum", "Damaged or other app", "Not in Applications" and "Build from a checkout".
 - [ ] 3.4 Swap the app when cairn quits, and open it again after "Restart now", with a detached script that puts the old app back on a failure.
