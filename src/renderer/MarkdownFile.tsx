@@ -446,6 +446,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     // The cards can be longer than the text. Then the text can move while the page keeps its height.
     observer.observe(root.querySelector('.rows')!)
     observer.observe(scroller.current!)
+    watchSizes()
     performance.mark('cairn-page')
     return () => {
       observer.disconnect()
@@ -455,9 +456,14 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
   // A new comment can move the text in a narrow window. Put it back before the user sees it.
   useLayoutEffect(() => keeper.current?.correct(), [notes, above, lost, why])
   // A card can grow while the page keeps its height, such as a field the user types in.
+  // What stands above the text can grow too, such as what happened to a thread there, which arrives later.
   const watched = useRef(new WeakSet<Element>())
+  function watchSizes() {
+    if (!sizes.current) return
+    for (const el of [...doc.current!.querySelectorAll('.row > .notes'), ...scroller.current!.children]) if (!watched.current.has(el)) watched.current.add(el), sizes.current.observe(el)
+  }
   useLayoutEffect(() => {
-    for (const el of doc.current!.querySelectorAll('.row > .notes')) if (!watched.current.has(el)) watched.current.add(el), sizes.current?.observe(el)
+    watchSizes()
     drawLines()
   })
   // Another element took the place of the active one, or there is none yet.

@@ -363,7 +363,12 @@ test.describe('what happened to your question', () => {
     await expect(what.locator('pre').first()).toHaveText('Then it is dead.')
     await what.getByRole('button').first().click()
     await page.waitForTimeout(500)
-    await expect(page.locator('.block', { hasText: 'The end.' }).last()).toBeInViewport()
+    const end = page.locator('.block', { hasText: 'The end.' }).last()
+    await expect(end).toBeInViewport()
+    // What happened to the thread above the text can arrive later. The text stays where it is.
+    const before = await y(page, end)
+    await page.locator('.above .thread').evaluate((e) => e.append(Object.assign(document.createElement('div'), { style: 'height: 200px' })))
+    await expect.poll(() => y(page, end)).toBeCloseTo(before, 0)
   })
   test('Lines did not change: cairn says it, and shows the answer', async () => {
     const fake = asked({ new_line: 60 })
