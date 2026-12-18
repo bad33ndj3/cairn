@@ -135,6 +135,10 @@ export async function start(folder: string, fake: Fake | undefined, env: Record<
       await test.step('Sign in with cairn on the fake GitLab', async () => {
         await signIn(run)
         await expect(run.page.getByText('Signed in to gitlab.com')).toBeVisible()
+        // Show the start screen as after a restart with a stored login: the focus is in the link field, not on a gone button.
+        await run.page.reload()
+        await expect(run.page.getByText('Signed in to gitlab.com')).toBeVisible()
+        await expect(run.page.getByLabel('Link to a merge request')).toBeFocused()
       })
     }
     // A small screen, like the one on a CI Mac, must not make the window narrower than the test asks.
