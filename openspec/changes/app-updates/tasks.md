@@ -13,20 +13,24 @@ The riskiest part comes first. If 1.1 or 1.2 shows a question from macOS, stop a
   - Proof: both swaps ended with 0 for every `mv`, version 3 ran after two seconds, only `com.apple.provenance` and no quarantine, no App Management request in the TCC log, and no dialog. The test app is removed.
 - [x] 1.2 Create a temporary keychain and delete it afterwards. Add an item with `security -i`, the command on standard input. Then let two ad hoc builds that differ read it with `security find-generic-password -w`, each starting `security` itself.
   - Verify: both builds read the key, no call waits for a dialog, `ps` never shows the key, and `security list-keychains` is the same before and after.
-  - Proof: both builds read the key at once, `ps` showed only `/usr/bin/security -i`, a failing command ends with 44, and the search list did not change.
+  - Proof: both builds read the key at once, `ps` showed only `/usr/bin/security -i`, a failing read ends with 44 but a failing add can end with 0 (so cairn reads back), and the search list did not change.
 - [x] 1.3 Write the results of 1.1 and 1.2 in `design.md`, decisions 3 and 5, and remove "Not verified yet" where it is proved.
   - Verify: `openspec validate --all --strict` passes. If a dialog appeared, stop and ask the owner.
 
 ## 2. The login key in the keychain
 
-- [ ] 2.1 Add `src/main/keychain.ts`: store and read one key with `/usr/bin/security`, with the key on standard input, and an optional keychain path for tests.
+- [x] 2.1 Add `src/main/keychain.ts`: store and read one key with `/usr/bin/security`, with the key on standard input, and an optional keychain path for tests.
   - Verify: tests beside it on macOS, on a temporary keychain only, cover write, read back, update and a missing item. `npm run test:rules` passes.
-- [ ] 2.2 Let `src/main/vault.ts` encrypt the login file with that key on macOS, and move an old `safeStorage` login once. Other systems keep `safeStorage`.
+  - Proof: `src/main/keychain.test.ts`, three tests on a temporary keychain with the real tool, which make no dialog.
+- [x] 2.2 Let `src/main/vault.ts` encrypt the login file with that key on macOS, and move an old `safeStorage` login once. Other systems keep `safeStorage`.
   - Verify: tests beside it cover "Keychain through security", "Migration from safeStorage", "Old login cannot be read" and "Keychain not available".
-- [ ] 2.3 Give the window tests a temporary keychain per data folder through `CAIRN_KEYCHAIN`, which main accepts only together with `CAIRN_USER_DATA`. A test run without it on macOS stops.
-  - Verify: `tests/login.spec.ts` passes with a test for "Migration from safeStorage" and one for "Keychain not available", and no test touches the login keychain.
-- [ ] 2.4 Check in the running app: sign in, restart, and see the review list.
+  - Proof: seven tests with a fake keychain in `src/main/keychain.test.ts`. The README says where the key is and who can read it.
+- [x] 2.3 Give the window tests a temporary keychain per data folder through `CAIRN_KEYCHAIN`, which main accepts only together with `CAIRN_USER_DATA`. A test run without it on macOS stops.
+  - Verify: `tests/login.spec.ts` passes with tests for "Migration from safeStorage" and "Old login cannot be read", and no test touches the login keychain. On macOS "Keychain not available" stays in `src/main/keychain.test.ts`, because a missing keychain makes macOS show a dialog (design decision 5).
+  - Proof: `tests/login.spec.ts` passes, 5 tests and 1 skipped on macOS. `tests/no-dialog.cjs` stops a test without `CAIRN_KEYCHAIN`, and the keychain search list was the same before and after the run.
+- [x] 2.4 Check in the running app: sign in, restart, and see the review list.
   - Verify: the window test shows "Signed in to gitlab.com" after the restart, with a screenshot, and the data folder holds no token.
+  - Proof: "sign in from the start screen, restart, and sign out" and "the old login moves to the keychain once" pass, with `moved-login.png` in the evidence folder; the token check reads every file of the data folder.
 
 ## 3. The updater
 

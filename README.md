@@ -48,7 +48,7 @@ rm -rf /Applications/cairn.app && ditto out/cairn.app /Applications/cairn.app &&
 Then drag it from the Dock to keep it there. Run both commands again after you change cairn.
 
 - The app uses the same data as `npm start`: your stored reviews and pending comments stay. Do not run both at the same time. A second start only brings the open window forward.
-- The login is encrypted with a key in your keychain. macOS may ask once if the app may use it, and may ask again after each new build. If the login cannot be read, cairn asks you to sign in again. Your reviews and pending comments stay.
+- The login is encrypted with a key in your login keychain. macOS's own `security` tool keeps that key, so a new build reads it without a question. Any program that you run can read it too, as with GitHub CLI. A login from an older cairn moves there once by itself. If the login cannot be read, cairn asks you to sign in again. Your reviews and pending comments stay.
 - The app has no certificate, only a local signature. It is for your own Mac.
 - Finder gives an app a short `PATH`. That does not matter: cairn needs no other program to talk to GitLab.
 - `npm run test:mac` builds the app and tests it. The other tests do not need it.

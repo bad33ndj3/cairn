@@ -147,10 +147,12 @@ Reading the old file may make macOS ask once about the old keychain item, becaus
 
 **Proved on 18 December** (task 1.2), in a temporary keychain that was deleted afterwards:
 
-- `security -i` took the `add-generic-password -U … -w <key>` command on standard input from a pipe, printed nothing, and ended with 0. While it waited, `ps` showed only `/usr/bin/security -i`. A failing command in this mode ends with 44, the same as without `-i`, so cairn can tell a failure.
+- `security -i` took the `add-generic-password -U … -w <key>` command on standard input from a pipe, printed nothing, and ended with 0. While it waited, `ps` showed only `/usr/bin/security -i`. A failing `find-generic-password` in this mode ends with 44. But an `add-generic-password` into a keychain that does not exist ended with 0 and printed nothing. So cairn reads the key back after every write, and only a key that comes back counts.
 - Two ad hoc builds with different checksums (`CDHash` `861bb18…` and `04fb938…`) each started `security find-generic-password -w` themselves. Both read the key at once, with no dialog. One build updated the key through `security -i`, and the other read the new key.
 - The item's access list names only `/usr/bin/security`, with the requirement `identifier "com.apple.security" and anchor apple`.
 - `create-keychain` did not change the keychain search list of the user, and the list was the same afterwards.
+
+Found while building (task 2.3): when the keychain that `security` must write to does not exist, and the home folder has no keychains either, macOS shows its own dialog to reset the keychains. A window test hit this once; nobody answered it, and the test stopped its own `security` process. So tests only use temporary keychains that exist, and "Keychain not available" is tested with a fake keychain in `src/main/keychain.test.ts`. A real user without a login keychain would see the same dialog of macOS, as with any app.
 
 Not covered: the owner's login keychain. That stays an owner task.
 
