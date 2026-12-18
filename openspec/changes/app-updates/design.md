@@ -202,6 +202,9 @@ install   at quit: a detached /bin/sh script waits for cairn's PID to end,
 - The requests carry no token or cookie. They go to `github.com` and the host it redirects to.
 - The release workflow writes the feed address into the app. So `npm start`, `npm run mac` and `CAIRN_CHECK` builds never make a request for updates. The rules for versions, the feed, the state and the timing are pure functions in `src/shared`, with tests beside them.
 - Tests may give a feed and a target app only on `http://127.0.0.1`, and only together with `CAIRN_USER_DATA`, the same rule as the test sign-in server. Without that, the target is always the running app in `/Applications`.
+  - `CAIRN_TEST_FEED` is the feed on `127.0.0.1`. `CAIRN_TEST_TARGET` is a `cairn.app` in the temporary folder. `CAIRN_TEST_FIRST_CHECK` shortens the first minute, so a test sees the check in the background.
+  - With a test target, the swap script writes what happened and the open command into the data folder, and never runs `open`.
+  - The updater's session uses Chromium's network, so the tests let Chromium reach only `127.0.0.1` (`--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`). Every test checks the addresses the updater asked for.
 
 ### 9. The release workflow
 
