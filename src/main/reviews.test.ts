@@ -741,7 +741,7 @@ describe('a review', () => {
   test('GitLab does not let the user approve: that is not an expired login', async () => {
     const { fake, reviews } = await opened([])
     faults(fake, [{ method: 'POST', match: '/approve', times: 1, act: 401 }])
-    expect(await reviews.finish(ref, sha('head'), 'approve', [], false)).toMatchObject({ problem: { kind: 'not-allowed' } })
+    expect(await reviews.finish(ref, sha('head'), 'approve', [], false)).toMatchObject({ problem: { kind: 'not-allowed', message: 'GitLab does not let you approve this merge request.' } })
   })
   test('on GitLab Free the author can approve, and Request changes does not block', async () => {
     const fake = createFake(files)

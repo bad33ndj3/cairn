@@ -319,7 +319,10 @@ export function createGitLab(sendNow: SendRequest) {
     /** Approves one commit. GitLab refuses it when there is a newer one. */
     async approve(s: Snapshot, sha: string): Promise<void> {
       if (!isCommit(sha)) fail('other', 'cairn does not know this version.')
-      await write(s, 'POST', 'approve', { sha })
+      await write(s, 'POST', 'approve', { sha }).catch((error) => {
+        if (error instanceof ProblemError && error.problem.kind === 'not-allowed') fail('not-allowed', 'GitLab does not let you approve this merge request.')
+        throw error
+      })
     },
     takeBack: (s: Snapshot): Promise<void> => write(s, 'POST', 'unapprove').catch(nothing),
     reply: (s: Snapshot, threadId: string, body: string) => write(s, 'POST', `discussions/${encodeURIComponent(threadId)}/notes`, { body }),
