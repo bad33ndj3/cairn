@@ -79,6 +79,8 @@ export async function start(folder: string, fake: Fake | undefined, env: Record<
         throw new Error('Wrong window or stale build. Stop this test and repeat npm run test:app.', { cause: error })
       })
     })
+    // A small screen, like the one on a CI Mac, must not make the window narrower than the test asks.
+    if (env.CAIRN_WIDTH) expect(await run.page.evaluate(() => innerWidth), 'window width').toBe(Number(env.CAIRN_WIDTH))
     await picture(run.page, `before-${runs.length - 1}`)
     return run
   } catch (error) {

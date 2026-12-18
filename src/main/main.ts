@@ -143,9 +143,11 @@ let window: BrowserWindow | undefined
 
 function createWindow() {
   const area = screen.getPrimaryDisplay().workAreaSize
+  const width = Number(env.CAIRN_WIDTH ?? Math.min(1440, area.width))
+  const height = Number(env.CAIRN_HEIGHT ?? Math.min(1000, area.height))
   window = new BrowserWindow({
-    width: Number(env.CAIRN_WIDTH ?? Math.min(1440, area.width)),
-    height: Number(env.CAIRN_HEIGHT ?? Math.min(1000, area.height)),
+    width,
+    height,
     minWidth: 600,
     minHeight: 400,
     show: false,
@@ -161,6 +163,8 @@ function createWindow() {
       backgroundThrottling: !quiet,
     },
   })
+  // macOS shrinks a new window to the screen. A hidden test window keeps the size the test asks for, also on a small CI screen.
+  if (hidden) window.setSize(width, height)
   window.once('ready-to-show', () => {
     if (hidden) return
     if (quiet) window?.showInactive()
