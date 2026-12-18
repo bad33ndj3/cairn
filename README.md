@@ -2,9 +2,9 @@
 
 # cairn
 
-Created in [T3 Code](https://t3.codes).
-
 A desktop app to review a GitLab merge request. It shows Markdown files as pages and code files as a diff, also large files that GitLab hides.
+
+![cairn shows the design document of a merge request as a page, with its diagram, next to the list of changed files](assets/screenshot.png)
 
 ## Start
 
