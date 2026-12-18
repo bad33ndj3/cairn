@@ -47,7 +47,9 @@ None.
 - The tree part of task 7.1 of `read-merge-request` is done by this change. Its delta adds to the capability `reading-order` of `read-merge-request`, so `read-merge-request` must be archived first.
 - A new page in the feature map of `verify-cairn`, with its own window tests.
 
-## Open Questions
+## Decisions
 
-- With more than 50 files, `read-merge-request` also groups the reading order by folder (requirement "Large merge requests", task 7.2). Does that stay, now that the tree exists? Advice: keep the groups by level (high and medium first, skipped last), but drop the groups by folder. Then there is one place for folders, and the reading order stays one order. This changes the requirement "Large merge requests" and its scenario "Large merge request without levels". Make that change inside `read-merge-request`, before its task 7.2 starts.
-- The spec starts every merge request in the reading order until the user chooses the tree (scenario "First time"). Should a merge request without levels start in the tree instead? Its reading order is then only the files by path. Advice: no, always start in the reading order. One start is easier to learn and to test, and cairn remembers the tree for a user who chooses it once.
+The owner approved both on 18 December.
+
+- **Large merge requests keep the groups by level, not by folder.** With more than 50 files, the reading order still puts high and medium first and skipped last. It no longer groups by folder: folders live only in the tree. This changes the requirement "Large merge requests" and its scenario "Large merge request without levels" in `read-merge-request`, before its task 7.2 starts.
+- **Every merge request starts in the reading order.** One start is easier to learn and to test. cairn remembers the tree for a user who chooses it once.

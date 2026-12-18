@@ -37,4 +37,4 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 ## Workflow follow-up
 
 - Archive `read-merge-request` before this change, because this delta adds to its capability `reading-order`.
-- Decide the open questions in `proposal.md` before task 2.6, because the first one changes how a large merge request looks.
+- The decisions in `proposal.md` are made. Change "Large merge requests" in `read-merge-request` before task 2.6, because the first decision changes how a large merge request looks.
