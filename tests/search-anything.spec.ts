@@ -200,6 +200,7 @@ test.describe('Keyboard and screen reader', () => {
     await open(page)
     await page.keyboard.press('ControlOrMeta+k')
     const options = results(page).getByRole('option')
+    await expect(group(page, 'Merge requests')).toHaveCount(1)
     await expect.poll(() => options.count()).toBeGreaterThan(12)
     await expect(field(page)).toHaveAttribute('aria-activedescendant', 'sa-opt-0')
     await page.keyboard.press('ArrowDown')
@@ -298,7 +299,7 @@ test.describe('Actions', () => {
     await page.getByRole('button', { name: 'Keys', exact: true }).click()
     const panel = page.getByRole('dialog', { name: 'Keys' })
     await expect(panel).toBeVisible()
-    expect(await panel.locator('dt').allTextContents()).toEqual([
+    await expect(panel.locator('dt')).toHaveText([
       'j k', 'Shift j k', '← →', 'n', 'v', 't', 'c', 'b', 'Tab', 'o', 'Cmd f', 'Cmd k', 'Cmd Enter', 'Cmd Shift Enter', 'Esc',
       '↓ ↑', '→', '←', 'Home End', 'Enter Space',
     ])
@@ -324,7 +325,7 @@ test.describe('Merge requests', () => {
     }
     // On the start screen there are no files and no text.
     await search(page, '')
-    expect(await groupNames(page)).toEqual(['Actions', 'Merge requests'])
+    await expect.poll(() => groupNames(page)).toEqual(['Actions', 'Merge requests'])
     await field(page).fill('!12')
     await page.keyboard.press('Enter')
     await expect(window_(page)).toBeHidden()
@@ -379,8 +380,8 @@ test.describe('Files and groups', () => {
     await search(page, '')
     await expect.poll(() => groupNames(page)).toEqual(['Actions', 'Merge requests', 'Files'])
     const rail = (await page.locator('.rail .file .name').allTextContents()).map((n) => n.trim())
-    const files = await group(page, 'Files').locator('.sa-name').allTextContents()
-    expect(files).toEqual(rail)
+    expect(rail.length).toBe(8)
+    await expect(group(page, 'Files').locator('.sa-name')).toHaveText(rail)
   })
 
   test('Words in the field: all words in any order and case, and a word at the start first', async () => {
@@ -491,7 +492,7 @@ test.describe('Text results in the window', () => {
     await expect(third.locator('bdi.sa-line')).toContainText('\u202E')
     await expect(third.locator('.sa-where')).toHaveText('src/markup.ts 3')
     const left = async (n: number) => (await group(page, 'Text').nth(n).locator('.sa-where').boundingBox())!.x
-    await expect.poll(() => left(2)).toBe(await left(0))
+    await expect.poll(async () => (await left(2)) - (await left(0))).toBe(0)
     await expect(third.locator('bdi.sa-line .sa-where')).toHaveCount(0)
     await picture(page, 'markup-and-direction')
   })
@@ -613,7 +614,12 @@ test.describe('Checks in the running app, with only the keyboard', () => {
     await page.keyboard.type('courier')
     const line = group(page, 'Text').filter({ hasText: 'src/send.ts 10' })
     await expect(line).toHaveCount(1)
-    while ((await chosen(page).getAttribute('id')) !== (await line.getAttribute('id'))) await page.keyboard.press('ArrowDown')
+    // All read: the picture is the one file that is not searched.
+    await expect(progress(page)).toContainText('Searched 8 of 9 files')
+    await expect(chosen(page)).toHaveAttribute('id', 'sa-opt-0')
+    const target = await line.getAttribute('id')
+    for (let i = 0; i < Number(target!.slice('sa-opt-'.length)); i++) await page.keyboard.press('ArrowDown')
+    await expect(chosen(page)).toHaveAttribute('id', target!)
     await picture(page, 'cmd-k-courier')
     await page.keyboard.press('Enter')
     await expect(bar(page)).toHaveValue('courier')

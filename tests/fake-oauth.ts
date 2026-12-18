@@ -85,7 +85,8 @@ export async function createFakeOAuth(folder?: string) {
       fake.api.push({ path, authorization })
       if (!pair || authorization !== `Bearer ${pair.access}` || pair.ends < Date.now()) return json(401, { error: 'invalid_token' })
       if (fake.refuse === path) return json(401, { message: '401 Unauthorized' })
-      while (folder && held(folder, path)) await new Promise((done) => setTimeout(done, 50))
+      // At most 20 seconds, and not after the test removed the folder.
+      for (let n = 0; n < 400 && folder && held(folder, path); n++) await new Promise((done) => setTimeout(done, 50))
       if (fake.moveTo) {
         const to = fake.moveTo
         fake.moveTo = undefined

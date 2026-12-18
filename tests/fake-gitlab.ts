@@ -56,8 +56,12 @@ export const people = {
 const read = (folder: string): State => JSON.parse(readFileSync(join(folder, 'gitlab.json'), 'utf8'))
 /** Does this request wait? */
 export const held = (folder: string, path: string) => {
-  const { hold } = read(folder)
-  return !!hold && path.includes(hold)
+  try {
+    const { hold } = read(folder)
+    return !!hold && path.includes(hold)
+  } catch {
+    return false
+  }
 }
 const notesOf = (state: State) => state.discussions.flatMap((d) => d.notes) as any[]
 const write = (folder: string, state: State) => {
