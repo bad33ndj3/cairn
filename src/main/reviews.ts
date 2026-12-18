@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { viewOf } from '../shared/code'
 import { changesFromTexts, splitLines } from '../shared/lines'
-import { keyOf, parseLink } from '../shared/link'
+import { keyOf, notALink, parseLink } from '../shared/link'
 import { currentSpecOf, isDelta } from '../shared/openspec'
 import { isMarkdown, pathOf } from '../shared/order'
 import { bodyFor, choices, isReady, noPlace, placeRefused, reconcile, resolves, sameList, toPush, type RemoteDraft, type StoredDraft } from '../shared/pending'
@@ -466,7 +466,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
     }),
 
     async open(link: string): Promise<Review & { note?: number }> {
-      const found = parseLink(link) ?? fail('bad-link', 'This is not a link to a merge request in GitLab.')
+      const found = parseLink(link) ?? fail('bad-link', notALink)
       const { note, ...ref } = found
       // Before the stored data is used: a merge request on another server keeps its pending comments, untouched.
       onlyOurHost(ref.host)

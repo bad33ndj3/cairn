@@ -1,0 +1,300 @@
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { keyOf, linkOf, notALink, parseLink } from '../shared/link'
+import { shortName } from '../shared/order'
+import { rank } from '../shared/rank'
+import type { LineHit } from '../shared/search'
+import type { MrRef, Problem, Recent, Review, TextSearch } from '../shared/types'
+import { available, openReview } from './actions'
+import { Help } from './Start'
+
+const mac = navigator.platform.startsWith('Mac')
+
+type Group = 'Actions' | 'Merge requests' | 'Files' | 'Text'
+const groups: Group[] = ['Actions', 'Merge requests', 'Files', 'Text']
+type Option = { key: string; group: Group; name: string; body: ReactNode; run(): void }
+
+/** The element with the focus, also inside a diff. */
+function focused() {
+  let element = document.activeElement
+  while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement
+  return element instanceof HTMLElement && element !== document.body ? element : undefined
+}
+const looksLikeLink = (words: string) => /^\s*https?:\/\//i.test(words)
+const plural = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
+
+/** A line of a file, with the words marked. Its own direction, so that it changes nothing around it. */
+function Line({ hit }: { hit: LineHit }) {
+  const parts: ReactNode[] = []
+  let at = 0
+  for (const [from, to] of hit.marks) {
+    if (from > at) parts.push(hit.text.slice(at, from))
+    parts.push(<mark key={from}>{hit.text.slice(from, to)}</mark>)
+    at = to
+  }
+  parts.push(hit.text.slice(at))
+  return <bdi className="sa-line">{hit.cutBefore && '…'}{parts}{hit.cutAfter && '…'}</bdi>
+}
+
+/** Cmd+K: an action, a merge request, a file or words in all changed files. */
+export function SearchAnything({ onOpen }: { onOpen(review: Review & { note?: number }): void }) {
+  const [open, setOpen] = useState(false)
+  // The words stay for the next time.
+  const [words, setWords] = useState('')
+  const [recent, setRecent] = useState<Recent[]>([])
+  const [text, setText] = useState<{ words: string; value?: TextSearch; problem?: Problem }>()
+  const [again, setAgain] = useState(0)
+  const [chosen, setChosen] = useState<{ key: string; words: string }>()
+  const [busy, setBusy] = useState('')
+  const [problem, setProblem] = useState<{ link: string; problem: Problem }>()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const before = useRef<HTMLElement>(undefined)
+  const shown = useRef(false)
+  const reading = useRef(false)
+  const asked = useRef<MrRef>(undefined)
+
+  const show = () => {
+    if (!shown.current) {
+      before.current = focused()
+      shown.current = true
+      dialog.current!.showModal()
+      setChosen(undefined)
+      setProblem(undefined)
+      setOpen(true)
+      void window.cairn.recent().then((r) => r.ok && shown.current && setRecent(r.value))
+    }
+    field.current!.focus()
+    field.current!.select()
+  }
+  /** Back to where the user was. Also after Escape, which closes the dialog by itself. */
+  const closed = () => {
+    if (!shown.current) return
+    shown.current = false
+    if (dialog.current?.open) dialog.current.close()
+    if (asked.current) window.cairn.stopSearch(asked.current)
+    asked.current = undefined
+    reading.current = false
+    setOpen(false)
+    setText(undefined)
+    setBusy('')
+    const { current } = before
+    const back = current?.isConnected ? current : document.querySelector('diffs-container')?.shadowRoot?.querySelector<HTMLElement>('[data-line][tabindex="0"]')
+    back?.focus({ preventScroll: true })
+  }
+
+  const keys = useRef<(event: KeyboardEvent) => void>(undefined)
+  keys.current = (event) => {
+    if ((mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
+    const letter = event.key.toLowerCase()
+    if (letter === 'k') {
+      event.preventDefault()
+      event.stopPropagation()
+      show()
+    } else if (letter === 'f' && shown.current) closed() // The Cmd+F bar opens after this, for the page on the screen.
+  }
+  useEffect(() => {
+    // Before the Cmd+F bar, because it is mounted first.
+    const listen = (event: KeyboardEvent) => keys.current?.(event)
+    addEventListener('keydown', listen, true)
+    return () => removeEventListener('keydown', listen, true)
+  }, [])
+
+  const review = open ? openReview() : undefined
+  const version = review ? `${keyOf(review.ref)} ${review.head}` : ''
+  const wanted = words.trim() && !looksLikeLink(words) ? words : ''
+  useEffect(() => {
+    if (!review || !wanted) return setText(undefined)
+    let timer: ReturnType<typeof setTimeout>
+    let gone = false
+    const ask = async () => {
+      asked.current = review.ref
+      const answer = await window.cairn.searchText(review.ref, review.head, wanted)
+      if (gone) return
+      if (!answer.ok) return setText({ words: wanted, problem: answer.problem })
+      reading.current = answer.value.reading
+      setText({ words: wanted, value: answer.value })
+      if (answer.value.reading) timer = setTimeout(ask, 300)
+    }
+    // While files are read, the next key often comes before the answer.
+    timer = setTimeout(ask, reading.current ? 100 : 0)
+    return () => {
+      gone = true
+      clearTimeout(timer)
+    }
+  }, [version, wanted, again])
+
+  const openMr = async (link: string) => {
+    if (busy) return
+    setBusy(link)
+    setProblem(undefined)
+    const answer = await window.cairn.open(link)
+    if (!shown.current) return
+    setBusy('')
+    if (!answer.ok) return setProblem({ link, problem: answer.problem })
+    closed()
+    onOpen(answer.value)
+  }
+  const after = (run: () => void) => () => {
+    closed()
+    run()
+  }
+
+  const options: Option[] = []
+  let message = ''
+  if (open) {
+    for (const action of rank(available(), words, (a) => a.name)) {
+      options.push({
+        key: `action:${action.id}`,
+        group: 'Actions',
+        name: action.name,
+        body: <><span className="sa-name">{action.name}</span>{action.keys.length > 0 && <span className="sa-keys">{action.keys.map((k) => <kbd key={k}>{k}</kbd>)}</span>}</>,
+        run: after(action.run),
+      })
+    }
+    if (looksLikeLink(words)) {
+      if (parseLink(words)) options.push({ key: 'mr:link', group: 'Merge requests', name: 'Open this merge request', body: <span className="sa-name">{busy === words ? 'Opening' : 'Open this merge request'}</span>, run: () => void openMr(words) })
+      else message = notALink
+    } else {
+      for (const r of rank(recent, words, (r) => `${r.title} !${r.ref.iid} ${r.ref.host}/${r.ref.project}`)) {
+        const link = linkOf(r.ref)
+        options.push({
+          key: `mr:${keyOf(r.ref)}`,
+          group: 'Merge requests',
+          name: `${r.title} !${r.ref.iid}`,
+          body: <><span className="sa-name"><bdi>{r.title}</bdi> <span className="muted">!{r.ref.iid}</span></span><span className="sa-more muted"><bdi>{busy === link ? 'Opening' : `${r.ref.host}/${r.ref.project}`}</bdi></span></>,
+          run: () => void openMr(link),
+        })
+      }
+    }
+    if (review) {
+      for (const file of rank(review.files, words, (f) => f.path)) {
+        const { name, folder } = shortName(file.path)
+        options.push({
+          key: `file:${file.path}`,
+          group: 'Files',
+          name: file.path,
+          body: <><span className="sa-name"><bdi>{name}</bdi></span><span className="sa-more muted"><bdi>{folder}</bdi>{file.deleted && <> · Deleted</>}{file.viewed && <> · Viewed</>}</span></>,
+          run: after(() => review.openFile(file.path)),
+        })
+      }
+      const value = text?.words === wanted ? text.value : undefined
+      for (const hit of value?.lines ?? []) {
+        options.push({
+          key: `line:${hit.path}:${hit.line}`,
+          group: 'Text',
+          name: `${hit.path} line ${hit.line}`,
+          body: <><span className="sa-where muted"><bdi>{hit.path}</bdi> {hit.line}{hit.deleted && ' · Deleted'}</span><Line hit={hit} /></>,
+          run: after(() => review.openLine(hit.path, hit.line, !!hit.deleted, wanted)),
+        })
+      }
+    }
+  }
+  const index = Math.max(0, options.findIndex((o) => chosen?.words === words && o.key === chosen.key))
+  const now = options[index]
+  // The chosen result stays chosen when more results arrive, and the first one after a key.
+  useLayoutEffect(() => {
+    if (now && (chosen?.key !== now.key || chosen.words !== words)) setChosen({ key: now.key, words })
+    document.getElementById(`sa-opt-${index}`)?.scrollIntoView({ block: 'nearest' })
+  })
+
+  const press = (event: ReactKeyboardEvent) => {
+    // The keys of the page behind stay there.
+    event.stopPropagation()
+    if (event.nativeEvent.isComposing) return
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    if (step && options.length) setChosen({ key: options[Math.min(options.length - 1, Math.max(0, index + step))].key, words })
+    else if (event.key === 'Enter' && now) now.run()
+    else if (event.key === 'Escape') closed()
+    else return
+    event.preventDefault()
+  }
+
+  const value = text?.words === wanted ? text.value : undefined
+  const lines = value?.lines.length ?? 0
+  const progress = value && [
+    value.searched < value.files ? `Searched ${value.searched} of ${plural(value.files, 'file')}` : value.total ? '' : 'No matches',
+    value.total > lines ? `Showing ${lines} of ${value.total} lines` : '',
+  ].filter(Boolean).join('. ')
+  const said = !open ? '' : busy ? 'Opening' : `${plural(options.length, 'result')}.${now ? ` ${now.name}, ${now.group}.` : ''}`
+  let at = 0
+  return (
+    <dialog
+      ref={dialog}
+      className="search-anything"
+      aria-label="Search anything"
+      // The event comes later, maybe after the window opened again.
+      onClose={() => !dialog.current?.open && closed()}
+      onClick={(event) => event.target === dialog.current && closed()}
+    >
+      <div className="sa-box" onKeyDown={press}>
+        <input
+          ref={field}
+          type="text"
+          role="combobox"
+          aria-label="Search anything"
+          aria-expanded={options.length > 0}
+          aria-controls="sa-results"
+          aria-autocomplete="list"
+          aria-activedescendant={now ? `sa-opt-${index}` : undefined}
+          placeholder="Search for an action, a merge request, a file or words in all changed files"
+          spellCheck={false}
+          value={words}
+          onChange={(event) => setWords(event.target.value)}
+        />
+        <p className="unseen" role="status">{said}</p>
+        {message && <p className="sa-message" role="alert">{message}</p>}
+        {problem && <Help problem={problem.problem} again={() => void openMr(problem.link)} />}
+        <div id="sa-results" className="sa-results" role="listbox" aria-label="Results">
+          {groups.map((group) => {
+            const own = options.filter((o) => o.group === group)
+            if (!own.length) return
+            return (
+              <div key={group} role="group" aria-labelledby={`sa-group-${group.replace(' ', '-')}`}>
+                <div role="presentation" id={`sa-group-${group.replace(' ', '-')}`} className="sa-group">{group}</div>
+                {own.map((o) => {
+                  const i = at++
+                  return (
+                    <div
+                      key={o.key}
+                      id={`sa-opt-${i}`}
+                      role="option"
+                      aria-selected={i === index}
+                      className="sa-option"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={o.run}
+                    >
+                      {o.body}
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          })}
+        </div>
+        {review && wanted && (text?.problem || value) && (
+          <div className="sa-progress" aria-label="Text in all files">
+            {text?.problem?.kind === 'sign-in' || value?.problem ? (
+              <Help problem={(value?.problem ?? text!.problem)!} again={() => setAgain((n) => n + 1)} onLogin={() => setAgain((n) => n + 1)} />
+            ) : text?.problem ? (
+              <p className="sa-message">{text.problem.message}</p>
+            ) : (
+              value && (
+                <>
+                  {progress && <p className={progress === 'No matches' ? 'sa-none' : undefined}>{progress}</p>}
+                  {value.offline > 0 && <p>{plural(value.offline, 'file')} cannot be read without a connection. cairn searches {value.offline === 1 ? 'it' : 'them'} when the connection is back.</p>}
+                  {value.skipped.length > 0 && (
+                    <details>
+                      <summary>{plural(value.skipped.length, 'file')} not searched</summary>
+                      <ul>{value.skipped.map((s) => <li key={s.path}><bdi>{s.path}</bdi>: {s.reason}</li>)}</ul>
+                    </details>
+                  )}
+                  {review.incomplete && <p>GitLab does not list every changed file, so cairn cannot search them all.</p>}
+                </>
+              )
+            )}
+          </div>
+        )}
+      </div>
+    </dialog>
+  )
+}

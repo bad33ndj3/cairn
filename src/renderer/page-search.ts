@@ -103,6 +103,28 @@ function piecesOf(parts: Element[]): Piece[] {
 }
 export const unitOf = (drawn: Drawn): Unit => ({ key: drawn.key, text: drawn.opener ? held.get(drawn.opener)!() : piecesOf(drawn.parts) })
 
+/** The Cmd+F bar, while it is there. `focus`: the first match from the line with the focus. */
+let bar: { open(words?: string, at?: 'focus'): void } | undefined
+export const setFindBar = (now: typeof bar) => void (bar = now)
+export const findOnPage = () => bar?.open()
+let waiting: string | undefined
+let waitTimer = 0
+/** After the page shows the line of a target, the bar opens with these words, and goes on from that line. */
+export function findFromLine(words: string) {
+  waiting = words
+  clearTimeout(waitTimer)
+  // A page that cannot show the line says why. The bar opens anyway.
+  waitTimer = window.setTimeout(lineShown, 3000)
+}
+/** A page calls this when the line of a target has the focus. */
+export function lineShown() {
+  const words = waiting
+  if (words === undefined) return
+  waiting = undefined
+  clearTimeout(waitTimer)
+  bar?.open(words, 'focus')
+}
+
 /** Why the text of this page is not searched. */
 const missing = () => document.querySelector<HTMLElement>('[data-not-searched]')?.dataset.notSearched
 
@@ -147,9 +169,10 @@ export class PageSearch {
     })
   }
 
-  type(words: string) {
+  type(words: string, at?: 'focus') {
     this.find = matcher(words)
     this.read()
+    if (at) this.from = this.focused() ?? this.from
     if (this.find && this.total) this.go(firstFrom(this.units, this.find, this.from && this.seen(this.from.key) ? this.from : this.top()))
     else this.at = undefined
     this.waiting = !this.total && !!missing()
@@ -239,6 +262,14 @@ export class PageSearch {
     return !!box?.height && box.bottom > top + 4 && box.top < bottom - 4
   }
   private seen = (key: string) => this.drawn().some((u) => u.key === key && u.parts.some((p) => this.inArea(p)))
+  /** The unit with the focus, such as the line that a target opened. */
+  private focused() {
+    let element = document.activeElement
+    while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement
+    if (!element || element === document.body) return
+    const unit = this.drawn().find((u) => u.parts.some((p) => p === element || p.contains(element) || element.contains(p)))
+    return unit && { key: unit.key, start: 0 }
+  }
   /** The first unit on the screen, where the user reads. */
   private top() {
     const unit = this.drawn().find((u) => u.parts.some((p) => this.inArea(p)))
