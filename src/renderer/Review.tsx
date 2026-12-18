@@ -554,6 +554,8 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
           <p className="about">
             <span className={`status ${snapshot.state}`}>{snapshot.draft && snapshot.state === 'opened' ? 'Draft' : (statusNames[snapshot.state] ?? snapshot.state)}</span>
             <span><strong>{snapshot.author.name}</strong> wants to merge <code>{snapshot.sourceBranch}</code> into <code>{snapshot.targetBranch}</code></span>
+            {/* Before the user finishes the review. Which job failed is on GitLab. */}
+            {snapshot.pipeline === 'failed' && <button className="btn-link pipeline-failed" title="Open the pipelines in GitLab" onClick={() => window.cairn.openLink(`${linkOf(ref)}/pipelines`)}><Cross />Pipeline failed</button>}
             <span className="space" />
             {decided && <span className="decided" role="status">{standing?.approved && <Tick />}<strong>You</strong> {decided}</span>}
             {snapshot.standing?.approved && <button className="btn-small" disabled={takingBack} onClick={takeBack}>Take back approval</button>}
@@ -665,6 +667,7 @@ export const Count = ({ n }: { n: number }) => (
 )
 
 const Tick = () => <svg viewBox="0 0 16 16" aria-hidden><path d="M3 8.5 6.5 12 13 4.5" /></svg>
+const Cross = () => <svg viewBox="0 0 16 16" aria-hidden><circle cx="8" cy="8" r="6.5" /><path d="M5.8 5.8 10.2 10.2M10.2 5.8 5.8 10.2" /></svg>
 
 function OpenFile({ snapshot, file }: { snapshot: Snapshot; file: ChangedFile }) {
   const open = async () => {

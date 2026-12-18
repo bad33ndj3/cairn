@@ -7,6 +7,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | User path | Capability | Scenario | Source | Run one test |
 | --- | --- | --- | --- | --- |
 | [List](list.md) | start-and-connection | Valid link | [Start](../../../../src/renderer/Start.tsx) | `npm run test:app -- tests/app.spec.ts -g 'a wrong link'` |
+| [Failed pipeline](finish-review.md) | merge-request-conversation | Failed pipeline at the top | [Header](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/review.spec.ts -g 'Failed pipeline at the top:'` |
 | [Markdown](markdown.md) | markdown-view | Mermaid diagram | [Page](../../../../src/renderer/MarkdownFile.tsx) | `npm run test:app -- tests/app.spec.ts -g 'everything on a page'` |
 | [Compare a spec](spec-compare.md) | markdown-view | Modified requirement | [Match](../../../../src/shared/openspec.ts) | `npm run test:app -- tests/app.spec.ts -g 'Modified requirement:'` |
 | [Reading order](reading-order.md) | reading-order | Block with steps | [Order](../../../../src/renderer/ReadingOrder.tsx) | `npm run test:app -- tests/reading-order.spec.ts -g 'Block with steps'` |

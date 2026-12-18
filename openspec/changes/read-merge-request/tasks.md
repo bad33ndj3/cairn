@@ -99,6 +99,7 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
 - [ ] 6.4 Show all threads with the code around them. Verify "All comments are visible": several pages, resolved threads and authors without a picture.
 - [ ] 6.5 Show reviewers and the pipeline by stage. Verify "Reviewers" and "Pipeline by stage".
 - [ ] 6.6 Check in the running app: read the sample conversation with only the keyboard and with VoiceOver, in all themes.
+- [x] 6.7 Show a failed pipeline at the top, next to the branches. Verify "Failed pipeline at the top". Which job failed comes with 6.5.
 
 ## 7. File list and your place
 

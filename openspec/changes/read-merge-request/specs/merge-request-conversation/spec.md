@@ -25,6 +25,11 @@ The system SHALL show whether the merge request is open, a draft, merged or clos
 - **WHEN** GitLab reports a missing approval, failed pipeline, open thread, conflict or required rebase as a merge blocker
 - **THEN** each of these reasons is named in words under the description
 
+#### Scenario: Failed pipeline at the top
+- **WHEN** the latest pipeline of the version on the screen failed
+- **THEN** "Pipeline failed" stands next to the branches at the top, before the user finishes the review
+- **AND** it opens the pipelines in GitLab, and it is gone once a newer pipeline passes
+
 #### Scenario: Discussion allowed to stay open
 - **WHEN** a thread is open but GitLab allows merging with open threads
 - **THEN** it counts as open and is absent from the list of blockers
