@@ -75,11 +75,17 @@ The system SHALL let the user comment on a block, on several blocks or on select
 - **THEN** it stands at the same lines of the Markdown file, with the quote in the text
 
 ### Requirement: Place that GitLab does not accept
-The system SHALL keep a comment pending when GitLab does not accept its place, and SHALL offer to send it as a general comment.
+The system SHALL keep a comment when GitLab does not accept its lines, and SHALL offer to put it on the whole file. The text then names the file and the lines. Only an action of the user moves it there.
 
-#### Scenario: Unchanged line
-- **WHEN** GitLab refuses a comment on a line that is not part of the changes
-- **THEN** the system says so and offers to send it as a general comment that names the file and the lines
+#### Scenario: Send now on a refused line
+- **WHEN** GitLab refuses a comment on its lines, such as a line that is not part of the changes
+- **THEN** the system says so, sends nothing and keeps the text
+- **AND** it offers to send the comment on the whole file, with the file and the lines at the start of the text
+
+#### Scenario: Pending comment on a refused line
+- **WHEN** GitLab cannot place a comment that the user added to the review
+- **THEN** the comment stays pending with the reason
+- **AND** a button puts it on the whole file, with the file and the lines at the start of the text
 
 ### Requirement: Pending or sent
 The system SHALL show for every comment of the user whether it is pending or sent. A pending comment is visible only to the user.
