@@ -14,7 +14,7 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
   Proof: "the keys of the tree are in the Keys panel, and at 900 pixels the panel covers no button" passes. To pass, the Keys panel now opens below its own button and scrolls (`.keys-panel` in `style.css`) instead of sitting at the bottom right.
 - [x] 1.5 Check in the running app with `verify-cairn`: open every file of the sample in the tree with only the keyboard. Verify with a screenshot that the focus ring is visible on a folder and on a file.
   Proof: "every file of the sample opens in the tree with only the keyboard, with a visible focus ring" opens all 8 files with Tab, arrows and Enter; screenshots `focus-on-folder.png` and `focus-on-file.png` show the ring.
-- [ ] 1.6 Check with VoiceOver. This needs a person. Verify "Folder opens or closes", and that a folder and a file are read as in "Folder row" and "File row".
+- [x] ~~1.6 Check with VoiceOver. This needs a person. Verify "Folder opens or closes", and that a folder and a file are read as in "Folder row" and "File row".~~ Dropped by the owner on 18-12: no VoiceOver check. The window tests check the names and keys.
   Open: needs a person with VoiceOver. The accessibility tree in 1.2 is what VoiceOver gets.
 
 ## 2. Switching between the views
