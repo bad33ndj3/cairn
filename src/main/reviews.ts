@@ -12,6 +12,7 @@ import { changedLines, countViewed, viewState } from '../shared/viewed'
 import type { Added, ChangedFile, Commit, Decision, Draft, Excerpt, FileSizes, FileText, Finished, Happened, Looked, Mark, MrRef, Note, Problem, Progress, Refs, Review, Seen, Sent, Side, Since, Snapshot, Thread, ThreadPlace } from '../shared/types'
 import { fail, ProblemError } from './problem'
 import { changesOf, filePosition, positionOf, type GitLab } from './gitlab'
+import { onlyOurHost } from './oauth'
 import { targetOf, type Store } from './store'
 
 const pictures: Record<string, string> = {
@@ -453,6 +454,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
     async open(link: string): Promise<Review & { note?: number }> {
       const found = parseLink(link) ?? fail('bad-link', 'This is not a link to a merge request in GitLab.')
       const { note, ...ref } = found
+      // Before the stored data is used: a merge request on another server keeps its pending comments, untouched.
+      onlyOurHost(ref.host)
       const key = keyOf(ref)
       let stale: Review['stale']
       let s: Snapshot

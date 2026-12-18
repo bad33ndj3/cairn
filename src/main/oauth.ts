@@ -9,6 +9,8 @@ import { fail, ProblemError } from './problem'
 /** Names the application on gitlab.com. It is public, not a secret. */
 export const clientId = '32f3c51e5ee62f796719bad8671d0a52a83d110e4a6df77cfb3d98ef18c0896a'
 export const oauthHost = 'gitlab.com'
+/** Each GitLab server needs an OAuth application of its own, so other servers come later. Nothing goes out for them. */
+export const onlyOurHost = (host: string) => host === oauthHost || fail('other-server', 'cairn works with gitlab.com only for now. Other GitLab servers come later.', host)
 
 /** Keeps text on this computer, encrypted. It answers false when it cannot do that safely. */
 export type Vault = { load(): Promise<string | undefined>; save(text: string): Promise<boolean>; clear(): Promise<void> }
@@ -177,7 +179,8 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
     return (await asked) ?? true
   }
 
-  const send: SendRequest = async (_, method, path, body) => {
+  const send: SendRequest = async (host, method, path, body) => {
+    onlyOurHost(host)
     const api = `${server}/api/v4/`
     let address = api + path
     // A path such as `projects/..` would end up at another place than the one that was asked for.

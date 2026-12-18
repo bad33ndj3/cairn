@@ -78,6 +78,23 @@ describe('open', () => {
     fake.change((s) => (s.faults = [{ match: 'user', times: 1, act: 401 }, { match: 'merge_requests', times: 9, act: 404 }]))
     expect(await kind(reviews.open(link))).toBe('no-login')
   })
+  test('another server: no request, and its stored pending comments stay as they are', async () => {
+    const { reviews, store, fake } = setup()
+    const s = (await reviews.open(link)).snapshot
+    const other = { ...ref, host: 'gitlab.example.com' }
+    const key = keyOf(other)
+    store.putSnapshot(key, { ...s, ref: other })
+    store.putDraft(key, { ...draft(), state: 'draft' })
+    store.putDraft(key, draft({ id: 'd2', text: 'Never sent.', pending: true }))
+    const before = store.drafts(key)
+    const asked = fake.log().length
+    for (const address of [link.replace('gitlab.com', 'gitlab.example.com'), `https://gitlab.example.com/parcels/api/-/merge_requests/12#note_1`]) {
+      expect(await reviews.open(address).catch((error) => error.problem)).toMatchObject({ kind: 'other-server', host: 'gitlab.example.com', message: expect.stringContaining('gitlab.com only for now') })
+    }
+    expect(fake.log()).toHaveLength(asked)
+    expect(store.drafts(key)).toEqual(before)
+    expect(store.snapshot(key)).toMatchObject({ ref: other })
+  })
   test('without a connection, the last version stays readable', async () => {
     const { reviews, fake, folder } = setup()
     await reviews.open(link)

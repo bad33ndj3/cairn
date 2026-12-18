@@ -231,6 +231,8 @@ export type FileSizes = { old?: number; new?: number }
 
 export type ProblemKind =
   | 'bad-link'
+  /** cairn works with gitlab.com only for now. */
+  | 'other-server'
   | 'not-installed'
   | 'no-login'
   /** The login of cairn itself is missing or has ended. */
