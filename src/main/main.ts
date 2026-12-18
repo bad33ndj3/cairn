@@ -1,13 +1,15 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, Menu, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { extname, isAbsolute, join, normalize, sep } from 'node:path'
 import type { CairnApi, Result } from '../shared/types'
+import { releasePage } from '../shared/updates'
 import * as check from './check'
 import { createGitLab } from './gitlab'
 import { clientId, createOAuth } from './oauth'
 import { ProblemError } from './problem'
 import { createReviews } from './reviews'
 import { openStore } from './store'
+import { createUpdater, updateSettings, type Updater } from './updates'
 import { openVault } from './vault'
 
 const env = process.env
@@ -78,7 +80,7 @@ const testKeychain = () => {
   return keychain
 }
 
-function listen() {
+function listen(updater: Updater) {
   const store = openStore(app.getPath('userData'))
   const vault = openVault(app.getPath('userData'), testKeychain())
   // A test can give its own client id. Empty means the built-in one: the login of cairn is the only way to GitLab.
@@ -147,6 +149,9 @@ function listen() {
   tell('stopSearch', (ref) => reviews.stopSearch(check.ref(ref)))
   tell('saveProgress', (ref, progress) => reviews.saveProgress(check.ref(ref), check.progress(progress)))
   tell('openLink', (url) => void shell.openExternal(check.website(url)))
+  on('updates', () => updater.updates())
+  tell('restartNow', () => updater.restartNow())
+  tell('openReleases', () => void shell.openExternal(releasePage))
 }
 
 let window: BrowserWindow | undefined
@@ -204,15 +209,32 @@ else {
       if (!local) outside.push(details.url)
       done({ cancel: !local })
     })
+    const updater = createUpdater(updateSettings(env), join(app.getPath('userData'), 'update'), (updates) => window?.webContents.send('updates:changed', updates))
+    // The app menu of macOS, with "Check for Updates…" below "About".
+    const appMenu: MenuItemConstructorOptions = {
+      label: app.name,
+      submenu: [
+        { role: 'about' },
+        { id: 'check-for-updates', label: 'Check for Updates…', click: () => updater.check(true) },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit' },
+      ],
+    }
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([
-        ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : [{ role: 'fileMenu' as const }]),
+        process.platform === 'darwin' ? appMenu : { role: 'fileMenu' },
         { role: 'editMenu' },
         { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' }] },
         { role: 'windowMenu' },
       ]),
     )
-    listen()
+    listen(updater)
     createWindow()
   })
   app.on('window-all-closed', () => app.quit())

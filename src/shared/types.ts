@@ -1,5 +1,6 @@
 /** Types that main, preload and renderer share. */
 import type { Change } from './lines'
+import type { Updates } from './updates'
 import type { LineHit } from './search'
 
 export type MrRef = { host: string; project: string; iid: number }
@@ -330,4 +331,12 @@ export type CairnApi = {
   /** Reads no more files for a text search. */
   stopSearch(ref: MrRef): void
   openLink(url: string): void
+  /** The state of updates, and whether the user asked. */
+  updates(): Promise<Result<Updates>>
+  /** Calls `listener` at every change of the state. Gives back the function that stops it. */
+  onUpdates(listener: (updates: Updates) => void): () => void
+  /** Quits, puts the ready version in place, and opens cairn again. */
+  restartNow(): void
+  /** The release page of cairn in the browser. The screen never gets the address. */
+  openReleases(): void
 }

@@ -5,11 +5,13 @@ import { Find } from './Find'
 import { Review } from './Review'
 import { SearchAnything } from './SearchAnything'
 import { Start } from './Start'
+import { UpdateLine } from './UpdateLine'
 import './tokens.css'
 import './style.css'
 import './reading-order.css'
 import './find.css'
 import './search-anything.css'
+import './update-line.css'
 
 function App() {
   const [review, setReview] = useState<ReviewData & { note?: number }>()
@@ -25,6 +27,7 @@ function App() {
       {/* Before the Cmd+F bar, so that Cmd+F closes this window first. */}
       <SearchAnything onOpen={open} />
       <Find />
+      <UpdateLine />
     </>
   )
 }
