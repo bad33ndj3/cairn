@@ -17,7 +17,7 @@ What is there, and what each task still needs:
 - **4.1, 4.5**: tokens become CSS for the dark theme, and there is a list of keys. The quick check tests named values and contrast in three palettes. The app still needs light and OLED.
 - **5.1 to 5.5**: open by link, recent, signing in, refresh, looking for news every 30 seconds, and stored versions. A link to a comment opens the file of that comment, not the conversation. Missing: the number of viewed files in the recent list.
 - **6.1, 6.2, 6.4**: the description, the reading order below it, and all comments. Missing: the code around a thread, and a test for a merge request without a description.
-- **7.1, 7.4**: the order of the description or the fixed order, with levels, reasons and open threads, and the place in every Markdown file and code file. Missing: the tree, and test files in a quieter color.
+- **7.1, 7.4**: the order of the description or the fixed order, with levels, reasons and open threads, and the place in every Markdown file and code file. Missing: test files in a quieter color. The tree is done by `folder-view`.
 - **8.1 to 8.4, 8.6**: pages, diagrams, pictures, changes and threads. Missing: other themes, and one test for each scenario.
 - **8.5, 8.7**: done. A spec file of a change is compared with the current spec, paths open in cairn, and going back returns to the same position. A code file that is not changed opens as one block of code. The reasons of the reading order stand at their own lines there too, and a file outside the merge request cannot be marked as viewed.
 - **9.1 to 9.6**: done. Code files with both layouts, more lines, threads, and files without a useful diff. The reasons of the reading order stand above their lines, also for lines that did not change. A reason about lines that do not exist stands above the file. `tests/code.spec.ts` and "Attention lines in code" in `tests/reading-order.spec.ts` have a test for each scenario.
@@ -105,6 +105,7 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
 ## 7. File list and your place
 
 - [ ] 7.1 Show the order and the file tree. Verify "Four levels" and "File tree", including long paths and open threads.
+  The file tree is done by the change `folder-view`: its "File tree" view replaces the tree here. The order part of this task stays open.
 - [ ] 7.2 Group more than 50 files. Verify "Large merge requests" with 87 files.
 - [x] 7.3 Mark files as viewed and go to the next one. Verify "Viewed files" with one test per scenario, including an incomplete list.
 - [ ] 7.4 Save the reading place and go back to it. Verify "Return to the same place" with one test per scenario, using plain text for the file.
