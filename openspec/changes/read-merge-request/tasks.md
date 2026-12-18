@@ -109,6 +109,7 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
 - [x] 7.3 Mark files as viewed and go to the next one. Verify "Viewed files" with one test per scenario, including an incomplete list.
 - [ ] 7.4 Save the reading place and go back to it. Verify "Return to the same place" with one test per scenario, using plain text for the file.
 - [x] 7.5 Check in the running app: view two of nine files, restart, and continue at the same line with exactly two marks.
+- [x] 7.6 Hide the file list in a narrow window. Verify "Narrow window" at 900 and 1440 pixels wide.
 
 ## 8. Markdown files
 

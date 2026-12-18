@@ -14,4 +14,4 @@ Use `block()` in [order tests](../../../../tests/reading-order.spec.ts). Check t
 
 ## Gotchas
 
-The ordinary eight-file sample includes an image. The restart sample keeps it as an asset and uses nine readable changes. Stop below the diagram and on the wrapped line too. The offline alert takes space, so short pages can have no room to scroll.
+The ordinary eight-file sample includes an image. The restart sample keeps it as an asset and uses nine readable changes. Stop below the diagram and on the wrapped line too. The offline alert takes space, so short pages can have no room to scroll. At 1200 pixels or less the file list starts hidden: click “Files, 0 of 8 viewed” above the file first, or start at 1440 with `CAIRN_WIDTH`.

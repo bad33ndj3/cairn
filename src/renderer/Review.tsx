@@ -27,6 +27,31 @@ type Open = { path?: string; target?: Target; heading?: string; back?: Visit; vi
 const needsUser = (problem: Problem) => ['no-login', 'not-installed', 'sign-in'].includes(problem.kind)
 const quietNames: Partial<Record<Problem['kind'], string>> = { offline: 'GitLab does not answer. cairn keeps trying.', 'too-many': 'GitLab asks cairn to wait.' }
 
+const wideWindow = matchMedia('(min-width: 1201px)')
+/** A wide window shows the file list. A narrow one gives the text the room. A choice counts only for the width it was made in. */
+function useFileList() {
+  const [wide, setWide] = useState(wideWindow.matches)
+  const [choice, setChoice] = useState<{ wide: boolean; shown: boolean }>()
+  useEffect(() => {
+    const change = () => setWide(wideWindow.matches)
+    wideWindow.addEventListener('change', change)
+    return () => wideWindow.removeEventListener('change', change)
+  }, [])
+  // Focus goes to the button that brings it back, never to a part that is gone.
+  const focus = useRef<string>(undefined)
+  useEffect(() => {
+    if (!focus.current) return
+    const to = focus.current.split(' | ').map((s) => document.querySelector<HTMLElement>(s)).find(Boolean)
+    focus.current = undefined
+    to?.focus()
+  })
+  const show = (shown: boolean) => {
+    focus.current = shown ? '.rail .file[aria-current="page"] | .rail .hide-files' : '.show-files | .files-tab'
+    setChoice({ wide, shown })
+  }
+  return [choice?.wide === wide ? choice.shown : wide, show] as const
+}
+
 const statusNames: Record<string, string> = { opened: 'Open', merged: 'Merged', closed: 'Closed', locked: 'Locked' }
 
 export function Review({ first, onLeave }: { first: ReviewData & { note?: number }; onLeave(): void }) {
@@ -124,6 +149,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     showNow.current({ path, target })
   }, [])
   const main = useRef<HTMLElement>(null)
+  const [listShown, showList] = useFileList()
   const pageNow = useRef(page)
   pageNow.current = page
   const follow = (path: string, to: Pick<Open, 'heading' | 'target'>) => {
@@ -484,8 +510,10 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
   }
   const entry = listed && order.files.find((f) => f.file === listed)
   const before = trail[trail.length - 1]
+  const showFiles = !listShown && files.length > 0 && <button className="btn-small show-files" onClick={() => showList(true)}>Files, {paths.filter(viewed).length} of {inView.length} viewed</button>
   const bar = file && (
     <div className="bar-line">
+      {showFiles}
       {before && <button className="btn-small" title="Back (b)" aria-keyshortcuts="b" onClick={goBack}>‹ Back to {before.path ? shortName(before.path).name : 'the conversation'}</button>}
       {entry?.level && <LevelLabel level={entry.level} />}
       <code className="path">{pathOf(file)}</code>
@@ -563,7 +591,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
           </p>
           <nav className="tabs" aria-label="Parts of this merge request">
             <button className="tab" aria-current={!file ? 'page' : undefined} onClick={() => openPage(undefined)}>Conversation{open ? ` · ${open} open` : ''}</button>
-            <button className="tab" aria-current={file ? 'page' : undefined} disabled={!inView.length} onClick={() => !file && openPage(paths[0])}>Files {inView.length}</button>
+            <button className="tab files-tab" aria-current={file ? 'page' : undefined} disabled={!inView.length} onClick={() => !file && openPage(paths[0])}>Files {inView.length}</button>
           </nav>
         </header>
         <Finish total={files.length} viewed={numberOfViewed} onNewer={() => showNewer()} />
@@ -597,9 +625,12 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
           onThread={nextThread}
           onFirst={() => openPage(firstFile)}
         />
-        <div className="columns">
-          <nav className="rail" aria-label="Changed files">
-            {files.length > 0 && <p className="progress">{inView.length ? `${paths.filter(viewed).length} of ${inView.length} viewed` : 'No file changed'}</p>}
+        <div className={`columns${listShown ? '' : ' no-list'}`}>
+          {listShown && <nav className="rail" aria-label="Changed files">
+            <div className="rail-head">
+              {files.length > 0 && <p className="progress">{inView.length ? `${paths.filter(viewed).length} of ${inView.length} viewed` : 'No file changed'}</p>}
+              <button className="btn-small hide-files" onClick={() => showList(false)}>Hide</button>
+            </div>
             <OrderProblems order={order} />
             {groups.map(([name, list]) => list.length > 0 && (
               <section key={name} aria-label={name}>
@@ -613,10 +644,11 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
                 <ul className="gone-files">{news!.gone.map((path) => <li key={path} className="cut" title={path}>{shortName(path).name}</li>)}</ul>
               </section>
             )}
-          </nav>
+          </nav>}
           <main ref={main}>
             {!file ? (
               <Conversation key={snapshot.refs.head} homes={homes} files={files} target={page.target}>
+                {showFiles}
                 <OrderCard order={order} viewed={numberOfViewed} next={goOn} openThreads={open} pending={pending} complete={!snapshot.filesMissing} />
               </Conversation>
             ) : listed && !inView.includes(listed) ? (

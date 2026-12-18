@@ -4,7 +4,7 @@
 .level-medium { border-color: var(--text-muted); color: var(--text); }
 
 /* In the list */
-.rail .progress { padding: 0 var(--space-12); margin-bottom: var(--space-16); color: var(--text-muted); font-size: var(--text-small); }
+.rail .progress { color: var(--text-muted); font-size: var(--text-small); }
 /* The name has the first line for itself and the level. The rest goes below it. */
 .file { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 0 var(--space-8); padding-left: var(--space-6); }
 .file-name { display: contents; }

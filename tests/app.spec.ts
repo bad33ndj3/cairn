@@ -643,6 +643,39 @@ test.describe('place and keys', () => {
   })
 })
 
+test.describe('narrow window', () => {
+  test('Narrow window: the file list gives the text its room, and Files and Hide bring it back and away', async () => {
+    const { page, app } = await launch(createFake(sample, description), undefined, { CAIRN_WIDTH: '900' })
+    const resize = (w: number) => app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setContentSize(w, 900), w)
+    const files = page.getByRole('button', { name: 'Files, 0 of 8 viewed' })
+    await open(page)
+    // The conversation can bring the list back too.
+    await files.click()
+    await expect(page.locator('.rail')).toBeVisible()
+    await page.getByRole('button', { name: 'Hide', exact: true }).click()
+    await expect(files).toBeFocused()
+    await page.getByRole('button', { name: /^Start with/ }).click()
+    await page.locator('.doc .row').first().waitFor()
+    await expect(page.locator('.rail')).toHaveCount(0)
+    // The page starts at the left edge of the window.
+    expect((await page.locator('main').boundingBox())!.x).toBe(0)
+    await picture(page, 'narrow-hidden')
+    await files.click()
+    await expect(page.locator('.rail .file[aria-current="page"]')).toBeFocused()
+    await expect(files).toHaveCount(0)
+    await picture(page, 'narrow-shown')
+    await page.getByRole('button', { name: 'Hide', exact: true }).click()
+    await expect(page.locator('.rail')).toHaveCount(0)
+    await expect(files).toBeFocused()
+    // A wide window shows the list again. The choice was for the narrow one.
+    await resize(1440)
+    await expect(page.locator('.rail')).toBeVisible()
+    await expect(files).toHaveCount(0)
+    await resize(1200)
+    await expect(page.locator('.rail')).toHaveCount(0)
+  })
+})
+
 test.describe('size', () => {
   for (const [name, files] of [
     ['a new file of 500 kB', { 'docs/large.md': { new: largeFile(500_000) } }],
