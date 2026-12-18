@@ -58,10 +58,12 @@ The riskiest part comes first. If 1.1 or 1.2 shows a question from macOS, stop a
 
 ## 4. The release workflow
 
-- [ ] 4.1 Add `.github/workflows/release.yml` as in design decision 9, with `contents: write` only there and no secret. The tag check is a script that can run locally.
+- [x] 4.1 Add `.github/workflows/release.yml` as in design decision 9, with `contents: write` only there and no secret. The tag check is a script that can run locally.
   - Verify: the script refuses `v0.2.1` when `package.json` says `0.1.0` with a clear message, and accepts the matching tag ("Tag and version differ"). The workflow names no secret ("No certificate").
-- [ ] 4.2 Write the first install in the README: download, move the app to `/Applications` before the first open, open it, and allow it once in System Settings, Privacy & Security. Say that only the app in `/Applications` gets updates.
+  - Proof: `.github/workflows/release.yml` and `scripts/release-tag.mjs`. `src/main/release-tag.test.ts` (3 tests) checks the message for another version, the matching tag, and that the workflow names no secret and only it has `contents: write`. Not run on GitHub: no tag or release was made.
+- [x] 4.2 Write the first install in the README: download, move the app to `/Applications` before the first open, open it, and allow it once in System Settings, Privacy & Security. Say that only the app in `/Applications` gets updates.
   - Verify: `./check --quick` passes.
+  - Proof: "First install" in the README. The words of the macOS dialog are not checked on this Mac: task 4.4 checks them.
 - [ ] 4.3 **Owner.** Bump `package.json` to `0.2.0` in a pull request, merge it, and push the tag `v0.2.0`.
   - Verify: the release has the zip and the feed ("Tag of a new version"), and `curl -sIL https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-darwin-arm64.json` ends in `200`.
 - [ ] 4.4 **Owner.** Install `0.2.0` from the release page in the browser, move it to `/Applications`, allow it once, and open it ("First download"). The old login moves by itself.

@@ -57,6 +57,19 @@ Then drag it from the Dock to keep it there. Run both commands again after you c
 
 A release from the [release page](https://github.com/bad33ndj3/cairn/releases) updates itself. A build from `npm run mac` or `npm start` never looks for updates.
 
+### First install
+
+cairn has no certificate from Apple, so macOS blocks the first download once.
+
+1. Download `cairn-<version>-darwin-arm64.zip` from the [release page](https://github.com/bad33ndj3/cairn/releases), for a Mac with Apple silicon. Open the zip if your browser did not.
+2. Move `cairn.app` to `/Applications` before you open it. Only the app in `/Applications` gets updates.
+3. Open it. macOS says that it could not check cairn, and does not open it. Choose "Done".
+4. Open System Settings, Privacy & Security. Under Security, choose "Open Anyway" next to cairn, and confirm with your password.
+
+You do this once. Later versions arrive through the updater and open without a question.
+
+### How updates work
+
 - cairn looks one minute after it starts, and then every six hours. "Check for Updates…" in the cairn menu looks at once.
 - A new version downloads quietly. Then a line in the corner says it is ready, with "Restart now".
 - cairn never restarts by itself. When you quit, the new version takes the place of the old one in `/Applications`. "Restart now" does the same and opens cairn again.
