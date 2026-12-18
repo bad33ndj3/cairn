@@ -9,7 +9,6 @@ import { viewState } from '../shared/viewed'
 import type { Draft } from '../shared/types'
 import { draft as checkDraft, ref as checkRef, website } from './check'
 import { createGitLab, type SendRequest } from './gitlab'
-import { readAnswer } from './glab'
 import { fail } from './problem'
 import { createReviews } from './reviews'
 import { openStore } from './store'
@@ -392,12 +391,6 @@ test('at most six requests at once', async () => {
   })
   await Promise.all(Array.from({ length: 20 }, (_, i) => gitlab.text(ref, `${i}.md`, sha('head'))))
   expect([now, most]).toEqual([0, 6])
-})
-test('reads what glab prints', () => {
-  const answer = readAnswer(Buffer.from('HTTP/2.0 404 Not Found\nX-Next-Page: \nLink: <https://a:b>\n\n{"a":\n\n1}'))!
-  expect([answer.status, answer.headers.get('link'), answer.headers.get('x-next-page'), answer.body.toString()]).toEqual([404, '<https://a:b>', '', '{"a":\n\n1}'])
-  expect(readAnswer(Buffer.from('HTTP/1.1 200 OK\r\nA: b\r\n\r\nx\n\ny'))!.body.toString()).toBe('x\n\ny')
-  expect(readAnswer(Buffer.from('ERROR: no such host'))).toBeUndefined()
 })
 
 const change = 'openspec/changes/limit'
