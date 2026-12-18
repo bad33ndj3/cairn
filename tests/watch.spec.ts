@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { test, close, newFolder, start } from './app'
+import { test, close, newFolder, signIn, start } from './app'
 import { createFake, discussion, link, people, sha, type Fake, type Files } from './fake-gitlab'
 
 // cairn looks for news by itself. The clock of the window is not real, so no test waits for it.
@@ -325,16 +325,23 @@ test.describe('cairn stays up to date by itself', () => {
 
   test('Login expired: it asks once, and goes on after that', async () => {
     const fake = createFake(files)
-    const { page } = await launch(fake)
+    const run = await launch(fake)
+    const { page } = run
     await page.evaluate(() => ((window as any).heard = []))
-    fake.change((s) => (s.faults = [{ match: '', times: 6, act: 401 }]))
-    for (const seconds of [30, 61, 121]) await nextLook(page, fake, seconds)
-    await expect(page.locator('.banner')).toContainText('glab auth login')
+    // GitLab ended the login. A refresh no longer works.
+    run.oauth.end()
+    const banner = page.locator('.banner')
+    await page.clock.runFor(30_000)
+    await expect(banner).toContainText('has ended')
+    for (const seconds of [61, 121]) await page.clock.runFor(seconds * 1000)
     await page.waitForTimeout(200)
     expect(await heard(page)).toHaveLength(1)
     says(fake, 'After signing in')
-    await nextLook(page, fake, 241)
+    const again = banner.getByRole('button', { name: 'Sign in with GitLab' })
+    await expect(again).toBeVisible()
+    await signIn(run, again)
     await expect(thread(page, 'After signing in')).toBeVisible()
-    await expect(page.locator('.banner')).toHaveCount(0)
+    await expect(banner).toHaveCount(0)
+    await nextLook(page, fake, 241)
   })
 })

@@ -14,4 +14,4 @@ Run `npm run test:app -- tests/login.spec.ts`. The [login tests](../../../../tes
 
 ## Gotchas
 
-The normal parcel host uses fake glab and has no login button. Use `createFakeOAuth` and the test client. Never log the callback or tokens. This does not verify a real account.
+`start()` signs every window in with cairn's own login, against a fake OAuth server on `127.0.0.1`. It replaces the browser and visits only that server. Pass `{ signedOut: true }` as the fourth argument to stay signed out and see the button. A link to another host, such as `gitlab.example.com`, shows the gitlab.com-only message. Never log the callback or tokens. This does not verify a real account.

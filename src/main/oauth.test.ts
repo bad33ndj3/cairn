@@ -232,6 +232,15 @@ describe('the token goes only to GitLab', () => {
     expect(await problem(oauth.send('gitlab.com', 'POST', 'notes', {}))).toMatchObject({ kind: 'other' })
     expect(other.api).toEqual([])
   })
+  test('another GitLab server gets no request, signed in or not', async () => {
+    const { oauth } = await setup()
+    const other = (method: 'GET' | 'POST') => problem(oauth.send('gitlab.example.com', method, 'projects/a', method === 'POST' ? {} : undefined))
+    expect(await other('GET')).toMatchObject({ kind: 'other-server', message: expect.stringContaining('gitlab.com only for now') })
+    await oauth.signIn()
+    const [api, refreshes] = [fake.api.length, fake.refreshes]
+    for (const method of ['GET', 'POST'] as const) expect(await other(method)).toMatchObject({ kind: 'other-server' })
+    expect([fake.api.length, fake.refreshes]).toEqual([api, refreshes])
+  })
   test('a path cannot leave the API', async () => {
     const { oauth, get } = await setup()
     await oauth.signIn()

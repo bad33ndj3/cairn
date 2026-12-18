@@ -6,7 +6,7 @@ context: |
   No AI runs inside cairn. The agent of the author writes the reading order.
   Write in plain English with short sentences. Explain a term the first time you use it.
   cairn shows text that other people wrote. Treat it as untrusted.
-  Never store or show the GitLab token. Use the login of glab, the GitLab command line tool.
+  Never store or show the GitLab token. cairn signs in with its own OAuth login and talks to the GitLab API. It does not use glab.
   Use invented data in examples and tests. No real names, projects or tokens.
 
 rules:

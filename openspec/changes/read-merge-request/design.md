@@ -82,6 +82,8 @@ One function sends a request: host, method, path and body go in, and status, hea
 - `--include` returns the headers. cairn needs these for pages and for the waiting time after too many requests.
 - An app that starts from the Finder does not get the `PATH` of the terminal, so `glab` may seem to be missing. cairn asks the login shell for the `PATH` once, and then looks in the usual folders.
 
+The change `remove-glab` takes `glab` out of cairn. Then cairn works with gitlab.com only, and other GitLab servers come later through OAuth.
+
 ### 4. What cairn fetches
 
 | Data | Request under `/projects/:id` |

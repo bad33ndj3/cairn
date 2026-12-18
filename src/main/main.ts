@@ -3,9 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { extname, join, normalize, sep } from 'node:path'
 import type { CairnApi, Result } from '../shared/types'
 import * as check from './check'
-import { createGlab } from './glab'
 import { createGitLab } from './gitlab'
-import { clientId, createOAuth, oauthHost } from './oauth'
+import { clientId, createOAuth } from './oauth'
 import { ProblemError } from './problem'
 import { createReviews } from './reviews'
 import { openStore } from './store'
@@ -73,11 +72,10 @@ const testServer = () => {
 
 function listen() {
   const store = openStore(app.getPath('userData'))
-  // An empty client id turns the login of cairn off. Then glab does everything.
-  const client = env.CAIRN_CLIENT_ID ?? clientId
-  const oauth = client ? createOAuth({ clientId: client, vault: openVault(app.getPath('userData')), openBrowser: (url) => shell.openExternal(url), server: testServer() }) : undefined
-  const glab = createGlab()
-  const gitlab = createGitLab((host, ...request) => (oauth && host === oauthHost ? oauth.send : glab)(host, ...request))
+  // A test can give its own client id. Empty means the built-in one: the login of cairn is the only way to GitLab.
+  const oauth = createOAuth({ clientId: env.CAIRN_CLIENT_ID || clientId, vault: openVault(app.getPath('userData')), openBrowser: (url) => shell.openExternal(url), server: testServer() })
+  // It refuses every host other than gitlab.com before a request goes out.
+  const gitlab = createGitLab(oauth.send)
   const reviews = createReviews(gitlab, store)
   app.on('quit', () => store.close())
 
@@ -98,19 +96,19 @@ function listen() {
       if (trusted(event)) work(...args)
     })
 
-  on('login', () => oauth?.login() ?? 'glab')
+  on('login', () => oauth.login())
   on('signIn', async () => {
-    await oauth?.signIn()
+    await oauth.signIn()
     gitlab.forgetPeople()
     if (!quiet) {
       app.focus({ steal: true })
       window?.show()
     }
-    return oauth?.login() ?? 'glab'
+    return oauth.login()
   })
-  tell('stopSignIn', () => oauth?.stopSignIn())
+  tell('stopSignIn', () => oauth.stopSignIn())
   on('signOut', async () => {
-    const sure = (await oauth?.signOut()) ?? true
+    const sure = await oauth.signOut()
     gitlab.forgetPeople()
     return sure
   })

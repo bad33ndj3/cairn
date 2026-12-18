@@ -65,7 +65,7 @@ export function Start({ onOpen }: { onOpen(review: Review & { note?: number }): 
         </div>
       </form>
       {problem && <Help problem={problem.problem} again={() => open(problem.link)} onLogin={signedIn} />}
-      {login && login !== 'glab' && !(login === 'out' && problem?.problem.kind === 'sign-in') && (
+      {login && !(login === 'out' && problem?.problem.kind === 'sign-in') && (
         <section className="login" aria-label="Your login on gitlab.com">
           {login !== 'out' ? (
             <p>
@@ -129,16 +129,10 @@ function SignIn({ onDone }: { onDone(login: Login): void }) {
 
 /** What happened, and what the user can do about it. */
 export function Help({ problem, again, onLogin }: { problem: Problem; again(): void; onLogin?(login: Login): void }) {
-  const { kind, message, host } = problem
+  const { kind, message } = problem
   return (
     <div className="banner banner-danger" role="alert">
-      {kind === 'not-installed' ? (
-        <div>
-          <p><strong>cairn needs the program glab to talk to GitLab, and cannot find it.</strong></p>
-          <p>Install it with <code>brew install glab</code>, and sign in with <code>glab auth login{host && ` --hostname ${host}`}</code>.</p>
-          <p><button className="btn-link" onClick={() => window.cairn.openLink('https://docs.gitlab.com/cli/#install-the-cli')}>Other ways to install glab</button></p>
-        </div>
-      ) : kind === 'sign-in' ? (
+      {kind === 'sign-in' ? (
         <div>
           <p><strong>{message}</strong></p>
           <SignIn
@@ -148,15 +142,11 @@ export function Help({ problem, again, onLogin }: { problem: Problem; again(): v
             }}
           />
         </div>
-      ) : kind === 'no-login' ? (
-        <div>
-          <p><strong>{message}</strong></p>
-          <p>Sign in with this command in a terminal: <code>glab auth login --hostname {host}</code></p>
-        </div>
       ) : (
         <p>{message}</p>
       )}
-      {kind !== 'bad-link' && kind !== 'sign-in' && <button className="btn" onClick={again}>{kind === 'not-installed' || kind === 'no-login' ? 'Check again' : 'Try again'}</button>}
+      {/* Trying again changes nothing for a wrong link or another server. */}
+      {!['bad-link', 'other-server', 'sign-in'].includes(kind) && <button className="btn" onClick={again}>Try again</button>}
     </div>
   )
 }

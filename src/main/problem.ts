@@ -2,7 +2,8 @@ import type { Problem, ProblemKind } from '../shared/types'
 
 /** Something the user must know. Other errors are mistakes in cairn. */
 export class ProblemError extends Error {
-  constructor(public problem: Problem) {
+  /** The HTTP status from GitLab, when there was one. */
+  constructor(public problem: Problem, public status?: number) {
     super(problem.message)
   }
 }

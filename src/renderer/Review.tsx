@@ -24,7 +24,7 @@ type Visit = { path?: string; place?: ReadingPlace; scroll: number }
 type Open = { path?: string; target?: Target; heading?: string; back?: Visit; visit: number }
 
 /** The user has to do something about these. The others go away by themselves. */
-const needsUser = (problem: Problem) => ['no-login', 'not-installed', 'sign-in'].includes(problem.kind)
+const needsUser = (problem: Problem) => problem.kind === 'sign-in'
 const quietNames: Partial<Record<Problem['kind'], string>> = { offline: 'GitLab does not answer. cairn keeps trying.', 'too-many': 'GitLab asks cairn to wait.' }
 
 const wideWindow = matchMedia('(min-width: 1201px)')

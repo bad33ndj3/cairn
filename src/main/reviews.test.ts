@@ -9,7 +9,6 @@ import { viewState } from '../shared/viewed'
 import type { Draft } from '../shared/types'
 import { draft as checkDraft, ref as checkRef, website } from './check'
 import { createGitLab, type SendRequest } from './gitlab'
-import { readAnswer } from './glab'
 import { fail } from './problem'
 import { createReviews } from './reviews'
 import { openStore } from './store'
@@ -36,7 +35,7 @@ function setup(fake: Fake = createFake(files), folder = mkdtempSync(join(tmpdir(
   const store = openStore(folder)
   return { fake, folder, store, reviews: createReviews(createGitLab(send), store) }
 }
-const ref = { host: 'gitlab.example.com', project: 'parcels/api', iid: 12 }
+const ref = { host: 'gitlab.com', project: 'parcels/api', iid: 12 }
 const draft = (more: Partial<Draft> = {}): Draft => ({ id: 'd1', kind: 'thread', text: 'Why?', path: 'docs/plan.md', side: 'new', start: 19, end: 19, head: sha('head'), quote: 'Parcel 10', state: 'draft', ...more })
 const kind = (work: Promise<unknown>) => work.then(() => 'fine', (error) => error.problem?.kind ?? String(error))
 
@@ -76,7 +75,24 @@ describe('open', () => {
     expect(await kind(reviews.open('hello'))).toBe('bad-link')
     expect(await kind(reviews.open(link.replace('12', '13')))).toBe('no-access')
     fake.change((s) => (s.faults = [{ match: 'user', times: 1, act: 401 }, { match: 'merge_requests', times: 9, act: 404 }]))
-    expect(await kind(reviews.open(link))).toBe('no-login')
+    expect(await kind(reviews.open(link))).toBe('not-allowed')
+  })
+  test('another server: no request, and its stored pending comments stay as they are', async () => {
+    const { reviews, store, fake } = setup()
+    const s = (await reviews.open(link)).snapshot
+    const other = { ...ref, host: 'gitlab.example.com' }
+    const key = keyOf(other)
+    store.putSnapshot(key, { ...s, ref: other })
+    store.putDraft(key, { ...draft(), state: 'draft' })
+    store.putDraft(key, draft({ id: 'd2', text: 'Never sent.', pending: true }))
+    const before = store.drafts(key)
+    const asked = fake.log().length
+    for (const address of [link.replace('gitlab.com', 'gitlab.example.com'), `https://gitlab.example.com/parcels/api/-/merge_requests/12#note_1`]) {
+      expect(await reviews.open(address).catch((error) => error.problem)).toMatchObject({ kind: 'other-server', host: 'gitlab.example.com', message: expect.stringContaining('gitlab.com only for now') })
+    }
+    expect(fake.log()).toHaveLength(asked)
+    expect(store.drafts(key)).toEqual(before)
+    expect(store.snapshot(key)).toMatchObject({ ref: other })
   })
   test('without a connection, the last version stays readable', async () => {
     const { reviews, fake, folder } = setup()
@@ -375,12 +391,6 @@ test('at most six requests at once', async () => {
   })
   await Promise.all(Array.from({ length: 20 }, (_, i) => gitlab.text(ref, `${i}.md`, sha('head'))))
   expect([now, most]).toEqual([0, 6])
-})
-test('reads what glab prints', () => {
-  const answer = readAnswer(Buffer.from('HTTP/2.0 404 Not Found\nX-Next-Page: \nLink: <https://a:b>\n\n{"a":\n\n1}'))!
-  expect([answer.status, answer.headers.get('link'), answer.headers.get('x-next-page'), answer.body.toString()]).toEqual([404, '<https://a:b>', '', '{"a":\n\n1}'])
-  expect(readAnswer(Buffer.from('HTTP/1.1 200 OK\r\nA: b\r\n\r\nx\n\ny'))!.body.toString()).toBe('x\n\ny')
-  expect(readAnswer(Buffer.from('ERROR: no such host'))).toBeUndefined()
 })
 
 const change = 'openspec/changes/limit'
@@ -731,7 +741,7 @@ describe('a review', () => {
   test('GitLab does not let the user approve: that is not an expired login', async () => {
     const { fake, reviews } = await opened([])
     faults(fake, [{ method: 'POST', match: '/approve', times: 1, act: 401 }])
-    expect(await reviews.finish(ref, sha('head'), 'approve', [], false)).toMatchObject({ problem: { kind: 'not-allowed' } })
+    expect(await reviews.finish(ref, sha('head'), 'approve', [], false)).toMatchObject({ problem: { kind: 'not-allowed', message: 'GitLab does not let you approve this merge request.' } })
   })
   test('on GitLab Free the author can approve, and Request changes does not block', async () => {
     const fake = createFake(files)

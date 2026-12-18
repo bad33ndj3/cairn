@@ -1,27 +1,6 @@
 // Made by scripts/build.mjs from src/skill/. Do not change this file.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import "node:fs/promises";
-import "node:os";
-import "node:path";
-// src/main/glab.ts
-/** The only file that knows glab. The rest of cairn calls one function: a request goes in, an answer comes out. */
-/** Splits what `glab api --include` prints. Undefined when there is no status line. */
-function readAnswer(out) {
-	if (!/^HTTP\/[\d.]+ \d{3}/.test(out.subarray(0, 20).toString("latin1"))) return;
-	const [a, b] = [out.indexOf("\r\n\r\n"), out.indexOf("\n\n")];
-	const [end, skip] = a >= 0 && (b < 0 || a < b) ? [a, 4] : [b < 0 ? out.length : b, 2];
-	const [first, ...lines] = out.subarray(0, end).toString("utf8").split(/\r?\n/);
-	const headers = new Map(lines.map((line) => {
-		const at = line.indexOf(":");
-		return [line.slice(0, at).toLowerCase(), line.slice(at + 1).trim()];
-	}));
-	return {
-		status: Number(first.split(" ")[1]),
-		headers,
-		body: out.subarray(end + skip)
-	};
-}
 // src/shared/files.ts
 /** Reads a changed file from the list of GitLab. */
 function toFile(d) {
@@ -318,6 +297,23 @@ function readingOrder(description, files) {
 	};
 }
 var sameCommit = (a, b) => a.length >= 7 && b.length >= 7 && (a.startsWith(b) || b.startsWith(a));
+// src/skill/answer.ts
+/** Splits what `glab api --include` prints. Undefined when there is no status line. Only the skill uses glab, never the app. */
+function readAnswer(out) {
+	if (!/^HTTP\/[\d.]+ \d{3}/.test(out.subarray(0, 20).toString("latin1"))) return;
+	const [a, b] = [out.indexOf("\r\n\r\n"), out.indexOf("\n\n")];
+	const [end, skip] = a >= 0 && (b < 0 || a < b) ? [a, 4] : [b < 0 ? out.length : b, 2];
+	const [first, ...lines] = out.subarray(0, end).toString("utf8").split(/\r?\n/);
+	const headers = new Map(lines.map((line) => {
+		const at = line.indexOf(":");
+		return [line.slice(0, at).toLowerCase(), line.slice(at + 1).trim()];
+	}));
+	return {
+		status: Number(first.split(" ")[1]),
+		headers,
+		body: out.subarray(end + skip)
+	};
+}
 // src/skill/check.ts
 /** The rules for an order that helps a reviewer. The format itself is in `shared/reading-order.ts`, the same file that cairn uses. */
 var longest = 300;

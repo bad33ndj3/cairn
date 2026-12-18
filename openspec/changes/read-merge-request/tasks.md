@@ -6,12 +6,12 @@ Names between quotes are requirements in `specs/`. Every group ends with a check
 
 ## First usable version
 
-This version reads and comments on the Markdown files and the code files of a merge request. It exists before most groups are done, so below only group 2 and tasks 3.3a, 5.4, 7.3, 7.5, 8.5, 8.7, 9.1 to 9.6 and 10.1 are ticked for it. It also writes comments and sends a whole review. That is the change `write-review`, which has its own tasks. After new commits it shows what is new since the last review, and what happened to each question. That is the change `return-to-review`, also with its own tasks. "Read only" is therefore not true for this version: it writes to GitLab, but only after an action of the user that says so. Searching on the page with Cmd+F is the change `find-on-page`, also with its own tasks.
+This version reads and comments on the Markdown files and the code files of a merge request. It exists before most groups are done, so below only group 2 and tasks 3.3a, 5.4, 7.3, 7.5, 8.5, 8.7, 9.1 to 9.6 and 10.1 are ticked for it. Tasks 3.3, 3.4 and 5.3 are ticked only because they are struck. It also writes comments and sends a whole review. That is the change `write-review`, which has its own tasks. After new commits it shows what is new since the last review, and what happened to each question. That is the change `return-to-review`, also with its own tasks. "Read only" is therefore not true for this version: it writes to GitLab, but only after an action of the user that says so. Searching on the page with Cmd+F is the change `find-on-page`, also with its own tasks.
 
 What is there, and what each task still needs:
 
 - **3.1, 3.2**: the three parts, the typed functions and the blocks on navigation and network are there. Missing: a test for a message from an unknown sender, and for a local file link.
-- **3.3, 3.4**: both logins work, with the fakes and for real. Missing: a test with an empty `PATH`. "Read only" in the verify line of 3.3 is replaced by "Write only when asked" of `write-review`.
+- **3.3, 3.4 and 5.3**: struck. The change `remove-glab` replaces them: cairn talks to GitLab only with its own login, on gitlab.com for now.
 - **3.3a**: done. The real sign-in on gitlab.com worked on 17 December 2026.
 - **3.5, 3.6**: all pages or a clear failure, and storage in SQLite. Missing: showing a list that is partly there, settings, and tests for a stop during a refresh and for the 21st merge request.
 - **4.1, 4.5**: tokens become CSS for the dark theme, and there is a list of keys. The quick check tests named values and contrast in three palettes. The app still needs light and OLED.
@@ -64,9 +64,9 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
 
 - [ ] 3.1 Create the folders, the three Vite builds and the typed functions between the parts. Verify that a test refuses a message from an unknown sender.
 - [ ] 3.2 Block navigation, new windows and network access in the renderer. Verify with tests that a script, a local file link and an outside request are refused.
-- [ ] 3.3 Run `glab` with a fixed host and GET, and read its headers and errors. Verify "Read only": the fake `glab` fails on every other method, and the token is in no log.
+- [x] ~~3.3 Run `glab` with a fixed host and GET, and read its headers and errors. Verify "Read only": the fake `glab` fails on every other method, and the token is in no log.~~ Struck: the change `remove-glab` replaces this task, because cairn no longer uses `glab`.
 - [x] 3.3a Sign in to gitlab.com with OAuth and PKCE, and store the tokens encrypted. Verify with a fake server: a good login, a wrong `state`, a refusal, a timeout, a port in use, one refresh for six requests, an expired refresh and signing out. No token is in the renderer, the log or a stored file. Then sign in once on the real gitlab.com.
-- [ ] 3.4 Find `glab` when cairn starts from the Finder. Verify with an empty `PATH`, and with a missing `glab`.
+- [x] ~~3.4 Find `glab` when cairn starts from the Finder. Verify with an empty `PATH`, and with a missing `glab`.~~ Struck: the change `remove-glab` replaces this task, because cairn no longer uses `glab`.
 - [ ] 3.5 Fetch all pages of a list and mark what is missing. Verify with tests for three pages, a failed second page, and a wait after too many requests.
 - [ ] 3.6 Store content, progress and settings in SQLite. Verify that a stop during a refresh keeps the old version, and that the 21st merge request removes only the oldest content.
 - [ ] 3.7 Measure fetching a merge request with 87 files. Verify that the time is written in `design.md`.
@@ -85,7 +85,7 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
 
 - [ ] 5.1 Read a pasted link. Verify "Open by link" with one test per scenario, including a link to a comment.
 - [ ] 5.2 List recent merge requests. Verify "Recently opened" with the same number in two projects.
-- [ ] 5.3 Show what to do without a login, with an expired login and without `glab`. Verify "Sign in" with one test per scenario: the link stays in the field.
+- [x] ~~5.3 Show what to do without a login, with an expired login and without `glab`. Verify "Sign in" with one test per scenario: the link stays in the field.~~ Struck: the change `remove-glab` replaces this task, because cairn no longer uses `glab`.
 - [x] 5.4 Look for news every 30 seconds while the window can be seen, and refresh on opening and on request. Verify "Refresh" with one test per scenario and a clock that the test moves. Then once for real: a comment and a commit in a test project come in by themselves.
   - Done on 17 December 2026: `tests/watch.spec.ts` has a test for each scenario. In a test project, a comment, an answer with resolve and a commit came in within 32 seconds, while a field with text kept its place and focus. Three quiet minutes cost 12 GET requests, so an hour costs 240.
 - [ ] 5.5 Show an old version when GitLab does not answer. Verify "Connection problems" with one test per scenario.

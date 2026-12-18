@@ -1,8 +1,11 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type ElectronApplication, type Page } from '@playwright/test'
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, runs, close, newFolder, outside, picture, start } from './app'
 import { createFake, discussion, link, people, sha, type Fake } from './fake-gitlab'
+import { keyOf } from '../src/shared/link'
+import { openStore } from '../src/main/store'
+import type { Draft } from '../src/shared/types'
 import { description, folder, largeFile, sample } from './sample'
 import { archived, change, current, delta, deltaSpec, repository, specChange } from './spec-sample'
 
@@ -67,20 +70,6 @@ test.describe('open', () => {
     await expect(next.getByRole('button', { name: /Send failed parcels again/ })).toContainText('1 of 8 viewed')
     expect(fake.writes()).toEqual([])
   })
-  test('without glab, and without a login', async () => {
-    const fake = createFake(sample)
-    const { page } = await launch(fake, undefined, { CAIRN_GLAB: '/nowhere/glab' })
-    await open(page)
-    await expect(page.getByRole('alert')).toContainText('brew install glab')
-    await expect(page.getByLabel('Link to a merge request')).toHaveValue(link)
-    fake.change((s) => (s.faults = [{ match: '', times: 4, act: 401 }, { match: 'user', times: 1, act: 401 }]))
-    const other = await launch(fake)
-    await open(other.page)
-    await expect(other.page.getByRole('alert')).toContainText('glab auth login --hostname gitlab.example.com')
-    fake.change((s) => (s.faults = []))
-    await other.page.getByRole('button', { name: 'Check again' }).click()
-    await expect(other.page.getByTestId('conversation')).toBeVisible()
-  })
   test('a link to a comment goes to that comment', async () => {
     const fake = createFake(sample)
     const d = discussion(people.sam, 'Look at the label', fake.position(spec, { old_line: 17, new_line: 22 }))
@@ -103,6 +92,85 @@ test.describe('open', () => {
     await expect(row(page, 'at most 8 times')).toBeVisible()
     await page.locator('.file', { hasText: 'design.md' }).click()
     await expect(page.getByText('needs a connection')).toBeVisible()
+  })
+})
+
+test.describe('Only gitlab.com for now', () => {
+  const elsewhere = { host: 'gitlab.example.com', project: 'parcels/api', iid: 12 }
+  const otherLink = link.replace('gitlab.com', elsewhere.host)
+  const unsent: Draft[] = [
+    { id: 'd1', kind: 'general', text: 'Written before cairn left this server.', state: 'draft' },
+    { id: 'd2', kind: 'general', text: 'Pending in the review, never sent.', state: 'draft', pending: true },
+  ]
+  /** What an earlier version of cairn stored for a merge request on another server. */
+  const earlier = (at = newFolder()) => {
+    const store = openStore(at)
+    store.putRecent(keyOf(elsewhere), { ref: elsewhere, title: 'Parcels on our own server', opened: new Date().toISOString() })
+    for (const draft of unsent) store.putDraft(keyOf(elsewhere), draft)
+    store.close()
+    return at
+  }
+  const stored = (at: string) => {
+    const store = openStore(at)
+    try {
+      return { recent: store.recent().map((r) => keyOf(r.ref)), drafts: store.drafts(keyOf(elsewhere)) }
+    } finally {
+      store.close()
+    }
+  }
+  const message = async (page: Page) => {
+    const alert = page.getByRole('alert')
+    await expect(alert).toContainText('cairn works with gitlab.com only for now. Other GitLab servers come later.')
+    await expect(alert.getByRole('button')).toHaveCount(0)
+  }
+  /** Nothing went to a GitLab: not to the fake, not through the sign-in server, not out of a screen. */
+  const nothingAsked = async ({ app, oauth }: { app: ElectronApplication; oauth: { api: unknown[] } }, fake: Fake) => {
+    expect(fake.log()).toEqual([])
+    expect(oauth.api).toEqual([])
+    expect(await outside(app)).toEqual([])
+  }
+
+  test('Link to another server: the message, the link stays, and nothing goes out', async () => {
+    const fake = createFake(sample)
+    const run = await launch(fake)
+    await open(run.page, otherLink)
+    await message(run.page)
+    await expect(run.page.getByLabel('Link to a merge request')).toHaveValue(otherLink)
+    await expect(run.page.getByText('Signed in to gitlab.com')).toBeVisible()
+    await picture(run.page, 'other-server')
+    await nothingAsked(run, fake)
+  })
+  test('Recent merge request on another server: it stays in the list, and says the same', async () => {
+    const fake = createFake(sample)
+    const run = await launch(fake, earlier())
+    const entry = run.page.getByRole('button', { name: /Parcels on our own server/ })
+    await expect(entry).toContainText('gitlab.example.com/parcels/api')
+    await entry.click()
+    await message(run.page)
+    await expect(entry).toBeVisible()
+    await nothingAsked(run, fake)
+    await close(run.app)
+    expect(stored(run.at).recent).toEqual([keyOf(elsewhere)])
+  })
+  test('Pending comments on another server: their text stays here, and nothing sends it', async () => {
+    const fake = createFake(sample)
+    const run = await launch(fake, earlier())
+    await run.page.getByRole('button', { name: /Parcels on our own server/ }).click()
+    await message(run.page)
+    await open(run.page, otherLink)
+    await message(run.page)
+    await nothingAsked(run, fake)
+    await close(run.app)
+    expect(stored(run.at).drafts).toEqual(unsent)
+  })
+  test('Not signed in: a link to another server gets the gitlab.com message, not the sign-in', async () => {
+    const fake = createFake(sample)
+    const run = await start(newFolder(), fake, {}, { signedOut: true })
+    await open(run.page, otherLink)
+    await message(run.page)
+    await expect(run.page.getByRole('alert')).not.toContainText('signed in')
+    await expect(run.page.getByLabel('Link to a merge request')).toHaveValue(otherLink)
+    await nothingAsked(run, fake)
   })
 })
 
@@ -918,7 +986,7 @@ test.describe('Follow paths', () => {
     await app.evaluate(({ shell }) => ((shell as any).openExternal = async (url: string) => ((globalThis as any).opened = url)))
     await expect(page.locator('span[title="openspec/changes/gone.md is not in the repository"]')).toHaveText('page that is gone')
     await page.getByRole('link', { name: 'folder with specs' }).click()
-    await expect.poll(() => app.evaluate(() => (globalThis as any).opened)).toBe(`https://gitlab.example.com/parcels/api/-/tree/${sha('head')}/openspec/specs`)
+    await expect.poll(() => app.evaluate(() => (globalThis as any).opened)).toBe(`https://gitlab.com/parcels/api/-/tree/${sha('head')}/openspec/specs`)
   })
   test('File that is not changed: it says so, has no bars, is not counted and takes no comment', async () => {
     const { page, fake } = await openSpec('proposal.md')

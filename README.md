@@ -25,7 +25,7 @@ After new commits, cairn says how many there are since your last review. "Since 
 
 An open merge request stays up to date. While you can see the window, cairn looks every 30 seconds for comments, answers, approvals and the pipeline. It only reads then, and what you read or type stays at its place. A new commit does not change the open file. cairn says that there is a newer version, and you choose when to see it.
 
-For a GitLab other than gitlab.com, cairn uses the login of [`glab`](https://docs.gitlab.com/cli/). To use `glab` for gitlab.com too, start with `CAIRN_CLIENT_ID= npm start`.
+cairn works with gitlab.com only for now. A link to another GitLab server shows a message, and no request goes out for it. Other GitLab servers come later.
 
 Run `./check --quick` while editing. Run `./check` for the full check, including hidden windows with an invented GitLab. See [verify-cairn](.agents/skills/verify-cairn/SKILL.md) for individual tests and screenshots.
 
@@ -48,7 +48,7 @@ Then drag it from the Dock to keep it there. Run both commands again after you c
 - The app uses the same data as `npm start`: your stored reviews and pending comments stay. Do not run both at the same time. A second start only brings the open window forward.
 - The login is encrypted with a key in your keychain. macOS may ask once if the app may use it, and may ask again after each new build. If the login cannot be read, cairn asks you to sign in again. Your reviews and pending comments stay.
 - The app has no certificate, only a local signature. It is for your own Mac.
-- Finder gives an app a short `PATH`. Signing in with GitLab needs no `glab`. For the `glab` route, cairn looks in the usual folders, such as `/opt/homebrew/bin`, and says so when it cannot find `glab`.
+- Finder gives an app a short `PATH`. That does not matter: cairn needs no other program to talk to GitLab.
 - `npm run test:mac` builds the app and tests it. The other tests do not need it.
 
 ## Reading order

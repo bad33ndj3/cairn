@@ -44,7 +44,7 @@ for (const [path, words] of stops) {
   test(`Interrupted review · ${path} line ${line} · ${words}`, async () => {
     const data = newFolder()
     const fake = createFake(files, 'Please read the spec first.', { 'docs/queue.png': pictureFile.new! })
-    const { app, page } = await start(data, fake, size)
+    const { app, page, oauth } = await start(data, fake, size)
     await test.step('Open the sample and mark only ' + marks.join(', '), async () => {
       await page.getByLabel('Link to a merge request').fill(link)
       await picture(page, 'link')
@@ -72,6 +72,8 @@ for (const [path, words] of stops) {
     const reads = fake.log()
     expect(reads.some((r) => r.path.includes('/diffs'))).toBe(true)
     expect(reads.filter((r) => r.method !== 'GET')).toEqual([])
+    // Every request reached the fake GitLab, each with cairn's own login.
+    expect(oauth.api.map((r) => r.authorization?.split(' ')[0])).toEqual(reads.map(() => 'Bearer'))
     fake.change((state) => { state.cut = true })
     await test.step(`Continue offline at ${path}:${line} within 2 px of ${expected}`, async () => {
       const again = (await start(data, fake, size)).page

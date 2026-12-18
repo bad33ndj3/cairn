@@ -1,11 +1,11 @@
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { readAnswer } from '../main/glab'
 import { toFile } from '../shared/files'
 import { linkOf, parseLink } from '../shared/link'
 import { orderFiles, pathOf } from '../shared/order'
 import { findBlocks, readingOrder, sameCommit, startLine } from '../shared/reading-order'
 import type { ChangedFile, MrRef } from '../shared/types'
+import { readAnswer } from './answer'
 import { blockOf, newLines, problemsOf, putBlock } from './check'
 
 /** The script of the skill `reading-order`. It uses the login of glab, and never reads a token. */
