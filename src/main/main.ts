@@ -1,6 +1,6 @@
 import { app, BrowserWindow, clipboard, ipcMain, Menu, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { readFile } from 'node:fs/promises'
-import { extname, join, normalize, sep } from 'node:path'
+import { extname, isAbsolute, join, normalize, sep } from 'node:path'
 import type { CairnApi, Result } from '../shared/types'
 import * as check from './check'
 import { createGitLab } from './gitlab'
@@ -70,10 +70,19 @@ const testServer = () => {
   return server
 }
 
+/** Only a test may use another keychain: a temporary one, with its own user data. So a test never touches the login keychain. */
+const testKeychain = () => {
+  const keychain = env.CAIRN_KEYCHAIN
+  if (!keychain) return
+  if (!env.CAIRN_USER_DATA || !isAbsolute(keychain) || !keychain.endsWith('.keychain-db')) throw new Error('CAIRN_KEYCHAIN is only for tests, with a temporary keychain')
+  return keychain
+}
+
 function listen() {
   const store = openStore(app.getPath('userData'))
+  const vault = openVault(app.getPath('userData'), testKeychain())
   // A test can give its own client id. Empty means the built-in one: the login of cairn is the only way to GitLab.
-  const oauth = createOAuth({ clientId: env.CAIRN_CLIENT_ID || clientId, vault: openVault(app.getPath('userData')), openBrowser: (url) => shell.openExternal(url), server: testServer() })
+  const oauth = createOAuth({ clientId: env.CAIRN_CLIENT_ID || clientId, vault, openBrowser: (url) => shell.openExternal(url), server: testServer() })
   // It refuses every host other than gitlab.com before a request goes out.
   const gitlab = createGitLab(oauth.send)
   const reviews = createReviews(gitlab, store)

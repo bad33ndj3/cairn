@@ -1,10 +1,20 @@
 import { safeStorage } from 'electron'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { openKeychain, sealedVault } from './keychain'
 import type { Vault } from './oauth'
 
-/** One small file. The key to read it is in the keychain of the system. */
-export function openVault(folder: string): Vault {
+/**
+ * On macOS the key is in the keychain through `security`, so an update keeps the login without a question (see keychain.ts).
+ * Elsewhere `safeStorage` keeps it. `keychain` is a temporary keychain of a test.
+ */
+export function openVault(folder: string, keychain?: string): Vault {
+  if (process.platform !== 'darwin') return safeVault(folder)
+  return sealedVault(folder, openKeychain(keychain), safeVault(folder))
+}
+
+/** One small file. The key to read it is in the keychain of the system, tied to this build on macOS. */
+function safeVault(folder: string): Vault {
   const file = join(folder, 'login')
   // With basic_text, Linux has no safe place for the key.
   const safe = async () => (await safeStorage.isAsyncEncryptionAvailable()) && !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')
