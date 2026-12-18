@@ -2,7 +2,7 @@
 
 - [x] 1.1 Give each run its own data and fake services. Verify two sign-ins can wait at once and the nine offline restarts recover the file, line, height and exact marks.
 - [x] 1.2 Run setup twice in two fresh worktrees. Run the checks together. Verify each restarted window shows only its own mark and keeps screenshots after teardown.
-- [ ] 1.3 Exercise both agents separately. Verify each discovers the same skill and follows its launch steps.
+- [x] 1.3 Exercise both agents separately. Verify each discovers the same skill and follows its launch steps.
 
 ## 2. Guidance and checks
 
