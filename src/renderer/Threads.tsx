@@ -1,0 +1,282 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { readMarker } from '../shared/body'
+import { plainText, parseTree } from '../shared/blocks'
+import { hasRange } from '../shared/threads'
+import type { Draft, Happened as What, Note, Person, Problem, Thread } from '../shared/types'
+import { commentWords, holds } from './page-search'
+import { Text } from './render'
+import { useReview, when } from './review-context'
+import { Happened } from './Since'
+
+const colors = ['purple', 'green', 'blue', 'pink', 'brown', 'grey']
+export const Avatar = ({ person }: { person: Person }) => (
+  <span className="avatar" style={{ background: `var(--avatar-${colors[person.id % colors.length]})` }} aria-hidden>
+    {[...person.name][0]?.toUpperCase()}
+  </span>
+)
+
+/** The words of a comment, without the hidden line of cairn. */
+const ownWords = (body: string) => readMarker(body)?.rest ?? body
+
+const wordsOf = new WeakMap<Thread, string>()
+/** All words of a thread, for the search. */
+export function threadWords(thread: Thread, me: number) {
+  const known = wordsOf.get(thread) ?? thread.notes.map((n) => commentWords(n.author.id === me ? 'You' : n.author.name, ownWords(n.body))).join('\n')
+  wordsOf.set(thread, known)
+  return known
+}
+/** The words of a pending comment, or of a field. */
+export const draftWords = (draft: Draft, words: string) => (draft.pending ? plainText(parseTree(ownWords(words))) : words)
+
+/** The first own words, for a thread that is only one line. */
+function firstWords(note: Note) {
+  const tree = parseTree(ownWords(note.body))
+  const own = tree.children!.filter((n) => n.type !== 'blockquote')
+  return plainText({ type: 'root', children: own.length ? own : tree.children }).replace(/\s+/g, ' ').slice(0, 120)
+}
+
+export function ThreadCard({ thread, where, onPoint }: { thread: Thread; where?: string; onPoint?(thread: Thread, on: boolean): void }) {
+  const { drafts, begin, resolve, text, snapshot } = useReview()
+  const [open, setOpen] = useState(false)
+  const [problem, setProblem] = useState<Problem>()
+  const [busy, setBusy] = useState(false)
+  // Somebody else can resolve it while the user reads it. Then it does not close by itself.
+  const [was, setWas] = useState(thread.resolved)
+  if (was !== thread.resolved) {
+    setWas(thread.resolved)
+    if (thread.resolved && thread.resolvedBy !== snapshot.me.name) setOpen(true)
+  }
+  const answers = drafts.filter((d) => d.threadId === thread.id)
+  const first = thread.notes[0]
+  const shown = open || !thread.resolved || answers.length > 0
+  const { head } = snapshot.refs
+  const { place } = thread
+  // GitLab moves a thread along while its line is the same. Of more lines it only looks at the last one.
+  const ask = place?.type === 'text' && (place.head !== head || hasRange(place))
+  const [what, setWhat] = useState<What | null>()
+  useEffect(() => {
+    let here = true
+    if (ask && shown) void window.cairn.happened(snapshot.ref, head, thread.id).then((a) => here && setWhat(a.ok ? a.value : null))
+    return () => void (here = false)
+  }, [thread.id, place?.head, head, ask && shown])
+  const same = place?.type === 'text' && !thread.resolved && (!ask || what?.kind === 'same')
+  const change = async (resolved: boolean) => {
+    setBusy(true)
+    const problem = await resolve(thread, resolved)
+    setBusy(false)
+    setProblem(problem)
+    if (!problem && resolved) setOpen(false)
+  }
+  const point = onPoint && { onPointerEnter: () => onPoint(thread, true), onPointerLeave: () => onPoint(thread, false), onFocus: () => onPoint(thread, true), onBlur: () => onPoint(thread, false) }
+  return (
+    <section className="card thread" data-thread={thread.id} tabIndex={-1} aria-label={`${thread.resolved ? 'Resolved thread' : 'Thread'} of ${first.author.name}${where ? `, ${where}` : ''}`} {...point}>
+      {thread.resolved && (
+        <button className="one-line" aria-expanded={shown} ref={shown ? undefined : holds(() => threadWords(thread, snapshot.me.id))} onClick={() => setOpen(!open)}>
+          <Avatar person={first.author} />
+          <span className="cut">{firstWords(first)}</span>
+          <span className="muted">Resolved · {thread.notes.length}</span>
+        </button>
+      )}
+      {shown && (
+        <div className="card-body">
+          {where && <p className="muted small">{where}</p>}
+          {ask && what && <Happened what={what} path={place.newPath} />}
+          {same && thread.notes.some((n) => n.author.id !== first.author.id) && <p className="muted small">The lines did not change.</p>}
+          {thread.notes.map((note) => (
+            <article key={note.id} className="comment" aria-label={`Comment of ${note.author.name}`}>
+              <header>
+                <Avatar person={note.author} />
+                <strong>{note.author.id === snapshot.me.id ? 'You' : note.author.name}</strong>
+                <time className="muted small" dateTime={note.created}>{when(note.created)}</time>
+              </header>
+              <Text text={ownWords(note.body)} c={text} />
+            </article>
+          ))}
+          {thread.resolved && thread.resolvedBy && <p className="muted small">Resolved by {thread.resolvedBy}</p>}
+          {answers.map((d) => <Composer key={d.id} draft={d} label={`Answer to ${first.author.name}`} />)}
+          {answers.every((d) => d.pending) && (
+            <div className="actions">
+              <button className="btn-small" onClick={() => begin({ kind: 'reply', threadId: thread.id })}>Answer</button>
+              {thread.resolvable && (
+                <button className="btn-small" disabled={busy} onClick={() => change(!thread.resolved)}>{thread.resolved ? 'Reopen' : 'Resolve'}</button>
+              )}
+            </div>
+          )}
+          {problem && <p className="problem" role="alert">{problem.message}</p>}
+        </div>
+      )}
+    </section>
+  )
+}
+
+type ComposerProps = {
+  draft: Draft
+  label: string
+  /** What GitLab will do with this comment. The user must know that before sending. */
+  notice?: string
+  warning?: string
+  /** GitLab has no lines here. The comment goes on the whole file, with these words as quote. */
+  quoteForFile?: string
+  /** In the list of the review: where the comment belongs, as a link. */
+  inList?: ReactNode
+}
+
+/** A comment that is not sent yet: a field to write in, or a card when it waits for the rest of the review. */
+export function Composer(props: ComposerProps) {
+  const { editing } = useReview()
+  const { draft, inList } = props
+  const card = draft.pending && !(editing?.id === draft.id && editing.inList === !!inList)
+  return card ? <PendingCard {...props} /> : <Field {...props} />
+}
+
+function PendingCard({ draft, label, warning, quoteForFile, inList }: ComposerProps) {
+  const { snapshot, words, write, add, edit, remove, takesFocus, text } = useReview()
+  const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<Problem>()
+  const own = words(draft.id)
+  const card = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    // The field that was here had the focus. After Escape on a page, the line has it.
+    if (takesFocus(`${inList ? 'list' : 'page'} card ${draft.id}`) && document.activeElement === document.body) card.current?.focus({ preventScroll: true })
+  })
+  const toFile = async () => {
+    setBusy(true)
+    const p = (draft.quote?.trim() ? undefined : await write(draft.id, own, { quote: quoteForFile })) ?? (await add(draft.id, true))
+    setBusy(false)
+    setProblem(p)
+  }
+  return (
+    <article className="comment pending" ref={card} data-draft={inList ? undefined : draft.id} tabIndex={-1} aria-label={`Pending: ${label}`}>
+      <header>
+        {inList ?? <><Avatar person={snapshot.me} /><strong>You</strong></>}
+        <span className="label" title="Only you can see this">Pending</span>
+      </header>
+      {draft.quote && <blockquote className="quote">{draft.quote.replace(/\s+/g, ' ').slice(0, 300)}</blockquote>}
+      {warning && <p className="warning">{warning}</p>}
+      {own.trim() ? <Text text={ownWords(own)} c={text} /> : <p className="muted">There is no text.</p>}
+      {draft.here && !draft.refused && <p className="notice">Only on this computer. GitLab gets it when you click Refresh, or with your next comment.</p>}
+      {draft.refused && <p className="problem">Not sent. {draft.refused}</p>}
+      {problem && <p className="problem" role="alert">{problem.message}</p>}
+      <div className="actions">
+        {draft.refused && quoteForFile !== undefined && draft.kind === 'thread' && !draft.asFile && <button className="btn-small" disabled={busy} onClick={toFile}>Put it on the whole file</button>}
+        {draft.refused && inList && <button className="btn-small" onClick={() => void window.cairn.copy(ownWords(own))}>Copy text</button>}
+        <button className="btn-small" disabled={busy} onClick={() => edit({ id: draft.id, inList: !!inList })}>Edit</button>
+        <button className="btn-small" disabled={busy} onClick={() => (sure ? remove(draft.id) : setSure(true))}>{sure ? 'Yes, delete this comment' : 'Delete'}</button>
+      </div>
+    </article>
+  )
+}
+
+/** A field for a comment that is not sent yet. Every key is stored, so the words are never lost. */
+function Field({ draft, label, notice, warning, quoteForFile, inList }: ComposerProps) {
+  const { words, write, remove, send, add, takesFocus } = useReview()
+  const [text, setText] = useState(() => words(draft.id))
+  const [folded, setFolded] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [sure, setSure] = useState(false)
+  const [problem, setProblem] = useState<Problem | undefined>(
+    draft.state === 'sending' ? { kind: 'unknown-result', message: 'GitLab did not answer when you sent this. It may have arrived, so cairn looks first before it sends again.' } : undefined,
+  )
+  const field = useRef<HTMLTextAreaElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const mounted = useRef(true)
+  const note = useId()
+  const { pending } = draft
+  useEffect(() => {
+    mounted.current = true
+    return () => void (mounted.current = false)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!takesFocus(inList ? `list ${draft.id}` : draft.id)) return
+    setFolded(false)
+    // The field can open far from the reader. Then the page goes there, on purpose.
+    field.current?.focus({ preventScroll: true })
+    box.current?.scrollIntoView({ block: 'nearest' })
+  })
+  // The field grows with the words.
+  useLayoutEffect(() => {
+    const f = field.current
+    if (!f) return
+    f.style.height = 'auto'
+    f.style.height = `${f.scrollHeight + 2}px`
+  }, [text, folded])
+
+  const type = (value: string) => {
+    setText(value)
+    setSure(false)
+    if (problem?.kind !== 'refused-line') setProblem(undefined)
+    void write(draft.id, value).then((p) => p && mounted.current && setProblem({ ...p, message: `This text is not stored on this computer yet. ${p.message}` }))
+  }
+  const go = async (act: typeof send) => {
+    if (busy || !text.trim()) return
+    setBusy(true)
+    const asFile = pending ? draft.asFile === true : noLines || refused
+    // On the whole file, the quote is what connects the comment to the text. It is always there.
+    const p = (asFile && !pending && !draft.quote?.trim() ? await write(draft.id, text, { quote: quoteForFile }) : undefined) ?? (await act(draft.id, asFile))
+    if (!mounted.current) return
+    setBusy(false)
+    setProblem(p)
+  }
+  const fold = () => {
+    const back = box.current?.closest<HTMLElement>('[data-index], [data-thread]')
+    if (pending) return void go(add)
+    if (text.trim()) setFolded(true)
+    else remove(draft.id)
+    back?.focus({ preventScroll: true })
+  }
+  const noLines = notice !== undefined
+  const refused = problem?.kind === 'refused-line' && !noLines
+
+  if (folded)
+    return (
+      <div className="composer" ref={box} data-draft={draft.id}>
+        {/* The search also opens this field, and then the focus stays in the search. */}
+        <button className="one-line" ref={holds(() => text)} onClick={(event) => (setFolded(false), event.isTrusted && setTimeout(() => field.current?.focus()))}>
+          <span className="cut">{text}</span>
+          <span className="muted">Not sent</span>
+        </button>
+      </div>
+    )
+  return (
+    <div className="composer" ref={box} data-draft={inList ? undefined : draft.id}>
+      {inList && <header>{inList}</header>}
+      {draft.quote && <blockquote className="quote">{draft.quote.replace(/\s+/g, ' ').slice(0, 300)}</blockquote>}
+      {warning && <p className="warning">{warning}</p>}
+      <textarea
+        ref={field}
+        value={text}
+        rows={3}
+        readOnly={busy}
+        aria-label={label}
+        aria-describedby={note}
+        placeholder="Write a comment"
+        onChange={(event) => type(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            // In the list, Escape closes this field and not the whole list.
+            event.preventDefault()
+            event.stopPropagation()
+            fold()
+          } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void go(event.shiftKey && !pending ? send : add)
+        }}
+      />
+      <div id={note}>
+        {notice && <p className="notice">{notice}</p>}
+        {problem && (
+          <p className="problem" role="alert">
+            {refused ? 'GitLab cannot place a comment on these lines. Your text is safe. It can go on the whole file. It will then name these lines, and cairn still shows it here.' : problem.message}
+          </p>
+        )}
+      </div>
+      <div className="actions">
+        <button className="btn-primary" disabled={busy || !text.trim()} onClick={() => go(add)}>{pending ? 'Save' : 'Add to review'}</button>
+        {!pending && <button className="btn-small" disabled={busy || !text.trim()} onClick={() => go(send)}>{refused ? 'Send to the whole file' : 'Send now'}</button>}
+        <button className="btn-small" disabled={busy} onClick={() => (text.trim() && !sure ? setSure(true) : remove(draft.id))}>
+          {!text.trim() ? 'Cancel' : sure ? 'Yes, delete this text' : 'Delete text'}
+        </button>
+      </div>
+    </div>
+  )
+}

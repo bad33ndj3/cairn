@@ -1,0 +1,789 @@
+import { createHash } from 'node:crypto'
+import { posix } from 'node:path'
+import { viewOf } from '../shared/code'
+import { changesFromTexts, splitLines } from '../shared/lines'
+import { keyOf, parseLink } from '../shared/link'
+import { currentSpecOf, isDelta } from '../shared/openspec'
+import { isMarkdown, pathOf } from '../shared/order'
+import { bodyFor, choices, isReady, noPlace, placeRefused, reconcile, resolves, sameList, toPush, type RemoteDraft, type StoredDraft } from '../shared/pending'
+import { newCommits, onNewBase, versionAt, whatHappened } from '../shared/since'
+import { bodyOf, findArrived, hasRange, lastNote, toPerson } from '../shared/threads'
+import { changedLines, viewState } from '../shared/viewed'
+import type { Added, ChangedFile, Commit, Decision, Draft, Excerpt, FileSizes, FileText, Finished, Happened, Looked, Mark, MrRef, Note, Problem, Progress, Refs, Review, Seen, Sent, Side, Since, Snapshot, Thread, ThreadPlace } from '../shared/types'
+import { fail, ProblemError } from './problem'
+import { changesOf, filePosition, positionOf, type GitLab } from './gitlab'
+import { targetOf, type Store } from './store'
+
+const pictures: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml',
+}
+const pictureLimit = 10_000_000
+const textLimit = 2_000_000
+/** Every commit costs a request. */
+const commitsToRead = 20
+const hash = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
+const dataUrl = (type: string, body: Uint8Array) => `data:${type};base64,${Buffer.from(body).toString('base64')}`
+
+/** The merge requests that are open now, and everything the user can do with them. */
+export function createReviews(gitlab: GitLab, store: Store) {
+  /** `asked` keeps the answers about a version that do not change anymore. `seen` is the mark that the last look found news at. */
+  type Open = { latest: Snapshot; versions: Map<string, Snapshot>; asked: Map<string, Promise<unknown>>; seen?: string }
+  type Round = { since: Since | null; then?: { refs: Refs; files: ChangedFile[] } }
+  const open = new Map<string, Open>()
+  const sending = new Set<string>()
+
+  /** One thing at a time for each merge request. Otherwise a slow refresh could hide a comment that was just sent. */
+  const queues = new Map<string, Promise<unknown>>()
+  /** How many turns there ever were, and how many are not done yet. */
+  let turns = 0
+  let busy = 0
+  function inTurn<T>(ref: MrRef, work: () => Promise<T>): Promise<T> {
+    const key = keyOf(ref)
+    turns++
+    busy++
+    const result = (queues.get(key) ?? Promise.resolve()).then(work).finally(() => busy--)
+    queues.set(key, result.catch(() => {}))
+    return result
+  }
+
+  const opened = (ref: MrRef) => open.get(keyOf(ref)) ?? fail('other', 'This merge request is not open.')
+  const version = (ref: MrRef, head: string) => opened(ref).versions.get(head) ?? fail('other', 'cairn does not know this version.')
+  const known = (s: Snapshot, path: string) => s.files.find((f) => pathOf(f) === path)
+  const fileOf = (s: Snapshot, path: string) => known(s, path) ?? fail('other', 'This file is not in the merge request.')
+
+  /** The screens do not need the place in the words of GitLab. */
+  const drafts = (key: string): Draft[] =>
+    store.drafts(key).filter((d) => !d.gone).map((d) => {
+      const { position, filePosition, remote, tried, whole, gone, ...draft } = d
+      return { ...draft, ...(d.pending && bodyFor(d) !== remote?.body && { here: true }) }
+    })
+
+  function accept(s: Snapshot) {
+    const key = keyOf(s.ref)
+    const now = open.get(key) ?? { latest: s, versions: new Map(), asked: new Map() }
+    now.latest = s
+    now.versions.set(s.refs.head, s)
+    open.set(key, now)
+    store.putSnapshot(key, s)
+    // A comment that was on its way when cairn stopped.
+    for (const draft of store.drafts(key)) if (draft.state === 'sending' && !sending.has(draft.id)) settle(key, draft, s)
+    return s
+  }
+
+  /** Did the sent text arrive? Then the draft is done, unless the user typed something else since. */
+  function settle(key: string, draft: StoredDraft, s: Snapshot): Note | undefined {
+    const note = findArrived(s.threads, draft, s.me)
+    if (!note) return
+    if ([bodyOf(draft, false), draft.kind === 'thread' ? bodyOf(draft, true) : ''].includes(draft.sent!.body)) store.dropDraft(key, draft.id)
+    else store.putDraft(key, { ...draft, state: 'draft', sent: undefined })
+    return note
+  }
+
+  async function text(ref: MrRef, path: string, commit: string) {
+    const key = keyOf(ref)
+    const known = store.file(key, commit, path)
+    if (known !== undefined) return known
+    const fresh = await gitlab.text(ref, path, commit)
+    store.putFile(key, commit, path, fresh)
+    return fresh
+  }
+
+  const sides = async (s: Snapshot, file: ChangedFile) => {
+    const [before, after] = await Promise.all([
+      file.kind === 'new' ? undefined : text(s.ref, file.oldPath, s.refs.base),
+      file.kind === 'deleted' ? undefined : text(s.ref, file.newPath, s.refs.head),
+    ])
+    return { old: before, new: after }
+  }
+
+  /** Any file of the repository. A text can point to a film or a program, so cairn looks before it keeps it. */
+  async function unchanged(ref: MrRef, path: string, commit: string): Promise<{ new?: string }> {
+    const stored = store.file(keyOf(ref), commit, path)
+    if (stored !== undefined) return { new: stored }
+    const body = await gitlab.raw(ref, path, commit)
+    if (body.length > textLimit || body.includes(0)) return {}
+    const fresh = new TextDecoder().decode(body)
+    store.putFile(keyOf(ref), commit, path, fresh)
+    return { new: fresh }
+  }
+
+  /** The current spec, for a spec file of an OpenSpec change. No answer is something else than no spec. */
+  async function currentSpec(s: Snapshot, path: string, own: string | undefined): Promise<FileText['current']> {
+    const at = currentSpecOf(path)
+    if (!at || own === undefined || !isDelta(own)) return
+    return text(s.ref, at, targetOf(s)).then(
+      (text) => ({ path: at, text }),
+      (error) => {
+        if (!(error instanceof ProblemError)) throw error
+        return error.problem.kind === 'no-access' ? { path: at } : { path: at, problem: error.problem }
+      },
+    )
+  }
+
+  /** One listing for each folder and commit, kept with the files of that commit. */
+  const listings = new Map<string, Promise<{ files: string[]; folders: string[] }>>()
+  function folder(ref: MrRef, commit: string, path: string) {
+    const key = keyOf(ref)
+    // A file cannot have this name, so it never takes the place of one.
+    const name = `${path}//`
+    const id = `${key} ${commit} ${path}`
+    const now = listings.get(id) ?? (async () => {
+      const stored = store.file(key, commit, name)
+      if (stored !== undefined) return JSON.parse(stored)
+      const fresh = await gitlab.folder(ref, path, commit)
+      store.putFile(key, commit, name, JSON.stringify(fresh))
+      return fresh
+    })()
+    listings.set(id, now)
+    now.catch(() => listings.delete(id))
+    return now
+  }
+  /** Another mode is a change too. Without one, the fingerprint stays as it always was. */
+  const modesOf = (file: ChangedFile) => (file.modes ? ` ${file.modes.join(' ')}` : '')
+  /** For a file without lines in its diff: the old and the new content. */
+  async function printOfContent(s: Snapshot, file: ChangedFile) {
+    const read = isMarkdown(pathOf(file)) ? text : gitlab.raw
+    const [before, after] = await Promise.all([
+      file.kind === 'new' ? '' : read(s.ref, file.oldPath, s.refs.base).then(hash),
+      file.kind === 'deleted' ? '' : read(s.ref, file.newPath, s.refs.head).then(hash),
+    ])
+    return hash(`${before} ${after}${modesOf(file)}`)
+  }
+
+  /**
+   * Gives every file its fingerprint. Reading whole files costs a request,
+   * so that only happens for a file that was viewed in another version.
+   */
+  async function withPrints(s: Snapshot): Promise<Snapshot> {
+    const key = keyOf(s.ref)
+    const marks = store.marks(key)
+    const before = store.snapshot(key)
+    const known = new Map(before?.refs.head === s.refs.head && before.refs.base === s.refs.base ? before.files.map((f) => [pathOf(f), f.print]) : [])
+    const files = await Promise.all(s.files.map(async (file) => {
+      const path = pathOf(file)
+      const lines = changedLines(file.diff)
+      const mark = marks[path]
+      const needed = mark?.print && viewState(mark, file, s.refs) !== 'viewed'
+      // Without an answer, the user hears that the file changed. That is the safe side.
+      const print = lines ? hash(lines + modesOf(file)) : (known.get(path) ?? (needed ? await printOfContent(s, file).catch(() => undefined) : undefined))
+      return print ? { ...file, print } : file
+    }))
+    return { ...s, files }
+  }
+
+  /** The work is done once. When it fails, the next one tries again. */
+  function once<T>(ref: MrRef, s: Snapshot, name: string, work: () => Promise<T>): Promise<T> {
+    const { asked } = opened(ref)
+    const id = `${name} ${s.refs.head} ${s.refs.base}`
+    const now = (asked.get(id) as Promise<T> | undefined) ?? work()
+    asked.set(id, now)
+    now.catch(() => asked.delete(id))
+    return now
+  }
+  const sameRefs = (a: Refs, b: Refs) => a.head === b.head && a.base === b.base
+  const textOrNothing = (ref: MrRef, path: string, commit: string) => text(ref, path, commit).catch((error) => (error instanceof ProblemError && error.problem.kind === 'no-access' ? undefined : Promise.reject(error)))
+
+  /** Only a push makes a new version. */
+  const versionsOf = (ref: MrRef) => once(ref, opened(ref).latest, 'versions', () => gitlab.versions(ref))
+  /** The commits of one version, newest first. */
+  const commitsOf = (ref: MrRef, s: Snapshot) => once(ref, s, 'commits', async () => {
+    const now = await gitlab.commits(ref)
+    const at = now.findIndex((c) => c.id === s.refs.head)
+    if (at >= 0) return now.slice(at)
+    // A newer version took its place.
+    const own = (await versionsOf(ref)).find((v) => sameRefs(v.refs, s.refs))
+    return (own && (await gitlab.versionOf(ref, own.id))?.commits) ?? []
+  })
+
+  const sameFile = (files: ChangedFile[], file: ChangedFile) => files.find((f) => f.newPath === file.newPath) ?? files.find((f) => f.oldPath === file.oldPath)
+  /** The text that the user reviewed, with what came from the target branch since. */
+  async function reviewedText(s: Snapshot, file: ChangedFile, then: NonNullable<Round['then']>): Promise<string | undefined> {
+    const was = sameFile(then.files, file)
+    if (!was) return file.kind === 'new' ? undefined : text(s.ref, file.oldPath, s.refs.base)
+    if (was.kind === 'deleted') return
+    const reviewed = text(s.ref, was.newPath, then.refs.head)
+    if (then.refs.base === s.refs.base || was.kind === 'new' || file.kind === 'new') return reviewed
+    return onNewBase(await text(s.ref, was.oldPath, then.refs.base), await reviewed, await text(s.ref, file.oldPath, s.refs.base))
+  }
+  /** Has this file other changes than in the review? A change that only came from the target branch is not one. */
+  async function isNew(s: Snapshot, file: ChangedFile, then: NonNullable<Round['then']>): Promise<boolean> {
+    const was = sameFile(then.files, file)
+    if (!was || was.newPath !== file.newPath || (was.kind === 'deleted') !== (file.kind === 'deleted') || modesOf(was) !== modesOf(file)) return true
+    const [a, b] = [changedLines(was.diff), changedLines(file.diff)]
+    if (a && a === b) return false
+    if (a && b && then.refs.base === s.refs.base) return true
+    if (file.kind === 'deleted') return false
+    if ([file, was].some((f) => viewOf(f) === 'binary')) {
+      const [before, now] = await Promise.all([gitlab.raw(s.ref, was.newPath, then.refs.head), gitlab.raw(s.ref, file.newPath, s.refs.head)])
+      return !before.equals(now)
+    }
+    // Both only moved, or only have another mode.
+    if (![a, b].some(Boolean) && !was.tooLarge && !file.tooLarge) return false
+    return (await reviewedText(s, file, then)) !== (await text(s.ref, file.newPath, s.refs.head))
+  }
+
+  const nothingNew: Since = { commits: [], files: [], gone: [] }
+  const noVersion: Since = { ...nothingNew, missing: 'GitLab no longer has the version that you reviewed. So cairn cannot tell what is new, and you see all changes.' }
+  /**
+   * The version that the user reviewed last. Null when there was no review, `gone` when GitLab does not have that version.
+   * GitLab knows most reviews, also from another program or computer. cairn remembers its own:
+   * then it knows the exact version that was on the screen.
+   */
+  async function reviewOf(ref: MrRef): Promise<Refs | null | 'gone'> {
+    const key = keyOf(ref)
+    const told = opened(ref).latest.reviewed
+    const stored = store.review(key)
+    if (!told || (stored && told.note <= stored.after)) return stored?.refs ?? null
+    const found = versionAt(await versionsOf(ref), told.at)
+    if (found) store.putReview(key, { refs: found.refs, after: told.note })
+    return found?.refs ?? 'gone'
+  }
+
+  /** What is new since the last review, and the version of that review. */
+  async function lookBack(ref: MrRef, s: Snapshot): Promise<Round> {
+    const review = await reviewOf(ref)
+    if (!review) return { since: null }
+    if (review === 'gone') return { since: noVersion }
+    if (sameRefs(review, s.refs)) return { since: nothingNew }
+    return once(ref, s, `round ${review.head} ${review.base}`, async () => {
+      const list = await versionsOf(ref)
+      const found = list.find((v) => sameRefs(v.refs, review)) ?? list.find((v) => v.refs.head === review.head)
+      if (!found) return { since: noVersion }
+      const at = list.findIndex((v) => sameRefs(v.refs, s.refs))
+      // The user reviewed a version that is newer than the one on the screen.
+      if (at >= 0 && list.indexOf(found) <= at) return { since: nothingNew }
+      const version = await gitlab.versionOf(ref, found.id)
+      if (!version) return { since: noVersion }
+      const then = { refs: found.refs, files: version.files }
+      try {
+        const [all, changed] = await Promise.all([commitsOf(ref, s), Promise.all(s.files.map((f) => isNew(s, f, then)))])
+        const gone = then.files.filter((f) => !s.files.some((x) => sameFile([f], x))).map(pathOf)
+        return { since: { commits: newCommits(version.commits, all), files: s.files.filter((_, i) => changed[i]).map(pathOf), gone }, then }
+      } catch (error) {
+        // GitLab knows the version, but does not have its files.
+        if (error instanceof ProblemError && error.problem.kind === 'no-access') return { since: noVersion }
+        throw error
+      }
+    })
+  }
+
+  const excerpt = (lines: string[], start: number, end: number): Excerpt => {
+    // After removed lines at the end, the last line is the nearest one.
+    start = Math.max(1, Math.min(start, lines.length))
+    const last = Math.max(start, Math.min(end, lines.length))
+    const shown = Math.min(last, start + 9)
+    return { start, end: last, text: lines.slice(start - 1, shown).join('\n').slice(0, 2000), ...(last > shown && { more: last - shown }) }
+  }
+  /** Which commit changed these lines? Looks from the newest commit back, until the lines are the same as in the question. */
+  async function changedBy(ref: MrRef, s: Snapshot, p: ThreadPlace, path: string, before: string): Promise<Happened['by']> {
+    const same = (now: string | undefined) => now !== undefined && whatHappened(changesFromTexts(before, now), p.start, p.end).kind === 'same'
+    if (p.base && p.base !== s.refs.base) {
+      const [was, target] = await Promise.all([textOrNothing(ref, p.oldPath, p.base), textOrNothing(ref, p.oldPath, s.refs.base)])
+      if (was !== undefined && target !== undefined && !same(onNewBase(was, before, target))) return 'target'
+    }
+    const all = await commitsOf(ref, s)
+    let by: Commit | undefined
+    for (const commit of all.slice(0, commitsToRead)) {
+      if (same((await textOrNothing(ref, path, commit.id)) ?? (path === p.newPath ? undefined : await textOrNothing(ref, p.newPath, commit.id)))) return by
+      by = commit
+    }
+    return all.length > commitsToRead ? undefined : by
+  }
+
+  /**
+   * Of a thread on more lines, GitLab only looks at the last one. When another line changed, the thread goes along without a word.
+   * So cairn compares with the version that was there when the thread was written.
+   */
+  async function withinLines(ref: MrRef, s: Snapshot, thread: Thread, p: ThreadPlace): Promise<Happened | null> {
+    const { head } = s.refs
+    const versions = await versionsOf(ref)
+    const now = await textOrNothing(ref, p.newPath, head)
+    const compare = async (at: string | undefined) => {
+      const then = at && versionAt(versions, at)?.refs
+      const before = then && (then.head === head ? now : await textOrNothing(ref, p.newPath, then.head))
+      if (!then || before === undefined || now === undefined) return
+      return { then, before, ...whatHappened(changesFromTexts(now, before), p.start, p.end) }
+    }
+    const first = await compare(thread.notes[0].created)
+    if (!first || first.kind === 'removed') return null
+    const same = first.kind === 'same'
+    const both = { side: p.side, before: excerpt(splitLines(first.before), first.start, first.end), now: excerpt(splitLines(now!), p.start, p.end) }
+    if (same) return { kind: 'same', ...both }
+    const by = await changedBy(ref, s, { ...p, ...first.then, start: first.start, end: first.end }, p.newPath, first.before)
+    const later = await compare(thread.notes.findLast((n) => n.author.id === s.me.id)?.created)
+    return { kind: 'changed', ...both, ...(by && { by }), ...(later && later.kind !== 'same' && { unseen: true }) }
+  }
+
+  /** Puts one pending comment in GitLab as a private draft, or gives GitLab its new words. */
+  async function push(s: Snapshot, id: string) {
+    const key = keyOf(s.ref)
+    const d = store.draft(key, id)
+    const what = d && toPush(d, s.threads)
+    if (!what) return
+    const body = bodyFor(d)
+    const keep = (r: RemoteDraft) => {
+      // The user can type on, or delete it, while GitLab answers.
+      const { tried, refused, ...now } = store.draft(key, id)!
+      store.putDraft(key, { ...now, remote: { id: r.id, body: r.body, resolve: r.resolve }, ...(noPlace(r) && { refused: placeRefused }) })
+    }
+    if (what === 'update') {
+      const changed = await gitlab.changeDraft(s, d.remote!.id, body)
+      if (changed) return keep(changed)
+      // It was just deleted in GitLab, but the user has new words here.
+    }
+    // First forget the old draft here. If cairn stops in between, the words are still pending, and an old draft is found by them.
+    store.putDraft(key, { ...d, remote: undefined, tried: body })
+    if (what === 'replace') await gitlab.dropDraft(s, d.remote!.id)
+    const position = d.asFile ? d.filePosition : d.position
+    try {
+      keep(await gitlab.createDraft(s, body, { ...(d.kind === 'thread' && { position }), ...(d.kind === 'reply' && { in_reply_to_discussion_id: d.threadId }), ...(resolves(d, s.threads) && { resolve_discussion: true }) }))
+    } catch (error) {
+      if (isRefusal(error)) store.putDraft(key, { ...store.draft(key, id)!, tried: undefined, refused: error.problem.message })
+      throw error
+    }
+  }
+  /** GitLab said no to this one thing. The connection and the login are fine. */
+  const refuses = (problem: Problem) => ['refused', 'not-allowed', 'no-access'].includes(problem.kind)
+  const isRefusal = (error: unknown): error is ProblemError => error instanceof ProblemError && refuses(error.problem)
+
+  const look = (ref: MrRef) => gitlab.drafts(ref).then((list) => ({ list, error: undefined }), (error: unknown) => ({ list: undefined, error }))
+  /**
+   * Makes the pending comments here and in GitLab the same. Only words that the user added to the review go to GitLab.
+   * The first problem comes back. Everything stays on this computer, so the next time does the rest.
+   */
+  async function sync(s: Snapshot, looked = look(s.ref)): Promise<Problem | undefined> {
+    const key = keyOf(s.ref)
+    let problem: Problem | undefined
+    try {
+      const { list, error } = await looked
+      if (!list) throw error
+      const { put, drop, erase } = reconcile(store.drafts(key), list, s.files)
+      for (const d of put) store.putDraft(key, d)
+      for (const id of drop) store.dropDraft(key, id)
+      for (const d of erase) {
+        await gitlab.dropDraft(s, d.remote)
+        store.dropDraft(key, d.id)
+      }
+      for (const { id } of store.drafts(key)) {
+        await push(s, id).catch((error) => {
+          if (!isRefusal(error)) throw error
+          problem ??= error.problem
+        })
+      }
+    } catch (error) {
+      if (!(error instanceof ProblemError)) throw error
+      return error.problem
+    }
+    return problem
+  }
+  const pendingOf = (key: string) => store.drafts(key).filter((d) => d.pending && !d.gone)
+
+  const withThreads = (s: Snapshot, threads: Thread[]) => accept({ ...s, threads, fetched: new Date().toISOString() })
+
+  /** Sends one draft. It never sends a text again before it looked whether the text is already there. */
+  async function sendOne(ref: MrRef, id: string, asFile: boolean): Promise<Sent> {
+    const key = keyOf(ref)
+    const s = opened(ref).latest
+    let draft = store.draft(key, id) ?? fail('other', 'This text was already sent or deleted.')
+    if (draft.pending) return fail('other', 'This comment is a part of your review.')
+    if (sending.has(id)) return fail('other', 'cairn is sending this text.')
+    if (!draft.text.trim()) return fail('other', 'There is nothing to send yet.')
+    sending.add(id)
+    try {
+      if (draft.state === 'sending') {
+        const now = withThreads(s, await gitlab.threads(ref).catch((error) => error instanceof ProblemError && error.problem.kind === 'sign-in' ? Promise.reject(error) : fail('unknown-result', 'GitLab does not answer. Your text is safe. It may have arrived, so cairn looks first before it sends again.')))
+        const note = settle(key, draft, now)
+        if (note) {
+          if (store.draft(key, id)) return fail('other', 'Your earlier text did arrive. The text you typed after that is still here.')
+          return { snapshot: now, drafts: drafts(key) }
+        }
+        draft = store.draft(key, id)!
+      }
+      if (draft.kind === 'thread' && !(asFile ? draft.filePosition : draft.position)) return fail('refused-line', 'GitLab cannot place a comment on these lines.')
+      const body = bodyOf(draft, asFile)
+      store.putDraft(key, { ...draft, state: 'sending', sent: { body, afterNote: lastNote(opened(ref).latest.threads) } })
+      let threads = opened(ref).latest.threads
+      try {
+        if (draft.kind === 'thread') {
+          const thread = await gitlab.createThread(s, body, (asFile ? draft.filePosition : draft.position)!)
+          if (thread) threads = [...threads, thread]
+        } else if (draft.kind === 'reply') {
+          const n = await gitlab.reply(s, draft.threadId!, body)
+          const note: Note = { id: Number(n.id), author: toPerson(n.author), body: String(n.body), created: String(n.created_at) }
+          threads = threads.map((t) => (t.id === draft.threadId ? { ...t, resolvable: true, notes: [...t.notes, note] } : t))
+        } else {
+          const n = await gitlab.general(s, body)
+          // The answer has no id of the thread. So read the list again, or show the words without a thread.
+          const own: Thread = { id: `note-${n.id}`, resolvable: false, resolved: false, notes: [{ id: Number(n.id), author: toPerson(n.author), body: String(n.body), created: String(n.created_at) }] }
+          threads = await gitlab.threads(ref).catch(() => [...threads, own])
+        }
+      } catch (error) {
+        const problem = error instanceof ProblemError ? error.problem : undefined
+        if (problem && !['offline', 'other'].includes(problem.kind)) {
+          // A clear refusal: nothing was placed.
+          store.putDraft(key, { ...(store.draft(key, id) ?? draft), state: 'draft', sent: undefined })
+          if (problem.kind === 'refused' && draft.kind === 'thread' && !asFile && /line_code|position/i.test(problem.message)) return fail('refused-line', 'GitLab cannot place a comment on these lines.')
+          throw error
+        }
+        // No clear answer. Look what arrived.
+        const now = await gitlab.threads(ref).then((t) => withThreads(s, t), () => undefined)
+        const waiting = store.draft(key, id)
+        if (now && waiting && settle(key, waiting, now)) return { snapshot: now, drafts: drafts(key) }
+        return fail(
+          'unknown-result',
+          now
+            ? 'GitLab did not answer, and your comment is not there. Your text is safe. You can send it again.'
+            : 'GitLab does not answer. Your text is safe. It may have arrived, so cairn looks first before it sends again.',
+        )
+      }
+      store.dropDraft(key, id)
+      return { snapshot: withThreads(opened(ref).latest, threads), drafts: drafts(key) }
+    } finally {
+      sending.delete(id)
+    }
+  }
+
+  return {
+    recent: () => store.recent(),
+
+    async open(link: string): Promise<Review & { note?: number }> {
+      const found = parseLink(link) ?? fail('bad-link', 'This is not a link to a merge request in GitLab.')
+      const { note, ...ref } = found
+      const key = keyOf(ref)
+      let stale: Review['stale']
+      let s: Snapshot
+      try {
+        s = await inTurn(ref, async () => {
+          const pending = look(ref)
+          const fresh = accept(await withPrints(await gitlab.snapshot(ref)))
+          await sync(fresh, pending)
+          return fresh
+        })
+      } catch (error) {
+        const before = store.snapshot(key)
+        // Without a connection or a login, the last version stays readable.
+        if (!(error instanceof ProblemError) || !before || !['offline', 'too-many', 'no-login', 'not-installed', 'sign-in'].includes(error.problem.kind)) throw error
+        s = before
+        stale = error.problem
+        accept(s)
+      }
+      const progress = store.progress(key) ?? { places: {} }
+      store.putRecent(key, { ref, title: s.title, path: progress.path, opened: new Date().toISOString() })
+      store.tidy(key, s)
+      return { snapshot: s, drafts: drafts(key), progress, marks: store.marks(key), ...(note && { note }), ...(stale && { stale }) }
+    },
+
+    async refresh(ref: MrRef): Promise<Sent> {
+      opened(ref)
+      return inTurn(ref, async () => {
+        const pending = look(ref)
+        const snapshot = accept(await withPrints(await gitlab.snapshot(ref)))
+        await sync(snapshot, pending)
+        return { snapshot, drafts: drafts(keyOf(ref)) }
+      })
+    },
+
+    /**
+     * Looks for news in the background. It only reads: pending comments wait for something that the user does.
+     * It never takes a turn, so the user never waits for it. When the user did something in between, that has the newest answer,
+     * and this one could be older. Then it is thrown away.
+     */
+    async look(ref: MrRef): Promise<Looked> {
+      const key = keyOf(ref)
+      const now = opened(ref)
+      if (busy) return {}
+      const turn = turns
+      const mark = await gitlab.mark(ref)
+      if (turns !== turn) return {}
+      const fetched = new Date().toISOString()
+      if (mark === now.latest.mark || mark === now.seen) {
+        now.latest = { ...now.latest, fetched }
+        return { fetched }
+      }
+      const fresh = await withPrints(await gitlab.snapshot(ref))
+      if (turns !== turn) return {}
+      now.seen = mark
+      return { fetched: fresh.fetched, snapshot: accept(fresh), drafts: drafts(key) }
+    },
+
+    async file(ref: MrRef, head: string, path: string, reviewed = false): Promise<FileText> {
+      const s = version(ref, head)
+      const file = known(s, path)
+      // The merge request does not change it. There is nothing to compare, and no comment can be on it.
+      if (!file) return { ...(await unchanged(ref, path, head)), since: {} }
+      let now: FileText = { ...(await sides(s, file)), since: {} }
+      if (reviewed) {
+        const { then } = await lookBack(ref, s)
+        if (!then) return fail('other', 'cairn does not know what you reviewed.')
+        now = { ...now, old: await reviewedText(s, file, then), reviewed }
+      }
+      const current = reviewed ? undefined : await currentSpec(s, file.newPath, now.new)
+      const heads = new Map<string, string>()
+      for (const { place: p } of [...s.threads, ...opened(ref).latest.threads]) if (p && p.head !== head && (p.newPath === file.newPath || p.oldPath === file.oldPath)) heads.set(p.head, p.newPath)
+      for (const d of store.drafts(keyOf(ref))) if (d.path === path && d.head && d.head !== head) heads.set(d.head, path)
+      await Promise.all(
+        [...heads].map(async ([commit, at]) => {
+          now.since[commit] = now.new === undefined ? null : await text(ref, at, commit).then((t) => changesFromTexts(t, now.new!), () => null)
+        }),
+      )
+      return { ...now, ...(current && { current }) }
+    },
+
+    since: async (ref: MrRef, head: string): Promise<Since | null> => (await lookBack(ref, version(ref, head))).since,
+
+    async happened(ref: MrRef, head: string, threadId: string): Promise<Happened | null> {
+      const s = version(ref, head)
+      const thread = s.threads.find((t) => t.id === threadId)
+      const p = thread?.place
+      if (!p || p.type !== 'text') return null
+      if (p.head === head) return hasRange(p) ? withinLines(ref, s, thread, p) : null
+      const { side, start, end } = p
+      const before = side === 'new' ? await textOrNothing(ref, p.newPath, p.head) : p.base ? await textOrNothing(ref, p.oldPath, p.base) : undefined
+      if (before === undefined) return null
+      const file = s.files.find((f) => f.newPath === p.newPath) ?? s.files.find((f) => f.oldPath === p.oldPath)
+      const path = file?.newPath ?? p.newPath
+      const now = file?.kind === 'deleted' ? undefined : await textOrNothing(ref, path, head)
+      const was = { side, before: excerpt(splitLines(before), start, end) }
+      if (now === undefined) return { kind: side === 'old' ? 'same' : 'removed', ...was, ...(side === 'new' && { by: await changedBy(ref, s, p, path, before) }) }
+      const lines = splitLines(now)
+      const what = whatHappened(changesFromTexts(before, now), start, end)
+      // An old line is removed already when the user writes on it. So for that one, it is news when it is there.
+      const kind = side === 'new' ? what.kind : ({ same: 'back', removed: 'same', changed: 'changed' } as const)[what.kind]
+      const by = kind === 'same' || side === 'old' ? undefined : await changedBy(ref, s, p, path, before)
+      return { kind, ...was, now: excerpt(lines, what.start, what.end), ...(by && { by }) }
+    },
+
+    async find(ref: MrRef, head: string, paths: string[]): Promise<Record<string, 'file' | 'folder'>> {
+      const s = version(ref, head)
+      const kindOf = async (path: string): Promise<'file' | 'folder' | undefined> => {
+        if (s.files.some((f) => f.newPath === path && f.kind !== 'deleted')) return 'file'
+        const parts = path.split('/')
+        const name = parts.pop()!
+        // From the top down, so a path that does not exist never asks for a folder that does not exist.
+        for (let i = 0; i < parts.length; i++) if (!(await folder(ref, head, parts.slice(0, i).join('/'))).folders.includes(parts[i])) return
+        const { files, folders } = await folder(ref, head, parts.join('/'))
+        return files.includes(name) ? 'file' : folders.includes(name) ? 'folder' : undefined
+      }
+      const found = await Promise.all([...new Set(paths)].map(async (path) => [path, await kindOf(path)] as const))
+      return Object.fromEntries(found.flatMap(([path, kind]) => (kind ? [[path, kind]] : [])))
+    },
+
+    /** The size of each version in bytes, for a file that cairn does not show as text. */
+    async sizes(ref: MrRef, head: string, path: string): Promise<FileSizes> {
+      const s = version(ref, head)
+      const file = fileOf(s, path)
+      const [old, now] = await Promise.all([
+        file.kind === 'new' ? undefined : gitlab.size(ref, file.oldPath, s.refs.base),
+        file.kind === 'deleted' ? undefined : gitlab.size(ref, file.newPath, s.refs.head),
+      ])
+      return { old, new: now }
+    },
+
+    async image(ref: MrRef, head: string, path: string, side: Side, source: string): Promise<string> {
+      const s = version(ref, head)
+      const file = path ? known(s, path) : undefined
+      let target: string
+      try {
+        target = decodeURIComponent(source.split(/[?#]/)[0])
+      } catch {
+        return fail('other', 'The path of this picture is not right.')
+      }
+      const from = file ? (side === 'old' ? file.oldPath : file.newPath) : path
+      const full = target.startsWith('/') ? posix.normalize(target.slice(1)) : posix.join(posix.dirname(from), target)
+      const type = pictures[posix.extname(full).slice(1).toLowerCase()] ?? fail('other', 'This is not a picture that cairn can show.')
+      const body = await gitlab.raw(ref, full, side === 'old' ? s.refs.base : s.refs.head)
+      if (body.length > pictureLimit) fail('other', 'This picture is too large.')
+      return dataUrl(type, body)
+    },
+
+    /** Only after a click of the user. The other computer sees the address of the user, so the screen says which one it is. */
+    async outsideImage(url: string): Promise<string> {
+      const answer = new URL(url).protocol === 'https:' ? await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20_000) }).catch(() => undefined) : undefined
+      const type = answer?.headers.get('content-type')?.split(';')[0].trim() ?? ''
+      if (!answer?.ok || !Object.values(pictures).includes(type) || Number(answer.headers.get('content-length')) > pictureLimit) return fail('other', 'This picture did not load.')
+      const body = await answer.arrayBuffer()
+      if (body.byteLength > pictureLimit) fail('other', 'This picture is too large.')
+      return dataUrl(type, new Uint8Array(body))
+    },
+
+    async saveDraft(ref: MrRef, draft: Draft) {
+      const key = keyOf(ref)
+      opened(ref)
+      const before = store.draft(key, draft.id)
+      // The screens only give the words and the place. What was sent, only this process knows.
+      let next: StoredDraft = { ...draft, state: before?.state ?? 'draft', sent: before?.sent }
+      if (before && before.path === draft.path && before.start === draft.start && before.end === draft.end && before.side === draft.side && before.head === draft.head) {
+        next = { ...before, text: draft.text, quote: draft.quote }
+      } else if (draft.kind === 'thread') {
+        const s = version(ref, draft.head!)
+        const file = fileOf(s, draft.path!)
+        // First on disk, then the place: a crash must not take the words.
+        store.putDraft(key, next)
+        const { old = '', new: now = '' } = file.diff || file.noLines ? {} : await sides(s, file)
+        const at = { side: draft.side!, start: draft.start!, end: draft.end! }
+        next = {
+          ...(store.draft(key, draft.id) ?? next),
+          ...(!file.noLines && { position: positionOf(file, s.refs, changesOf(file, old, now), at) }),
+          filePosition: { position_type: 'file', ...filePosition(file, s.refs) },
+        }
+      }
+      store.putDraft(key, next)
+      return null
+    },
+
+    deleteDraft(ref: MrRef, id: string) {
+      const key = keyOf(ref)
+      const { latest } = opened(ref)
+      const d = store.draft(key, id)
+      if (!d?.remote && !d?.tried) store.dropDraft(key, id)
+      else {
+        // GitLab has it too. It is gone for the user now, and in GitLab as soon as there is a connection.
+        store.putDraft(key, { ...d, gone: true })
+        void inTurn(ref, () => sync(latest)).catch(() => {})
+      }
+      return null
+    },
+
+    add: (ref: MrRef, id: string, asFile: boolean): Promise<Added> => inTurn(ref, async () => {
+      const key = keyOf(ref)
+      const s = opened(ref).latest
+      const d = store.draft(key, id) ?? fail('other', 'This text was already sent or deleted.')
+      if (d.kind === 'summary') return fail('other', 'The summary is not a comment.')
+      if (d.state === 'sending') return fail('other', 'GitLab did not answer when you sent this, so it may be there already. Click Send now. Then cairn looks first.')
+      if (!d.text.trim()) return fail('other', 'There is nothing to add yet.')
+      if (d.kind === 'thread' && (asFile ? !d.filePosition : !d.whole && !d.position)) return fail('refused-line', placeRefused)
+      const result = (problem?: Problem): Added => ({ snapshot: opened(ref).latest, drafts: drafts(key), ...(problem && { problem }) })
+      const { refused, ...rest } = d
+      if (d.remote && asFile && !d.asFile) {
+        // Another place is another draft. If cairn stops in between, the old one is found by its words.
+        store.putDraft(key, { ...rest, remote: undefined, tried: d.remote.body })
+        try {
+          await gitlab.dropDraft(s, d.remote.id)
+        } catch (error) {
+          store.putDraft(key, d)
+          if (error instanceof ProblemError) return result(error.problem)
+          throw error
+        }
+        delete rest.remote
+      }
+      store.putDraft(key, { ...rest, pending: true, ...(asFile && { asFile }) })
+      return result(await sync(s))
+    }),
+
+    /**
+     * Sends the review: first the comments, then the decision and the summary.
+     * Every step can stop. What was sent is gone from the list, and what was not sent is still there, so trying again is safe.
+     */
+    finish: (ref: MrRef, head: string, decision: Decision, seen: Seen[], anyway: boolean): Promise<Finished> => inTurn(ref, async () => {
+      const key = keyOf(ref)
+      version(ref, head)
+      let refused: string[] = []
+      const result = (more: Partial<Finished> = {}): Finished => ({ snapshot: opened(ref).latest, drafts: drafts(key), total: seen.length, refused, decided: false, ...more })
+      const stop = (problem: Problem) => result({ problem })
+      const fresh = async () => accept(await withPrints(await gitlab.snapshot(ref)))
+      try {
+        let s = await fresh()
+        if (decision === 'approve' && s.refs.head !== head) return stop({ kind: 'newer', message: 'There is a newer version that you did not read. Nothing is sent: your approval, your comments and your summary are still here.' })
+        for (const { refused, ...d } of pendingOf(key)) if (refused) store.putDraft(key, d)
+        const problem = await sync(s)
+        if (problem && !refuses(problem)) return stop(problem)
+        const now = pendingOf(key)
+        if (!sameList(now, seen)) {
+          const fewer = now.every((d) => seen.some((x) => x.id === d.id && x.text === d.text))
+          return stop({ kind: 'other-list', message: fewer ? 'Some comments are not pending anymore: they arrived earlier, or were deleted in GitLab. Look at the list, and choose again.' : 'Your pending comments changed in GitLab. Nothing is sent. Look at the list, and choose again.' })
+        }
+        if (pendingOf(key).some((d) => !d.text.trim())) return stop({ kind: 'other', message: 'One comment has no text. Write it, or delete it.' })
+        const summary = store.draft(key, 'summary')
+        const why = choices(s, seen.length, summary?.text ?? '')[decision]
+        // After a lost answer, the approval can be there while the summary still waits.
+        if (why && !(decision === 'approve' && s.standing?.approved)) return stop({ kind: 'not-allowed', message: why })
+
+        const ready = pendingOf(key).filter(isReady)
+        if (ready.length) {
+          const lost = await gitlab.publish(s, ready.map((d) => d.remote!.id)).then(() => false, (error) => {
+            if (error instanceof ProblemError && ['offline', 'other'].includes(error.problem.kind)) return true
+            throw error
+          })
+          const { list } = await look(ref)
+          if (!list) return stop({ kind: 'unknown-result', message: 'GitLab does not answer. Your comments may have arrived, so cairn looks first before it sends again.' })
+          const left = new Set(list.map((d) => d.id))
+          if (lost && ready.every((d) => left.has(d.remote!.id))) return stop({ kind: 'unknown-result', message: 'GitLab did not answer, and your comments are not sent. You can send them again.' })
+          for (const { remote, ...d } of ready) {
+            const now = store.draft(key, d.id)
+            if (left.has(remote!.id)) store.putDraft(key, { ...now!, refused: 'GitLab did not take this comment, and gave no reason.' })
+            // Words that were typed after the click are a new text.
+            else if (now && now.text !== d.text) store.putDraft(key, { ...now, pending: undefined, remote: undefined, whole: undefined })
+            else store.dropDraft(key, d.id)
+          }
+          s = await gitlab.threads(ref).then((t) => withThreads(s, t), () => s)
+        }
+        refused = pendingOf(key).filter((d) => seen.some((x) => x.id === d.id)).map((d) => d.id)
+        if (refused.length && !anyway) return result({ problem })
+
+        if (decision === 'approve' && !s.standing?.approved) {
+          await gitlab.approve(s, head).catch(async (error) => {
+            if (!(error instanceof ProblemError) || !['offline', 'other', 'newer'].includes(error.problem.kind)) throw error
+            const now = await fresh()
+            if (error.problem.kind === 'newer') return fail('newer', `There is a newer version that you did not read. Your approval is not sent${ready.length ? ', but your comments are' : ''}.`)
+            if (!now.standing?.approved) throw error
+          })
+        }
+        if (decision === 'request' && !s.standing?.requested) await gitlab.review(s, 'requested_changes')
+        if (summary?.text.trim()) await sendOne(ref, 'summary', false)
+        // Without this, others see that the user started a review and never finished it. It also ends "requested changes", so then it stays away.
+        if (decision === 'comment' && !s.standing?.requested) await gitlab.review(s, 'reviewed').catch(() => {})
+        const remember = () => store.putReview(key, { refs: version(ref, head).refs, after: opened(ref).latest.lastNote ?? 0 })
+        remember()
+        // GitLab writes a note about this decision. With its number, cairn sees that it is not another review.
+        await fresh().then(remember, () => {})
+        return result({ decided: true })
+      } catch (error) {
+        if (error instanceof ProblemError) return stop(error.problem)
+        throw error
+      }
+    }),
+
+    takeBack: (ref: MrRef): Promise<Sent> => inTurn(ref, async () => {
+      await gitlab.takeBack(opened(ref).latest)
+      return { snapshot: accept(await withPrints(await gitlab.snapshot(ref))), drafts: drafts(keyOf(ref)) }
+    }),
+
+    send: (ref: MrRef, id: string, asFile: boolean): Promise<Sent> => inTurn(ref, () => sendOne(ref, id, asFile)),
+
+    resolve: (ref: MrRef, threadId: string, resolved: boolean): Promise<Snapshot> => inTurn(ref, async () => {
+      const s = opened(ref).latest
+      if (!s.threads.some((t) => t.id === threadId)) fail('other', 'This thread is not in the merge request.')
+      const thread = await gitlab.resolve(s, threadId, resolved)
+      const { latest } = opened(ref)
+      return withThreads(latest, latest.threads.map((t) => (t.id === threadId && thread ? thread : t)))
+    }),
+
+    async mark(ref: MrRef, head: string, path: string, viewed: boolean): Promise<Mark | null> {
+      const key = keyOf(ref)
+      const s = version(ref, head)
+      const file = fileOf(s, path)
+      if (!viewed) {
+        store.dropMark(key, path)
+        return null
+      }
+      const mark: Mark = { head: s.refs.head, base: s.refs.base, ...(file.print && { print: file.print }) }
+      store.putMark(key, path, mark)
+      if (mark.print) return mark
+      const print = await printOfContent(s, file).catch(() => undefined)
+      const now = store.marks(key)[path]
+      // The user can take the mark away while GitLab answers.
+      if (!print || now?.head !== mark.head || now.base !== mark.base) return now ?? null
+      store.putMark(key, path, { ...mark, print })
+      return { ...mark, print }
+    },
+
+    saveProgress(ref: MrRef, progress: Progress) {
+      const key = keyOf(ref)
+      const s = opened(ref).latest
+      store.putProgress(key, progress)
+      const before = store.recent().find((r) => keyOf(r.ref) === key)
+      if (before && before.path !== progress.path) store.putRecent(key, { ...before, title: s.title, path: progress.path })
+    },
+  }
+}
+export type Reviews = ReturnType<typeof createReviews>

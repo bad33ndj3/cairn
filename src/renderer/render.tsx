@@ -1,0 +1,244 @@
+import { createElement, Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { definitionsOf, frontMatterRows, parseTree, plainText, type Block, type Node } from '../shared/blocks'
+import { pathsOf, slugOf, targetOf, type Target } from '../shared/link'
+import { draw, type Drawing } from './draw'
+import { highlight } from './highlight'
+import { holds } from './page-search'
+import type { Find } from './paths'
+
+/** What a text needs from the screen it stands on. */
+export type TextContext = {
+  /** The file of this text. Links and pictures start there. */
+  path: string
+  definitions: Map<string, string>
+  image(source: string): Promise<string>
+  go(target: Target): void
+  /** Not there inside a link, because a link cannot stand in a link. */
+  find?: Find
+}
+
+const lines = (node: Node) => ({ 'data-start': node.position?.start.line, 'data-end': node.position?.end.line })
+const isComment = (node: Node) => /^<!--[\s\S]*-->$/.test(node.value!.trim())
+
+export function render(node: Node, key: number, c: TextContext): ReactNode {
+  const children = () => node.children?.map((child, i) => render(child, i, c))
+  const at = { key, ...lines(node) }
+  switch (node.type) {
+    case 'root':
+      return <Fragment key={key}>{children()}</Fragment>
+    case 'heading':
+      return createElement(`h${node.depth}`, { ...at, 'data-heading': slugOf(plainText(node)) }, children())
+    case 'paragraph':
+      return <p {...at}>{children()}</p>
+    case 'blockquote':
+      return <blockquote {...at}>{children()}</blockquote>
+    case 'list':
+      return node.ordered ? <ol {...at} start={node.start ?? 1}>{children()}</ol> : <ul {...at}>{children()}</ul>
+    case 'listItem':
+      return <li {...at} className={node.checked == null ? undefined : 'task'}>{node.checked != null && <Check checked={node.checked} />}{children()}</li>
+    case 'table':
+      return (
+        <div key={key} className="wide" tabIndex={0} role="region" aria-label="Table">
+          <table {...lines(node)}>
+            <thead>{node.children!.slice(0, 1).map((row, i) => cells(row, i, 'th', node.align, c))}</thead>
+            <tbody>{node.children!.slice(1).map((row, i) => cells(row, i, 'td', node.align, c))}</tbody>
+          </table>
+        </div>
+      )
+    case 'code':
+      return node.lang?.toLowerCase() === 'mermaid' ? <Diagram {...at} source={node.value!} /> : <Code {...at} code={node.value!} language={node.lang ?? ''} />
+    case 'front':
+      return <FrontMatter {...at} value={node.value!} />
+    case 'inlineCode':
+      return <Words key={key} words={node.value!} c={c} />
+    case 'html':
+      // GitLab shows no comments either. Everything else stays text.
+      return isComment(node) ? null : at['data-start'] ? <span {...at} className="html">{node.value}</span> : node.value
+    case 'strong':
+      return <strong key={key}>{children()}</strong>
+    case 'emphasis':
+      return <em key={key}>{children()}</em>
+    case 'delete':
+      return <del key={key}>{children()}</del>
+    case 'break':
+      return <Fragment key={key}><br />{'\n'}</Fragment>
+    case 'thematicBreak':
+      return <hr {...at} />
+    case 'link':
+    case 'linkReference': {
+      const inside = { ...c, find: undefined }
+      return <Link key={key} url={node.url ?? c.definitions.get(node.identifier!) ?? ''} c={c}>{node.children?.map((child, i) => render(child, i, inside))}</Link>
+    }
+    case 'image':
+      return <Picture key={key} url={node.url!} alt={node.alt ?? ''} c={c} />
+    case 'imageReference':
+      return <Picture key={key} url={c.definitions.get(node.identifier!) ?? ''} alt={node.alt ?? ''} c={c} />
+    case 'footnoteReference':
+      return <sup key={key}>[{node.label}]</sup>
+    case 'footnoteDefinition':
+      return <div {...at} className="footnote"><span>[{node.label}]</span><div>{children()}</div></div>
+    case 'definition':
+      return null
+    case 'text':
+      return node.value
+    default:
+      return children() ?? node.value
+  }
+}
+
+export const Check = ({ checked }: { checked: boolean }) => <input type="checkbox" checked={checked} readOnly disabled aria-label={checked ? 'Done' : 'Not done'} />
+
+const cells = (row: Node, key: number, Tag: 'th' | 'td', align: Node['align'], c: TextContext) => (
+  <tr key={key} {...lines(row)}>
+    {row.children!.map((cell, i) => (
+      <Tag key={i} style={align?.[i] ? { textAlign: align[i] as 'left' } : undefined}>{cell.children?.map((child, k) => render(child, k, c))}</Tag>
+    ))}
+  </tr>
+)
+
+/** Words between backticks. When they are the path of a file, they open it. */
+function Words({ words, c }: { words: string; c: TextContext }) {
+  const [path, setPath] = useState<string>()
+  useEffect(() => {
+    const paths = c.find ? pathsOf(words, c.path) : []
+    let open = true
+    if (paths.length) c.find!(paths).then((found) => open && setPath(found?.kind === 'file' ? found.path : undefined), () => {})
+    return () => void (open = false)
+  }, [words, c.path, c.find])
+  const code = <code>{words}</code>
+  if (!path) return code
+  return (
+    <a className="path-link" href="#" title={`Open ${path}`} onClick={(event) => (event.preventDefault(), c.go({ kind: 'file', path }))} onAuxClick={(event) => event.preventDefault()}>
+      {code}
+    </a>
+  )
+}
+
+function Link({ url, c, children }: { url: string; c: TextContext; children: ReactNode }) {
+  const target = targetOf(url, c.path)
+  const file = target?.kind === 'file' ? target.path : undefined
+  const [missing, setMissing] = useState(false)
+  useEffect(() => {
+    let open = true
+    if (file) c.find?.([file]).then((found) => open && setMissing(!found), () => {})
+    return () => void (open = false)
+  }, [file, c.find])
+  if (missing) return <span title={`${file} is not in the repository`}>{children}</span>
+  // An address that cairn does not open. The reader still sees it.
+  if (!target) return <span title={url || undefined}>{children}</span>
+  return (
+    <a
+      href={target.kind === 'website' ? target.url : '#'}
+      title={target.kind === 'website' ? `${target.url} (opens in your browser)` : url}
+      onClick={(event) => {
+        event.preventDefault()
+        c.go(target)
+      }}
+      onAuxClick={(event) => event.preventDefault()}
+    >
+      {children}
+    </a>
+  )
+}
+
+function Picture({ url, alt, c }: { url: string; alt: string; c: TextContext }) {
+  const [source, setSource] = useState<string>()
+  const [error, setError] = useState('')
+  const target = targetOf(url, c.path)
+  const inside = /^data:image\/(png|jpeg|gif|webp);base64,/i.test(url) ? url : undefined
+  const load = () => c.image(target?.kind === 'website' ? target.url : url).then(setSource, (e: Error) => setError(e.message))
+  useEffect(() => {
+    if (target?.kind === 'file') void load()
+  }, [url, c.path])
+  if (source || inside) return <img className="picture" src={source ?? inside} alt={alt} />
+  const name = alt ? `Picture “${alt}”` : 'Picture'
+  if (error) return <span className="no-picture">{name}: {error}</span>
+  if (target?.kind === 'website')
+    return (
+      <span className="no-picture">
+        {name} <button className="btn-link" onClick={load}>Load it from {new URL(target.url).host}</button>
+      </span>
+    )
+  return <span className="no-picture">{target ? `${name} is loading.` : `${name}: cairn does not open ${url.slice(0, 100)}`}</span>
+}
+
+type Lines = { 'data-start'?: number; 'data-end'?: number }
+
+function Code({ code, language, ...at }: { code: string; language: string } & Lines) {
+  const box = useRef<HTMLPreElement>(null)
+  const [tokens, setTokens] = useState<Awaited<ReturnType<typeof highlight>>>()
+  useEffect(() => {
+    if (!language) return
+    // Colors only for code that comes near the screen. The words stay the same, so nothing moves.
+    const watch = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return
+        watch.disconnect()
+        void highlight(code, language).then(setTokens, () => {})
+      },
+      { root: box.current!.closest('.page'), rootMargin: '1000px' },
+    )
+    watch.observe(box.current!)
+    return () => watch.disconnect()
+  }, [code, language])
+  return (
+    <pre ref={box} {...at} data-code className="wide" tabIndex={0} role="region" aria-label={language ? `Code, ${language}` : 'Code'}>
+      <code>
+        {tokens
+          ? tokens.map((line, i) => (
+              <Fragment key={i}>
+                {i > 0 && '\n'}
+                {line.map((t, k) => <span key={k} style={{ color: t.color }}>{t.content}</span>)}
+              </Fragment>
+            ))
+          : code}
+      </code>
+    </pre>
+  )
+}
+
+function FrontMatter({ value, ...at }: { value: string } & Lines) {
+  const rows = frontMatterRows(value)
+  return (
+    <table {...at} className="front">
+      <tbody>
+        {rows.map(([name, text], i) => (
+          <tr key={i}><th scope="row">{name}</th><td>{text}</td></tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+function Diagram({ source, ...at }: { source: string } & Lines) {
+  const [result, setResult] = useState<Drawing>()
+  useEffect(() => {
+    let open = true
+    void draw(source).then((r) => open && setResult(r))
+    return () => void (open = false)
+  }, [source])
+  if (result && 'svg' in result)
+    return (
+      <div {...at} className="diagram" ref={holds(() => source)}>
+        <img alt={`Diagram: ${source.replace(/\s+/g, ' ').slice(0, 300)}`} width={result.width} height={result.height} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(result.svg)}`} />
+      </div>
+    )
+  return (
+    <div {...at} className="diagram-text">
+      <p className="muted" role="status">{result ? `This diagram has an error: ${result.error}` : 'The diagram is loading.'}</p>
+      <pre className="wide" data-code><code>{source}</code></pre>
+    </div>
+  )
+}
+
+/** The content of one block of a page. */
+export const BlockText = memo(({ block, c }: { block: Block; c: TextContext }) => render(block.node, 0, c) as ReactNode)
+
+/** A comment or a description. */
+export const Text = memo(({ text, c }: { text: string; c: Omit<TextContext, 'definitions'> }) => {
+  const [tree, context] = useMemo(() => {
+    const tree = parseTree(text)
+    return [tree, { ...c, definitions: definitionsOf(tree) }]
+  }, [text, c])
+  return <div className="text">{render(tree, 0, context)}</div>
+})

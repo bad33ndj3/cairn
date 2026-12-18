@@ -36,7 +36,7 @@ Plain Vite builds the three parts below. The Vite plugin of Electron Forge is [s
 ### 2. Three parts with a narrow door between them
 
 ```text
-main process       talks to glab, stores data, opens links
+main process       talks to GitLab, stores data, opens links
   │  a short list of typed functions, checked on both sides
 preload            passes only those functions
   │
@@ -61,14 +61,25 @@ Two things the prototype taught us:
 - The preload is built as CommonJS, the older module format of Node. [A preload in the sandbox cannot use ESM](https://www.electronjs.org/docs/latest/tutorial/esm), the newer format.
 - The protocol reads its files with `fs`. `net.fetch` with a `file://` address goes through the same filter that blocks outside requests, so it was refused too.
 
-### 3. `glab` makes the requests
+### 3. cairn signs in by itself on gitlab.com
 
-The main process starts `glab api --hostname <host> --method GET --include <path>` for each request. cairn never asks for the token, so it cannot leak it. The alternative is to read the token from `glab` and call GitLab directly. That is faster, but then cairn handles the token.
+The first plan was to let `glab` make every request, so cairn never had a token. We changed that: nobody should need a command line tool to read a merge request, and starting a program for each request is slow. The price is that cairn now holds tokens itself.
+
+One function sends a request: host, method, path and body go in, and status, headers and body come out. The rest of cairn does not know who sends it. At most six requests run at the same time.
+
+**gitlab.com: the login of cairn.** This is [OAuth with PKCE](https://docs.gitlab.com/api/oauth2/), for an application without a secret.
+
+- The browser asks for the password. cairn listens on `http://127.0.0.1:47823/callback`, only while signing in and for at most five minutes. It takes one answer, and only with the right `state`.
+- The scope is `api`. cairn needs it to place comments.
+- Only the main process has the tokens. They go only to `https://gitlab.com`. cairn does not follow a redirect to another host.
+- `safeStorage` of Electron encrypts them, with a key in the keychain. Without a safe place, cairn keeps them in memory only.
+- The access token lasts two hours. A refresh replaces both tokens, so only one refresh runs at a time, and the new pair is stored before it is used.
+
+**Other hosts: `glab`.** An application on gitlab.com does not work on another GitLab. There the main process starts `glab api --hostname <host> --method <method> --include <path>`. cairn never asks for the token. `glab` also does gitlab.com when the client id is empty (`CAIRN_CLIENT_ID=`).
 
 - There is no shell in between, and every part of the path is encoded.
 - The method is always set. [`glab` switches to POST](https://docs.gitlab.com/cli/api/) as soon as a field is added.
 - `--include` returns the headers. cairn needs these for pages and for the waiting time after too many requests.
-- At most six requests run at the same time.
 - An app that starts from the Finder does not get the `PATH` of the terminal, so `glab` may seem to be missing. cairn asks the login shell for the `PATH` once, and then looks in the usual folders.
 
 ### 4. What cairn fetches
@@ -79,8 +90,9 @@ The main process starts `glab api --hostname <host> --method GET --include <path
 | Changed files | `merge_requests/:iid/diffs` |
 | Comments | [`merge_requests/:iid/discussions`](https://docs.gitlab.com/api/discussions/) |
 | Approvals and reviewers | [`merge_requests/:iid/approvals`](https://docs.gitlab.com/api/merge_request_approvals/) and `merge_requests/:iid/reviewers` |
-| Commits | `merge_requests/:iid/commits` |
+| Commits, only when the reading order is for another commit | `merge_requests/:iid/commits` |
 | Pipeline | `merge_requests/:iid/pipelines` and [`pipelines/:id/jobs`](https://docs.gitlab.com/api/jobs/) |
+| Last commit of the target branch | [`repository/branches/:branch`](https://docs.gitlab.com/api/branches/) |
 | Files in a folder | [`repository/tree`](https://docs.gitlab.com/api/repositories/) at a fixed commit |
 | A whole file | [`repository/files/:path/raw`](https://docs.gitlab.com/api/repository_files/) at a fixed commit |
 
@@ -88,8 +100,40 @@ The main process starts `glab api --hostname <host> --method GET --include <path
 - GitLab reports `too_large` and `collapsed` files [since version 18.4](https://docs.gitlab.com/api/merge_requests/). On an older GitLab, a changed text file without a diff is treated the same way.
 - GitLab calculates `detailed_merge_status` and conflicts in the background. While it says "checking", cairn says so and asks again a few times.
 - One status names only one blocker. cairn combines it with the approvals, pipeline, threads and conflict to name them all.
-- To know whether a path in a text exists, cairn lists its folder once per commit.
+- To know whether a path in a text exists, cairn lists its folder once per commit. It starts at the top folder, so a folder that does not exist is never asked for.
 - Pictures of people load only from the GitLab host of the merge request. For another host, such as Gravatar, cairn shows the first letter. Otherwise that host sees what you read and when.
+
+#### Looking for news
+
+GitLab can only tell a server that something changed, and cairn has none. So cairn looks by itself, with two small requests:
+
+```text
+every 30 s, window can be seen
+  GET merge_requests/:iid                                    state, commit, pipeline, number of comments
+  GET …/notes?order_by=updated_at&sort=desc&per_page=1       the last change in a comment
+        │
+        ├─ the same as before ──▶ only the time on the screen changes
+        └─ different ───────────▶ fetch the whole merge request, still only reading
+```
+
+`updated_at` of the merge request is not enough. We measured this on gitlab.com on 17 December 2026:
+
+| What happened | `updated_at` of the merge request | The newest comment |
+| --- | --- | --- |
+| New thread | changes | changes |
+| Answer or changed comment | sometimes | changes |
+| Resolved or opened again | no | changes |
+| Approved | changes | changes, a few seconds later |
+| Approval taken back, changes requested | no | changes |
+| Pipeline | no, but the state is in the answer | no |
+| An old comment deleted | no, but the number is in the answer | no |
+
+- **Cost.** Without news, an hour costs 240 requests: 120 looks of about 5 kB. A new comment costs about 7 more. GitLab.com allows 2000 in a minute.
+- **Nothing is written.** Before, a refresh on focus also gave GitLab the pending comments it did not have. Now only an action of the user does that. Otherwise text could leave this computer while nobody is looking.
+- **The user goes first.** A look does not wait in the line of things to send, and nothing waits for a look. When the user sent something in the meantime, cairn throws the answer of the look away. It could be older than what is on the screen.
+- **Nothing moves.** Parts that did not change stay the same objects, so React does not draw them again. The keeper of section 5 holds the text or the field at its height.
+- **Trouble.** The wait doubles after each failure, up to five minutes. `Retry-After` of GitLab comes first. The header says it in a few words. Only a problem with the login gets a message above the page, because the user has to do something.
+- **A new commit.** New comments, answers and approvals still come in. Files, description and pipeline stay those of the version on the screen.
 
 ### 5. One model of a place
 
@@ -125,7 +169,8 @@ A percentage of the page is simpler, but is wrong after another text size, windo
 
 - Raw HTML in the Markdown is shown as plain text and never runs. So the reader sees that something is there. HTML comments stay hidden, as in GitLab. The alternative, cleaning HTML, is easier to get wrong.
 - Two versions are compared block by block. Equal blocks are matched first, then blocks that look alike, then the words inside them.
-- For an OpenSpec change, requirements are matched by name with the current spec on the target branch. The same block comparison follows.
+- For an OpenSpec change, requirements are matched by name with the current spec on the target branch. The same block comparison follows. The current spec comes from the last commit of the target branch at the last refresh. For a merged or closed merge request it comes from `start_sha`.
+- Text of the current spec has no lines in the changed file. A comment on it goes to the name of its requirement, with the words as quote.
 - Mermaid draws in a separate, sandboxed frame without network. Its level is [`strict`](https://mermaid.js.org/config/configuration.html). The result is shown as an image, so nothing in a diagram can run. A diagram gets a time limit and a size limit.
 - Pictures from the repository load through the main process, at the same commit. A picture from another host loads only after a click.
 
@@ -156,7 +201,7 @@ SQLite is a database in one file. [Electron 45](https://www.electronjs.org/blog/
 
 The key is the host, project and number of the merge request, plus the account.
 
-A viewed mark stores a fingerprint of the added and removed lines. After a rebase without changes, the fingerprint is the same and the mark stays. For a file without a diff, the ids of the old and new file are used.
+A viewed mark stores a fingerprint of the added and removed lines. After a rebase without changes, the fingerprint is the same and the mark stays. For a file without a diff, such as a picture, cairn uses a fingerprint of the old and new content. GitLab gives no ids of files in its list of changes.
 
 The content is code of a company, so the folder is readable only for the user. cairn keeps the content of the last 20 merge requests. Progress stays longer, because it contains no code apart from a short quote.
 
@@ -169,7 +214,7 @@ A small script turns `design/tokens.json` into CSS variables, colors for Shiki a
 ### 10. Tests
 
 - **Rules** in `shared/`: small tests with Vitest.
-- **GitLab**: the real code with a fake `glab` that gives recorded, invented answers. It fails on every request that is not GET.
+- **GitLab**: the real code with a fake `glab` and a fake sign-in that give recorded, invented answers. It fails on every request that is not GET.
 - **The app**: Playwright drives the real Electron window. Its [Electron support is experimental](https://playwright.dev/docs/api/class-electron), so it also has to prove itself in task group 1.
 - **Screen reader**: by hand with VoiceOver, at the end of each group with a new reading view.
 
@@ -178,6 +223,11 @@ A small script turns `design/tokens.json` into CSS variables, colors for Shiki a
 - [The diff library is wrong for a keyboard or a screen reader] → The keyboard works in the prototype, with our own code around the library. VoiceOver is not tried yet. Only `CodeDiff` knows the library.
 - [An update of the diff library breaks our code around it] → Fix the exact version. Tests check the keyboard, the names of the rows and the place.
 - [A very large diff uses about 1 GB of memory while scrolling] → This is memory that can be freed: 371 MB was left after a forced cleanup. Set a limit in `./check`.
+- [cairn holds tokens that can write to every project of the user] → Only one file has them. They are encrypted on disk, and tests look for them in the screens, the log and all stored files.
+- [Another program on the computer listens on port 47823 first] → It gets a code that is useless without the PKCE verifier. cairn says that the port is in use.
+- [A crash just after a refresh loses the new tokens] → The user signs in again. Text that was not sent is stored apart from the login.
+- [A resolved or deleted comment is missed] → The look sees the newest change and the number of comments. When one comment is deleted and another is made between two looks, the new one is the newest change. So this is seen too.
+- [After a restart without internet, the time is older than the last look] → Only a fetch of the whole merge request is stored. The content is the same, so the time is careful and not wrong.
 - [Starting `glab` for each request is slow] → Measure it in group 3 with 87 files. Fetch whole files only when they are opened.
 - [Text moves after it was restored] → Correct the position until the user scrolls, and test with a diagram that loads late.
 - [Electron needs frequent security updates] → Follow a [supported version](https://www.electronjs.org/docs/latest/tutorial/electron-timelines). Plan automatic updates before others use cairn.

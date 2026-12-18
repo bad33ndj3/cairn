@@ -1,0 +1,17 @@
+# Coming back to a review
+
+## Sub-features
+
+See how many commits came after your last review. Show only those changes, also after a rebase. See what happened to each of your threads: lines changed, removed or the same, with the answers. Go to the next thread that needs you.
+
+## How to get to it (user POV)
+
+Review a merge request with Request changes. Let the author push a commit. Open the merge request again. The conversation says "1 new commit since your review". Choose "Since your review", or press t for the next thread.
+
+## Driving it with Playwright
+
+Make the fake with `createFake(files)` and `fake.decide('requested changes')`, then `fake.push('second', files)`. Open the link. Read the region named "Since your review". Click the buttons "Since your review" and "All changes" and wait for `aria-pressed="true"`. A thread reads `main .thread`.
+
+## Gotchas
+
+A file that did not change since the review says so and offers the next file. When the old version is gone in GitLab, only all changes are shown, with the reason. Changes from the target branch after a rebase are not new. Scroll with the mouse wheel: cairn only keeps a place that the user chose.

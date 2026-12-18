@@ -1,0 +1,231 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createServer, type Server, type ServerResponse } from 'node:http'
+import type { Login } from '../shared/types'
+import type { Answer, SendRequest } from './gitlab'
+import { fail, ProblemError } from './problem'
+
+/** The login of cairn itself on gitlab.com. Only this file holds the tokens. They never go into a message, an error or a log. */
+
+/** Names the application on gitlab.com. It is public, not a secret. */
+export const clientId = '572abd5b495bf4405cddd62fb5b6f3c4a75498a01c12ddfbe18769e1777db498'
+export const oauthHost = 'gitlab.com'
+
+/** Keeps text on this computer, encrypted. It answers false when it cannot do that safely. */
+export type Vault = { load(): Promise<string | undefined>; save(text: string): Promise<boolean>; clear(): Promise<void> }
+
+type Options = {
+  clientId: string
+  vault: Vault
+  openBrowser(url: string): Promise<void>
+  /** Only tests change these. */
+  server?: string
+  port?: number
+  limit?: number
+}
+type Tokens = { access: string; refresh: string; ends: number }
+
+const random = () => randomBytes(32).toString('base64url')
+const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
+const askAgain = (message: string): never => fail('sign-in', message, oauthHost)
+const ended = () => askAgain('Your login on gitlab.com has ended. Sign in again. Text you did not send stays.')
+const noAnswer = () => fail('offline', 'GitLab did not answer.')
+
+function page(answer: ServerResponse, status: number, text: string) {
+  answer.writeHead(status, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+    'Referrer-Policy': 'no-referrer',
+    'Cache-Control': 'no-store',
+    Connection: 'close',
+  })
+  answer.end(`<!doctype html><html lang="en"><title>cairn</title><body style="font: 18px system-ui; margin: 20vh auto; max-width: 32em"><h1>cairn</h1><p>${text}</p></body></html>`)
+}
+
+export function createOAuth({ clientId, vault, openBrowser, server = `https://${oauthHost}`, port = server === `https://${oauthHost}` ? 47823 : 0, limit = 5 * 60_000 }: Options) {
+  let redirect = `http://127.0.0.1:${port}/callback`
+  let tokens: Tokens | undefined
+  let kept = true
+  /** GitLab ended the login. This stays true until the user signs in or out. */
+  let over = false
+  let loading: Promise<void> | undefined
+  let refreshing: Promise<Tokens> | undefined
+  let signing: { done: Promise<void>; stop(): void } | undefined
+
+  // Tokens of another server or application are of no use here, and must not go to this one.
+  const load = () =>
+    (loading ??= vault.load().then((text) => {
+      if (!text || tokens) return
+      const stored = JSON.parse(text)
+      if (stored.server === server && stored.clientId === clientId) tokens = stored.tokens
+    }).catch(() => {}))
+
+  async function keep(next: Tokens) {
+    kept = await vault.save(JSON.stringify({ server, clientId, tokens: next })).catch(() => false)
+    // The old pair no longer works, so it must not stay behind.
+    if (!kept) await vault.clear().catch(() => {})
+    tokens = next
+    over = false
+    return next
+  }
+  async function forget() {
+    tokens = undefined
+    await vault.clear()
+  }
+
+  const post = (path: string, fields: Record<string, string>) =>
+    fetch(`${server}/oauth/${path}`, { method: 'POST', body: new URLSearchParams({ client_id: clientId, ...fields }), redirect: 'manual', signal: AbortSignal.timeout(30_000) }).catch(noAnswer)
+
+  async function askTokens(fields: Record<string, string>): Promise<Tokens> {
+    const answer = await post('token', { redirect_uri: redirect, ...fields })
+    if (answer.status === 429 || answer.status >= 500) return fail('offline', `GitLab has a problem (HTTP ${answer.status}).`)
+    const t = answer.status === 200 ? await answer.json().catch(() => undefined) : undefined
+    if (typeof t?.access_token !== 'string' || typeof t.refresh_token !== 'string') return askAgain('GitLab did not accept the login. Sign in again.')
+    return { access: t.access_token, refresh: t.refresh_token, ends: Date.now() + (Number(t.expires_in) || 7200) * 1000 }
+  }
+
+  const revoke = async (old: Tokens) => {
+    const asked = [post('revoke', { token: old.refresh, token_type_hint: 'refresh_token' }), post('revoke', { token: old.access })]
+    return (await Promise.all(asked.map((p) => p.then((a) => a.status === 200, () => false)))).every(Boolean)
+  }
+
+  /** A refresh ends both old tokens. So there is one at a time, and the new pair is stored before anyone uses it. */
+  const refresh = () =>
+    (refreshing ??= (async () => {
+      try {
+        return await keep(await askTokens({ grant_type: 'refresh_token', refresh_token: tokens!.refresh }))
+      } catch (error) {
+        if (!(error instanceof ProblemError) || error.problem.kind !== 'sign-in') throw error
+        await forget()
+        over = true
+        return ended()
+      }
+    })().finally(() => (refreshing = undefined)))
+
+  async function current(): Promise<Tokens> {
+    await load()
+    if (refreshing) return refreshing
+    if (!tokens) return over ? ended() : askAgain('You are not signed in to gitlab.com.')
+    return tokens.ends - Date.now() < 60_000 ? refresh() : tokens
+  }
+
+  /** Opens the browser and waits for the one answer that belongs to this sign-in. */
+  async function wait(listener: Server, stopped: Promise<never>): Promise<void> {
+    const [state, verifier] = [random(), random()]
+    const answered = new Promise<void>((done, stop) => {
+      let used = false
+      listener.on('request', async (request, answer) => {
+        const url = new URL(request.url ?? '/', redirect)
+        if (request.method !== 'GET' || url.pathname !== '/callback' || request.headers.host !== new URL(redirect).host) return page(answer, 404, 'There is nothing here.')
+        // Any page in the browser can call this address. Only GitLab knows the state.
+        if (used || !same(url.searchParams.get('state') ?? '', state)) return page(answer, 400, 'This answer does not belong to the sign-in that cairn started. Go back to cairn and try again.')
+        used = true
+        try {
+          const code = url.searchParams.get('code')
+          if (!code) askAgain('You did not give cairn access in GitLab.')
+          const next = await askTokens({ grant_type: 'authorization_code', code: code!, code_verifier: verifier })
+          // The user stopped while GitLab was answering.
+          if (!listener.listening) return void (await revoke(next))
+          await load()
+          await keep(next)
+          answer.on('close', done)
+          page(answer, 200, 'You are signed in. You can close this page and go back to cairn.')
+        } catch (error) {
+          answer.on('close', () => stop(error))
+          page(answer, 400, 'You are not signed in. Go back to cairn to see why.')
+        }
+      })
+    })
+    answered.catch(() => {})
+    await new Promise<void>((done, stop) => {
+      listener.once('error', stop)
+      listener.listen(port, '127.0.0.1', done)
+    }).catch(() => askAgain(`Another program uses port ${port} of this computer. cairn needs it for a moment to sign in. Close that program and try again.`))
+    // Local sign-ins get a free port, even when two worktrees sign in at once.
+    const address = listener.address()
+    if (address && typeof address !== 'string') redirect = `http://127.0.0.1:${address.port}/callback`
+    const challenge = createHash('sha256').update(verifier).digest('base64url')
+    const query = new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: 'code', state, scope: 'api', code_challenge: challenge, code_challenge_method: 'S256' })
+    await openBrowser(`${server}/oauth/authorize?${query}`).catch(() => askAgain('cairn could not open your browser.'))
+    await Promise.race([answered, stopped])
+  }
+
+  function signIn(): Promise<void> {
+    if (signing) return signing.done
+    const listener = createServer()
+    let stop!: (error: unknown) => void
+    const stopped = new Promise<never>((_, no) => (stop = no))
+    stopped.catch(() => {})
+    const late = () => new ProblemError({ kind: 'sign-in', message: 'cairn waited too long for an answer from your browser. Try again.', host: oauthHost })
+    const timer = setTimeout(() => stop(late()), limit)
+    const done = wait(listener, stopped).finally(() => {
+      clearTimeout(timer)
+      signing = undefined
+      listener.close()
+      listener.closeAllConnections()
+    })
+    signing = { done, stop: () => stop(new ProblemError({ kind: 'cancelled', message: 'You stopped signing in.' })) }
+    return done
+  }
+
+  /** Answers false when GitLab did not confirm. The tokens on this computer are gone in both cases. */
+  async function signOut(): Promise<boolean> {
+    await load()
+    await refreshing?.catch(() => {})
+    const asked = tokens && revoke(tokens)
+    over = false
+    await forget()
+    return (await asked) ?? true
+  }
+
+  const send: SendRequest = async (_, method, path, body) => {
+    const api = `${server}/api/v4/`
+    let address = api + path
+    // A path such as `projects/..` would end up at another place than the one that was asked for.
+    if (new URL(address).href !== address) return fail('other', 'cairn cannot make an address for this.')
+    let login = await current()
+    for (let turn = 0, again = false; ; turn++) {
+      const answer = await fetch(address, {
+        method,
+        headers: { Authorization: `Bearer ${login.access}`, ...(body && { 'Content-Type': 'application/json' }) },
+        body: body && JSON.stringify(body),
+        redirect: 'manual',
+        signal: AbortSignal.timeout(120_000),
+      }).catch(noAnswer)
+      if (answer.status === 401) {
+        if (again) {
+          // GitLab gives the same answer when the user may not approve. Then the login is still good.
+          const user = method === 'POST' && (await fetch(`${api}user`, { headers: { Authorization: `Bearer ${login.access}` }, redirect: 'manual', signal: AbortSignal.timeout(30_000) }).catch(noAnswer))
+          if (user && user.ok) return { status: 401, headers: new Map(answer.headers), body: Buffer.from(await answer.arrayBuffer().catch(noAnswer)) }
+          await forget()
+          over = true
+          return ended()
+        }
+        again = true
+        // Another request may have refreshed it in the meantime.
+        login = tokens && tokens.access !== login.access ? tokens : await (tokens ? refresh() : current())
+        continue
+      }
+      if (answer.status >= 300 && answer.status < 400) {
+        // GitLab does this for a project that moved. The token never goes to another place.
+        const next = new URL(answer.headers.get('location') ?? '', address).href
+        if (!['GET', 'HEAD'].includes(method) || turn > 3 || !next.startsWith(api)) return fail('other', 'GitLab sent cairn to another address. cairn does not follow it.')
+        address = next
+        continue
+      }
+      const bytes = await answer.arrayBuffer().catch(noAnswer)
+      return { status: answer.status, headers: new Map(answer.headers), body: Buffer.from(bytes) } satisfies Answer
+    }
+  }
+
+  return {
+    send,
+    signIn,
+    stopSignIn: () => signing?.stop(),
+    signOut,
+    async login(): Promise<Login> {
+      await load()
+      return !tokens ? 'out' : kept ? 'in' : 'in-until-quit'
+    },
+  }
+}
+export type OAuth = ReturnType<typeof createOAuth>

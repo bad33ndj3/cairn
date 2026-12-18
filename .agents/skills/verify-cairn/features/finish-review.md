@@ -1,0 +1,17 @@
+# Pending comments and finish review
+
+## Sub-features
+
+Add a private draft, inspect the pending list and submit a decision.
+
+## How to get to it (user POV)
+
+Choose worker.ts in the review sample. Click a line number, type, then Add to review. Open Finish review, enter a summary and choose Approve.
+
+## Driving it with Playwright
+
+Use `write(page, "One", 36)` and `write(page, "Two", 34)` in [review tests](../../../../tests/review.spec.ts). Inspect the pending badges and fake drafts. Capture `getByRole("dialog", { name: "Finish review" })` before choosing. Expect “You approved this”, two threads, the summary once, and no drafts or pending badges.
+
+## Gotchas
+
+Use the worker sample. Approval needs a reviewer other than the author. Run the entire review test file when changing retries or refusal handling.
