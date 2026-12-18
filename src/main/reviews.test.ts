@@ -75,7 +75,7 @@ describe('open', () => {
     expect(await kind(reviews.open('hello'))).toBe('bad-link')
     expect(await kind(reviews.open(link.replace('12', '13')))).toBe('no-access')
     fake.change((s) => (s.faults = [{ match: 'user', times: 1, act: 401 }, { match: 'merge_requests', times: 9, act: 404 }]))
-    expect(await kind(reviews.open(link))).toBe('no-login')
+    expect(await kind(reviews.open(link))).toBe('not-allowed')
   })
   test('another server: no request, and its stored pending comments stay as they are', async () => {
     const { reviews, store, fake } = setup()

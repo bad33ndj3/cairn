@@ -469,7 +469,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       } catch (error) {
         const before = store.snapshot(key)
         // Without a connection or a login, the last version stays readable.
-        if (!(error instanceof ProblemError) || !before || !['offline', 'too-many', 'no-login', 'not-installed', 'sign-in'].includes(error.problem.kind)) throw error
+        if (!(error instanceof ProblemError) || !before || !['offline', 'too-many', 'sign-in'].includes(error.problem.kind)) throw error
         s = before
         stale = error.problem
         accept(s)

@@ -36,8 +36,8 @@ function reason(answer: Answer) {
 }
 
 function problemOf(answer: Answer, host: string): never {
-  if (answer.status === 401) return fail('no-login', `You are not signed in to ${host}, or the login has expired.`, host)
-  if (answer.status === 403) return fail('not-allowed', `Your login is not allowed to do this. GitLab says: ${reason(answer)}`, host)
+  // The OAuth client refreshes or ends a login that GitLab no longer accepts. A 401 that still comes here is a refusal of this action.
+  if (answer.status === 401 || answer.status === 403) return fail('not-allowed', `Your login is not allowed to do this. GitLab says: ${reason(answer)}`, host)
   if (answer.status === 404) return fail('no-access', 'It does not exist, or your account has no access to it.', host)
   if (answer.status === 409) return fail('newer', 'There is a newer version of this merge request.', host)
   const wait = Number(answer.headers.get('retry-after'))
@@ -319,14 +319,7 @@ export function createGitLab(sendNow: SendRequest) {
     /** Approves one commit. GitLab refuses it when there is a newer one. */
     async approve(s: Snapshot, sha: string): Promise<void> {
       if (!isCommit(sha)) fail('other', 'cairn does not know this version.')
-      try {
-        await write(s, 'POST', 'approve', { sha })
-      } catch (error) {
-        if (!(error instanceof ProblemError) || error.problem.kind !== 'no-login') throw error
-        // GitLab also answers 401 when the user may not approve. Only without an answer here, the login is over.
-        await get(s.ref.host, 'user')
-        fail('not-allowed', 'GitLab does not let you approve this merge request.')
-      }
+      await write(s, 'POST', 'approve', { sha })
     },
     takeBack: (s: Snapshot): Promise<void> => write(s, 'POST', 'unapprove').catch(nothing),
     reply: (s: Snapshot, threadId: string, body: string) => write(s, 'POST', `discussions/${encodeURIComponent(threadId)}/notes`, { body }),

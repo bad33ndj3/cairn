@@ -111,10 +111,10 @@ describe('looking in the background', () => {
     fake.change((s) => (s.faults = [{ match: 'merge_requests/12', times: 2, act: 429, wait: 300 }]))
     expect(await asked(async () => expect(await kind(reviews.look(ref))).toMatchObject({ kind: 'too-many', wait: 300 }))).toHaveLength(2)
   })
-  test('the login is the reason, and not "it does not exist"', async () => {
+  test('a refusal of the login is the reason, and not "it does not exist"', async () => {
     const { fake, reviews } = await opened()
     fake.change((s) => (s.faults = [{ match: 'merge_requests/12', times: 2, act: 404 }, { match: 'user', times: 1, act: 401 }]))
-    expect(await kind(reviews.look(ref))).toMatchObject({ kind: 'no-login' })
+    expect(await kind(reviews.look(ref))).toMatchObject({ kind: 'not-allowed' })
   })
 })
 

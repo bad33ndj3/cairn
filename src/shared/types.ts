@@ -233,9 +233,7 @@ export type ProblemKind =
   | 'bad-link'
   /** cairn works with gitlab.com only for now. */
   | 'other-server'
-  | 'not-installed'
-  | 'no-login'
-  /** The login of cairn itself is missing or has ended. */
+  /** The login of cairn is missing or has ended. */
   | 'sign-in'
   | 'cancelled'
   | 'no-access'
@@ -264,8 +262,8 @@ export type Added = Sent & { problem?: Problem }
 /** `decided` is false when the summary and the decision still wait. */
 export type Finished = Added & { total: number; refused: string[]; decided: boolean }
 
-/** The login on gitlab.com. `glab` means that cairn has no login of its own. Tokens are never part of a message. */
-export type Login = 'glab' | 'out' | 'in' | 'in-until-quit'
+/** The login on gitlab.com. Tokens are never part of a message. */
+export type Login = 'out' | 'in' | 'in-until-quit'
 
 /** Everything the screens can ask. There is no path or method of GitLab in it. */
 export type CairnApi = {
