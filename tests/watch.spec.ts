@@ -57,8 +57,11 @@ const block = (page: Page, words: string) => page.locator('.row > .block', { has
 const thread = (page: Page, words: string) => page.locator('main .thread', { hasText: words })
 const y = async (at: ReturnType<Page['locator']>) => (await at.boundingBox())!.y
 const scroll = async (page: Page, by: number) => {
-  const box = (await page.locator('.reader, .page').last().boundingBox())!
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  // The page can be replaced while a file opens: ask again until it stands.
+  const reader = page.locator('.reader, .page').last()
+  let box = await reader.boundingBox()
+  await expect.poll(async () => (box = await reader.boundingBox())).not.toBeNull()
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2)
   await page.mouse.wheel(0, by)
   await page.clock.runFor(700)
   await page.waitForTimeout(300)
@@ -182,6 +185,7 @@ test.describe('cairn stays up to date by itself', () => {
     await button(page, 'Show the newer version').click()
 
     await file(page, 'guide.md')
+    await block(page, 'Then it waits.').waitFor()
     await scroll(page, 300)
     await choose(block(page, 'Then it waits.'))
     before = await y(block(page, 'Then it waits.'))

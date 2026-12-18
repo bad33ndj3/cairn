@@ -574,7 +574,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
               <button className="btn-small" aria-pressed={allOld} onClick={() => setAllOld(!allOld)}>Show old text</button>
             </>
           )}
-          <button className="btn-small" popoverTarget="keys">Keys</button>
+          <button className="btn-small keys-button" popoverTarget="keys">Keys</button>
         </div>
       </div>
       <TopReasons

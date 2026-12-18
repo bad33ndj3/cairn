@@ -4,10 +4,12 @@ import { isMarkdown, isOpenSpec, pathOf, shortName } from '../shared/order'
 import { readingOrder, type OrderedFile } from '../shared/reading-order'
 import { goThrough, needsYou } from '../shared/since'
 import { hasRange, isOpen, keepPlaces, threadsByFile } from '../shared/threads'
+import { foldersOf } from '../shared/tree'
 import { nextUnread, viewState } from '../shared/viewed'
 import { carry, createWatch } from '../shared/watch'
 import type { ChangedFile, Draft, Mark, Finished, Problem, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Since, Snapshot } from '../shared/types'
 import { Conversation } from './Conversation'
+import { Count, FileTree, Tick } from './FileTree'
 import { Finish } from './Finish'
 import { MarkdownFile } from './MarkdownFile'
 import { createFind } from './paths'
@@ -46,7 +48,8 @@ function useFileList() {
     to?.focus()
   })
   const show = (shown: boolean) => {
-    focus.current = shown ? '.rail .file[aria-current="page"] | .rail .hide-files' : '.show-files | .files-tab'
+    // The current file in either view of the list.
+    focus.current = shown ? '.rail [aria-current="page"] | .rail .hide-files' : '.show-files | .files-tab'
     setChoice({ wide, shown })
   }
   return [choice?.wide === wide ? choice.shown : wide, show] as const
@@ -449,6 +452,27 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
   }
   const firstFile = news ? nextUnread(all, (p) => !changed(p) || viewed(p)) : nextUnread(all, viewed)
 
+  /** Reading order or file tree. One choice on this computer, for every merge request. */
+  const [fileList, setFileList] = useState<'order' | 'tree'>(() => (localStorage.getItem('fileList') === 'tree' ? 'tree' : 'order'))
+  const chooseList = (to: 'order' | 'tree') => {
+    localStorage.setItem('fileList', to)
+    setFileList(to)
+  }
+  /**
+   * The folders the user opened or closed, for this merge request. A small one starts with all folders open,
+   * a large one with only the folders of the open file, or in the conversation of the first file to read.
+   */
+  const [folders, setFolders] = useState(() => new Map(foldersOf(start.path ?? firstFile ?? '').map((path) => [path, true])))
+  const folderOpen = (path: string) => folders.get(path) ?? files.length <= 50
+  // The folders of a file that opens, open too. That happens before the screen is drawn, so the tree can show its row at once.
+  const [opened, setOpened] = useState<string>()
+  const visitKey = `${page.visit} ${page.path}`
+  if (opened !== visitKey) {
+    setOpened(visitKey)
+    const closed = page.path ? foldersOf(page.path).filter((path) => !folderOpen(path)) : []
+    if (closed.length) setFolders((now) => new Map([...now, ...closed.map((path) => [path, true] as const)]))
+  }
+
   const mark = async (path: string, on: boolean) => {
     const before = marks[path]
     const { head, base } = snapshot.refs
@@ -534,33 +558,54 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
       ))}
     </div>
   )
-  const row = ({ file: f, number, level }: OrderedFile) => {
+  /** The texts of the user at a file that are not sent yet. */
+  const ownAt = (path: string) => drafts.filter((d) => (d.path === path || homes.byFile.get(path)?.some((t) => t.id === d.threadId)) && texts.current.get(d.id)?.trim())
+  /** The facts of a file, the same in both views of the list. The tree shows the folder itself. */
+  const facts = ({ file: f, number, level, reasons }: OrderedFile, inTree = false) => {
     const path = pathOf(f)
     const { name, folder } = shortName(path)
     const threads = count(path)
-    const own = drafts.filter((d) => (d.path === path || homes.byFile.get(path)?.some((t) => t.id === d.threadId)) && texts.current.get(d.id)?.trim())
+    const own = ownAt(path)
     const seen = state(path)
+    const unexplained = order.from === 'description' && !reasons.length
+    const about = !inTree || f.kind !== 'changed' || threads > 0
+    return (
+      <>
+        <span className="file-number">
+          {seen === 'viewed' ? <><Tick /><span className="unseen">Viewed, </span></> : <span className="unseen">Not viewed, </span>}
+          {number}
+        </span>
+        <span className="file-name">
+          <span className="name cut">{inTree ? path.split('/').pop() : name}</span>
+          {about && (
+            <span className="file-about">
+              {f.kind !== 'changed' && <span className="kind">{f.kind}{inTree ? '' : ' ·'}</span>}
+              {!inTree && <span className="cut folder">{folder || 'top folder'}</span>}
+              {threads > 0 && <Count n={threads} />}
+            </span>
+          )}
+          {unexplained && <span className="not-explained">not explained</span>}
+          {seen === 'changed' && <span className="file-changed">Changed since you viewed it</span>}
+          {own.some((d) => d.pending) && <span className="file-changed" title="A comment here waits for your review">Pending</span>}
+          {own.some((d) => !d.pending) && <span className="file-changed" title="You have text here that is not sent">Not sent</span>}
+        </span>
+        {level && <LevelLabel level={level} />}
+      </>
+    )
+  }
+  const row = (entry: OrderedFile) => {
+    const path = pathOf(entry.file)
     return (
       <li key={path}>
-        <button className={`file${seen === 'viewed' ? ' viewed' : ''}`} aria-current={f === file ? 'page' : undefined} title={path} onClick={() => openPage(path)}>
-          <span className="file-number">
-            {seen === 'viewed' && <><Tick /><span className="unseen">Viewed, </span></>}
-            {number}
-          </span>
-          <span className="file-name">
-            <span className="name cut">{name}</span>
-            <span className="file-about">{f.kind !== 'changed' && <span className="kind">{f.kind} ·</span>}<span className="cut folder">{folder || 'top folder'}</span>{threads > 0 && <Count n={threads} />}</span>
-            {seen === 'changed' && <span className="file-changed">Changed since you viewed it</span>}
-            {own.some((d) => d.pending) && <span className="file-changed" title="A comment here waits for your review">Pending</span>}
-            {own.some((d) => !d.pending) && <span className="file-changed" title="You have text here that is not sent">Not sent</span>}
-          </span>
-          {level && <LevelLabel level={level} />}
+        <button className={`file${viewed(path) ? ' viewed' : ''}`} aria-current={entry.file === file ? 'page' : undefined} title={path} onClick={() => openPage(path)}>
+          {facts(entry)}
         </button>
       </li>
     )
   }
   // The order of the author goes before our own groups.
   const ordered = order.files.filter((f) => inView.includes(f.file))
+  const about = { viewed, threads: count, pending: (path: string) => ownAt(path).filter((d) => d.pending).length }
   const groups: [string, OrderedFile[]][] = order.from === 'description'
     ? [['Reading order', ordered.filter((f) => f.reasons.length)], ['Not in the reading order, not explained', ordered.filter((f) => !f.reasons.length)]]
     : [['OpenSpec', ordered.filter((f) => isOpenSpec(f.file))], ['Other files', ordered.filter((f) => !isOpenSpec(f.file))]]
@@ -628,11 +673,29 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
         <div className={`columns${listShown ? '' : ' no-list'}`}>
           {listShown && <nav className="rail" aria-label="Changed files">
             <div className="rail-head">
-              {files.length > 0 && <p className="progress">{inView.length ? `${paths.filter(viewed).length} of ${inView.length} viewed` : 'No file changed'}</p>}
+              <div className="segments" role="group" aria-label="View of the file list">
+                <button className="btn-small" aria-pressed={fileList === 'order'} onClick={() => chooseList('order')}>Reading order</button>
+                <button className="btn-small" aria-pressed={fileList === 'tree'} onClick={() => chooseList('tree')}>File tree</button>
+              </div>
               <button className="btn-small hide-files" onClick={() => showList(false)}>Hide</button>
+              {files.length > 0 && <p className="progress">{inView.length ? `${paths.filter(viewed).length} of ${inView.length} viewed` : 'No file changed'}</p>}
+              {snapshot.filesMissing && <p className="progress">This list is not complete.</p>}
             </div>
             <OrderProblems order={order} />
-            {groups.map(([name, list]) => list.length > 0 && (
+            {fileList === 'tree' ? (
+              <FileTree
+                entries={ordered}
+                current={listed && pathOf(listed)}
+                visit={page.visit}
+                about={about}
+                complete={!snapshot.filesMissing}
+                isOpen={folderOpen}
+                onFolder={(path, open) => setFolders((now) => new Map(now).set(path, open))}
+                onOpen={(path) => openPage(path)}
+                file={(entry) => facts(entry, true)}
+                viewed={viewed}
+              />
+            ) : groups.map(([name, list]) => list.length > 0 && (
               <section key={name} aria-label={name}>
                 <h2>{name}</h2>
                 <ul>{list.map(row)}</ul>
@@ -691,14 +754,6 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
   )
 }
 
-export const Count = ({ n }: { n: number }) => (
-  <span className="count" title={`${n} open ${n === 1 ? 'thread' : 'threads'}`}>
-    <svg viewBox="0 0 16 16" aria-hidden><path d="M2.5 3h11v8h-6l-3 2.5V11h-2z" /></svg>
-    <span className="unseen">Open threads: </span>{n}
-  </span>
-)
-
-const Tick = () => <svg viewBox="0 0 16 16" aria-hidden><path d="M3 8.5 6.5 12 13 4.5" /></svg>
 const Cross = () => <svg viewBox="0 0 16 16" aria-hidden><circle cx="8" cy="8" r="6.5" /><path d="M5.8 5.8 10.2 10.2M10.2 5.8 5.8 10.2" /></svg>
 
 function OpenFile({ snapshot, file }: { snapshot: Snapshot; file: ChangedFile }) {
@@ -711,7 +766,7 @@ function OpenFile({ snapshot, file }: { snapshot: Snapshot; file: ChangedFile })
 }
 
 const Keys = () => (
-  <div className="panel" id="keys" popover="auto" role="dialog" aria-label="Keys">
+  <div className="panel keys-panel" id="keys" popover="auto" role="dialog" aria-label="Keys">
     <h2>Keys</h2>
     <dl className="keys">
       <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next or previous block or line. In code also the arrows.</dd>
@@ -728,6 +783,14 @@ const Keys = () => (
       <dt><kbd>Cmd</kbd> <kbd>Enter</kbd></dt><dd>Add the comment to your review</dd>
       <dt><kbd>Cmd</kbd> <kbd>Shift</kbd> <kbd>Enter</kbd></dt><dd>Send this one comment now</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close the field. Your text stays.</dd>
+    </dl>
+    <h3>In the file tree</h3>
+    <dl className="keys">
+      <dt><kbd>↓</kbd> <kbd>↑</kbd></dt><dd>Next or previous row</dd>
+      <dt><kbd>→</kbd></dt><dd>Open a folder, or go into it</dd>
+      <dt><kbd>←</kbd></dt><dd>Close a folder, or go to the folder above</dd>
+      <dt><kbd>Home</kbd> <kbd>End</kbd></dt><dd>First or last row</dd>
+      <dt><kbd>Enter</kbd> <kbd>Space</kbd></dt><dd>Open the file, or open or close the folder</dd>
     </dl>
   </div>
 )
