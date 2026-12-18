@@ -4,11 +4,11 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 
 ## 1. The riskiest part: text in all files
 
-- [ ] 1.1 Add `searchText` in main: read the changed files of one version with `text()`, match with `matcher()`, and answer with at most 500 lines, the counts and the skipped files. Check its arguments in `src/main/check.ts`. Verify with tests beside it in `src/main/` for "Find a line", "Words across lines", "Deleted file", "Many matches" and "File that cannot be searched", and that a wrong ref, head or overlong words are refused.
-- [ ] 1.2 Read at most four files at a time, only after a question, and stop with `stopSearch`. Verify "Reading files only when needed" with one test per scenario, which counts the requests to the fake GitLab.
+- [x] 1.1 Add `searchText` in main: read the changed files of one version with `text()`, match with `matcher()`, and answer with at most 500 lines, the counts and the skipped files. Check its arguments in `src/main/check.ts`. Verify with tests beside it in `src/main/` for "Find a line", "Words across lines", "Deleted file", "Many matches" and "File that cannot be searched", and that a wrong ref, head or overlong words are refused. Proof: `src/main/search.test.ts` and `src/shared/search.test.ts`.
+- [x] 1.2 Read at most four files at a time, only after a question, and stop with `stopSearch`. Verify "Reading files only when needed" with one test per scenario, which counts the requests to the fake GitLab. Proof: at most 4 held requests at once, and after `stopSearch` none.
 - [ ] 1.3 Measure a search in a merge request of 200 files and 50,000 lines that is stored. Verify "Large merge request", and that the numbers are in `design.md` under "Measured". The search itself may take 200 ms, because a key can wait 100 ms before it. Above that, move the search to a worker thread first.
-- [ ] 1.4 Keep searching stored files without a connection, and say when the login ended. Verify "Loss of connection" and "Login ended" with tests in `src/main/`.
-- [ ] 1.5 Check in the running app. Verify with verify-cairn: open the sample merge request, call `window.cairn.searchText` in the hidden window, and see the counts go up to all files.
+- [x] 1.4 Keep searching stored files without a connection, and say when the login ended. Verify "Loss of connection" and "Login ended" with tests in `src/main/`.
+- [x] 1.5 Check in the running app. Verify with verify-cairn: open the sample merge request, call `window.cairn.searchText` in the hidden window, and see the counts go up to all files. Proof: `tests/search-anything.spec.ts`, from fewer than 7 to 7 of 8 searched; the picture is skipped and never asked for.
 
 ## 2. The window
 
