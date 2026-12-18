@@ -25,7 +25,8 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 
 ## 3. Viewed per folder
 
-- [ ] 3.1 Count per folder in `src/shared/tree.ts`: files, viewed files, open threads and pending comments, including subfolders. Verify with tests in `src/shared/tree.test.ts`, also for a file changed after viewing and for an incomplete list.
+- [x] 3.1 Count per folder in `src/shared/tree.ts`: files, viewed files, open threads and pending comments, including subfolders. Verify with tests in `src/shared/tree.test.ts`, also for a file changed after viewing and for an incomplete list.
+  Proof: the "Viewed per folder" tests in `src/shared/tree.test.ts` pass, including "File changed after viewing in a folder" (through `viewState`) and "Incomplete file list in the tree".
 - [ ] 3.2 Show the count, the tick, the open threads and "Pending" on folder rows. Verify "Count in a folder", "Folder fully viewed", "File changed after viewing in a folder", "Incomplete file list in the tree" and "Threads in a closed folder".
 - [ ] 3.3 Show names as text only and cut long names. Verify "Strange folder name" with a folder named `<b>` and a file name of 200 letters.
 - [ ] 3.4 Check in the running app: mark 2 of the 5 files in one folder, restart, and look at the tree again. Verify with a screenshot that the folder shows "2 of 5 viewed" and that `fake.writes()` is empty.

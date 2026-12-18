@@ -54,3 +54,28 @@ export function visibleRows<T>(nodes: TreeNode<T>[], isOpen: (folder: string) =>
     return [{ node, level, parent, open }, ...(open ? visibleRows(node.children, isOpen, level + 1, node) : [])]
   })
 }
+
+/** What a folder holds, its subfolders included. */
+export type Counts = { files: number; viewed: number; threads: number; pending: number }
+export type About = { viewed(path: string): boolean; threads(path: string): number; pending(path: string): number }
+
+/** The counts of every folder, by its path. */
+function countFolders<T>(nodes: TreeNode<T>[], about: About, into = new Map<string, Counts>()): Counts {
+  const sum: Counts = { files: 0, viewed: 0, threads: 0, pending: 0 }
+  for (const node of nodes) {
+    const part = node.kind === 'folder'
+      ? countFolders(node.children, about, into)
+      : { files: 1, viewed: about.viewed(node.path) ? 1 : 0, threads: about.threads(node.path), pending: about.pending(node.path) }
+    for (const key of ['files', 'viewed', 'threads', 'pending'] as const) sum[key] += part[key]
+    if (node.kind === 'folder') into.set(node.path, part)
+  }
+  return sum
+}
+export const folderCounts = <T>(nodes: TreeNode<T>[], about: About) => {
+  const all = new Map<string, Counts>()
+  countFolders(nodes, about, all)
+  return all
+}
+
+/** A tick only when every file is viewed, and GitLab gave every file. */
+export const allViewed = (count: Counts, complete: boolean) => complete && count.viewed === count.files

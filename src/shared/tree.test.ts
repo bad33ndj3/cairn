@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { buildTree, foldersOf, visibleRows, type TreeNode } from './tree'
+import { allViewed, buildTree, folderCounts, foldersOf, visibleRows, type TreeNode } from './tree'
+import { viewState } from './viewed'
 import type { ChangedFile } from './types'
 
 const file = (path: string, kind: ChangedFile['kind'] = 'changed', from = path): ChangedFile => ({ oldPath: from, newPath: path, kind, tooLarge: false, noLines: false, diff: '' })
@@ -70,5 +71,39 @@ describe('Rows on the screen', () => {
   test('the folders of a file, also of a joined folder', () => {
     expect(foldersOf('src/delivery/retry/limit.go')).toEqual(['src', 'src/delivery', 'src/delivery/retry'])
     expect(foldersOf('README.md')).toEqual([])
+  })
+})
+
+describe('Viewed per folder', () => {
+  const paths = ['src/delivery/a.go', 'src/delivery/b.go', 'src/delivery/c.go', 'src/delivery/retry/d.go', 'src/delivery/retry/e.go', 'src/api.go', 'README.md']
+  const tree = buildTree(entries(paths))
+  const about = (viewed: string[], threads: Record<string, number> = {}, pending: Record<string, number> = {}) => ({
+    viewed: (p: string) => viewed.includes(p), threads: (p: string) => threads[p] ?? 0, pending: (p: string) => pending[p] ?? 0,
+  })
+  test('Count in a folder: subfolders count too', () => {
+    const counts = folderCounts(tree, about(['src/delivery/a.go', 'src/delivery/retry/e.go', 'README.md']))
+    expect(counts.get('src/delivery')).toEqual({ files: 5, viewed: 2, threads: 0, pending: 0 })
+    expect(counts.get('src/delivery/retry')).toEqual({ files: 2, viewed: 1, threads: 0, pending: 0 })
+    expect(counts.get('src')).toEqual({ files: 6, viewed: 2, threads: 0, pending: 0 })
+    expect(counts.has('')).toBe(false)
+  })
+  test('Folder fully viewed, and Incomplete file list in the tree', () => {
+    const counts = folderCounts(tree, about(paths.slice(0, 5)))
+    expect(allViewed(counts.get('src/delivery')!, true)).toBe(true)
+    expect(allViewed(counts.get('src/delivery')!, false)).toBe(false)
+    expect(allViewed(counts.get('src')!, true)).toBe(false)
+  })
+  test('File changed after viewing in a folder', () => {
+    const refs = { head: 'h2', base: 'b', start: 'b' }
+    const marks: Record<string, { head: string; base: string; print?: string }> = Object.fromEntries(paths.slice(0, 5).map((p) => [p, { head: 'h1', base: 'b', print: 'same' }]))
+    const files = new Map(paths.map((p) => [p, { ...file(p), print: p === 'src/delivery/b.go' ? 'other' : 'same' }]))
+    const counts = folderCounts(tree, about(paths.filter((p) => viewState(marks[p], files.get(p)!, refs as any) === 'viewed')))
+    expect(counts.get('src/delivery')).toMatchObject({ files: 5, viewed: 4 })
+    expect(allViewed(counts.get('src/delivery')!, true)).toBe(false)
+  })
+  test('Threads in a closed folder: open threads and pending comments add up', () => {
+    const counts = folderCounts(tree, about([], { 'src/delivery/a.go': 2, 'src/delivery/retry/d.go': 1, 'src/api.go': 4 }, { 'src/delivery/retry/e.go': 1 }))
+    expect(counts.get('src/delivery')).toEqual({ files: 5, viewed: 0, threads: 3, pending: 1 })
+    expect(counts.get('src')).toMatchObject({ threads: 7, pending: 1 })
   })
 })
