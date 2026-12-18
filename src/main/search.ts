@@ -1,0 +1,161 @@
+import { viewOf } from '../shared/code'
+import { matcher } from '../shared/find'
+import { keyOf } from '../shared/link'
+import { pathOf } from '../shared/order'
+import { readingOrder } from '../shared/reading-order'
+import { linesWith } from '../shared/search'
+import type { ChangedFile, MrRef, Problem, Snapshot, TextLine, TextSearch } from '../shared/types'
+import { ProblemError } from './problem'
+
+/** The text of a file, or why cairn does not search it. */
+export type Readable = string | { skip: string }
+
+export const notText = 'It is not text.'
+export const tooLarge = 'It is larger than cairn reads.'
+const noAccess = 'GitLab does not have it, or your account has no access to it.'
+
+const atOnce = 4
+const shownLines = 500
+/** Without a connection, cairn tries again after this many milliseconds. */
+const offlinePause = 5000
+
+type Reading = {
+  s: Snapshot
+  files: ChangedFile[]
+  texts: Map<string, string>
+  skipped: Map<string, string>
+  busy: Set<string>
+  offline: Set<string>
+  stopped: boolean
+  /** No new request before this moment. */
+  pause: number
+  timer?: ReturnType<typeof setTimeout>
+  problem?: Problem
+}
+
+/**
+ * Searches the text of all changed files of a version. Reading the files is apart from the words:
+ * a question searches what is there now, and asks for the files that are not there yet, four at a time.
+ */
+export function createTextSearch(source: {
+  /** What this computer has stored, without a request. */
+  stored(ref: MrRef, path: string, commit: string): Readable | undefined
+  /** Asks GitLab, and stores the text. */
+  read(ref: MrRef, path: string, commit: string): Promise<Readable>
+}) {
+  /** One version for each merge request: the one of the last question. */
+  const readings = new Map<string, Reading>()
+
+  const commitOf = (r: Reading, file: ChangedFile) => (file.kind === 'deleted' ? r.s.refs.base : r.s.refs.head)
+  const take = (r: Reading, path: string, found: Readable) => (typeof found === 'string' ? r.texts.set(path, found) : r.skipped.set(path, found.skip))
+
+  function start(s: Snapshot): Reading {
+    const r: Reading = { s, files: readingOrder(s.description, s.files).files.map((f) => f.file), texts: new Map(), skipped: new Map(), busy: new Set(), offline: new Set(), stopped: false, pause: 0 }
+    for (const file of r.files) {
+      const path = pathOf(file)
+      if (viewOf(file) === 'binary') r.skipped.set(path, notText)
+      else {
+        const found = source.stored(s.ref, path, commitOf(r, file))
+        if (found !== undefined) take(r, path, found)
+      }
+    }
+    return r
+  }
+
+  const waiting = (r: Reading) => r.files.filter((f) => !r.texts.has(pathOf(f)) && !r.skipped.has(pathOf(f)) && !r.busy.has(pathOf(f)))
+
+  function pump(r: Reading) {
+    if (r.stopped || r.problem) return
+    const wait = r.pause - Date.now()
+    if (wait > 0) {
+      r.timer ??= setTimeout(() => {
+        r.timer = undefined
+        pump(r)
+      }, wait)
+      return
+    }
+    for (const file of waiting(r).slice(0, atOnce - r.busy.size)) {
+      const path = pathOf(file)
+      r.busy.add(path)
+      void source.read(r.s.ref, path, commitOf(r, file)).then(
+        (found) => {
+          r.offline.delete(path)
+          take(r, path, found)
+        },
+        (error: unknown) => {
+          const problem = error instanceof ProblemError ? error.problem : undefined
+          // A file counts once: offline, or not searched, or still to read after a sign-in.
+          r.offline.delete(path)
+          if (problem?.kind === 'sign-in') r.problem = problem
+          else if (problem?.kind === 'offline' || problem?.kind === 'too-many') {
+            r.offline.add(path)
+            r.pause = Math.max(r.pause, Date.now() + (problem.wait ? problem.wait * 1000 : offlinePause))
+          } else r.skipped.set(path, problem?.kind === 'no-access' ? noAccess : (problem?.message ?? 'cairn could not read it.'))
+        },
+      ).finally(() => {
+        r.busy.delete(path)
+        pump(r)
+      })
+    }
+  }
+
+  function search(r: Reading, words: string): TextSearch {
+    const find = matcher(words)
+    const lines: TextLine[] = []
+    let total = 0
+    for (const file of r.files) {
+      const path = pathOf(file)
+      const text = r.texts.get(path)
+      if (text === undefined || !find) continue
+      const found = linesWith(text, find, shownLines - lines.length)
+      total += found.count
+      for (const line of found.lines) lines.push({ ...line, path, ...(file.kind === 'deleted' && { deleted: true }) })
+    }
+    const offline = r.files.filter((f) => r.offline.has(pathOf(f)) && !r.busy.has(pathOf(f))).length
+    return {
+      lines,
+      total,
+      searched: r.texts.size,
+      files: r.files.length,
+      skipped: r.files.flatMap((f) => (r.skipped.has(pathOf(f)) ? [{ path: pathOf(f), reason: r.skipped.get(pathOf(f))! }] : [])),
+      offline,
+      reading: !!find && !r.stopped && !r.problem && (r.busy.size > 0 || waiting(r).length > 0),
+      ...(r.problem && { problem: r.problem }),
+    }
+  }
+
+  return {
+    ask(s: Snapshot, words: string): TextSearch {
+      const key = keyOf(s.ref)
+      const before = readings.get(key)
+      const r = before?.s.refs.head === s.refs.head && before.s.refs.base === s.refs.base ? before : start(s)
+      if (r !== before) {
+        if (before) stop(before)
+        readings.set(key, r)
+      }
+      // Only the merge request on the screen keeps its texts.
+      for (const [other, gone] of readings) {
+        if (other === key) continue
+        stop(gone)
+        readings.delete(other)
+      }
+      r.stopped = false
+      if (matcher(words)) pump(r)
+      return search(r, words)
+    },
+    /** The user signed in again, so cairn can read again. */
+    signedIn() {
+      for (const r of readings.values()) r.problem = undefined
+    },
+    stop(ref: MrRef) {
+      const r = readings.get(keyOf(ref))
+      if (r) stop(r)
+    },
+  }
+}
+
+function stop(r: Reading) {
+  r.stopped = true
+  clearTimeout(r.timer)
+  r.timer = undefined
+}

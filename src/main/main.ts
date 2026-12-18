@@ -100,6 +100,7 @@ function listen() {
   on('signIn', async () => {
     await oauth.signIn()
     gitlab.forgetPeople()
+    reviews.signedIn()
     if (!quiet) {
       app.focus({ steal: true })
       window?.show()
@@ -133,6 +134,8 @@ function listen() {
   on('copy', (text) => (clipboard.writeText(check.text(text, 1_000_000)), null))
   on('resolve', (ref, thread, resolved) => reviews.resolve(check.ref(ref), check.id(thread), check.yes(resolved)))
   on('mark', (ref, head, path, viewed) => reviews.mark(check.ref(ref), check.id(head), check.text(path), check.yes(viewed)))
+  on('searchText', (ref, head, words) => reviews.searchText(check.ref(ref), check.id(head), check.words(words)))
+  tell('stopSearch', (ref) => reviews.stopSearch(check.ref(ref)))
   tell('saveProgress', (ref, progress) => reviews.saveProgress(check.ref(ref), check.progress(progress)))
   tell('openLink', (url) => void shell.openExternal(check.website(url)))
 }

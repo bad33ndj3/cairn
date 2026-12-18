@@ -9,7 +9,8 @@ import { reasonsFor, type Lines, type Reason } from '../shared/reading-order'
 import { placeAt, placeThreads, rowsAt, threadsByFile, type Placed } from '../shared/threads'
 import type { ChangedFile, Draft, FileText, Problem, ReadingPlace, Side, Thread } from '../shared/types'
 import { PlaceKeeper } from './keeper'
-import { holds } from './page-search'
+import { useOffer } from './actions'
+import { holds, lineShown } from './page-search'
 import { BlockText, Check, type TextContext } from './render'
 import { ReasonCard, TopReasons } from './ReadingOrder'
 import { lineName, selectorOf, useReview, type Target as PageTarget } from './review-context'
@@ -339,6 +340,8 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     if (next) goTo(next, 'center')
   }
 
+  useOffer({ actions: { comment: () => comment(), 'next-change': changes.length > 0 && nextChange, 'old-text': () => setAllOld((v) => !v) } })
+
   // The keys of the page. They work everywhere, except while the user types.
   const keys = useRef<(event: KeyboardEvent) => void>(undefined)
   keys.current = (event) => {
@@ -483,10 +486,12 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     if (target && 'line' in target) {
       // The block with this line, or the nearest one when it is between two blocks.
       const far = (r: Row) => Math.max(r.block.start - target.line, target.line - r.block.end, 0)
-      const near = rows.flatMap((r, i) => (sideOf(r) === 'new' && !r.spec?.elsewhere && !r.block.hidden ? [i] : [])).sort((a, b) => far(rows[a]) - far(rows[b]))[0]
+      const side = target.side ?? 'new'
+      const near = rows.flatMap((r, i) => (sideOf(r) === side && !r.spec?.elsewhere && !r.block.hidden ? [i] : [])).sort((a, b) => far(rows[a]) - far(rows[b]))[0]
       const row = near === undefined ? undefined : element(near)
       if (!row) return
       goTo(row, 'center')
+      lineShown()
       // The cards above still get their old lines. They must not push this one away.
       const text = row.querySelector<HTMLElement>('.block [data-start]')
       const place = text && placeOf(text, 0)

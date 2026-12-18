@@ -7,8 +7,8 @@ export type NewDraft = Pick<Draft, 'kind'> & Partial<Omit<Draft, 'id' | 'text' |
 
 /** A card on a page to go to. */
 export type Card = { thread: string } | { draft: string }
-/** Where to go on a page: a card, or a line of the new text. */
-export type Target = Card | { line: number }
+/** Where to go on a page: a card, or a line of the new text. A line of a deleted file is old text. */
+export type Target = Card | { line: number; side?: 'old' }
 export const selectorOf = (at: Card) => ('thread' in at ? `[data-thread="${CSS.escape(at.thread)}"]` : `[data-draft="${CSS.escape(at.draft)}"]`)
 export type Editing = { id: string; inList: boolean }
 

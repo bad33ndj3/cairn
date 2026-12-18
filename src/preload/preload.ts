@@ -31,6 +31,8 @@ const api = {
   saveProgress: tell('saveProgress'),
   mark: ask('mark'),
   openLink: tell('openLink'),
+  searchText: ask('searchText'),
+  stopSearch: tell('stopSearch'),
 } as unknown as CairnApi
 
 contextBridge.exposeInMainWorld('cairn', api)

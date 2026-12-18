@@ -2,16 +2,17 @@ import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { viewOf } from '../shared/code'
 import { changesFromTexts, splitLines } from '../shared/lines'
-import { keyOf, parseLink } from '../shared/link'
+import { keyOf, notALink, parseLink } from '../shared/link'
 import { currentSpecOf, isDelta } from '../shared/openspec'
 import { isMarkdown, pathOf } from '../shared/order'
 import { bodyFor, choices, isReady, noPlace, placeRefused, reconcile, resolves, sameList, toPush, type RemoteDraft, type StoredDraft } from '../shared/pending'
 import { newCommits, onNewBase, versionAt, whatHappened } from '../shared/since'
 import { bodyOf, findArrived, hasRange, lastNote, toPerson } from '../shared/threads'
 import { changedLines, countViewed, viewState } from '../shared/viewed'
-import type { Added, ChangedFile, Commit, Decision, Draft, Excerpt, FileSizes, FileText, Finished, Happened, Looked, Mark, MrRef, Note, Problem, Progress, Refs, Review, Seen, Sent, Side, Since, Snapshot, Thread, ThreadPlace } from '../shared/types'
+import type { Added, ChangedFile, Commit, Decision, Draft, Excerpt, FileSizes, FileText, Finished, Happened, Looked, Mark, MrRef, Note, Problem, Progress, Refs, Review, Seen, Sent, Side, Since, Snapshot, TextSearch, Thread, ThreadPlace } from '../shared/types'
 import { fail, ProblemError } from './problem'
 import { changesOf, filePosition, positionOf, type GitLab } from './gitlab'
+import { createTextSearch, notText, tooLarge, type Readable } from './search'
 import { onlyOurHost } from './oauth'
 import { targetOf, type Store } from './store'
 
@@ -98,15 +99,28 @@ export function createReviews(gitlab: GitLab, store: Store) {
   }
 
   /** Any file of the repository. A text can point to a film or a program, so cairn looks before it keeps it. */
-  async function unchanged(ref: MrRef, path: string, commit: string): Promise<{ new?: string }> {
+  async function readable(ref: MrRef, path: string, commit: string): Promise<Readable> {
     const stored = store.file(keyOf(ref), commit, path)
-    if (stored !== undefined) return { new: stored }
+    if (stored !== undefined) return stored
     const body = await gitlab.raw(ref, path, commit)
-    if (body.length > textLimit || body.includes(0)) return {}
+    if (body.length > textLimit) return { skip: tooLarge }
+    if (body.includes(0)) return { skip: notText }
     const fresh = new TextDecoder().decode(body)
     store.putFile(keyOf(ref), commit, path, fresh)
-    return { new: fresh }
+    return fresh
   }
+  const unchanged = async (ref: MrRef, path: string, commit: string): Promise<{ new?: string }> => {
+    const found = await readable(ref, path, commit)
+    return typeof found === 'string' ? { new: found } : {}
+  }
+  const textSearch = createTextSearch({
+    stored(ref, path, commit) {
+      const text = store.file(keyOf(ref), commit, path)
+      // The file view keeps any text. The search only reads what fits.
+      return text === undefined ? undefined : text.length > textLimit ? { skip: tooLarge } : text.includes('\0') ? { skip: notText } : text
+    },
+    read: readable,
+  })
 
   /** The current spec, for a spec file of an OpenSpec change. No answer is something else than no spec. */
   async function currentSpec(s: Snapshot, path: string, own: string | undefined): Promise<FileText['current']> {
@@ -452,7 +466,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
     }),
 
     async open(link: string): Promise<Review & { note?: number }> {
-      const found = parseLink(link) ?? fail('bad-link', 'This is not a link to a merge request in GitLab.')
+      const found = parseLink(link) ?? fail('bad-link', notALink)
       const { note, ...ref } = found
       // Before the stored data is used: a merge request on another server keeps its pending comments, untouched.
       onlyOurHost(ref.host)
@@ -783,6 +797,11 @@ export function createReviews(gitlab: GitLab, store: Store) {
       store.putMark(key, path, { ...mark, print })
       return { ...mark, print }
     },
+
+    /** Only after the user typed words, and only while the window of the search is open. */
+    searchText: (ref: MrRef, head: string, words: string): TextSearch => textSearch.ask(version(ref, head), words),
+    stopSearch: (ref: MrRef) => textSearch.stop(ref),
+    signedIn: () => textSearch.signedIn(),
 
     saveProgress(ref: MrRef, progress: Progress) {
       const key = keyOf(ref)

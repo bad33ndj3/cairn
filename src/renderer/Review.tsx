@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { linkOf } from '../shared/link'
 import { isMarkdown, isOpenSpec, pathOf, shortName } from '../shared/order'
 import { readingOrder, type OrderedFile } from '../shared/reading-order'
@@ -8,10 +8,12 @@ import { foldersOf } from '../shared/tree'
 import { nextUnread, viewState } from '../shared/viewed'
 import { carry, createWatch } from '../shared/watch'
 import type { ChangedFile, Draft, Mark, Finished, Problem, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Since, Snapshot } from '../shared/types'
+import { keyLines, treeKeyLines, useOffer, type KeyLine } from './actions'
 import { Conversation } from './Conversation'
 import { Count, FileTree, Tick } from './FileTree'
 import { Finish } from './Finish'
 import { MarkdownFile } from './MarkdownFile'
+import { findFromLine, forgetLine } from './page-search'
 import { createFind } from './paths'
 import { LevelLabel, OrderCard, OrderProblems, OutdatedOrder } from './ReadingOrder'
 import { ReviewContext, when, type Editing, type ReviewActions, type Target } from './review-context'
@@ -510,6 +512,31 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     addEventListener('keydown', listen)
     return () => removeEventListener('keydown', listen)
   }, [])
+  useEffect(() => forgetLine, [])
+  useOffer({
+    actions: {
+      'viewed-next': !!listed && viewedAndNext,
+      'next-thread': waiting.length > 0 && nextThread,
+      back: trail.length > 0 && goBack,
+      finish: () => document.getElementById('finish')?.showPopover(),
+      'open-in-gitlab': () => window.cairn.openLink(linkOf(ref)),
+      refresh: () => void refresh(),
+      conversation: !!file && (() => openPage(undefined)),
+      'merge-requests': onLeave,
+      keys: !!file && (() => document.getElementById('keys')?.showPopover()),
+    },
+    review: {
+      ref,
+      head,
+      files: files.map((f) => ({ path: pathOf(f), viewed: viewed(pathOf(f)), deleted: f.kind === 'deleted' })),
+      incomplete: snapshot.filesMissing,
+      openFile: (path) => openPage(path),
+      openLine(path, line, deleted, words) {
+        openPage(path, { line, ...(deleted && { side: 'old' as const }) })
+        findFromLine(words)
+      },
+    },
+  })
   const showNewer = (view?: View) => {
     if (!newer) return
     if (timer.current) save()
@@ -765,32 +792,23 @@ function OpenFile({ snapshot, file }: { snapshot: Snapshot; file: ChangedFile })
   return <button className="btn-small" onClick={open}>Open in GitLab</button>
 }
 
+/** The keys come from the same list as the actions of Search anything. */
+const KeyList = ({ lines }: { lines: KeyLine[] }) => (
+  <dl className="keys">
+    {lines.map((line) => (
+      <Fragment key={line.keys.join(' ')}>
+        <dt>{line.keys.map((key, i) => <Fragment key={key}>{i > 0 && ' '}<kbd>{key}</kbd></Fragment>)}</dt>
+        <dd>{line.about}</dd>
+      </Fragment>
+    ))}
+  </dl>
+)
+
 const Keys = () => (
   <div className="panel keys-panel" id="keys" popover="auto" role="dialog" aria-label="Keys">
     <h2>Keys</h2>
-    <dl className="keys">
-      <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next or previous block or line. In code also the arrows.</dd>
-      <dt><kbd>Shift</kbd> <kbd>j</kbd> <kbd>k</kbd></dt><dd>Choose more blocks or lines (also Shift and click)</dd>
-      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Old or new version, side by side</dd>
-      <dt><kbd>n</kbd></dt><dd>Next change</dd>
-      <dt><kbd>v</kbd></dt><dd>This file is viewed. Go to the next one.</dd>
-      <dt><kbd>t</kbd></dt><dd>Next thread of yours with an answer or changed lines</dd>
-      <dt><kbd>c</kbd></dt><dd>Comment on the block or line, the chosen ones or the selected text</dd>
-      <dt><kbd>b</kbd></dt><dd>Back to the page you came from</dd>
-      <dt><kbd>Tab</kbd></dt><dd>From a block or line to its comments</dd>
-      <dt><kbd>o</kbd></dt><dd>Show or hide all old text of a document</dd>
-      <dt><kbd>Cmd</kbd> <kbd>f</kbd></dt><dd>Find on this page. Then Enter or Cmd+g for the next match, with Shift for the previous one.</dd>
-      <dt><kbd>Cmd</kbd> <kbd>Enter</kbd></dt><dd>Add the comment to your review</dd>
-      <dt><kbd>Cmd</kbd> <kbd>Shift</kbd> <kbd>Enter</kbd></dt><dd>Send this one comment now</dd>
-      <dt><kbd>Esc</kbd></dt><dd>Close the field. Your text stays.</dd>
-    </dl>
+    <KeyList lines={keyLines} />
     <h3>In the file tree</h3>
-    <dl className="keys">
-      <dt><kbd>↓</kbd> <kbd>↑</kbd></dt><dd>Next or previous row</dd>
-      <dt><kbd>→</kbd></dt><dd>Open a folder, or go into it</dd>
-      <dt><kbd>←</kbd></dt><dd>Close a folder, or go to the folder above</dd>
-      <dt><kbd>Home</kbd> <kbd>End</kbd></dt><dd>First or last row</dd>
-      <dt><kbd>Enter</kbd> <kbd>Space</kbd></dt><dd>Open the file, or open or close the folder</dd>
-    </dl>
+    <KeyList lines={treeKeyLines} />
   </div>
 )

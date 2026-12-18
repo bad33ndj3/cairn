@@ -2,6 +2,9 @@ import type { MrRef } from './types'
 
 const part = /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u
 
+/** What cairn says about a link that is not to a merge request. */
+export const notALink = 'This is not a link to a merge request in GitLab.'
+
 /** Reads a link to a merge request, or to a part of it. */
 export function parseLink(text: string): (MrRef & { note?: number }) | undefined {
   let url: URL

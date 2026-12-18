@@ -241,7 +241,8 @@ function Sheet({ file, reviewed, place, scroll, target, bar, onPlace, source }: 
   }, [])
   /** Unchanged lines that the user wants to see. */
   const id = JSON.stringify([snapshot.ref, head, path, reviewed])
-  const line = target && 'line' in target ? Math.max(1, Math.min(target.line, texts.new.length)) : undefined
+  const lineSide = target && 'line' in target ? (target.side ?? 'new') : 'new'
+  const line = target && 'line' in target ? Math.max(1, Math.min(target.line, texts[lineSide].length)) : undefined
   const [more, setMore] = useState<Range[]>(() => [...(asked.get(id) ?? []), ...(start?.lines ? [linesAround(...start.lines)] : []), ...(line ? [linesAround(line, line)] : [])])
   const show = (range: Range) => {
     asked.set(id, [...(asked.get(id) ?? []), range])
@@ -326,7 +327,7 @@ function Sheet({ file, reviewed, place, scroll, target, bar, onPlace, source }: 
 
   useEffect(() => {
     if (!target) return
-    if ('line' in target) return line ? diff.current?.go({ side: 'new', line }) : undefined
+    if ('line' in target) return line ? diff.current?.go({ side: lineSide, line }) : undefined
     const key = [...at].find(([, n]) => ('thread' in target ? n.threads.some((p) => p.thread.id === target.thread) : n.drafts.some((d) => d.id === target.draft)))?.[0].split(':')
     diff.current?.show(selectorOf(target), key && { side: key[0] as Side, line: Number(key[1]) })
   }, [target])

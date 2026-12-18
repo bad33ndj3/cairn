@@ -7,7 +7,9 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, 
 import { patchOf, pickLines, type CodeRow, type Hunk } from '../shared/code'
 import type { ReadingPlace, Side } from '../shared/types'
 import { keepOrder } from '../shared/watch'
+import { useOffer } from './actions'
 import { PlaceKeeper } from './keeper'
+import { lineShown } from './page-search'
 import { boxAt, offsetIn, quoteAt } from './text'
 
 /** One line as the user sees it: in the side-by-side layout, an unchanged line stands in both columns. */
@@ -303,12 +305,12 @@ function Diff(props: Props) {
   }
 
   // Going to a line that is not drawn yet takes a few frames. `wanted` is what must get the focus then.
-  const wanted = useRef<{ spot: Spot; align: 'center' | 'nearest'; quiet?: boolean }>(undefined)
+  const wanted = useRef<{ spot: Spot; align: 'center' | 'nearest'; quiet?: boolean; announce?: boolean }>(undefined)
   const focusWanted = () => {
     const spot = wanted.current?.spot
     const element = spot && elementOf(spot)
     if (!element) return false
-    const { align, quiet } = wanted.current!
+    const { align, quiet, announce } = wanted.current!
     wanted.current = undefined
     view.current?.cancelScroll()
     // The library can still be drawing, so the line comes fully on screen by our own hand.
@@ -322,10 +324,12 @@ function Diff(props: Props) {
     current.current = spot
     dress()
     if (!quiet) element.focus({ preventScroll: true })
+    if (announce) lineShown()
     return true
   }
-  const goTo = (spot: Spot, align: 'center' | 'nearest' = 'nearest', quiet = false) => {
-    wanted.current = { spot, align, quiet }
+  /** `announce`: the line of a target, which the Cmd+F bar can wait for. */
+  const goTo = (spot: Spot, align: 'center' | 'nearest' = 'nearest', quiet = false, announce = false) => {
+    wanted.current = { spot, align, quiet, announce }
     if (!focusWanted()) bring(spot, align)
   }
 
@@ -382,7 +386,7 @@ function Diff(props: Props) {
       dress()
       element.focus({ preventScroll: true })
     },
-    go: (spot) => (keeper.current?.userMoves(), goTo(spot, 'center')),
+    go: (spot) => (keeper.current?.userMoves(), goTo(spot, 'center', false, true)),
     show: (selector, spot) => {
       target.current = { selector, spot, tries: 0 }
       showTarget()
@@ -425,6 +429,18 @@ function Diff(props: Props) {
     dress()
   }
 
+  /** A comment on the chosen lines, the line with the focus, or the first line on the screen. False when there is none. */
+  const commentHere = () => {
+    const spot = here()
+    const first = firstSeen()
+    const from = spot ?? (first && spotAt(first))
+    if (!from) return false
+    const row = rowOf(from)!
+    comment((spot && chosenLines()) ?? pickLines(rows, row, row, from.side))
+    return true
+  }
+  useOffer({ actions: { 'next-change': () => nextChange(), comment: () => void commentHere() } })
+
   // The keys of the page. They work everywhere, except while the user types.
   const keys = useRef<(event: KeyboardEvent) => void>(undefined)
   keys.current = (event) => {
@@ -447,10 +463,7 @@ function Diff(props: Props) {
     const first = firstSeen()
     const spot = here()
     if (event.key === 'c') {
-      const from = spot ?? (first && spotAt(first))
-      if (!from) return
-      const row = rowOf(from)!
-      comment((spot && chosenLines()) ?? pickLines(rows, row, row, from.side))
+      if (!commentHere()) return
     } else if (event.key === 'n') nextChange()
     else if (split && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       const side = event.key === 'ArrowLeft' ? 'old' : 'new'

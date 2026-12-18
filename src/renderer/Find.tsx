@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { PageSearch, type Found } from './page-search'
+import { useOffer } from './actions'
+import { PageSearch, setFindBar, type Found } from './page-search'
 
 const mac = navigator.platform.startsWith('Mac')
 const key = (letter: string) => (mac ? `Cmd+${letter}` : `Ctrl+${letter}`)
@@ -20,6 +21,8 @@ export function Find() {
   const search = useRef<PageSearch>(undefined)
   const field = useRef<HTMLInputElement>(null)
   const before = useRef<HTMLElement>(undefined)
+  /** Where the first match is: from the line with the focus, or from the top of the screen. */
+  const at = useRef<'focus'>(undefined)
 
   const show = () => {
     if (!search.current) {
@@ -42,12 +45,28 @@ export function Find() {
     const own = (search.current = new PageSearch(setFound))
     field.current!.focus()
     field.current!.select()
-    own.type(words)
+    own.type(words, at.current)
+    at.current = undefined
     return () => {
       own.stop()
       search.current = undefined
     }
   }, [open])
+
+  const openWith = (next?: string, from?: 'focus') => {
+    if (next === undefined) return show()
+    setWords(next)
+    if (search.current) search.current.type(next, from)
+    else at.current = from
+    show()
+  }
+  useEffect(() => {
+    setFindBar({ open: (next, from) => openNow.current(next, from) })
+    return () => setFindBar(undefined)
+  }, [])
+  const openNow = useRef(openWith)
+  openNow.current = openWith
+  useOffer({ actions: { find: () => openNow.current() } })
 
   const keys = useRef<(event: KeyboardEvent) => void>(undefined)
   keys.current = (event) => {
