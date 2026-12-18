@@ -81,8 +81,8 @@ The tests SHALL observe requests and side effects during the review. They SHALL 
 - **AND** the run fails on any attempt to reach the internet
 
 #### Scenario: Keep a login private
-- **WHEN** the test gives `glab`, the GitLab command line tool, an isolated profile with a unique fake access token
-- **THEN** the test checks that only the matching local GitLab service receives it, even after a redirect
+- **WHEN** the test signs in with cairn's own login and a unique invented token
+- **THEN** the test checks that only the matching local GitLab service receives it, even after a redirect to another address
 - **AND** the token is absent from the screen, cairn's saved state, logs and evidence
 
 #### Scenario: Untrusted content

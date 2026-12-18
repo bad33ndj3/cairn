@@ -10,7 +10,7 @@
 - [x] 2.2 Verify a broken link, low contrast, invalid skip and stale build each fail. Break a saved position and verify the failure names the file and line.
 - [x] 2.3 Run the skill from a clean profile. Verify the doctor, link, offline result and retained report and images.
 - [ ] 2.4 Verify all window sizes and keyboard focus in all three themes when light and OLED ship.
-- [ ] 2.5 Verify a real glab client with a unique invented token against a loopback service, including redirects. The current fake replaces glab itself.
+- [x] 2.5 Verify cairn's own login with a unique invented token against a loopback service, including redirects. Decision 18-12: glab leaves cairn, so no glab test. Proof: `src/main/oauth.test.ts` (the token goes only to GitLab) and `tests/login.spec.ts` (no token readable anywhere).
 
 ## 3. Pull requests
 
