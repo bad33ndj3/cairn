@@ -279,6 +279,18 @@ test.describe('the list', () => {
     await finish(page)
     await expect(panel(page)).toContainText('1 of 3 viewed · 1 open thread · Pipeline failed')
   })
+
+  test('Reading comes first: the next file is the only blue button, Finish review has a border', async () => {
+    const { page } = await launch(createFake(files))
+    await open(page)
+    const look = (name: RegExp) => page.getByRole('button', { name }).evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).borderTopWidth])
+    const [start, startBorder] = await look(/^Start with/)
+    const [finished, finishBorder] = await look(/^Finish review/)
+    expect(start).not.toBe('rgba(0, 0, 0, 0)')
+    expect(finished).toBe('rgba(0, 0, 0, 0)')
+    expect(finishBorder).toBe(startBorder)
+    expect(await page.locator('.btn-primary:visible').count()).toBe(1)
+  })
 })
 
 test.describe('the decision', () => {

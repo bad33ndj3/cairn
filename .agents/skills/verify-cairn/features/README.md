@@ -15,6 +15,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Comments](comments.md) | writing-comments | Start a thread | [Threads](../../../../src/renderer/Threads.tsx) | `npm run test:app -- tests/app.spec.ts -g 'on a block, with the button'` |
 | [Pending comments](finish-review.md) | writing-comments | Add to review | [Pending](../../../../src/shared/pending.ts) | `npm run test:app -- tests/review.spec.ts -g 'Start a thread, and Add'` |
 | [Finish review](finish-review.md) | finishing-a-review | Everything is sent | [Finish](../../../../src/renderer/Finish.tsx) | `npm run test:app -- tests/review.spec.ts -g 'Everything is sent:'` |
+| [Finish review button](finish-review.md) | finishing-a-review | Reading comes first | [Header](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/review.spec.ts -g 'Reading comes first:'` |
 | [Find on the page](find.md) | find-on-page | Next and previous | [Find](../../../../src/renderer/page-search.ts) | `npm run test:app -- tests/search.spec.ts -g 'Next and previous'` |
 | [Coming back to a review](return.md) | return-visit | One new commit | [Since](../../../../src/renderer/Since.tsx) | `npm run test:app -- tests/return.spec.ts -g 'One new commit:'` |
 | [Staying up to date](watch.md) | start-and-connection | Something new | [Watch](../../../../src/shared/watch.ts) | `npm run test:app -- tests/watch.spec.ts -g 'Something new:'` |

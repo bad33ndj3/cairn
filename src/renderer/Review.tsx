@@ -557,7 +557,7 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
             <span className="space" />
             {decided && <span className="decided" role="status">{standing?.approved && <Tick />}<strong>You</strong> {decided}</span>}
             {snapshot.standing?.approved && <button className="btn-small" disabled={takingBack} onClick={takeBack}>Take back approval</button>}
-            <button className="btn-primary finish-button" popoverTarget="finish">Finish review{pending ? ` · ${pending}` : ''}</button>
+            <button className="btn finish-button" popoverTarget="finish">Finish review{pending ? ` · ${pending}` : ''}</button>
           </p>
           <nav className="tabs" aria-label="Parts of this merge request">
             <button className="tab" aria-current={!file ? 'page' : undefined} onClick={() => openPage(undefined)}>Conversation{open ? ` · ${open} open` : ''}</button>

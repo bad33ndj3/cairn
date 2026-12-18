@@ -14,4 +14,4 @@ Use `write(page, "One", 36)` and `write(page, "Two", 34)` in [review tests](../.
 
 ## Gotchas
 
-Use the worker sample. Approval needs a reviewer other than the author. Run the entire review test file when changing retries or refusal handling.
+Use the worker sample. Approval needs a reviewer other than the author. Run the entire review test file when changing retries or refusal handling. Finish review has a border; the next reading step is the only `.btn-primary`.
