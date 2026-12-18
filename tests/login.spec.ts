@@ -1,9 +1,9 @@
 import { expect, type ElectronApplication, type Page } from '@playwright/test'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, close, newFolder, outside, picture, start } from './app'
 import { createFake, discussion, link, people } from './fake-gitlab'
-import type { FakeOAuth } from './fake-oauth'
+import { testClient, type FakeOAuth } from './fake-oauth'
 import { description, folder, sample } from './sample'
 
 /** The sign-in server that `start()` made for the fake of this test. */
@@ -76,7 +76,7 @@ test('sign in from the start screen, restart, and sign out. No token is readable
     }
   }
   clean()
-  expect(statSync(join(at, 'login')).mode & 0o777).toBe(0o600)
+  expect(statSync(join(at, 'login-sealed')).mode & 0o777).toBe(0o600)
   expect(await outside(app)).toEqual([])
   await close(app)
   clean()
@@ -90,7 +90,7 @@ test('sign in from the start screen, restart, and sign out. No token is readable
   await expect(page.getByText('You are signed out.')).toBeVisible()
   await expect(signIn(page)).toBeVisible()
   expect(oauth.revoked).toHaveLength(2)
-  expect(readdirSync(at)).not.toContain('login')
+  expect(readdirSync(at).filter((f) => f.startsWith('login'))).toEqual([])
 })
 
 test('opening a link asks to sign in, and goes on after it', async () => {
@@ -140,14 +140,55 @@ test('when the login ends while writing, the text stays and is sent after signin
   expect(fake.state.discussions[0].notes[0].position.new_path).toBe(`${folder}/design.md`)
 })
 
-test('a computer without a safe place for the login says so', async () => {
+test('Keychain not available: a computer without a safe place for the login says so', async () => {
+  // On macOS a missing keychain makes the system show a dialog, so `src/main/keychain.test.ts` covers it with a fake keychain.
+  test.skip(process.platform === 'darwin', 'Covered by keychain.test.ts without a dialog')
   const fake = createFake(sample, description)
-  const { app, page, at } = await launch(fake)
+  const at = newFolder()
+  const { app, page } = await launch(fake, at)
   await app.evaluate(({ safeStorage }) => void (safeStorage.isAsyncEncryptionAvailable = async () => false))
   await signIn(page).click()
   await visit(app)
   await expect(page.getByText('cannot store your login safely')).toBeVisible()
-  expect(readdirSync(at)).not.toContain('login')
+  expect(readdirSync(at).filter((f) => f.startsWith('login'))).toEqual([])
   await open(page)
   await expect(page.getByTestId('conversation')).toBeVisible()
+})
+
+test.describe('Migration from safeStorage', () => {
+  test.skip(process.platform !== 'darwin', 'Only macOS moves the login to the keychain')
+
+  /** What an older cairn left: the login, encrypted with safeStorage in the file `login`. */
+  const oldLogin = async (fake: ReturnType<typeof createFake>, at: string, text?: string) => {
+    const { app } = await launch(fake, at)
+    const login = text ?? JSON.stringify({ server: oauth.url, clientId: testClient, tokens: oauth.mint() })
+    const sealed = await app.evaluate(async ({ safeStorage }, t) => [...(await safeStorage.encryptStringAsync(t))], login)
+    await close(app)
+    writeFileSync(join(at, 'login'), Buffer.from(text === undefined ? sealed : [1, 2, 3]), { mode: 0o600 })
+  }
+
+  test('the old login moves to the keychain once, and the user stays signed in', async () => {
+    const fake = createFake(sample, description)
+    const at = newFolder()
+    await oldLogin(fake, at)
+    const { app, page } = await launch(fake, at)
+    await expect(page.getByText('Signed in to gitlab.com')).toBeVisible()
+    await expect.poll(() => readdirSync(at).filter((f) => f.startsWith('login'))).toEqual(['login-sealed'])
+    await open(page)
+    await expect(page.getByTestId('conversation')).toBeVisible()
+    await picture(page, 'moved-login')
+    await close(app)
+    // The next start reads only the new file.
+    const again = await launch(fake, at)
+    await expect(again.page.getByText('Signed in to gitlab.com')).toBeVisible()
+  })
+
+  test('Old login cannot be read: it goes, and the user signs in again', async () => {
+    const fake = createFake(sample, description)
+    const at = newFolder()
+    await oldLogin(fake, at, 'unreadable')
+    const { page } = await launch(fake, at)
+    await expect(signIn(page)).toBeVisible()
+    await expect.poll(() => readdirSync(at).filter((f) => f.startsWith('login'))).toEqual([])
+  })
 })

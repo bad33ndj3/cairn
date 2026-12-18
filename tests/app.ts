@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import type { Fake } from './fake-gitlab'
 import { createFakeOAuth, testClient, type FakeOAuth } from './fake-oauth'
+import { testKeychain } from './keychain'
 
 export const newFolder = () => mkdtempSync(join(tmpdir(), 'cairn-app-'))
 export type Run = { app: ElectronApplication; page: Page; oauth: FakeOAuth }
@@ -110,13 +111,16 @@ export async function start(folder: string, fake: Fake | undefined, env: Record<
   if ('CAIRN_GLAB' in env) throw new Error('cairn does not use glab')
   if (fake) samples.add(fake)
   const oauth = await oauthOf(fake)
+  // The key of the login goes to a keychain of this folder, never to the login keychain. A test may name another one, and it always exists:
+  // a missing keychain makes macOS show a dialog.
+  const keychain: Record<string, string> = process.platform === 'darwin' ? { CAIRN_KEYCHAIN: testKeychain(env.CAIRN_KEYCHAIN ?? `${folder}.keychain-db`)! } : {}
   const app = await _electron.launch({
     executablePath: packaged,
     args: ['-r', join(import.meta.dirname, 'no-dialog.cjs'), ...(packaged ? [] : ['.']), '--host-resolver-rules=MAP * ~NOTFOUND', '--use-mock-keychain'],
     env: {
       // The size of a big Mac screen. The screen of a CI Mac is smaller and would give the narrow layout.
       CAIRN_WIDTH: '1440', CAIRN_HEIGHT: '1000',
-      PATH: process.env.PATH!, HOME: folder, TMPDIR: tmpdir(), ...env,
+      PATH: process.env.PATH!, HOME: folder, TMPDIR: tmpdir(), ...env, ...keychain,
       CAIRN_USER_DATA: folder, CAIRN_WINDOW: 'hidden', CAIRN_FAKE: fake?.folder ?? '',
       CAIRN_CLIENT_ID: testClient, CAIRN_OAUTH_SERVER: oauth.url,
     },

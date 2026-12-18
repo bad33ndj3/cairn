@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { close, newFolder, oauthOf, start, test } from './app'
 import { createFake, link } from './fake-gitlab'
 import { testClient, type FakeOAuth } from './fake-oauth'
+import { testKeychain } from './keychain'
 import { description, sample } from './sample'
 
 // These tests start the packaged app that `npm run mac` makes. They run with `npm run test:mac`, not with `npm test`.
@@ -37,6 +38,8 @@ function finder(folder: string, oauth: FakeOAuth, home = newHome()) {
     TMPDIR: tmpdir(),
     PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
     CAIRN_USER_DATA: folder,
+    // The same keychain as `start()` gives this folder. Never the login keychain.
+    CAIRN_KEYCHAIN: testKeychain(`${folder}.keychain-db`)!,
     CAIRN_WINDOW: 'hidden',
     CAIRN_CLIENT_ID: testClient,
     CAIRN_OAUTH_SERVER: oauth.url,

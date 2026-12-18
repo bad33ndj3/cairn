@@ -6,6 +6,8 @@ const stop = (error) => {
 }
 process.on('uncaughtException', stop)
 process.on('unhandledRejection', stop)
+// Without a keychain of the test, the login would go to the login keychain of the person who runs the tests.
+if (process.platform === 'darwin' && !process.env.CAIRN_KEYCHAIN) stop('a test without CAIRN_KEYCHAIN')
 dialog.showErrorBox = (title, content) => stop(`${title}\n${content}`)
 
 // Never use the desktop clipboard or launch a browser from a test.

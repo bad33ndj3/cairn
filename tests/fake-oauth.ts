@@ -32,6 +32,8 @@ export async function createFakeOAuth(folder?: string) {
     end: () => void (pair = undefined),
     expire: () => void (pair && (pair.ends = 0)),
     close: () => new Promise((done) => server.close(done).closeAllConnections()),
+    /** A good pair of tokens, as a login that an older cairn stored. */
+    mint: () => (issue(), { ...pair! }),
   }
   const issue = () => {
     n++
