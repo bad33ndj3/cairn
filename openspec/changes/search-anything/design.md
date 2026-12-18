@@ -82,6 +82,14 @@ The window listens for Cmd+K on the window before everything else, as the Cmd+F 
 
 Titles, paths and lines are React text, never HTML. The words in a line are marked by cutting the string into pieces, not by building markup. Each line stands in a `<bdi>` element, so characters that change the direction stay inside that line. A line longer than 200 characters is cut around the match.
 
+## Measured
+
+On this Mac (Apple silicon), 18 December. No worker thread is needed: the slowest search takes 14 ms, far below 200 ms.
+
+- Main, 200 stored files of 250 lines, 50,000 lines in all (`src/main/search.test.ts`, "Large merge request"): the first search from the store 13 to 14 ms; a word in every line 4 ms; a rare word 1 ms; one letter 4 ms.
+- The running app, the same merge request after one search read every file (`tests/search-anything.spec.ts`, "Large merge request"): the window changes 0 to 9 ms after each key, and the text results are complete 15 to 16 ms after the last key. The limit is 300 ms.
+- Ranking 200 files and 50 merge requests (`src/shared/rank.test.ts`, "speed"): 0.15 ms a key. The limit is 100 ms. cairn keeps at most 20 recent merge requests, so the running app was measured with 1 and the 50 are invented in the rule test.
+
 ## Risks / Trade-offs
 
 - [The first text search in a large merge request asks GitLab for hundreds of files] → It reads only after a key, four at a time, and stores each file. The window shows what it searched so far.
