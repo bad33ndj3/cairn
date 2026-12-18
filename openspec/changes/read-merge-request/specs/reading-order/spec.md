@@ -131,7 +131,7 @@ The system SHALL hide the file list when the window is 1200 pixels wide or less,
 - **AND** that choice counts only for a narrow window: a wide window shows the list again
 
 ### Requirement: Large merge requests
-The system SHALL group the files when a merge request has more than 50 changed files. Files with level high and medium form the first group, the other files are grouped by folder, and skipped files come last.
+The system SHALL group the files by level when a merge request has more than 50 changed files. Files with level high and medium form the first group, the other files form the second group, and skipped files come last. The reading order has no groups by folder: folders are shown only in the file tree.
 
 #### Scenario: Open a large merge request
 - **WHEN** a merge request has 87 changed files
@@ -143,7 +143,8 @@ The system SHALL group the files when a merge request has more than 50 changed f
 
 #### Scenario: Large merge request without levels
 - **WHEN** a merge request with more than 50 files has no levels
-- **THEN** the files are grouped by folder and the first group is open
+- **THEN** the files form one group in the reading order, without groups by folder, and that group is open
+- **AND** the file tree shows their folders
 
 ### Requirement: Return to the same place
 The system SHALL remember the place where the user was reading: the file, the line or block, and its position in the window. It SHALL remember this for each merge request, also after a restart. The place is separate from the viewed marks.
