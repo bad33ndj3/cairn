@@ -32,6 +32,10 @@ The system SHALL list merge requests that were opened before, newest first, with
 - **WHEN** the user picks a merge request from the list
 - **THEN** the conversation opens and offers to continue at the place where the user stopped
 
+#### Scenario: Reading progress
+- **WHEN** the user viewed 1 of 8 files and goes back to the list
+- **THEN** that merge request says "1 of 8 viewed", also after a restart
+
 #### Scenario: Same number in different projects
 - **WHEN** two links have the same merge request number but different hosts or project paths
 - **THEN** each opens its own conversation and keeps its own reading progress

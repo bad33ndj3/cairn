@@ -1,4 +1,5 @@
-import type { ChangedFile, Mark, Refs } from './types'
+import { pathOf } from './order'
+import type { ChangedFile, Mark, Marks, Refs } from './types'
 
 /**
  * The added and removed lines of a diff, without where they stand. A rebase keeps them the same.
@@ -18,6 +19,9 @@ export function viewState(mark: Mark | undefined, file: ChangedFile, refs: Refs)
   if (mark.head === refs.head && mark.base === refs.base) return 'viewed'
   return mark.print && mark.print === file.print ? 'viewed' : 'changed'
 }
+
+/** How many files of this version count as viewed. */
+export const countViewed = (marks: Marks, files: ChangedFile[], refs: Refs) => files.filter((f) => viewState(marks[pathOf(f)], f, refs) === 'viewed').length
 
 /** The next file that is not viewed, and after the last one the first that was left. */
 export function nextUnread(paths: string[], viewed: (path: string) => boolean, current?: string): string | undefined {

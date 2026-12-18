@@ -106,6 +106,7 @@ kbd { display: inline-block; min-width: 22px; padding: var(--space-2) var(--spac
 .recent li + li { border-top: 1px solid var(--border); }
 .recent button { display: grid; gap: var(--space-2); width: 100%; padding: var(--space-12) var(--space-16); border: 0; background: transparent; text-align: left; }
 .recent button:hover:enabled { background: var(--bg-hover); }
+.recent-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4) var(--space-12); }
 .recent button:focus-visible { outline-offset: -2px; }
 
 /* The frame of a review */

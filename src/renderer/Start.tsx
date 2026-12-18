@@ -90,7 +90,7 @@ export function Start({ onOpen }: { onOpen(review: Review & { note?: number }): 
             return (
               <li key={address}>
                 <button disabled={!!busy} onClick={() => open(address)}>
-                  <strong>{r.title} <span className="muted">!{r.ref.iid}</span></strong>
+                  <span className="recent-title"><strong>{r.title} <span className="muted">!{r.ref.iid}</span></strong>{r.files !== undefined && <span className="muted">{r.viewed} of {r.files} viewed</span>}</span>
                   <span className="muted small">{r.ref.host}/{r.ref.project}</span>
                   <span className="muted small">{busy === address ? 'Opening' : `${r.path ? `Last file: ${shortName(r.path).name}. ` : ''}Opened ${when(r.opened)}`}</span>
                 </button>

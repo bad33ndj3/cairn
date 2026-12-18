@@ -90,6 +90,7 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
   - Done on 17 December 2026: `tests/watch.spec.ts` has a test for each scenario. In a test project, a comment, an answer with resolve and a commit came in within 32 seconds, while a field with text kept its place and focus. Three quiet minutes cost 12 GET requests, so an hour costs 240.
 - [ ] 5.5 Show an old version when GitLab does not answer. Verify "Connection problems" with one test per scenario.
 - [ ] 5.6 Check in the running app: open a link, lose the connection, restart, and continue to read the stored parts.
+- [x] 5.7 Show the reading progress of each recent merge request. Verify "Reading progress", also after a restart.
 
 ## 6. Conversation
 

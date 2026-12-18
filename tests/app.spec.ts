@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, runs, close, newFolder, outside, start } from './app'
+import { test, runs, close, newFolder, outside, picture, start } from './app'
 import { createFake, discussion, link, people, sha, type Fake } from './fake-gitlab'
 import { description, folder, largeFile, sample } from './sample'
 import { archived, change, current, delta, deltaSpec, repository, specChange } from './spec-sample'
@@ -49,6 +49,23 @@ test.describe('open', () => {
     await expect(talk).toBeVisible()
     expect(fake.writes()).toEqual([])
     expect(statSync(join(at, 'cairn.db')).mode & 0o777).toBe(0o600)
+  })
+  test('Reading progress: each recent merge request says how many files are viewed, also after a restart', async () => {
+    const fake = createFake(sample, description)
+    const wide = { CAIRN_WIDTH: '1440' }
+    const { page, app, at } = await launch(fake, undefined, wide)
+    await open(page)
+    await file(page, 'proposal.md')
+    await page.getByRole('button', { name: 'Viewed, next' }).click()
+    await expect(page.locator('.rail .progress')).toHaveText('1 of 8 viewed')
+    await page.getByRole('button', { name: 'Merge requests' }).click()
+    const recent = page.getByRole('button', { name: /Send failed parcels again/ })
+    await expect(recent).toContainText('1 of 8 viewed')
+    await picture(page, 'recent-progress')
+    await close(app)
+    const { page: next } = await launch(fake, at, wide)
+    await expect(next.getByRole('button', { name: /Send failed parcels again/ })).toContainText('1 of 8 viewed')
+    expect(fake.writes()).toEqual([])
   })
   test('without glab, and without a login', async () => {
     const fake = createFake(sample)

@@ -14,4 +14,4 @@ Use `sample` and `description` with a “Good idea.” discussion. Fill `getByLa
 
 ## Gotchas
 
-A fresh list has no recent items. Open the link first. A link ending in a note number can land directly on a thread.
+A fresh list has no recent items. Open the link first. A link ending in a note number can land directly on a thread. A recent row says “1 of 8 viewed” only while cairn still stores that version; older rows have no count.
