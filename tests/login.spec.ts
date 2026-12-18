@@ -1,7 +1,7 @@
 import { expect, type ElectronApplication, type Page } from '@playwright/test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, close, newFolder, outside, start } from './app'
+import { test, close, newFolder, outside, picture, start } from './app'
 import { createFake, discussion, link, people } from './fake-gitlab'
 import type { FakeOAuth } from './fake-oauth'
 import { description, folder, sample } from './sample'
@@ -99,6 +99,7 @@ test('opening a link asks to sign in, and goes on after it', async () => {
   await open(page)
   await expect(page.getByRole('alert')).toContainText('not signed in to gitlab.com')
   await expect(page.getByLabel('Link to a merge request')).toHaveValue(link)
+  await picture(page, 'asks-to-sign-in')
   oauth.deny = true
   await signIn(page).click()
   await visit(app)
