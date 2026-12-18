@@ -7,7 +7,7 @@ import { fail, ProblemError } from './problem'
 /** The login of cairn itself on gitlab.com. Only this file holds the tokens. They never go into a message, an error or a log. */
 
 /** Names the application on gitlab.com. It is public, not a secret. */
-export const clientId = '572abd5b495bf4405cddd62fb5b6f3c4a75498a01c12ddfbe18769e1777db498'
+export const clientId = '32f3c51e5ee62f796719bad8671d0a52a83d110e4a6df77cfb3d98ef18c0896a'
 export const oauthHost = 'gitlab.com'
 
 /** Keeps text on this computer, encrypted. It answers false when it cannot do that safely. */
