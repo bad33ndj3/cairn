@@ -30,6 +30,9 @@ const size = async (run: Run, width: number, height = 900) => {
 const open = async (page: Page, name = 'send.ts') => {
   await page.getByLabel('Link to a merge request').fill(link)
   await page.getByRole('button', { name: 'Open', exact: true }).click()
+  // The list and the header come together. A narrow window starts without the list.
+  await page.locator('.top').waitFor()
+  if (!(await page.locator('.rail').count())) await page.getByRole('button', { name: /^Files, / }).click()
   await page.locator('.file', { hasText: name }).click()
 }
 const inline = (page: Page) => page.getByRole('button', { name: 'Inline' }).click()

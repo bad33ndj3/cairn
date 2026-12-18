@@ -31,6 +31,7 @@ Most of group 1 was built together with `read-merge-request`. The rules are test
 - [x] 3.3 Approve only the commit on the screen. Verify "Approve what you have read" with one test per scenario, and a commit that arrives between the comments and the approval.
 - [x] 3.4 Send everything. Verify "Send the review" with one test per scenario, and a stop of cairn while sending.
 - [x] 3.5 Write only when asked. Verify "Write only when asked" with one test per scenario.
+- [x] 3.6 Keep Finish review out of the way of reading. Verify "Reading comes first".
 
 ## 4. Check in the running app
 

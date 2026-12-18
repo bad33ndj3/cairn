@@ -121,6 +121,15 @@ The system SHALL let the user switch between the reading order and a file tree. 
 - **WHEN** a file has open threads
 - **THEN** the number of open threads is shown at the file
 
+### Requirement: Room to read in a narrow window
+The system SHALL hide the file list when the window is 1200 pixels wide or less, so the text keeps its width. The user can show and hide it.
+
+#### Scenario: Narrow window
+- **WHEN** a file or the conversation is open in a window of 1200 pixels wide or less
+- **THEN** the file list is hidden, and "Files, 0 of 8 viewed" above the file or under the description shows it again
+- **AND** "Hide" in the list hides it, and focus goes to the button that brings it back
+- **AND** that choice counts only for a narrow window: a wide window shows the list again
+
 ### Requirement: Large merge requests
 The system SHALL group the files when a merge request has more than 50 changed files. Files with level high and medium form the first group, the other files are grouped by folder, and skipped files come last.
 

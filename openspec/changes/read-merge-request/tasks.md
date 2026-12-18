@@ -90,6 +90,7 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
   - Done on 17 December 2026: `tests/watch.spec.ts` has a test for each scenario. In a test project, a comment, an answer with resolve and a commit came in within 32 seconds, while a field with text kept its place and focus. Three quiet minutes cost 12 GET requests, so an hour costs 240.
 - [ ] 5.5 Show an old version when GitLab does not answer. Verify "Connection problems" with one test per scenario.
 - [ ] 5.6 Check in the running app: open a link, lose the connection, restart, and continue to read the stored parts.
+- [x] 5.7 Show the reading progress of each recent merge request. Verify "Reading progress", also after a restart.
 
 ## 6. Conversation
 
@@ -99,6 +100,7 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
 - [ ] 6.4 Show all threads with the code around them. Verify "All comments are visible": several pages, resolved threads and authors without a picture.
 - [ ] 6.5 Show reviewers and the pipeline by stage. Verify "Reviewers" and "Pipeline by stage".
 - [ ] 6.6 Check in the running app: read the sample conversation with only the keyboard and with VoiceOver, in all themes.
+- [x] 6.7 Show a failed pipeline at the top, next to the branches. Verify "Failed pipeline at the top". Which job failed comes with 6.5.
 
 ## 7. File list and your place
 
@@ -107,6 +109,7 @@ These are plain functions in `shared/` and need no GitLab. `reading-order-skill`
 - [x] 7.3 Mark files as viewed and go to the next one. Verify "Viewed files" with one test per scenario, including an incomplete list.
 - [ ] 7.4 Save the reading place and go back to it. Verify "Return to the same place" with one test per scenario, using plain text for the file.
 - [x] 7.5 Check in the running app: view two of nine files, restart, and continue at the same line with exactly two marks.
+- [x] 7.6 Hide the file list in a narrow window. Verify "Narrow window" at 900 and 1440 pixels wide.
 
 ## 8. Markdown files
 

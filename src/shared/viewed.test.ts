@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { ChangedFile } from './types'
-import { changedLines, nextUnread, viewState } from './viewed'
+import { changedLines, countViewed, nextUnread, viewState } from './viewed'
 
 const refs = (head: string, base = 'base') => ({ head, base, start: base })
 const file = (print?: string): ChangedFile => ({ oldPath: 'a', newPath: 'a', kind: 'changed', tooLarge: false, noLines: false, diff: '', print })
@@ -35,4 +35,8 @@ describe('Viewed files', () => {
   test('Earlier file left unread', () => expect(next('bd', 'd')).toBe('a'))
   test('no file is left', () => expect(next('abcd', 'd')).toBeUndefined())
   test('from the conversation, the first one', () => expect(next('a')).toBe('b'))
+  test('Reading progress: a mark on a file that changed does not count', () => {
+    const files = ['a', 'b', 'c'].map((name) => ({ ...file('p'), oldPath: name, newPath: name }))
+    expect(countViewed({ a: { head: 'one', base: 'base' }, b: { head: 'old', base: 'base', print: 'q' }, gone: { head: 'one', base: 'base' } }, files, refs('one'))).toBe(1)
+  })
 })

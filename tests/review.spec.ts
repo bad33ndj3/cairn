@@ -279,6 +279,35 @@ test.describe('the list', () => {
     await finish(page)
     await expect(panel(page)).toContainText('1 of 3 viewed · 1 open thread · Pipeline failed')
   })
+
+  test('Failed pipeline at the top: seen before finishing, and gone when it passes', async () => {
+    const fake = createFake(files)
+    fake.change((s) => (s.mr.head_pipeline = { status: 'failed' }))
+    const { page, app } = await launch(fake)
+    await open(page)
+    const failed = page.locator('.top').getByRole('button', { name: 'Pipeline failed' })
+    await expect(failed).toBeVisible()
+    await picture(page, 'pipeline-failed')
+    await app.evaluate(({ shell }) => ((shell as any).openExternal = async (url: string) => ((globalThis as any).opened = url)))
+    await failed.click()
+    await expect.poll(() => app.evaluate(() => (globalThis as any).opened)).toBe(`${link}/pipelines`)
+    fake.change((s) => (s.mr.head_pipeline = { status: 'success' }))
+    await button(page, 'Refresh').click()
+    await expect(failed).toHaveCount(0)
+    expect(fake.writes()).toEqual([])
+  })
+
+  test('Reading comes first: the next file is the only blue button, Finish review has a border', async () => {
+    const { page } = await launch(createFake(files))
+    await open(page)
+    const look = (name: RegExp) => page.getByRole('button', { name }).evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).borderTopWidth])
+    const [start, startBorder] = await look(/^Start with/)
+    const [finished, finishBorder] = await look(/^Finish review/)
+    expect(start).not.toBe('rgba(0, 0, 0, 0)')
+    expect(finished).toBe('rgba(0, 0, 0, 0)')
+    expect(finishBorder).toBe(startBorder)
+    expect(await page.locator('.btn-primary:visible').count()).toBe(1)
+  })
 })
 
 test.describe('the decision', () => {

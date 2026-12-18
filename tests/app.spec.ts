@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, runs, close, newFolder, outside, start } from './app'
+import { test, runs, close, newFolder, outside, picture, start } from './app'
 import { createFake, discussion, link, people, sha, type Fake } from './fake-gitlab'
 import { description, folder, largeFile, sample } from './sample'
 import { archived, change, current, delta, deltaSpec, repository, specChange } from './spec-sample'
@@ -49,6 +49,23 @@ test.describe('open', () => {
     await expect(talk).toBeVisible()
     expect(fake.writes()).toEqual([])
     expect(statSync(join(at, 'cairn.db')).mode & 0o777).toBe(0o600)
+  })
+  test('Reading progress: each recent merge request says how many files are viewed, also after a restart', async () => {
+    const fake = createFake(sample, description)
+    const wide = { CAIRN_WIDTH: '1440' }
+    const { page, app, at } = await launch(fake, undefined, wide)
+    await open(page)
+    await file(page, 'proposal.md')
+    await page.getByRole('button', { name: 'Viewed, next' }).click()
+    await expect(page.locator('.rail .progress')).toHaveText('1 of 8 viewed')
+    await page.getByRole('button', { name: 'Merge requests' }).click()
+    const recent = page.getByRole('button', { name: /Send failed parcels again/ })
+    await expect(recent).toContainText('1 of 8 viewed')
+    await picture(page, 'recent-progress')
+    await close(app)
+    const { page: next } = await launch(fake, at, wide)
+    await expect(next.getByRole('button', { name: /Send failed parcels again/ })).toContainText('1 of 8 viewed')
+    expect(fake.writes()).toEqual([])
   })
   test('without glab, and without a login', async () => {
     const fake = createFake(sample)
@@ -623,6 +640,39 @@ test.describe('place and keys', () => {
     expect(notes(fake)[1].position.line_range).toMatchObject({ start: { new_line: 7 }, end: { new_line: 9 } })
     await page.keyboard.press('k')
     await expect(page.locator('.row:focus')).toHaveCount(1)
+  })
+})
+
+test.describe('narrow window', () => {
+  test('Narrow window: the file list gives the text its room, and Files and Hide bring it back and away', async () => {
+    const { page, app } = await launch(createFake(sample, description), undefined, { CAIRN_WIDTH: '900' })
+    const resize = (w: number) => app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setContentSize(w, 900), w)
+    const files = page.getByRole('button', { name: 'Files, 0 of 8 viewed' })
+    await open(page)
+    // The conversation can bring the list back too.
+    await files.click()
+    await expect(page.locator('.rail')).toBeVisible()
+    await page.getByRole('button', { name: 'Hide', exact: true }).click()
+    await expect(files).toBeFocused()
+    await page.getByRole('button', { name: /^Start with/ }).click()
+    await page.locator('.doc .row').first().waitFor()
+    await expect(page.locator('.rail')).toHaveCount(0)
+    // The page starts at the left edge of the window.
+    expect((await page.locator('main').boundingBox())!.x).toBe(0)
+    await picture(page, 'narrow-hidden')
+    await files.click()
+    await expect(page.locator('.rail .file[aria-current="page"]')).toBeFocused()
+    await expect(files).toHaveCount(0)
+    await picture(page, 'narrow-shown')
+    await page.getByRole('button', { name: 'Hide', exact: true }).click()
+    await expect(page.locator('.rail')).toHaveCount(0)
+    await expect(files).toBeFocused()
+    // A wide window shows the list again. The choice was for the narrow one.
+    await resize(1440)
+    await expect(page.locator('.rail')).toBeVisible()
+    await expect(files).toHaveCount(0)
+    await resize(1200)
+    await expect(page.locator('.rail')).toHaveCount(0)
   })
 })
 

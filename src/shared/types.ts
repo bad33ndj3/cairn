@@ -209,7 +209,8 @@ export type Progress = {
   places: Record<string, ReadingPlace>
 }
 
-export type Recent = { ref: MrRef; title: string; path?: string; opened: string }
+/** `viewed` and `files` come from the stored version, and are absent when it is gone. */
+export type Recent = { ref: MrRef; title: string; path?: string; opened: string; viewed?: number; files?: number }
 
 export type Review = { snapshot: Snapshot; drafts: Draft[]; progress: Progress; marks: Marks; stale?: Problem }
 

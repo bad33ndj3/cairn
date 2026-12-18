@@ -22,6 +22,13 @@ The system SHALL show all pending comments in one list before the review is sent
 - **WHEN** the list is open
 - **THEN** the number of viewed files, the number of open threads and the state of the pipeline are shown
 
+### Requirement: Reading comes first
+The system SHALL show "Finish review" as a button with a border, so the next reading step is the only blue button.
+
+#### Scenario: Reading comes first
+- **WHEN** the conversation offers the next file to read
+- **THEN** that is the only blue button, and "Finish review" has a border
+
 ### Requirement: Decision
 The system SHALL let the user finish a review with Comment, Approve or Request changes, and an optional summary.
 

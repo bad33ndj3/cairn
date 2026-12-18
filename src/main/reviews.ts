@@ -8,7 +8,7 @@ import { isMarkdown, pathOf } from '../shared/order'
 import { bodyFor, choices, isReady, noPlace, placeRefused, reconcile, resolves, sameList, toPush, type RemoteDraft, type StoredDraft } from '../shared/pending'
 import { newCommits, onNewBase, versionAt, whatHappened } from '../shared/since'
 import { bodyOf, findArrived, hasRange, lastNote, toPerson } from '../shared/threads'
-import { changedLines, viewState } from '../shared/viewed'
+import { changedLines, countViewed, viewState } from '../shared/viewed'
 import type { Added, ChangedFile, Commit, Decision, Draft, Excerpt, FileSizes, FileText, Finished, Happened, Looked, Mark, MrRef, Note, Problem, Progress, Refs, Review, Seen, Sent, Side, Since, Snapshot, Thread, ThreadPlace } from '../shared/types'
 import { fail, ProblemError } from './problem'
 import { changesOf, filePosition, positionOf, type GitLab } from './gitlab'
@@ -444,7 +444,11 @@ export function createReviews(gitlab: GitLab, store: Store) {
   }
 
   return {
-    recent: () => store.recent(),
+    recent: () => store.recent().map((r) => {
+      const key = keyOf(r.ref)
+      const s = store.snapshot(key)
+      return s ? { ...r, viewed: countViewed(store.marks(key), s.files, s.refs), files: s.files.length } : r
+    }),
 
     async open(link: string): Promise<Review & { note?: number }> {
       const found = parseLink(link) ?? fail('bad-link', 'This is not a link to a merge request in GitLab.')
