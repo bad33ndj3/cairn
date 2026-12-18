@@ -37,7 +37,7 @@ function reason(answer: Answer) {
 
 function problemOf(answer: Answer, host: string): never {
   // The OAuth client refreshes or ends a login that GitLab no longer accepts. A 401 that still comes here is a refusal of this action.
-  if (answer.status === 401 || answer.status === 403) return fail('not-allowed', `Your login is not allowed to do this. GitLab says: ${reason(answer)}`, host)
+  if (answer.status === 401 || answer.status === 403) throw new ProblemError({ kind: 'not-allowed', message: `Your login is not allowed to do this. GitLab says: ${reason(answer)}`, host }, answer.status)
   if (answer.status === 404) return fail('no-access', 'It does not exist, or your account has no access to it.', host)
   if (answer.status === 409) return fail('newer', 'There is a newer version of this merge request.', host)
   const wait = Number(answer.headers.get('retry-after'))
@@ -320,7 +320,8 @@ export function createGitLab(sendNow: SendRequest) {
     async approve(s: Snapshot, sha: string): Promise<void> {
       if (!isCommit(sha)) fail('other', 'cairn does not know this version.')
       await write(s, 'POST', 'approve', { sha }).catch((error) => {
-        if (error instanceof ProblemError && error.problem.kind === 'not-allowed') fail('not-allowed', 'GitLab does not let you approve this merge request.')
+        // GitLab answers 401 when the user may not approve. A 403 keeps GitLab's own reason.
+        if (error instanceof ProblemError && error.status === 401) fail('not-allowed', 'GitLab does not let you approve this merge request.')
         throw error
       })
     },

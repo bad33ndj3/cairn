@@ -21,7 +21,8 @@ The system SHALL work only with merge requests on gitlab.com for now. For a link
 
 #### Scenario: Not signed in
 - **WHEN** cairn has no login and the user pastes a link to another host
-- **THEN** the system shows the gitlab.com-only message, not the sign-in
+- **THEN** the system shows the gitlab.com-only message, not a request to sign in
+- **AND** the "Sign in with GitLab" section of the start screen stays where it is
 
 ## MODIFIED Requirements
 
