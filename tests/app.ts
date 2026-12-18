@@ -67,6 +67,8 @@ export async function start(folder: string, fake: Fake | undefined, env: Record<
     executablePath: packaged,
     args: ['-r', join(import.meta.dirname, 'no-dialog.cjs'), ...(packaged ? [] : ['.']), '--host-resolver-rules=MAP * ~NOTFOUND', '--use-mock-keychain'],
     env: {
+      // The size of a big Mac screen. The screen of a CI Mac is smaller and would give the narrow layout.
+      CAIRN_WIDTH: '1440', CAIRN_HEIGHT: '1000',
       PATH: process.env.PATH!, HOME: folder, TMPDIR: tmpdir(), CAIRN_CLIENT_ID: '', ...env,
       CAIRN_USER_DATA: folder, CAIRN_WINDOW: 'hidden', CAIRN_GLAB: glab, CAIRN_FAKE: fake?.folder ?? '',
     },
@@ -80,7 +82,7 @@ export async function start(folder: string, fake: Fake | undefined, env: Record<
       })
     })
     // A small screen, like the one on a CI Mac, must not make the window narrower than the test asks.
-    if (env.CAIRN_WIDTH) expect(await run.page.evaluate(() => innerWidth), 'window width').toBe(Number(env.CAIRN_WIDTH))
+    expect(await run.page.evaluate(() => innerWidth), 'window width').toBe(Number(env.CAIRN_WIDTH ?? 1440))
     await picture(run.page, `before-${runs.length - 1}`)
     return run
   } catch (error) {
