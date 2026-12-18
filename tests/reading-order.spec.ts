@@ -620,7 +620,7 @@ test.describe('File tree', () => {
     await row(page, `${folder}/design.md`).focus()
     await page.keyboard.press('b')
     await expect(bar(page)).toHaveText(proposal)
-    expect(await focused(page)).toBe(`${folder}/design.md`)
+    await expect.poll(() => focused(page)).toBe(`${folder}/design.md`)
     await page.keyboard.press('v')
     await expect(bar(page)).toHaveText('docs/couriers.md')
     await expect(row(page, proposal)).toHaveClass(/viewed/)
