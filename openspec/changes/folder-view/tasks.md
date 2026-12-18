@@ -4,7 +4,8 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 
 ## 1. The riskiest part: keys and screen reader in the tree
 
-- [ ] 1.1 Build the tree from the ordered files in `src/shared/tree.ts`: folders before files, sorted by name, joined folders, numbers kept, placement by `pathOf`. Verify with tests in `src/shared/tree.test.ts` for "Nested folders", "Folder with one subfolder", "File in the top folder" and "Renamed or deleted file".
+- [x] 1.1 Build the tree from the ordered files in `src/shared/tree.ts`: folders before files, sorted by name, joined folders, numbers kept, placement by `pathOf`. Verify with tests in `src/shared/tree.test.ts` for "Nested folders", "Folder with one subfolder", "File in the top folder" and "Renamed or deleted file".
+  Proof: `npx vitest run src/shared/tree.test.ts` passes, with one test named after each of the four scenarios.
 - [ ] 1.2 Draw the tree with the roles of the tree view pattern, one roving tab stop and the names of design decision 3. Show it for now behind the "File tree" button only. Verify "Folder row" and "File row" with a window test that reads the roles, levels and names from the accessibility tree.
 - [ ] 1.3 Handle Down, Up, Right, Left, Home, End, Enter and Space in the tree, and stop them from reaching the reader. Verify "One stop for Tab", "Move with the arrows", "Open a file with the keyboard" and "Keys of the reader", once in a code file and once in a Markdown file.
 - [ ] 1.4 Add the keys of the tree to the Keys panel. Verify that a window test finds them in the panel, and that the panel covers no button at 900 pixels.
