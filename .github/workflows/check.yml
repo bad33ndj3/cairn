@@ -13,10 +13,10 @@ concurrency:
 
 jobs:
   check:
-    name: ${{ github.event.pull_request.draft && 'Quick' || 'Full (macOS)' }}
-    runs-on: ${{ github.event.pull_request.draft && 'ubuntu-latest' || 'macos-latest' }}
-    # The full app test run takes about 20 minutes on a Mac, one window at a time.
-    timeout-minutes: 45
+    name: Quick
+    runs-on: ubuntu-latest
+    # The desktop tests run locally with ./check, not here (decision 18-12).
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -26,15 +26,4 @@ jobs:
           node-version: '22.22.0'
           cache: npm
       - run: ./setup
-      - if: github.event.pull_request.draft
-        run: ./check --quick
-      - if: ${{ !github.event.pull_request.draft }}
-        run: ./check
-      - if: failure()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: desktop-evidence
-          path: .verify/evidence/
-          include-hidden-files: true
-          retention-days: 5
-          if-no-files-found: ignore
+      - run: ./check --quick

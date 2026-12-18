@@ -14,6 +14,8 @@
 
 ## 3. Pull requests
 
-- [ ] 3.1 On GitHub verify a draft runs quick checks, a second push cancels the old run, and the same commit can request a full run.
-- [ ] 3.2 On GitHub verify ready-for-review and subsequent commits run the full macOS check for that revision, including hidden windows and offline restarts.
-- [ ] 3.3 On GitHub force a desktop failure. Verify the report, screenshots and repeat command survive, then restore the test and verify a passing run.
+Decision 18-12: GitHub only runs `./check --quick` on ubuntu. The desktop tests run locally with `./check` before a merge. 3.2 and 3.3 are dropped.
+
+- [ ] 3.1 On GitHub verify a pull request runs quick checks and a second push cancels the old run.
+- [ ] ~~3.2 On GitHub verify ready-for-review and subsequent commits run the full macOS check for that revision, including hidden windows and offline restarts.~~
+- [ ] ~~3.3 On GitHub force a desktop failure. Verify the report, screenshots and repeat command survive, then restore the test and verify a passing run.~~
