@@ -74,6 +74,8 @@ A program that Finder starts gets `/usr/bin:/bin:/usr/sbin:/sbin`. cairn already
 - The sign-in with cairn itself (`oauth.ts`) uses `fetch` and a small web server on `127.0.0.1`. It does not start `glab`, so it does not need the `PATH`.
 - `glab.ts` looks in the `PATH`, then in the usual folders (`/opt/homebrew/bin`, the Nix profile, `~/.local/bin` and others), and last asks the login shell for its `PATH`. When all of this fails, the screen says that `glab` is not found and shows `brew install glab`.
 
+The change `remove-glab` removes `glab.ts`. Then the app looks for no program at all, and the Finder `PATH` no longer matters.
+
 ### 6. One copy for each data folder
 
 `requestSingleInstanceLock()` is [per `userData` folder](https://www.electronjs.org/docs/latest/api/app#apprequestsingleinstancelockadditionaldata), and cairn sets that folder from `CAIRN_USER_DATA` before it asks for the lock. So tests and agents that give each copy its own folder still run side by side, and two copies of the same folder cannot send the same text twice.
