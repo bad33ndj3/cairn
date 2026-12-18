@@ -45,7 +45,7 @@ The riskiest part comes first. If 1.1 or 1.2 shows a question from macOS, stop a
   - Proof: `src/main/updates.ts`. `npm run types` passes, and `tests/app-updates.spec.ts` covers these scenarios plus "No connection", "Download stops halfway" and "Cannot write to Applications" (12 tests pass).
 - [x] 3.4 Swap the app when cairn quits, and open it again after "Restart now", with a detached script that puts the old app back on a failure.
   - Verify: a window test types a comment, clicks "Restart now", sees the test app swapped and the open command given, starts cairn again and finds the comment ("Restart now", "Next start"). Another test makes the swap fail and finds the old app in place ("Swap fails").
-  - Proof: "Restart now", "Next start" and "Swap fails" in `tests/app-updates.spec.ts` pass. Playwright's close fires `will-quit`, so a normal quit swaps too. The swap leaves no `cairn.app.old` and no quarantine mark.
+  - Proof: "Restart now", "Next start" and "Swap fails" (both when the old app cannot move and when the new one cannot take its place, so the old one is put back) in `tests/app-updates.spec.ts` pass. Playwright's close fires `will-quit`, so a normal quit swaps too. The swap leaves no `cairn.app.old` and no quarantine mark.
 - [x] 3.5 Give preload the calls for the state, its changes, "Restart now" and the release page. Show the quiet line in the window, and add "Check for Updates…" to the app menu.
   - Verify: `tests/app-updates.spec.ts` goes through "Version ready", "Up to date" and "Could not check", checks that no dialog opens, the focus stays and the review does not move, and that the requests hold no token or cookie ("What leaves the computer").
   - Proof: `tests/app-updates.spec.ts` passes. `tests/no-dialog.cjs` now stops the test on any dialog, notification or Dock bounce.
@@ -54,7 +54,7 @@ The riskiest part comes first. If 1.1 or 1.2 shows a question from macOS, stop a
   - Proof: three rows and `features/updates.md`, the "Updates" section in the README, and `./check --quick` passed (links, openspec, types, 462 rule tests).
 - [x] 3.7 Check in the running app: the quiet line with "Restart now" over an open review.
   - Verify: a screenshot in the evidence folder shows the line in a corner, and the review text beside it is not covered.
-  - Proof: `update-ready.png` of the test "Restart now": the line sits in the lower left corner over the file list, and the open comment field beside it stays free and keeps the focus.
+  - Proof: `.verify/evidence/22bb3351-d937-4e0c-b7bb-e23e3ac81b9b/app-updates-Own-updater-re-f2df7-e-typed-text-is-still-there/update-ready.png` of the test "Restart now", checked with verify-cairn: the line sits in the lower left corner over the file list, and the open comment field beside it stays free and keeps the focus. The evidence folder is local, not committed.
 
 ## 4. The release workflow
 
