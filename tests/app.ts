@@ -1,17 +1,25 @@
-import { _electron, expect, test as base, type ElectronApplication, type Page } from '@playwright/test'
-import { accessSync, constants, existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs'
+import { _electron, expect, test as base, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import type { Fake } from './fake-gitlab'
+import { createFakeOAuth, testClient, type FakeOAuth } from './fake-oauth'
 
 export const newFolder = () => mkdtempSync(join(tmpdir(), 'cairn-app-'))
-export type Run = { app: ElectronApplication; page: Page }
+export type Run = { app: ElectronApplication; page: Page; oauth: FakeOAuth }
 export const runs: Run[] = []
 const samples = new Set<Fake>()
+/** One sign-in server per fake GitLab, for the whole test. A stored login names its address, so a restart must find the same one. */
+const servers = new Map<Fake | undefined, FakeOAuth>()
+/** The main process uses Node's fetch, which ignores `--host-resolver-rules`. Only this address keeps a test away from the real gitlab.com. */
+const loopback = /^http:\/\/127\.0\.0\.1:\d+$/
 /** The tests can run on a packaged app (`CAIRN_MAC_INSPECT=1 npm run mac`) instead of on `electron .`. */
 const packaged = process.env.CAIRN_APP
 const appRoot = () => (packaged ? join(dirname(realpathSync(packaged)), '../Resources/app') : realpathSync('.'))
+/** Until glab leaves the app, `CAIRN_GLAB=/nowhere/glab npm run test:app` shows that no window test needs it. */
+const glab = process.env.CAIRN_GLAB
+if (glab !== undefined && glab !== '/nowhere/glab') throw new Error('Window tests sign in with cairn itself. Only CAIRN_GLAB=/nowhere/glab is allowed.')
 
 export async function picture(page: Page, name: string) {
   const info = test.info()
@@ -39,48 +47,96 @@ export const test = base.extend<{ windows: void }>({
     } finally {
       samples.clear()
       await Promise.all(owned.map(({ app }) => app.close().catch(() => {})))
+      const open = [...servers.values()]
+      servers.clear()
+      await Promise.all(open.map((server) => server.close()))
     }
   }, { auto: true }],
 })
 
+/** The local sign-in server of this fake GitLab. A test ends or expires the login there. */
+export async function oauthOf(fake: Fake | undefined) {
+  let server = servers.get(fake)
+  if (!server) servers.set(fake, (server = await createFakeOAuth(fake?.folder)))
+  if (!loopback.test(server.url)) throw new Error('The fake sign-in server must be on 127.0.0.1')
+  return server
+}
+
 /** Read-only. Refuse a stale build or a window, login or fake from another run. */
-export async function doctor({ app, page }: Run, folder: string, fake: Fake | undefined, glab: string) {
+export async function doctor({ app, page, oauth }: Run, folder: string, fake: Fake | undefined) {
   const source = execFileSync(process.execPath, ['--input-type=module', '-e', "import hash from './scripts/source.mjs'; process.stdout.write(hash)"], { encoding: 'utf8' })
   expect(readFileSync('out/source', 'utf8')).toBe(source)
   const state = await app.evaluate(({ app, BrowserWindow }) => ({
-    pid: process.pid, path: app.getAppPath(), data: app.getPath('userData'), glab: process.env.CAIRN_GLAB,
+    pid: process.pid, path: app.getAppPath(), data: app.getPath('userData'), glab: process.env.CAIRN_GLAB ?? '',
+    server: process.env.CAIRN_OAUTH_SERVER ?? '', client: process.env.CAIRN_CLIENT_ID ?? '',
     fake: process.env.CAIRN_FAKE, visible: BrowserWindow.getAllWindows().some((w) => w.isVisible()),
   }))
-  expect(state).toEqual({ pid: app.process().pid, path: appRoot(), data: folder, glab, fake: fake?.folder ?? '', visible: false })
-  if (fake) {
-    expect(fake.state.mr.iid).toBe(12)
-    if (glab !== '/nowhere/glab') accessSync(glab, constants.X_OK)
-  }
+  expect(state).toEqual({ pid: app.process().pid, path: appRoot(), data: folder, glab: glab ?? '', server: oauth.url, client: testClient, fake: fake?.folder ?? '', visible: false })
+  expect(state.server).toMatch(loopback)
+  if (fake) expect(fake.state.mr.iid).toBe(12)
   await expect(page.getByLabel('Link to a merge request')).toBeEditable()
 }
 
-/** Starts a new process, with an invented glab. The folder is the only thing that survives. */
-export async function start(folder: string, fake: Fake | undefined, env: Record<string, string> = {}): Promise<Run> {
+/**
+ * Signs in as a user does, with the browser replaced: cairn's own login, PKCE and loopback callback, against the local fake.
+ * The button is the one on the start screen, unless a test passes another "Sign in with GitLab".
+ */
+export async function signIn({ app, page, oauth }: Run, button: Locator = page.getByRole('button', { name: 'Sign in with GitLab' })) {
+  await app.evaluate(({ shell }) => {
+    const self = globalThis as any
+    self.__signIn = { open: shell.openExternal, asked: [] }
+    shell.openExternal = async (url: string) => void self.__signIn.asked.push(url)
+  })
+  try {
+    await button.click()
+    await expect.poll(() => app.evaluate(() => (globalThis as any).__signIn.asked.length)).toBe(1)
+    const url = new URL(await app.evaluate(() => (globalThis as any).__signIn.asked[0] as string))
+    // Never a real browser, and never another server.
+    if (url.origin !== oauth.url || url.pathname !== '/oauth/authorize') throw new Error(`The sign-in went to ${url.origin}${url.pathname}, not to the local fake`)
+    expect(await (await fetch(url)).text()).toContain('You are signed in')
+  } finally {
+    await app.evaluate(({ shell }) => {
+      const self = globalThis as any
+      shell.openExternal = self.__signIn.open
+      delete self.__signIn
+    })
+  }
+}
+
+/**
+ * Starts a new process. The folder is the only thing that survives. It signs in with cairn's own login on the fake of this test,
+ * unless the folder already holds a login, or `signedOut` is set.
+ */
+export async function start(folder: string, fake: Fake | undefined, env: Record<string, string> = {}, { signedOut = false } = {}): Promise<Run> {
+  for (const name of ['CAIRN_CLIENT_ID', 'CAIRN_OAUTH_SERVER', 'CAIRN_GLAB']) if (name in env) throw new Error(`start() sets ${name} itself`)
   if (fake) samples.add(fake)
-  const glab = env.CAIRN_GLAB ?? join(import.meta.dirname, 'fake-glab.mjs')
+  const oauth = await oauthOf(fake)
   const app = await _electron.launch({
     executablePath: packaged,
     args: ['-r', join(import.meta.dirname, 'no-dialog.cjs'), ...(packaged ? [] : ['.']), '--host-resolver-rules=MAP * ~NOTFOUND', '--use-mock-keychain'],
     env: {
       // The size of a big Mac screen. The screen of a CI Mac is smaller and would give the narrow layout.
       CAIRN_WIDTH: '1440', CAIRN_HEIGHT: '1000',
-      PATH: process.env.PATH!, HOME: folder, TMPDIR: tmpdir(), CAIRN_CLIENT_ID: '', ...env,
-      CAIRN_USER_DATA: folder, CAIRN_WINDOW: 'hidden', CAIRN_GLAB: glab, CAIRN_FAKE: fake?.folder ?? '',
+      PATH: process.env.PATH!, HOME: folder, TMPDIR: tmpdir(), ...env,
+      CAIRN_USER_DATA: folder, CAIRN_WINDOW: 'hidden', CAIRN_FAKE: fake?.folder ?? '',
+      CAIRN_CLIENT_ID: testClient, CAIRN_OAUTH_SERVER: oauth.url, ...(glab && { CAIRN_GLAB: glab }),
     },
   })
   try {
-    const run = { app, page: await app.firstWindow() }
+    const run = { app, page: await app.firstWindow(), oauth }
     runs.push(run)
     await test.step('Check the build, window, profile and fake before driving', async () => {
-      await doctor(run, folder, fake, glab).catch((error) => {
+      await doctor(run, folder, fake).catch((error) => {
         throw new Error('Wrong window or stale build. Stop this test and repeat npm run test:app.', { cause: error })
       })
     })
+    // Without a fake GitLab there is nothing to sign in to.
+    if (fake && !signedOut && (await run.page.evaluate(() => (window as any).cairn.login())).value === 'out') {
+      await test.step('Sign in with cairn on the fake GitLab', async () => {
+        await signIn(run)
+        await expect(run.page.getByText('Signed in to gitlab.com')).toBeVisible()
+      })
+    }
     // A small screen, like the one on a CI Mac, must not make the window narrower than the test asks.
     expect(await run.page.evaluate(() => innerWidth), 'window width').toBe(Number(env.CAIRN_WIDTH ?? 1440))
     await picture(run.page, `before-${runs.length - 1}`)

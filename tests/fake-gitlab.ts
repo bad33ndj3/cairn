@@ -45,7 +45,7 @@ export type State = {
 
 export const sha = (name: string) => createHash('sha1').update(name).digest('hex')
 export const project = { id: 4242, path: 'parcels/api' }
-export const link = `https://gitlab.example.com/${project.path}/-/merge_requests/12`
+export const link = `https://gitlab.com/${project.path}/-/merge_requests/12`
 export const people = {
   robin: { id: 1, name: 'Robin', username: 'robin' },
   sam: { id: 2, name: 'Sam', username: 'sam' },

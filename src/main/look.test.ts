@@ -11,7 +11,7 @@ import { createReviews } from './reviews'
 import { openStore } from './store'
 
 const files = { 'a.ts': { old: 'a\n', new: 'b\n' } }
-const ref = { host: 'gitlab.example.com', project: 'parcels/api', iid: 12 }
+const ref = { host: 'gitlab.com', project: 'parcels/api', iid: 12 }
 const general = (id: string, text: string): Draft => ({ id, kind: 'general', text, state: 'draft' })
 function setup(fake = createFake(files)) {
   let between: (() => void) | undefined

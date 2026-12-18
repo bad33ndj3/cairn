@@ -918,7 +918,7 @@ test.describe('Follow paths', () => {
     await app.evaluate(({ shell }) => ((shell as any).openExternal = async (url: string) => ((globalThis as any).opened = url)))
     await expect(page.locator('span[title="openspec/changes/gone.md is not in the repository"]')).toHaveText('page that is gone')
     await page.getByRole('link', { name: 'folder with specs' }).click()
-    await expect.poll(() => app.evaluate(() => (globalThis as any).opened)).toBe(`https://gitlab.example.com/parcels/api/-/tree/${sha('head')}/openspec/specs`)
+    await expect.poll(() => app.evaluate(() => (globalThis as any).opened)).toBe(`https://gitlab.com/parcels/api/-/tree/${sha('head')}/openspec/specs`)
   })
   test('File that is not changed: it says so, has no bars, is not counted and takes no comment', async () => {
     const { page, fake } = await openSpec('proposal.md')

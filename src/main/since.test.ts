@@ -9,7 +9,7 @@ import { fail } from './problem'
 import { createReviews } from './reviews'
 import { openStore } from './store'
 
-const ref = { host: 'gitlab.example.com', project: 'parcels/api', iid: 12 }
+const ref = { host: 'gitlab.com', project: 'parcels/api', iid: 12 }
 const text = (...lines: string[]) => lines.join('\n') + '\n'
 const base = { worker: text('start', 'take', 'send', 'wait', 'stop'), guide: text('# Guide', '', 'One.', '', 'Two.') }
 const first: Files = {

@@ -3,10 +3,11 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, newFolder, start } from './app'
-import { createFake, link, sha, type Fake } from './fake-gitlab'
+import { createFake, link as appLink, sha, type Fake } from './fake-gitlab'
 import { sample } from './sample'
 
-// The script as an agent runs it, on the fake GitLab.
+// The script as an agent runs it, on the fake GitLab. It still uses glab, so it keeps a host of its own.
+const link = appLink.replace('https://gitlab.com/', 'https://gitlab.example.com/')
 const script = join(import.meta.dirname, '../skills/reading-order/reading-order.mjs')
 let bin: string
 test.beforeAll(() => {
@@ -46,7 +47,7 @@ test('show, check and save, and cairn skips no step', async () => {
   expect(fake.writes()).toHaveLength(1)
 
   const { page } = await start(newFolder(), fake)
-  await page.getByLabel('Link to a merge request').fill(link)
+  await page.getByLabel('Link to a merge request').fill(appLink)
   await page.getByRole('button', { name: 'Open', exact: true }).click()
   await expect(page.getByTestId('conversation')).toContainText('from the description · 0 of 8 viewed · 1 high')
   await expect(page.locator('.order-problems')).toHaveCount(0)

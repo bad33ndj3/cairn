@@ -2,21 +2,19 @@ import { expect, type ElectronApplication, type Page } from '@playwright/test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, close, newFolder, outside, start } from './app'
-import { createFake, discussion, people } from './fake-gitlab'
-import { createFakeOAuth, testClient, type FakeOAuth } from './fake-oauth'
+import { createFake, discussion, link, people } from './fake-gitlab'
+import type { FakeOAuth } from './fake-oauth'
 import { description, folder, sample } from './sample'
 
-const link = 'https://gitlab.com/parcels/api/-/merge_requests/12'
+/** The sign-in server that `start()` made for the fake of this test. */
 let oauth: FakeOAuth
-test.afterEach(async () => {
-  await oauth.close()
-})
 
 /** Everything that the app printed. */
 let printed = ''
 const launch = async (fake: ReturnType<typeof createFake>, at = newFolder()) => {
-  // glab must not be used for gitlab.com.
-  const run = await start(at, fake, { CAIRN_CLIENT_ID: testClient, CAIRN_OAUTH_SERVER: oauth.url, CAIRN_GLAB: '/nowhere/glab' })
+  // These tests sign in themselves.
+  const run = await start(at, fake, {}, { signedOut: true })
+  oauth = run.oauth
   for (const stream of [run.app.process().stdout, run.app.process().stderr]) stream?.on('data', (part) => (printed += part))
   await noBrowser(run.app)
   return { ...run, at }
@@ -42,7 +40,6 @@ const signIn = (page: Page) => page.getByRole('button', { name: 'Sign in with Gi
 test('sign in from the start screen, restart, and sign out. No token is readable anywhere', async () => {
   const fake = createFake(sample, description)
   fake.change((s) => s.discussions.push(discussion(people.sam, 'Good idea.')))
-  oauth = await createFakeOAuth(fake.folder)
   printed = ''
   let { app, page, at } = await launch(fake)
   await signIn(page).click()
@@ -98,7 +95,6 @@ test('sign in from the start screen, restart, and sign out. No token is readable
 
 test('opening a link asks to sign in, and goes on after it', async () => {
   const fake = createFake(sample, description)
-  oauth = await createFakeOAuth(fake.folder)
   const { app, page } = await launch(fake)
   await open(page)
   await expect(page.getByRole('alert')).toContainText('not signed in to gitlab.com')
@@ -115,7 +111,6 @@ test('opening a link asks to sign in, and goes on after it', async () => {
 
 test('when the login ends while writing, the text stays and is sent after signing in again', async () => {
   const fake = createFake(sample, description)
-  oauth = await createFakeOAuth(fake.folder)
   const { app, page } = await launch(fake)
   await signIn(page).click()
   await visit(app)
@@ -146,7 +141,6 @@ test('when the login ends while writing, the text stays and is sent after signin
 
 test('a computer without a safe place for the login says so', async () => {
   const fake = createFake(sample, description)
-  oauth = await createFakeOAuth(fake.folder)
   const { app, page, at } = await launch(fake)
   await app.evaluate(({ safeStorage }) => void (safeStorage.isAsyncEncryptionAvailable = async () => false))
   await signIn(page).click()

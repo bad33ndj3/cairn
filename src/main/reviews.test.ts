@@ -36,7 +36,7 @@ function setup(fake: Fake = createFake(files), folder = mkdtempSync(join(tmpdir(
   const store = openStore(folder)
   return { fake, folder, store, reviews: createReviews(createGitLab(send), store) }
 }
-const ref = { host: 'gitlab.example.com', project: 'parcels/api', iid: 12 }
+const ref = { host: 'gitlab.com', project: 'parcels/api', iid: 12 }
 const draft = (more: Partial<Draft> = {}): Draft => ({ id: 'd1', kind: 'thread', text: 'Why?', path: 'docs/plan.md', side: 'new', start: 19, end: 19, head: sha('head'), quote: 'Parcel 10', state: 'draft', ...more })
 const kind = (work: Promise<unknown>) => work.then(() => 'fine', (error) => error.problem?.kind ?? String(error))
 
