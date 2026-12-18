@@ -107,6 +107,8 @@ export function SearchAnything({ onOpen }: { onOpen(review: Review & { note?: nu
     let timer: ReturnType<typeof setTimeout>
     let gone = false
     const ask = async () => {
+      // A timer can fire after the window closed, before this effect ends.
+      if (!shown.current) return
       asked.current = review.ref
       const answer = await window.cairn.searchText(review.ref, review.head, wanted)
       if (gone) return
@@ -212,7 +214,7 @@ export function SearchAnything({ onOpen }: { onOpen(review: Review & { note?: nu
   const value = text?.words === wanted ? text.value : undefined
   const lines = value?.lines.length ?? 0
   const progress = value && [
-    value.searched < value.files ? `Searched ${value.searched} of ${plural(value.files, 'file')}` : value.total ? '' : 'No matches',
+    value.searched < value.files ? `Searched ${value.searched} of ${plural(value.files, 'file')}` : value.total || review?.incomplete ? '' : 'No matches',
     value.total > lines ? `Showing ${lines} of ${value.total} lines` : '',
   ].filter(Boolean).join('. ')
   const said = !open ? '' : busy ? 'Opening' : `${plural(options.length, 'result')}.${now ? ` ${now.name}, ${now.group}.` : ''}`
