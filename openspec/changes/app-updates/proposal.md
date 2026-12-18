@@ -24,7 +24,7 @@ This change is ready when all of these are true:
 
 Not in this change:
 
-- An Apple Developer ID certificate and notarization (see Open Questions).
+- An Apple Developer ID certificate and notarization (see Decisions).
 - Installing an update without a restart.
 - A setting to choose between stable and test versions.
 - Release notes inside cairn. The link to the release page shows them.
@@ -52,8 +52,10 @@ None. The `mac-app` change is not archived yet, and what it promises stays true:
 - No new npm dependency. The updater is part of Electron.
 - The owner installs the first release by hand once. The app in `/Applications` today is ad hoc signed, so it cannot update itself.
 
-## Open Questions
+## Decisions
 
-- Pay for an Apple Developer account (99 USD a year), or use a free self-signed certificate? Advice: start with the free self-signed certificate. It is enough for the owner, if the first tasks show that macOS stops asking about the keychain. Pay when other people install cairn, or when those tasks fail. A Developer ID also removes the warning of macOS at the first install. Moving to another certificate later costs one manual install again.
-- Which cairn lives in `/Applications` on the owner's Mac: only releases, or also own builds? Advice: only releases. Use `npm start` for work on cairn. An own build in `/Applications` has another signature, so it cannot update and macOS asks about the keychain again.
-- Should cairn look for updates by itself, or only when the user asks? Advice: by itself, every six hours, without showing anything until a version is ready. Otherwise the owner forgets to look, and security fixes of Electron arrive late.
+The owner approved all three on 18 December.
+
+- **Start with a free self-signed certificate.** It is enough for the owner, if the first tasks show that macOS stops asking about the keychain. Pay for an Apple Developer ID (99 USD a year) when other people install cairn, or when those tasks fail. A Developer ID also removes the warning of macOS at the first install. Moving to another certificate later costs one manual install again.
+- **Only releases live in `/Applications`.** Use `npm start` for work on cairn. An own build in `/Applications` has another signature, so it cannot update and macOS asks about the keychain again.
+- **cairn looks for updates by itself, every six hours,** without showing anything until a version is ready. Otherwise the owner forgets to look, and security fixes of Electron arrive late.

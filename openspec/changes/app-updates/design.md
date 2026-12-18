@@ -69,7 +69,7 @@ Developer ID +       opens after the        silent             asks at most once
 notarized            normal first question
 ```
 
-For one owner, the one block at the first install is acceptable. For other people it is not, and then the Developer ID is worth paying for. This is an open question in `proposal.md`.
+For one owner, the one block at the first install is acceptable. For other people it is not, and then the Developer ID is worth paying for. See the decisions in `proposal.md`.
 
 **Not verified yet**, and therefore the first group of tasks:
 
