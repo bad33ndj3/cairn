@@ -8,11 +8,13 @@ Safety for every agent task: never touch `/Applications/cairn.app`, the owner's 
 
 The riskiest part comes first. If 1.1 or 1.2 shows a question from macOS, stop and ask the owner before group 2.
 
-- [ ] 1.1 Build a throwaway ad hoc app `cairn-update-proof.app` with versions 1, 2 and 3. Put version 1 in `/Applications` and open it with `open`. The app itself downloads the zip of the next version from `127.0.0.1`, unpacks it with `ditto -x -k`, and starts a detached script that waits for its PID, swaps the bundle and opens the new one. Do two swaps: 1 → 2 → 3. Remove the test app afterwards.
+- [x] 1.1 Build a throwaway ad hoc app `cairn-update-proof.app` with versions 1, 2 and 3. Put version 1 in `/Applications` and open it with `open`. The app itself downloads the zip of the next version from `127.0.0.1`, unpacks it with `ditto -x -k`, and starts a detached script that waits for its PID, swaps the bundle and opens the new one. Do two swaps: 1 → 2 → 3. Remove the test app afterwards.
   - Verify: version 3 runs from `/Applications`, each `mv` in the script log ended with 0, `xattr` shows no `com.apple.quarantine` on the downloads, and the TCC log has no App Management entry. Write down exactly whether any dialog appeared. A hang over 30 seconds counts as a dialog.
-- [ ] 1.2 Create a temporary keychain and delete it afterwards. Add an item with `security -i`, the command on standard input. Then let two ad hoc builds that differ read it with `security find-generic-password -w`, each starting `security` itself.
+  - Proof: both swaps ended with 0 for every `mv`, version 3 ran after two seconds, only `com.apple.provenance` and no quarantine, no App Management request in the TCC log, and no dialog. The test app is removed.
+- [x] 1.2 Create a temporary keychain and delete it afterwards. Add an item with `security -i`, the command on standard input. Then let two ad hoc builds that differ read it with `security find-generic-password -w`, each starting `security` itself.
   - Verify: both builds read the key, no call waits for a dialog, `ps` never shows the key, and `security list-keychains` is the same before and after.
-- [ ] 1.3 Write the results of 1.1 and 1.2 in `design.md`, decisions 3 and 5, and remove "Not verified yet" where it is proved.
+  - Proof: both builds read the key at once, `ps` showed only `/usr/bin/security -i`, a failing command ends with 44, and the search list did not change.
+- [x] 1.3 Write the results of 1.1 and 1.2 in `design.md`, decisions 3 and 5, and remove "Not verified yet" where it is proved.
   - Verify: `openspec validate --all --strict` passes. If a dialog appeared, stop and ask the owner.
 
 ## 2. The login key in the keychain

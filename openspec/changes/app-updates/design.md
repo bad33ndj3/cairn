@@ -75,10 +75,15 @@ notarized            normal first question
 
 What `codesign --verify --deep --strict` proves for an ad hoc app: the files match the signature inside the app. It does not prove who made them. Where the update comes from rests on the feed: HTTPS to `github.com`, the repository of the project, and the size and SHA-256 checksum in the feed (decision 6).
 
-**Not verified yet**, and therefore the first group of tasks:
+**Proved on 18 December** (task 1.1, macOS 27.2.1, Apple silicon, the owner's account), with a throwaway ad hoc app `cairn-update-proof.app` in `/Applications`:
 
-- That an ad hoc app may replace its own bundle in `/Applications` without a question about App Management. [WWDC22 session 10096](https://developer.apple.com/videos/play/wwdc2022/10096/) says macOS blocks a change to a notarized app "by something that isn't signed by the same development team". cairn is not notarized and has no team, and the swap renames the whole folder. So this rule probably does not apply. Nobody has tried it.
-- That the account of the owner may write to `/Applications`. That account is not in the `admin` group, yet the folder reports as writable. Only a real rename proves it.
+- Version 1 was opened with `open`. It downloaded version 2 itself from `127.0.0.1` with `curl`, unpacked it with `ditto -x -k`, and started a detached script with `setsid`. The script waited for the PID, renamed the bundle to `.old`, moved the new one in and opened it. Version 2 did the same to version 3. Both swaps ended with exit code 0 for every `mv`, and version 3 ran from `/Applications` two seconds after the start.
+- **No dialog appeared.** The TCC log, the log of the privacy checks of macOS, had no App Management request (`kTCCServiceSystemPolicyAppBundles`) for the test app. It had only the normal silent preflight of Gatekeeper, `kTCCServiceDeveloperTool`.
+- The downloads and the installed app had only `com.apple.provenance`, no `com.apple.quarantine`. Gatekeeper scanned each version (`GK evaluateScanResult: 2`, `team: (null)`) and did not block.
+- The account of the owner could rename bundles in `/Applications`, although it is not in the `admin` group.
+- The detached script survived the end of the app that started it.
+
+Not covered by this proof, and therefore owner tasks: a first copy that came from a browser download with the quarantine mark, and an Electron app instead of a small C program. The window tests check the quarantine mark for Electron's `net.fetch`.
 
 ### 4. The feed is a file in each release
 
@@ -140,7 +145,14 @@ start ─▶ login-sealed exists? ─yes─▶ use it
 
 Reading the old file may make macOS ask once about the old keychain item, because the first release has another signature than the owner's own build. That is the last time.
 
-**Not verified yet**, and therefore the first group of tasks: that `security -i` takes the command on standard input when it is not a terminal, and that two different ad hoc builds read the same item without a question. Tested only in a temporary keychain, never in the owner's login keychain.
+**Proved on 18 December** (task 1.2), in a temporary keychain that was deleted afterwards:
+
+- `security -i` took the `add-generic-password -U … -w <key>` command on standard input from a pipe, printed nothing, and ended with 0. While it waited, `ps` showed only `/usr/bin/security -i`. A failing command in this mode ends with 44, the same as without `-i`, so cairn can tell a failure.
+- Two ad hoc builds with different checksums (`CDHash` `861bb18…` and `04fb938…`) each started `security find-generic-password -w` themselves. Both read the key at once, with no dialog. One build updated the key through `security -i`, and the other read the new key.
+- The item's access list names only `/usr/bin/security`, with the requirement `identifier "com.apple.security" and anchor apple`.
+- `create-keychain` did not change the keychain search list of the user, and the list was the same afterwards.
+
+Not covered: the owner's login keychain. That stays an owner task.
 
 ### 6. Integrity without a signature on the feed
 
@@ -218,7 +230,7 @@ The app in `/Applications` today has no feed, so it never looks. The owner insta
 
 ## Risks / Trade-offs
 
-- [macOS asks about App Management, or refuses the swap] → The first group of tasks checks this before anything else. If it asks, stop and ask the owner.
+- [macOS asks about App Management, or refuses the swap] → Task 1.1 showed no question on macOS 27.2.1. A later macOS may change that. Then the swap fails, the old app stays, and the owner installs by hand once.
 - [Any process of the user can read the login key] → Accepted, as for GitHub CLI. The tokens stay encrypted in a file with mode 600.
 - [Someone with write rights publishes a bad release] → Then cairn installs it. Protect `v*` tags, and release only from `main`. An Ed25519 key on the owner's Mac would close this (decision 6).
 - [A release breaks the data of an older version] → cairn never goes back. A newer version must open the data folder of the older ones. A broken release is fixed with a newer one.
