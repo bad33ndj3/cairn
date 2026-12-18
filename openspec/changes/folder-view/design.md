@@ -81,7 +81,10 @@ The two buttons stand in the head of the list, next to "Hide". `useFileList` doe
 - [VoiceOver in Electron may read a tree in its own way] → Check by hand with VoiceOver at the end of the keys group. A test checks the roles and names in the accessibility tree, which is what a screen reader gets.
 - [The delta adds to `reading-order`, which is still in `read-merge-request`] → Archive `read-merge-request` first. The new requirement names differ from the existing ones, so nothing is replaced.
 - [Paths are written by other people] → Names are only shown as text by React. A test uses a name with `<b>` in it.
-- [87 files may make switching slow] → The tree is built once per list of files and viewed marks. Task 1.4 measures that switching takes less than 100 ms.
+- [87 files may make switching slow] → The tree is built once per list of files and viewed marks. Task 2.6 measures that switching takes less than 100 ms.
+  Measured on 18 December 2026 with the 87-file sample at 1440 pixels, from the click until the frame after the change has started (two animation frames), 10 runs each:
+  to the tree 17, 17, 17, 17, 17, 17, 17, 17, 17, 16 ms (median 17 ms); to the reading order 12, 17, 16, 17, 17, 17, 16, 16, 17, 17 ms (median 17 ms).
+  Both medians are about one frame of 60 Hz.
 
 ## Migration Plan
 

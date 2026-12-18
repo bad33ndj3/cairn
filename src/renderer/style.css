@@ -70,6 +70,9 @@ textarea { display: block; max-height: 50vh; resize: vertical; }
 .panel { position: fixed; inset: auto var(--space-24) var(--space-24) auto; width: 420px; padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg); color: var(--text); box-shadow: var(--shadow-panel); }
 .finish { position-anchor: --finish; position-area: bottom span-left; inset: auto; width: 460px; max-height: calc(100% - var(--space-24)); margin: var(--space-8) 0 0; overflow: auto; }
 .finish-button { anchor-name: --finish; }
+/* Below its button, so that it covers no other button. A long list scrolls. */
+.keys-panel { position-anchor: --keys; position-area: bottom span-left; inset: auto; max-height: calc(100% - var(--space-24)); margin: var(--space-8) 0 0; overflow: auto; }
+.keys-button { anchor-name: --keys; }
 .finish h2 { margin-bottom: var(--space-4); }
 .finish > * + * { margin-top: var(--space-12); }
 .finish > h2 + p { margin-top: 0; }
@@ -86,6 +89,7 @@ textarea { display: block; max-height: 50vh; resize: vertical; }
 .pipeline-failed svg { width: 16px; height: 16px; }
 .pipeline-failed circle { fill: none; stroke: currentColor; stroke-width: 1.4; }
 .panel h2 { margin-bottom: var(--space-12); font-size: var(--text-title-4); }
+.panel h3 { margin: var(--space-16) 0 var(--space-8); font-size: var(--text-ui); }
 .keys { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--space-8) var(--space-16); }
 kbd { display: inline-block; min-width: 22px; padding: var(--space-2) var(--space-6); border: 1px solid var(--text-muted); border-radius: var(--radius-small); font: var(--text-small)/var(--leading-ui) var(--font-mono); text-align: center; }
 

@@ -12,6 +12,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Narrow file list](reading-order.md) | reading-order | Narrow window | [List](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/app.spec.ts -g 'Narrow window:'` |
 | [Markdown](markdown.md) | markdown-view | Mermaid diagram | [Page](../../../../src/renderer/MarkdownFile.tsx) | `npm run test:app -- tests/app.spec.ts -g 'everything on a page'` |
 | [Compare a spec](spec-compare.md) | markdown-view | Modified requirement | [Match](../../../../src/shared/openspec.ts) | `npm run test:app -- tests/app.spec.ts -g 'Modified requirement:'` |
+| [File tree](file-tree.md) | reading-order | Switch to the tree | [List](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/reading-order.spec.ts -g 'Switch to the tree, First time'` |
 | [Reading order](reading-order.md) | reading-order | Block with steps | [Order](../../../../src/renderer/ReadingOrder.tsx) | `npm run test:app -- tests/reading-order.spec.ts -g 'Block with steps'` |
 | [Continue reading](reading-order.md) | reading-order | Interrupted review | [Place](../../../../src/renderer/keeper.ts) | `npm run test:app -- tests/offline.spec.ts -g 'design.md line'` |
 | [Code diff](code-diff.md) | code-diff | Switch layout | [Diff](../../../../src/renderer/CodeDiff.tsx) | `npm run test:app -- tests/code.spec.ts -g 'Switch layout:'` |

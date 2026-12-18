@@ -501,7 +501,7 @@ function Sheet({ file, reviewed, place, scroll, target, bar, onPlace, source }: 
             </div>
           )}
           {!single && changes.length > 0 && <button className="btn-small" onClick={() => diff.current?.nextChange()}>Next change</button>}
-          <button className="btn-small" popoverTarget="keys">Keys</button>
+          <button className="btn-small keys-button" popoverTarget="keys">Keys</button>
         </div>
       </div>
       {rows.length ? (
