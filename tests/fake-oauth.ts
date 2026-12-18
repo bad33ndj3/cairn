@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { handle } from './fake-gitlab'
+import { handle, held } from './fake-gitlab'
 
 export const testClient = 'invented-client-id'
 
@@ -85,6 +85,7 @@ export async function createFakeOAuth(folder?: string) {
       fake.api.push({ path, authorization })
       if (!pair || authorization !== `Bearer ${pair.access}` || pair.ends < Date.now()) return json(401, { error: 'invalid_token' })
       if (fake.refuse === path) return json(401, { message: '401 Unauthorized' })
+      while (folder && held(folder, path)) await new Promise((done) => setTimeout(done, 50))
       if (fake.moveTo) {
         const to = fake.moveTo
         fake.moveTo = undefined

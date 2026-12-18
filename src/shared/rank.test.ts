@@ -23,4 +23,17 @@ describe('rank names', () => {
   test('no words: everything, in the same order', () => {
     expect(names(['b', 'a'], '  ')).toEqual(['b', 'a'])
   })
+  test('speed: 200 files and 50 merge requests, after every key of a fast typist', () => {
+    const files = Array.from({ length: 200 }, (_, i) => `src/parts/part-${i}/send-${i}.ts`)
+    const recent = Array.from({ length: 50 }, (_, i) => `Send parcels again, take ${i} !${i + 1} gitlab.com/parcels/api-${i}`)
+    const typed = 'send part 17'
+    const start = performance.now()
+    for (let n = 1; n <= typed.length; n++) {
+      rank(files, typed.slice(0, n), (f) => f)
+      rank(recent, typed.slice(0, n), (r) => r)
+    }
+    const each = (performance.now() - start) / typed.length
+    console.log(`rank, 200 files and 50 merge requests: ${each.toFixed(2)} ms a key`)
+    expect(each).toBeLessThan(10)
+  })
 })

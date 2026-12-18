@@ -41,6 +41,8 @@ export type State = {
   cut?: boolean
   pageSize: number
   delay: number
+  /** Requests with these words in their path wait until the test removes them. */
+  hold?: string
 }
 
 export const sha = (name: string) => createHash('sha1').update(name).digest('hex')
@@ -52,6 +54,11 @@ export const people = {
 }
 
 const read = (folder: string): State => JSON.parse(readFileSync(join(folder, 'gitlab.json'), 'utf8'))
+/** Does this request wait? */
+export const held = (folder: string, path: string) => {
+  const { hold } = read(folder)
+  return !!hold && path.includes(hold)
+}
 const notesOf = (state: State) => state.discussions.flatMap((d) => d.notes) as any[]
 const write = (folder: string, state: State) => {
   // As in GitLab, a note knows when it changed, and the merge request often does not.
