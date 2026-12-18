@@ -1,0 +1,49 @@
+name: Release
+# A tag v<version> makes a release: the app as a zip, and the feed that the app reads. See openspec/changes/app-updates, design decision 9.
+# No certificate and no secret: the app is signed ad hoc, as `npm run mac` does.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    # Only this job may write: it makes the release.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '22.22.0'
+          cache: npm
+      - run: node scripts/release-tag.mjs "$GITHUB_REF_NAME"
+      - run: ./setup
+      - run: ./check
+      - run: npm run mac
+        env:
+          CAIRN_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/latest/download/cairn-darwin-arm64.json
+      - run: codesign --verify --deep --strict out/cairn.app
+      - run: node scripts/release-feed.mjs out/cairn.app out/release "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+      - run: gh release create "$GITHUB_REF_NAME" out/release/* --verify-tag --title "cairn ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: release-evidence
+          path: .verify/evidence/
+          include-hidden-files: true
+          retention-days: 5
+          if-no-files-found: ignore
