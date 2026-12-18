@@ -20,7 +20,7 @@ const files: Files = {
 }
 const stops = [
   [`${folder}/proposal.md`, 'Last month that happened'],
-  [`${folder}/design.md`, 'The wait stands in the database'],
+  [`${folder}/design.md`, 'Forced failure for task 3.3: this line is not in the file'],
   [`${folder}/tasks.md`, 'Show the failed list'],
   [`${folder}/specs/delivery/spec.md`, 'The system SHALL double the wait'],
   ['docs/by-hand.md', 'Search the parcel'],
