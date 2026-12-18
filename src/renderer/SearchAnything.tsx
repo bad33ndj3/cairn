@@ -40,6 +40,8 @@ export function SearchAnything({ onOpen }: { onOpen(review: Review & { note?: nu
   const [open, setOpen] = useState(false)
   // The words stay for the next time.
   const [words, setWords] = useState('')
+  /** The words of last time show, but main reads files only after a key in the field. */
+  const [typed, setTyped] = useState(false)
   const [recent, setRecent] = useState<Recent[]>([])
   const [text, setText] = useState<{ words: string; value?: TextSearch; problem?: Problem }>()
   const [again, setAgain] = useState(0)
@@ -59,6 +61,7 @@ export function SearchAnything({ onOpen }: { onOpen(review: Review & { note?: nu
       shown.current = true
       dialog.current!.showModal()
       setChosen(undefined)
+      setTyped(false)
       setProblem(undefined)
       setOpen(true)
       void window.cairn.recent().then((r) => r.ok && shown.current && setRecent(r.value))
@@ -101,7 +104,7 @@ export function SearchAnything({ onOpen }: { onOpen(review: Review & { note?: nu
 
   const review = open ? openReview() : undefined
   const version = review ? `${keyOf(review.ref)} ${review.head}` : ''
-  const wanted = words.trim() && !looksLikeLink(words) ? words : ''
+  const wanted = typed && words.trim() && !looksLikeLink(words) ? words : ''
   useEffect(() => {
     if (!review || !wanted) return setText(undefined)
     let timer: ReturnType<typeof setTimeout>
@@ -241,7 +244,10 @@ export function SearchAnything({ onOpen }: { onOpen(review: Review & { note?: nu
           placeholder="Search for an action, a merge request, a file or words in all changed files"
           spellCheck={false}
           value={words}
-          onChange={(event) => setWords(event.target.value)}
+          onChange={(event) => {
+            setWords(event.target.value)
+            setTyped(true)
+          }}
         />
         <p className="unseen" role="status">{said}</p>
         {message && <p className="sa-message" role="alert">{message}</p>}

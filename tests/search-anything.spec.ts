@@ -58,6 +58,8 @@ const groupNames = (page: Page) => results(page).locator('[role="group"] > [role
 const search = async (page: Page, words: string) => {
   await page.keyboard.press('ControlOrMeta+k')
   await expect(field(page)).toBeFocused()
+  // The words of last time stay; text search starts only on a change in the field.
+  await field(page).fill('')
   await field(page).fill(words)
 }
 
@@ -640,5 +642,34 @@ test.describe('Checks in the running app, with only the keyboard', () => {
     await expect.poll(() => now(page)).toMatchObject({ words: 'courier', visible: true })
     await picture(page, 'cmd-f-next-match')
     expect(await covered()).toEqual([])
+  })
+})
+
+test.describe('Reading only when needed, in the window', () => {
+  test('Open without typing: the words of last time show, and no file is read before a key', async () => {
+    const fake = createFake(code)
+    const { page } = await launch(fake)
+    await open(page)
+    await search(page, 'courier')
+    await expect(group(page, 'Text')).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    // A newer version has no file that cairn read before.
+    fake.push('newer', { 'src/send.ts': { old: code['src/send.ts'].old, new: code['src/send.ts'].new!.replace('step(20)', 'step(20, "courier")') } })
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+    await page.getByRole('button', { name: 'Show the newer version', exact: true }).click()
+    await expect(page.getByText('There is a newer version')).toHaveCount(0)
+    // Wait until the review itself reads nothing more.
+    let before = -1
+    await expect.poll(() => before === (before = asked(fake).length), { intervals: [500] }).toBe(true)
+    await page.keyboard.press('ControlOrMeta+k')
+    await expect(field(page)).toHaveValue('courier')
+    await page.waitForTimeout(1000)
+    expect(asked(fake)).toHaveLength(before)
+    await expect(group(page, 'Text')).toHaveCount(0)
+    await page.keyboard.press('End')
+    await page.keyboard.press('Backspace')
+    await page.keyboard.type('r')
+    await expect(group(page, 'Text')).toHaveCount(2)
+    expect(asked(fake).length).toBeGreaterThan(before)
   })
 })
