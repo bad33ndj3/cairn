@@ -14,8 +14,8 @@
 
 ## 3. Pull requests
 
-Decision 18-12: GitHub only runs `./check --quick` on ubuntu. The desktop tests run locally with `./check` before a merge. 3.2 and 3.3 are dropped.
+Decision 18-12 (later that day): the repo is public, so GitHub runs `Quick` on every pull request and `Full (macOS)` on ready ones. Both are required for a merge into main.
 
 - [ ] 3.1 On GitHub verify a pull request runs quick checks and a second push cancels the old run.
-- [ ] ~~3.2 On GitHub verify ready-for-review and subsequent commits run the full macOS check for that revision, including hidden windows and offline restarts.~~
-- [ ] ~~3.3 On GitHub force a desktop failure. Verify the report, screenshots and repeat command survive, then restore the test and verify a passing run.~~
+- [ ] 3.2 On GitHub verify ready-for-review and subsequent commits run the full macOS check for that revision, including hidden windows and offline restarts.
+- [ ] 3.3 On GitHub force a desktop failure. Verify the report, screenshots and repeat command survive, then restore the test and verify a passing run.
