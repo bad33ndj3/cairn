@@ -30,6 +30,9 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Other server, recent](list.md) | start-and-connection | Recent merge request on another server | [Open](../../../../src/main/reviews.ts) | `npm run test:app -- tests/app.spec.ts -g 'Recent merge request on another server:'` |
 | [Other server, pending](list.md) | start-and-connection | Pending comments on another server | [Open](../../../../src/main/reviews.ts) | `npm run test:app -- tests/app.spec.ts -g 'Pending comments on another server:'` |
 | [Other server, signed out](login.md) | start-and-connection | Not signed in | [Start](../../../../src/renderer/Start.tsx) | `npm run test:app -- tests/app.spec.ts -g 'Not signed in:'` |
+| [Updates](updates.md) | app-updates | Version ready | [Updater](../../../../src/main/updates.ts) | `npm run test:app -- tests/app-updates.spec.ts -g 'Restart now:'` |
+| [Check for updates](updates.md) | app-updates | Up to date | [Line](../../../../src/renderer/UpdateLine.tsx) | `npm run test:app -- tests/app-updates.spec.ts -g 'Already the newest:'` |
+| [Intact release](updates.md) | app-updates | Damaged or other app | [Updater](../../../../src/main/updates.ts) | `npm run test:app -- tests/app-updates.spec.ts -g 'Damaged or other app:'` |
 
 To add a feature, copy [List](list.md), keep its four headings and add a row.
 Use the exact scenario name and a unique Playwright title fragment.

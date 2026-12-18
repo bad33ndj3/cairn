@@ -49,8 +49,9 @@ The riskiest part comes first. If 1.1 or 1.2 shows a question from macOS, stop a
 - [x] 3.5 Give preload the calls for the state, its changes, "Restart now" and the release page. Show the quiet line in the window, and add "Check for Updates…" to the app menu.
   - Verify: `tests/app-updates.spec.ts` goes through "Version ready", "Up to date" and "Could not check", checks that no dialog opens, the focus stays and the review does not move, and that the requests hold no token or cookie ("What leaves the computer").
   - Proof: `tests/app-updates.spec.ts` passes. `tests/no-dialog.cjs` now stops the test on any dialog, notification or Dock bounce.
-- [ ] 3.6 Add the journeys to the [feature map](../../../.agents/skills/verify-cairn/features/README.md) and the update section to the README.
+- [x] 3.6 Add the journeys to the [feature map](../../../.agents/skills/verify-cairn/features/README.md) and the update section to the README.
   - Verify: `./check --quick` passes, including the links check.
+  - Proof: three rows and `features/updates.md`, the "Updates" section in the README, and `./check --quick` passed (links, openspec, types, 462 rule tests).
 - [x] 3.7 Check in the running app: the quiet line with "Restart now" over an open review.
   - Verify: a screenshot in the evidence folder shows the line in a corner, and the review text beside it is not covered.
   - Proof: `update-ready.png` of the test "Restart now": the line sits in the lower left corner over the file list, and the open comment field beside it stays free and keeps the focus.
