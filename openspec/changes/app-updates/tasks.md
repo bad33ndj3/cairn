@@ -4,6 +4,8 @@ Names between quotes are requirements or scenarios in `specs/app-updates/spec.md
 
 ## 1. Prove that a self-signed certificate is enough
 
+Owner's decision on 18-12: build groups 2 to 4 first. This proof runs later, with the owner, before the first real release (task 3.3). If 1.2 or 1.5 fails then, only the certificate changes (a Developer ID).
+
 Work on a second macOS user account, or on a Mac that is not the owner's, so the owner's keychain stays untouched. Use a throwaway public repository for the releases.
 
 - [ ] 1.1 Make a self-signed code signing certificate with a validity of 20 years in a temporary keychain. Sign two builds, `0.0.1` and `0.0.2`, with it.
