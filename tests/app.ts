@@ -17,9 +17,6 @@ const loopback = /^http:\/\/127\.0\.0\.1:\d+$/
 /** The tests can run on a packaged app (`CAIRN_MAC_INSPECT=1 npm run mac`) instead of on `electron .`. */
 const packaged = process.env.CAIRN_APP
 const appRoot = () => (packaged ? join(dirname(realpathSync(packaged)), '../Resources/app') : realpathSync('.'))
-/** Until glab leaves the app, `CAIRN_GLAB=/nowhere/glab npm run test:app` shows that no window test needs it. */
-const glab = process.env.CAIRN_GLAB
-if (glab !== undefined && glab !== '/nowhere/glab') throw new Error('Window tests sign in with cairn itself. Only CAIRN_GLAB=/nowhere/glab is allowed.')
 
 export async function picture(page: Page, name: string) {
   const info = test.info()
@@ -67,11 +64,11 @@ export async function doctor({ app, page, oauth }: Run, folder: string, fake: Fa
   const source = execFileSync(process.execPath, ['--input-type=module', '-e', "import hash from './scripts/source.mjs'; process.stdout.write(hash)"], { encoding: 'utf8' })
   expect(readFileSync('out/source', 'utf8')).toBe(source)
   const state = await app.evaluate(({ app, BrowserWindow }) => ({
-    pid: process.pid, path: app.getAppPath(), data: app.getPath('userData'), glab: process.env.CAIRN_GLAB ?? '',
+    pid: process.pid, path: app.getAppPath(), data: app.getPath('userData'), glab: 'CAIRN_GLAB' in process.env,
     server: process.env.CAIRN_OAUTH_SERVER ?? '', client: process.env.CAIRN_CLIENT_ID ?? '',
     fake: process.env.CAIRN_FAKE, visible: BrowserWindow.getAllWindows().some((w) => w.isVisible()),
   }))
-  expect(state).toEqual({ pid: app.process().pid, path: appRoot(), data: folder, glab: glab ?? '', server: oauth.url, client: testClient, fake: fake?.folder ?? '', visible: false })
+  expect(state).toEqual({ pid: app.process().pid, path: appRoot(), data: folder, glab: false, server: oauth.url, client: testClient, fake: fake?.folder ?? '', visible: false })
   expect(state.server).toMatch(loopback)
   if (fake) expect(fake.state.mr.iid).toBe(12)
   await expect(page.getByLabel('Link to a merge request')).toBeEditable()
@@ -108,7 +105,9 @@ export async function signIn({ app, page, oauth }: Run, button: Locator = page.g
  * unless the folder already holds a login, or `signedOut` is set.
  */
 export async function start(folder: string, fake: Fake | undefined, env: Record<string, string> = {}, { signedOut = false } = {}): Promise<Run> {
-  for (const name of ['CAIRN_CLIENT_ID', 'CAIRN_OAUTH_SERVER', 'CAIRN_GLAB']) if (name in env) throw new Error(`start() sets ${name} itself`)
+  for (const name of ['CAIRN_CLIENT_ID', 'CAIRN_OAUTH_SERVER']) if (name in env) throw new Error(`start() sets ${name} itself`)
+  // The app does not read it anymore. A test that sets it still thinks glab matters.
+  if ('CAIRN_GLAB' in env) throw new Error('cairn does not use glab')
   if (fake) samples.add(fake)
   const oauth = await oauthOf(fake)
   const app = await _electron.launch({
@@ -119,7 +118,7 @@ export async function start(folder: string, fake: Fake | undefined, env: Record<
       CAIRN_WIDTH: '1440', CAIRN_HEIGHT: '1000',
       PATH: process.env.PATH!, HOME: folder, TMPDIR: tmpdir(), ...env,
       CAIRN_USER_DATA: folder, CAIRN_WINDOW: 'hidden', CAIRN_FAKE: fake?.folder ?? '',
-      CAIRN_CLIENT_ID: testClient, CAIRN_OAUTH_SERVER: oauth.url, ...(glab && { CAIRN_GLAB: glab }),
+      CAIRN_CLIENT_ID: testClient, CAIRN_OAUTH_SERVER: oauth.url,
     },
   })
   try {
