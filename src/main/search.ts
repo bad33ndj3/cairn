@@ -84,6 +84,8 @@ export function createTextSearch(source: {
         },
         (error: unknown) => {
           const problem = error instanceof ProblemError ? error.problem : undefined
+          // A file counts once: offline, or not searched, or still to read after a sign-in.
+          r.offline.delete(path)
           if (problem?.kind === 'sign-in') r.problem = problem
           else if (problem?.kind === 'offline' || problem?.kind === 'too-many') {
             r.offline.add(path)
@@ -130,6 +132,12 @@ export function createTextSearch(source: {
       if (r !== before) {
         if (before) stop(before)
         readings.set(key, r)
+      }
+      // Only the merge request on the screen keeps its texts.
+      for (const [other, gone] of readings) {
+        if (other === key) continue
+        stop(gone)
+        readings.delete(other)
       }
       r.stopped = false
       if (matcher(words)) pump(r)

@@ -8,6 +8,7 @@ import { ref as checkRef, id as checkId, words as checkWords } from './check'
 import { createGitLab, type SendRequest } from './gitlab'
 import { fail } from './problem'
 import { createReviews } from './reviews'
+import { createTextSearch } from './search'
 import { openStore } from './store'
 
 const files: Files = {
@@ -218,6 +219,38 @@ describe('Honest about the result', () => {
     const after = await done(run, 'courier')
     expect(after).toMatchObject({ searched: 3, total: 5 })
     expect(after).not.toHaveProperty('problem')
+  })
+})
+
+describe('One count for each file, and one merge request at a time', () => {
+  test('a file that lost its connection and then is not there counts only as not searched', async () => {
+    const run = setup()
+    await run.reviews.open(link)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    run.fake.change((s) => (s.faults = [{ match: 'src%2Fsend.ts/raw', times: 1, act: 'drop' }]))
+    run.reviews.searchText(ref, head, 'courier')
+    await vi.waitFor(() => expect(run.reviews.searchText(ref, head, 'courier').offline).toBe(1))
+    run.fake.change((s) => (s.faults = [{ match: 'src%2Fsend.ts/raw', times: 99, act: 404 }]))
+    await vi.advanceTimersByTimeAsync(5000)
+    await vi.waitFor(() => expect(run.reviews.searchText(ref, head, 'courier').reading).toBe(false))
+    const answer = run.reviews.searchText(ref, head, 'courier')
+    expect(answer).toMatchObject({ offline: 0, searched: 2, files: 4 })
+    expect(answer.skipped.map((s) => s.path).sort()).toEqual(['logo.png', 'src/send.ts'])
+  })
+  test('a search in a second merge request drops the first', async () => {
+    const run = setup()
+    const { snapshot } = await run.reviews.open(link)
+    const other = { ...snapshot, ref: { ...ref, iid: 13 } }
+    const looked: number[] = []
+    const search = createTextSearch({ stored: (r) => void looked.push(r.iid), read: () => new Promise(() => {}) })
+    search.ask(snapshot, 'courier')
+    expect(looked.filter((iid) => iid === 12)).toHaveLength(3)
+    search.ask(snapshot, 'courier')
+    expect(looked.filter((iid) => iid === 12)).toHaveLength(3)
+    search.ask(other, 'courier')
+    // The first one starts again from the store: its texts were gone.
+    search.ask(snapshot, 'courier')
+    expect(looked.filter((iid) => iid === 12)).toHaveLength(6)
   })
 })
 
