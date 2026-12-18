@@ -52,7 +52,9 @@ None. `find-on-page` keeps its requirements. Cmd+F and Cmd+K only meet where a t
 - The text of a merge request is untrusted. The window shows paths, titles and lines as plain text.
 - No new dependency.
 
-## Open Questions
+## Decisions
 
-1. Should the merge requests also come from GitLab, such as "waiting for my review"? Advice: not in this change. The recent list is local and fast. A search in GitLab needs a login check, paging and an offline answer, and deserves its own change.
-2. Should the text search also look in old text, which is removed lines and deleted files? Advice: new text, plus the whole text of deleted files. Removed lines need the old version of every changed file, which doubles the requests to GitLab. Cmd+F on the open file still finds removed words.
+The owner approved both on 18 December.
+
+1. **Merge requests come only from the recent list in this change.** The recent list is local and fast. A search in GitLab needs a login check, paging and an offline answer, and gets its own change.
+2. **The text search looks in new text, plus the whole text of deleted files.** Removed lines need the old version of every changed file, which doubles the requests to GitLab. Cmd+F on the open file still finds removed words.
