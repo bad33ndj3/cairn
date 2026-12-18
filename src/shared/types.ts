@@ -1,5 +1,6 @@
 /** Types that main, preload and renderer share. */
 import type { Change } from './lines'
+import type { LineHit } from './search'
 
 export type MrRef = { host: string; project: string; iid: number }
 
@@ -226,6 +227,28 @@ export type FileText = {
   since: Record<string, Change[] | null>
 }
 
+/** A line of a changed file with the words. `deleted`: the merge request deletes this file, so the line is old text. */
+export type TextLine = LineHit & { path: string; deleted?: true }
+
+/** The answer of a text search in all changed files of one version. */
+export type TextSearch = {
+  /** At most 500, in the reading order. */
+  lines: TextLine[]
+  /** All lines with the words, also the ones that are not in `lines`. */
+  total: number
+  /** The files that were searched, and all changed files. */
+  searched: number
+  files: number
+  /** Files that cairn does not search, with the reason. */
+  skipped: { path: string; reason: string }[]
+  /** Files that cairn cannot read without a connection. It tries again. */
+  offline: number
+  /** cairn still reads files. Ask again for more. */
+  reading: boolean
+  /** The login ended. cairn reads no more files until the user signs in again. */
+  problem?: Problem
+}
+
 /** In bytes. A side is missing when the file is not there. */
 export type FileSizes = { old?: number; new?: number }
 
@@ -302,5 +325,9 @@ export type CairnApi = {
   saveProgress(ref: MrRef, progress: Progress): void
   /** Marks a file as viewed in the version `head`, or takes the mark away. */
   mark(ref: MrRef, head: string, path: string, viewed: boolean): Promise<Result<Mark | null>>
+  /** Lines with these words in all changed files of the version `head`. It reads the files that it does not have yet, in the background. */
+  searchText(ref: MrRef, head: string, words: string): Promise<Result<TextSearch>>
+  /** Reads no more files for a text search. */
+  stopSearch(ref: MrRef): void
   openLink(url: string): void
 }

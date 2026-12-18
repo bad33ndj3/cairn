@@ -12,6 +12,9 @@ export const yes = (value: unknown): boolean => (typeof value === 'boolean' ? va
 export const side = (value: unknown): Side => (value === 'old' || value === 'new' ? value : bad())
 export const id = (value: unknown): string => (/^[\w-]{1,80}$/.test(text(value)) ? (value as string) : bad())
 
+/** The words of a search. */
+export const words = (value: unknown): string => text(value, 1000)
+
 /** Never more than fits on one page. */
 export const paths = (value: unknown): string[] => (Array.isArray(value) && value.length <= 1000 ? value.map((p) => text(p, 1500)) : bad())
 
