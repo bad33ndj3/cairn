@@ -12,8 +12,7 @@ Most of group 1 was built together with `read-merge-request`. The rules are test
 - [x] 1.4 Comment on blocks and on selected text of a page. Verify "Selected text", "Several blocks" and "Read it in GitLab".
 - [ ] 1.5 Comment on a part of a diagram. Verify "Part of a diagram".
   - Not built. A diagram is one image, so cairn does not know which part was clicked.
-- [ ] 1.6 Keep a comment that GitLab cannot place. Verify "Place that GitLab does not accept".
-  - Built with one difference: cairn offers to put it on the whole file, with the lines in the text. The spec says a general comment. Decide which one is right, and change the spec or the code.
+- [x] 1.6 Keep a comment that GitLab cannot place, and offer the whole file. Verify "Place that GitLab does not accept" with one test per scenario.
 - [x] 1.7 Answer, resolve and reopen. Verify "Answer and resolve" with one test per scenario.
 - [x] 1.8 Write a general comment. Verify "General comment".
 

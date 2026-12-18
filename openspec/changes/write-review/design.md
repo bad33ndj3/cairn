@@ -42,7 +42,7 @@ typing ──▶ text on this computer          "Not sent"
            comment for everybody
 ```
 
-Without a connection, the copy here is enough to write, change and delete. The next refresh does the rest. Only keeping it here is simpler, but then the comments are not on another computer and not in GitLab itself.
+Without a connection, the copy here is enough to write, change and delete. The rest follows when the user clicks Refresh, writes another comment, finishes the review or opens the merge request again. cairn never does it while it looks for news by itself, because then it only reads. Only keeping it here is simpler, but then the comments are not on another computer and not in GitLab itself.
 
 ### 2. One function compares the two sides
 
@@ -97,7 +97,7 @@ the summary, as a general comment
 
 ### 6. A comment that GitLab cannot place
 
-A comment with an empty `line_code` stays pending, with the reason and a button to put it on the whole file. The text then names the lines. The spec asks for a general comment here. A comment on the file is closer to the place, and this was already so for "Send now".
+A comment with an empty `line_code` stays pending, with the reason and a button to put it on the whole file. The text then starts with the file and the lines. "Send now" offers the same. A general comment was the first plan, but a comment on the file stays closer to its place: it is in the file in GitLab, and cairn still shows it at its lines.
 
 ### 7. The list
 

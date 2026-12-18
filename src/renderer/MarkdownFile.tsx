@@ -12,7 +12,7 @@ import { PlaceKeeper } from './keeper'
 import { holds } from './page-search'
 import { BlockText, Check, type TextContext } from './render'
 import { ReasonCard, TopReasons } from './ReadingOrder'
-import { lineName, selectorOf, useReview, type Card } from './review-context'
+import { lineName, selectorOf, useReview, type Target as PageTarget } from './review-context'
 import { boxAt, offsetIn, quoteAt } from './text'
 import { Composer, ThreadCard } from './Threads'
 
@@ -61,14 +61,17 @@ const reasons = {
   'lines-changed': 'The text at these lines is different now',
   'old-text': 'On old text of this file. This page compares it with the current spec, so that text is not here',
 }
+const otherView = 'On old text of this file. Choose All changes to see it there'
 
-export function MarkdownFile({ file, unchanged, place, target, heading, bar, onPlace }: {
+export function MarkdownFile({ file, unchanged, reviewed = false, place, target, heading, bar, onPlace }: {
   file: ChangedFile
   /** The merge request does not change this file. It is only there to read. */
   unchanged?: boolean
+  /** Only what is new since the review of the user. */
+  reviewed?: boolean
   place?: ReadingPlace
-  /** Go to this card after opening. */
-  target?: Card
+  /** Go here after opening. */
+  target?: PageTarget
   heading?: string
   bar: ReactNode
   onPlace(place: ReadingPlace): void
@@ -79,7 +82,7 @@ export function MarkdownFile({ file, unchanged, place, target, heading, bar, onP
   const [problem, setProblem] = useState<Problem>()
   const load = useCallback(async () => {
     setProblem(undefined)
-    const answer = await window.cairn.file(snapshot.ref, snapshot.refs.head, path)
+    const answer = await window.cairn.file(snapshot.ref, snapshot.refs.head, path, reviewed)
     if (!answer.ok) return setProblem(answer.problem)
     setPage(await readPage(file, answer.value))
   }, [path, snapshot.refs.head])
@@ -92,7 +95,7 @@ export function MarkdownFile({ file, unchanged, place, target, heading, bar, onP
   useEffect(() => {
     if (!unknown) return
     asked.current.add(unknown)
-    void window.cairn.file(snapshot.ref, snapshot.refs.head, path).then((a) => a.ok && setPage((p) => p && { ...p, source: { ...p.source, since: a.value.since } }))
+    void window.cairn.file(snapshot.ref, snapshot.refs.head, path, reviewed).then((a) => a.ok && setPage((p) => p && { ...p, source: { ...p.source, since: a.value.since } }))
   }, [unknown])
 
   if (problem)
@@ -124,7 +127,7 @@ export function MarkdownFile({ file, unchanged, place, target, heading, bar, onP
 }
 
 function Sheet({ file, unchanged, reload, path, page, place, target, heading, bar, onPlace }: {
-  file: ChangedFile; unchanged?: boolean; reload(): void; path: string; page: Page; place?: ReadingPlace; target?: Card; heading?: string; bar: ReactNode; onPlace(place: ReadingPlace): void
+  file: ChangedFile; unchanged?: boolean; reload(): void; path: string; page: Page; place?: ReadingPlace; target?: PageTarget; heading?: string; bar: ReactNode; onPlace(place: ReadingPlace): void
 }) {
   const { snapshot, drafts, begin, text, order } = useReview()
   const { rows, source } = page
@@ -310,6 +313,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     if (!list.length) return
     // Lines of the new text go first. Only removed text has old lines.
     const side: Side = list.some((r) => sideOf(r) === 'new') ? 'new' : 'old'
+    if (side === 'old' && source.reviewed) return setSaid('You cannot comment on this old text here. Choose All changes, or comment on new text.')
     const own = list.filter((r) => sideOf(r) === side)
     const homes = own.map((r) => r.spec?.home ?? r.block)
     const whole = { start: Math.min(...homes.map((b) => b.start)), end: Math.max(...homes.map((b) => b.end)) }
@@ -369,22 +373,28 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     return () => removeEventListener('keydown', listen)
   }, [])
 
-  const placeAtPoint = (x: number, y: number): ReadingPlace | undefined => {
-    const caret = document.caretPositionFromPoint(x, y)
-    const block = caret?.offsetNode.parentElement?.closest<HTMLElement>('.block [data-start]')
-    if (!caret || !block || caret.offsetNode.nodeType !== Node.TEXT_NODE || block.closest('[data-side="current"]')) return
-    const textOffset = offsetIn(block, caret.offsetNode, caret.offset)
+  const placeOf = (block: HTMLElement, textOffset: number): ReadingPlace | undefined => {
     const box = boxAt(block, textOffset)
     if (!box) return
+    const side = block.closest<HTMLElement>('[data-side]')!.dataset.side as Side
+    // The other view has other old text. There the next new block counts.
+    const next = side === 'old' ? rows.slice(Number(block.closest<HTMLElement>('[data-index]')!.dataset.index)).find((r) => sideOf(r) === 'new') : undefined
     return {
       path,
-      side: block.closest<HTMLElement>('[data-side]')!.dataset.side as Side,
+      side,
+      ...(side === 'old' && { near: next?.block.start ?? source.new?.split('\n').length ?? 1 }),
       startLine: Number(block.dataset.start),
       endLine: Number(block.dataset.end),
       textOffset,
       quote: quoteAt(block, textOffset),
       top: box.top,
     }
+  }
+  const placeAtPoint = (x: number, y: number): ReadingPlace | undefined => {
+    const caret = document.caretPositionFromPoint(x, y)
+    const block = caret?.offsetNode.parentElement?.closest<HTMLElement>('.block [data-start]')
+    if (!caret || !block || caret.offsetNode.nodeType !== Node.TEXT_NODE || block.closest('[data-side="current"]')) return
+    return placeOf(block, offsetIn(block, caret.offsetNode, caret.offset))
   }
 
   useLayoutEffect(() => {
@@ -442,6 +452,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     // The cards can be longer than the text. Then the text can move while the page keeps its height.
     observer.observe(root.querySelector('.rows')!)
     observer.observe(scroller.current!)
+    watchSizes()
     performance.mark('cairn-page')
     return () => {
       observer.disconnect()
@@ -451,9 +462,14 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
   // A new comment can move the text in a narrow window. Put it back before the user sees it.
   useLayoutEffect(() => keeper.current?.correct(), [notes, above, lost, why])
   // A card can grow while the page keeps its height, such as a field the user types in.
+  // What stands above the text can grow too, such as what happened to a thread there, which arrives later.
   const watched = useRef(new WeakSet<Element>())
+  function watchSizes() {
+    if (!sizes.current) return
+    for (const el of [...doc.current!.querySelectorAll('.row > .notes'), ...scroller.current!.children]) if (!watched.current.has(el)) watched.current.add(el), sizes.current.observe(el)
+  }
   useLayoutEffect(() => {
-    for (const el of doc.current!.querySelectorAll('.row > .notes')) if (!watched.current.has(el)) watched.current.add(el), sizes.current?.observe(el)
+    watchSizes()
     drawLines()
   })
   // Another element took the place of the active one, or there is none yet.
@@ -464,6 +480,19 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     if (heading) goToHeading(heading)
   }, [heading])
   useEffect(() => {
+    if (target && 'line' in target) {
+      // The block with this line, or the nearest one when it is between two blocks.
+      const far = (r: Row) => Math.max(r.block.start - target.line, target.line - r.block.end, 0)
+      const near = rows.flatMap((r, i) => (sideOf(r) === 'new' && !r.spec?.elsewhere && !r.block.hidden ? [i] : [])).sort((a, b) => far(rows[a]) - far(rows[b]))[0]
+      const row = near === undefined ? undefined : element(near)
+      if (!row) return
+      goTo(row, 'center')
+      // The cards above still get their old lines. They must not push this one away.
+      const text = row.querySelector<HTMLElement>('.block [data-start]')
+      const place = text && placeOf(text, 0)
+      if (place) keeper.current?.hold(place)
+      return
+    }
     const card = target && scroller.current!.querySelector<HTMLElement>(selectorOf(target))
     if (!card) return
     keeper.current?.userMoves()
@@ -472,6 +501,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     if (row) activate(row)
     card.focus({ preventScroll: true })
     card.scrollIntoView({ block: 'center' })
+    keeper.current?.keep(card)
   }, [target])
 
   const click = (event: MouseEvent) => {
@@ -517,6 +547,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
   const was = file.kind === 'renamed' ? `Was ${file.oldPath}. ` : ''
   const kind = unchanged ? (snapshot.filesMissing ? 'This file is not in the list that GitLab gives. You can read it here, but not comment on it.' : 'This merge request does not change this file. You can read it here, but GitLab takes no comments on its lines.')
     : spec ? undefined
+    : source.reviewed ? (source.old === undefined ? 'This file is new since your review.' : source.new === undefined ? 'Deleted since your review. This is the text as you reviewed it.' : 'Compared with the text that you reviewed.')
     : {
     new: 'New file. There is no old text to compare it with.',
     deleted: 'Deleted file. This is the text as it was.',
@@ -553,9 +584,9 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
       {(above.length > 0 || lost.length > 0) && (
         <section className="above" aria-label="Comments without a place in the text">
           <h2>Comments without a place in this text</h2>
-          {lost.map(({ draft: d, oldText }) => composer(d, !d.start ? undefined : oldText ? `You wrote this on old text of this file (${lineName(d.start!, d.end!)}). That text is not on this page.` : `The lines of this comment changed after you wrote it (${lineName(d.start!, d.end!)}). Your text is safe. GitLab will place it on the version you read then.`))}
+          {lost.map(({ draft: d, oldText }) => composer(d, !d.start ? undefined : oldText ? `You wrote this on old text of this file (${lineName(d.start!, d.end!)}). ${source.reviewed ? 'Choose All changes to see it there.' : 'That text is not on this page.'}` : `The lines of this comment changed after you wrote it (${lineName(d.start!, d.end!)}). Your text is safe. GitLab will place it on the version you read then.`))}
           {above.map((p) => (
-            <ThreadCard key={p.thread.id} thread={p.thread} where={`${reasons[p.top!]}${p.start ? ` (${p.side === 'old' ? 'old ' : ''}${lineName(p.start, p.end)})` : ''}`} />
+            <ThreadCard key={p.thread.id} thread={p.thread} where={`${p.top === 'old-text' && source.reviewed ? otherView : reasons[p.top!]}${p.start ? ` (${p.side === 'old' ? 'old ' : ''}${lineName(p.start, p.end)})` : ''}`} />
           ))}
         </section>
       )}
@@ -628,7 +659,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
         </div>
         {!rows.length && <p className="muted">This file is empty.</p>}
       </div>
-      {unchanged && <div className="said" role="status">{said}</div>}
+      {(unchanged || source.reviewed) && <div className="said" role="status">{said}</div>}
     </div>
   )
 }

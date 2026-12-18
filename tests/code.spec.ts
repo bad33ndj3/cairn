@@ -263,7 +263,7 @@ test.describe('read code', () => {
     const above = page.getByRole('region', { name: 'Comments without a line in this diff' })
     await expect(above).toContainText('Outdated thread')
     await expect(above).toContainText('About an old text')
-    await expect(above.locator('pre')).toHaveText('  const limit = tries(5, "courier")')
+    await expect(above.locator('pre').first()).toHaveText('  const limit = tries(5, "courier")')
   })
 
   for (const layout of ['Side by side', 'Inline'])

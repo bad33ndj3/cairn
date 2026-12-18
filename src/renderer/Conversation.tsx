@@ -4,10 +4,10 @@ import { withoutCairnBlock } from '../shared/reading-order'
 import { isOpen, type threadsByFile } from '../shared/threads'
 import type { ChangedFile } from '../shared/types'
 import { Text } from './render'
-import { lineName, selectorOf, useReview, when, type Card } from './review-context'
+import { lineName, selectorOf, useReview, when, type Target } from './review-context'
 import { Avatar, Composer, ThreadCard } from './Threads'
 
-export function Conversation({ homes, files, target, children }: { homes: ReturnType<typeof threadsByFile>; files: ChangedFile[]; target?: Card; children?: ReactNode }) {
+export function Conversation({ homes, files, target, children }: { homes: ReturnType<typeof threadsByFile>; files: ChangedFile[]; target?: Target; children?: ReactNode }) {
   const { snapshot, drafts, begin, text, openPage } = useReview()
   const box = useRef<HTMLDivElement>(null)
   const description = withoutCairnBlock(snapshot.description)
@@ -16,15 +16,27 @@ export function Conversation({ homes, files, target, children }: { homes: Return
   const lost = drafts.filter((d) => d.kind === 'thread' && !files.some((f) => pathOf(f) === d.path))
   const answers = drafts.filter((d) => d.kind === 'reply' && !snapshot.threads.some((t) => t.id === d.threadId))
   useEffect(() => {
-    const card = target && box.current?.querySelector<HTMLElement>(selectorOf(target))
+    const card = target && !('line' in target) && box.current?.querySelector<HTMLElement>(selectorOf(target))
     if (!card) return
     card.querySelector<HTMLElement>('.one-line[aria-expanded="false"]')?.click()
     card.focus({ preventScroll: true })
     card.scrollIntoView({ block: 'center' })
   }, [target])
+  // The browser keeps the text in place when a comment arrives above it. When a message appears above the whole page, it does not.
+  useEffect(() => {
+    const page = box.current!
+    let { top } = page.getBoundingClientRect()
+    const observer = new ResizeObserver(() => {
+      const now = page.getBoundingClientRect().top
+      if (page.scrollTop) page.scrollTop += now - top
+      top = now
+    })
+    observer.observe(page)
+    return () => observer.disconnect()
+  }, [])
   const withThreads = files.filter((f) => homes.byFile.has(pathOf(f)))
   return (
-    <div className="page" ref={box} data-testid="conversation">
+    <div className="page steady" ref={box} data-testid="conversation">
       <div className="talk">
         <section className="card" aria-label="Description">
           <header className="card-head">

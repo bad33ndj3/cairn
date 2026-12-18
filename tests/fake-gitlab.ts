@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { changesFromDiff, changesFromTexts, linePairs, moveLines } from '../src/shared/lines'
 
 export type Fault = {
   method?: string
@@ -11,6 +12,8 @@ export type Fault = {
   times: number
   /** `cut`: as `lose`, and after that GitLab never answers again. `lose`: do the work, but give no answer. `drop`: do nothing and give no answer. A number is an HTTP status. */
   act: 'lose' | 'drop' | 'cut' | number
+  /** In seconds, for `Retry-After`. Normally 1. */
+  wait?: number
 }
 export type State = {
   mr: any
@@ -30,6 +33,10 @@ export type State = {
   version: string
   /** The ids of the commits, newest first. */
   commits: string[]
+  /** What is known about a commit. A rebase makes a new one with the same words and moment. */
+  about: Record<string, { title: string; written: string }>
+  /** Every push, newest first. */
+  versions: { id: number; created: string; refs: { base_sha: string; start_sha: string; head_sha: string }; diffs: any[]; commits: string[]; state?: string }[]
   faults: Fault[]
   cut?: boolean
   pageSize: number
@@ -45,7 +52,12 @@ export const people = {
 }
 
 const read = (folder: string): State => JSON.parse(readFileSync(join(folder, 'gitlab.json'), 'utf8'))
+const notesOf = (state: State) => state.discussions.flatMap((d) => d.notes) as any[]
 const write = (folder: string, state: State) => {
+  // As in GitLab, a note knows when it changed, and the merge request often does not.
+  const same = (n: any) => JSON.stringify({ ...n, updated_at: '' })
+  const before = new Set(existsSync(join(folder, 'gitlab.json')) ? notesOf(read(folder)).map(same) : [])
+  for (const n of notesOf(state)) if (!n.updated_at || !before.has(same(n))) n.updated_at = new Date().toISOString()
   writeFileSync(join(folder, `gitlab.json.${process.pid}`), JSON.stringify(state))
   renameSync(join(folder, `gitlab.json.${process.pid}`), join(folder, 'gitlab.json'))
 }
@@ -61,9 +73,21 @@ function gitDiff(before: string, after: string) {
 /** A text that starts with `base64:` is a binary file. */
 export type Files = Record<string, { old?: string; new?: string; from?: string; modes?: [string, string]; generated?: boolean }>
 
+export type Push = {
+  title?: string
+  /** GitLab moves the threads along, or writes that their lines changed. */
+  follow?: boolean
+  /** The branch starts at another commit of the target branch now. All commits are new copies. */
+  rebase?: string
+  /** One commit takes the place of all others. */
+  squash?: boolean
+  created?: string
+}
+
 /** Makes a new version. An undefined side means that the file is not there. */
-function version(state: State, name: string, files: Files) {
-  const [base, head] = [sha('base'), sha(name)]
+function version(state: State, name: string, files: Files, how: Push = {}) {
+  const before = state.versions[0]
+  const [base, head] = [how.rebase ? sha(how.rebase) : (before?.refs.base_sha ?? sha('base')), sha(name)]
   state.texts[base] ??= { ...state.rest }
   state.texts[head] = { ...state.rest }
   state.diffs = Object.entries(files).map(([path, f]) => {
@@ -78,9 +102,56 @@ function version(state: State, name: string, files: Files) {
   })
   // The target branch went on after this branch was made. Tests can change its files.
   state.texts[sha('target')] ??= { ...state.texts[base] }
-  state.commits.unshift(head)
-  state.mr.diff_refs = { base_sha: base, start_sha: base, head_sha: head }
+  if (how.rebase) {
+    state.texts[sha('target')] = { ...state.texts[base] }
+    state.commits = state.commits.map((id, i) => {
+      const copy = i ? sha(`${name} ${id}`) : head
+      state.about[copy] = state.about[id]
+      if (i) state.texts[copy] = state.texts[id]
+      return copy
+    })
+  } else {
+    if (how.squash) state.commits = []
+    state.commits.unshift(head)
+    state.about[head] = { title: how.title ?? name, written: new Date().toISOString() }
+  }
+  const refs = { base_sha: base, start_sha: base, head_sha: head }
+  state.mr.diff_refs = refs
   state.mr.changes_count = String(state.diffs.length)
+  state.versions.unshift({ id: 700 + state.versions.length, created: how.created ?? new Date().toISOString(), refs, diffs: state.diffs, commits: state.commits })
+  if (how.follow) for (const d of state.discussions) follow(state, d)
+}
+
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+/** GitLab also writes news between the comments, such as "approved this merge request". */
+const system = (author: any, body: string, at = ago(0)) => ({ id: ++noteId, body, author, created_at: at, system: true, resolvable: false })
+const news = (state: State, body: string, author = state.me, at?: string) => {
+  const n = system(author, body, at)
+  // Number notes like GitLab: always higher than before.
+  n.id = Math.max(n.id, 5000, ...state.discussions.flatMap((d) => d.notes.map((x: any) => x.id))) + 1
+  state.discussions.push({ id: sha(`discussion ${n.id}`), individual_note: true, notes: [n] })
+}
+
+/** A thread goes along to the new version when its line is the same. Otherwise it stays, and GitLab writes why. */
+function follow(state: State, d: any) {
+  const p = d.notes[0].position
+  const refs = state.mr.diff_refs
+  if (!p || p.position_type !== 'text' || p.head_sha === refs.head_sha) return
+  const file = state.diffs.find((f) => f.new_path === p.new_path) ?? state.diffs.find((f) => f.old_path === p.old_path)
+  const pairs = linePairs(changesFromDiff(file?.diff ?? ''))
+  const side = p.new_line ? 'new' : 'old'
+  const [from, to] = side === 'new' ? [state.texts[p.head_sha]?.[p.new_path], state.texts[refs.head_sha]?.[file?.new_path]] : [state.texts[p.base_sha]?.[p.old_path], state.texts[refs.base_sha]?.[file?.old_path]]
+  const now = from !== undefined && to !== undefined ? moveLines(changesFromTexts(from, to), p[`${side}_line`], p[`${side}_line`]) : undefined
+  const pair = now && (side === 'new' ? pairs.atNew(now.start) : pairs.atOld(now.start))
+  if (!pair || (side === 'old' && pair.new !== null)) {
+    const n = system(people.sam, `changed this line in [version ${state.versions.length} of the diff](/diffs?diff_id=${state.versions[0].id})`)
+    n.id = Math.max(n.id, 5000, ...state.discussions.flatMap((x) => x.notes.map((y: any) => y.id))) + 1
+    d.notes.push(n)
+    return
+  }
+  const by = now!.start - p[`${side}_line`]
+  const move = (e: any) => ({ ...e, ...(e[`${side}_line`] && { [`${side}_line`]: e[`${side}_line`] + by }) })
+  d.notes[0].position = { ...p, ...refs, old_path: file.old_path, new_path: file.new_path, old_line: pair.old, new_line: pair.new, ...(p.line_range && { line_range: { start: move(p.line_range.start), end: move(p.line_range.end) } }) }
 }
 
 let noteId = 1000
@@ -102,9 +173,9 @@ export function createFake(files: Files, description = 'Why we do this.', rest: 
       source_branch: 'retry-parcels', target_branch: 'main', web_url: link, created_at: '2026-01-05T09:00:00Z',
     },
     texts: {}, rest, diffs: [], discussions: [], drafts: [], approvals: { rules: true, can: true, by: [] }, reviewers: [], version: '19.8.0-pre',
-    commits: [], faults: [], pageSize: 100, delay: 0,
+    commits: [], about: {}, versions: [], faults: [], pageSize: 100, delay: 0,
   }
-  version(state, 'head', files)
+  version(state, 'head', files, { created: ago(120) })
   write(folder, state)
   const change = (work: (state: State) => void) => {
     const now = read(folder)
@@ -117,7 +188,9 @@ export function createFake(files: Files, description = 'Why we do this.', rest: 
       return read(folder)
     },
     change,
-    push: (name: string, next: Files) => change((s) => version(s, name, next)),
+    push: (name: string, next: Files, how?: Push) => change((s) => version(s, name, next, how)),
+    /** A decision that somebody made in another program, such as the website of GitLab. */
+    decide: (body: 'approved this merge request' | 'requested changes' | 'left review comments', author = people.robin, minutesAgo = 30) => change((s) => news(s, body, author, ago(minutesAgo))),
     position: (path: string, lines: { old_line?: number; new_line?: number; line_range?: object; position_type?: string }, head = sha('head')) => ({
       position_type: 'text', old_path: path, new_path: path, base_sha: sha('base'), start_sha: sha('base'), head_sha: head, old_line: null, new_line: null, ...lines,
     }),
@@ -172,7 +245,7 @@ export function handle(folder: string, method: string, path: string, body?: any)
       }
       if (fault.act === 'drop') return
       if (fault.act === 'lose' || fault.act === 'cut') [lose, cut] = [true, fault.act === 'cut']
-      else return { status: fault.act, headers: { 'Retry-After': '1' }, body: '{"message":"invented fault"}' }
+      else return { status: fault.act, headers: { 'Retry-After': String(fault.wait ?? 1) }, body: '{"message":"invented fault"}' }
       break
     }
   }
@@ -217,13 +290,21 @@ function work(folder: string, state: State, method: string, path: string, body: 
   if (parts[2] !== 'merge_requests' || parts[3] !== String(state.mr.iid)) return json({ message: '404 Not found' }, 404)
   const rest = parts.slice(4)
   if (method === 'GET') {
-    if (!rest.length) return json(state.mr)
+    if (!rest.length) return json({ ...state.mr, user_notes_count: notesOf(state).filter((n) => !n.system).length })
+    if (rest[0] === 'notes' && url.searchParams.get('order_by') === 'updated_at') return json(notesOf(state).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)).slice(0, Number(url.searchParams.get('per_page'))))
     if (rest[0] === 'diffs') return list(state.diffs)
     if (rest[0] === 'discussions') return list(state.discussions)
     if (rest[0] === 'draft_notes') return draftNotes(folder, state, 'GET', [], undefined, () => undefined)
     if (rest[0] === 'reviewers') return list(state.reviewers)
     if (rest[0] === 'approvals') return json(approvals(state))
-    if (rest[0] === 'commits') return list(state.commits.map((id) => ({ id })))
+    const commit = (id: string) => ({ id, title: state.about[id]?.title ?? id, message: `${state.about[id]?.title ?? id}\n`, authored_date: state.about[id]?.written ?? '', committed_date: new Date().toISOString() })
+    if (rest[0] === 'commits') return list(state.commits.map(commit))
+    if (rest[0] === 'versions') {
+      const about = (v: State['versions'][number]) => ({ id: v.id, head_commit_sha: v.refs.head_sha, base_commit_sha: v.refs.base_sha, start_commit_sha: v.refs.start_sha, created_at: v.created, state: v.state ?? 'collected', real_size: String(v.diffs.length) })
+      if (!rest[1]) return list(state.versions.map(about))
+      const v = state.versions.find((x) => String(x.id) === rest[1])
+      return v ? json({ ...about(v), commits: v.commits.map(commit), diffs: v.state === 'without_files' ? [] : v.diffs }) : json({ message: '404 Not found' }, 404)
+    }
     return missing()
   }
   if (method === 'PUT' && !rest.length) {
@@ -241,10 +322,12 @@ function work(folder: string, state: State, method: string, path: string, body: 
     if (rest[0] === 'unapprove') {
       if (!mine) return json({ message: '404 Not Found' }, 404)
       state.approvals.by = by.filter((u) => u.id !== state.me.id)
+      news(state, 'unapproved this merge request')
     } else {
       if (body?.sha && body.sha !== state.mr.diff_refs.head_sha) return json({ message: `SHA does not match HEAD of source branch: ${state.mr.diff_refs.head_sha}` }, 409)
       if (mine || (state.approvals.rules && !state.approvals.can)) return json({ message: '401 Unauthorized' }, 401)
       by.push(state.me)
+      news(state, 'approved this merge request')
     }
     write(folder, state)
     return json(approvals(state), 201)
@@ -304,6 +387,7 @@ function draftNotes(folder: string, state: State, method: string, rest: string[]
     if (!Array.isArray(body.ids)) return json({ message: 'a test must never publish everything' }, 500)
     for (const d of [...state.drafts]) if (body.ids.includes(d.id)) publish(d)
     if (body.reviewer_state === 'requested_changes') state.approvals.by = state.approvals.by.filter((u) => u.id !== state.me.id)
+    if (body.reviewer_state) news(state, body.reviewer_state === 'reviewed' ? 'left review comments' : 'requested changes')
     if (body.reviewer_state) state.reviewers = [...state.reviewers.filter((x) => x.user.id !== state.me.id), { user: state.me, state: body.reviewer_state }]
     return done({ status: 204, body: '' })
   }

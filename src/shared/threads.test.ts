@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { readDocument } from './blocks'
-import { bodyOf, findArrived, keepPlaces, placeOnLines, placeThreads, rowsAt, threadsByFile, toThread } from './threads'
+import { bodyOf, findArrived, keepPlaces, linesNow, placeOnLines, placeThreads, rowsAt, threadsByFile, toThread } from './threads'
 import { compareBlocks } from './compare'
 import { changesFromTexts } from './lines'
 import type { ChangedFile, Draft, Thread } from './types'
@@ -122,6 +122,23 @@ test('known threads stay at their lines while an old version is open', () => {
   const [a, b] = [toThread(discussion(at({ new_line: 3 })))!, toThread(discussion(at({ new_line: 9, head_sha: 'newer' })))!]
   const moved = { ...a, resolved: true, place: { ...a.place!, start: 6, end: 6, head: 'newer' } }
   expect(keepPlaces([a], [moved, b])).toEqual([{ ...a, resolved: true }, b])
+})
+
+test('GitLab says that the lines of a thread changed', () => {
+  const d = discussion(at({ new_line: 3 }))
+  const news = (id: number, body: string, system = true) => ({ ...d.notes[0], id, body, system, position: undefined, resolvable: false })
+  expect(toThread(d)).not.toHaveProperty('changed')
+  const changed = toThread({ ...d, notes: [...d.notes, news(900, 'changed this line in [version 2 of the diff](/diffs?diff_id=5)'), news(901, 'changed this line in version 3 of the diff', false)] })!
+  expect(changed.changed).toBe(900)
+  // While an older version is on the screen, its lines did not change.
+  expect(keepPlaces([toThread(d)!], [changed])[0].changed).toBeUndefined()
+})
+
+test('old lines have no place beside the text that the user reviewed', () => {
+  const at = { side: 'old' as const, start: 1, end: 1, head: 'h' }
+  expect(linesNow('h', { old: 'a', new: 'b', since: {} }, at)).toEqual({ start: 1, end: 1 })
+  expect(linesNow('h', { old: 'a', new: 'b', since: {}, reviewed: true }, at)).toBe('old-text')
+  expect(linesNow('h', { old: 'a', new: 'b', since: {}, reviewed: true }, { ...at, side: 'new' })).toEqual({ start: 1, end: 1 })
 })
 
 test('the body of each kind of comment', () => {

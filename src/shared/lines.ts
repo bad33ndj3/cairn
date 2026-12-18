@@ -139,6 +139,12 @@ export function linePairs(changes: Change[]) {
   }
 }
 
+/** The new line nearest to an old one. Lines that took its place count one by one. */
+export function nearNew(changes: Change[], line: number): number {
+  const c = changes.find((c) => c.old <= line && line < c.old + c.oldCount)
+  return c ? c.new + Math.min(line - c.old, Math.max(c.newCount - 1, 0)) : linePairs(changes).atOld(line).newPos
+}
+
 /** Where these lines of one version stand in the other. Undefined when one of them changed. */
 export function moveLines(changes: Change[], start: number, end: number): { start: number; end: number } | undefined {
   const pairs = linePairs(changes)

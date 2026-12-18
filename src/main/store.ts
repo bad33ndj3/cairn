@@ -2,12 +2,15 @@ import { chmodSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { StoredDraft } from '../shared/pending'
-import type { Mark, Marks, Progress, Recent, Snapshot } from '../shared/types'
+import type { Mark, Marks, Progress, Recent, Refs, Snapshot } from '../shared/types'
 
 /** The commit of the target branch that a spec is compared with. */
 export const targetOf = (s: Snapshot) => s.target ?? s.refs.start
 
 const keep = 20
+
+/** The version that the user reviewed last. `after` is the last note that GitLab had then: a decision after it is a newer review. */
+export type StoredReview = { refs: Refs; after: number }
 
 /** Everything that stays on this computer. Only this file knows the database. */
 export function openStore(folder: string) {
@@ -28,7 +31,7 @@ export function openStore(folder: string) {
   const sql = {
     getContent: db.prepare('SELECT value FROM content WHERE mr = ? AND name = ?'),
     putContent: db.prepare('INSERT OR REPLACE INTO content VALUES (?, ?, ?)'),
-    oldFiles: db.prepare("DELETE FROM content WHERE mr = ? AND name LIKE 'file:%' AND name NOT LIKE ? AND name NOT LIKE ? AND name NOT LIKE ?"),
+    oldFiles: db.prepare("DELETE FROM content WHERE mr = ? AND name LIKE 'file:%' AND name NOT LIKE ? AND name NOT LIKE ? AND name NOT LIKE ? AND name NOT LIKE ? AND name NOT LIKE ?"),
     getDraft: db.prepare('SELECT value FROM draft WHERE mr = ? AND id = ?'),
     drafts: db.prepare('SELECT value FROM draft WHERE mr = ? ORDER BY rowid'),
     putDraft: db.prepare('INSERT INTO draft VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value'),
@@ -47,9 +50,13 @@ export function openStore(folder: string) {
     putSnapshot: (mr: string, s: Snapshot) => void sql.putContent.run(mr, 'snapshot', JSON.stringify(s)),
     file: (mr: string, commit: string, path: string) => read<string>(sql.getContent.get(mr, `file:${commit}:${path}`)),
     putFile: (mr: string, commit: string, path: string, text: string) => void sql.putContent.run(mr, `file:${commit}:${path}`, JSON.stringify(text)),
-    /** Removes files of versions that are gone, and the content of all but the last merge requests. */
+    review: (mr: string) => read<StoredReview>(sql.getContent.get(mr, 'review')),
+    putReview: (mr: string, review: StoredReview) => void sql.putContent.run(mr, 'review', JSON.stringify(review)),
+    /** Removes files of versions that nobody compares with, and the content of all but the last merge requests. */
     tidy(mr: string, s: Snapshot) {
-      sql.oldFiles.run(mr, `file:${s.refs.head}:%`, `file:${s.refs.base}:%`, `file:${targetOf(s)}:%`)
+      const then = this.review(mr)?.refs ?? s.refs
+      const [a, b, c, d, e] = [s.refs.head, s.refs.base, targetOf(s), then.head, then.base].map((commit) => `file:${commit}:%`)
+      sql.oldFiles.run(mr, a, b, c, d, e)
       sql.trim.run(keep)
     },
     drafts: (mr: string) => (sql.drafts.all(mr) as unknown[]).map((row) => read<StoredDraft>(row)!),

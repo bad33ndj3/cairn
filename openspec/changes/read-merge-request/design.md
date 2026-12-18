@@ -103,6 +103,38 @@ One function sends a request: host, method, path and body go in, and status, hea
 - To know whether a path in a text exists, cairn lists its folder once per commit. It starts at the top folder, so a folder that does not exist is never asked for.
 - Pictures of people load only from the GitLab host of the merge request. For another host, such as Gravatar, cairn shows the first letter. Otherwise that host sees what you read and when.
 
+#### Looking for news
+
+GitLab can only tell a server that something changed, and cairn has none. So cairn looks by itself, with two small requests:
+
+```text
+every 30 s, window can be seen
+  GET merge_requests/:iid                                    state, commit, pipeline, number of comments
+  GET …/notes?order_by=updated_at&sort=desc&per_page=1       the last change in a comment
+        │
+        ├─ the same as before ──▶ only the time on the screen changes
+        └─ different ───────────▶ fetch the whole merge request, still only reading
+```
+
+`updated_at` of the merge request is not enough. We measured this on gitlab.com on 17 December 2026:
+
+| What happened | `updated_at` of the merge request | The newest comment |
+| --- | --- | --- |
+| New thread | changes | changes |
+| Answer or changed comment | sometimes | changes |
+| Resolved or opened again | no | changes |
+| Approved | changes | changes, a few seconds later |
+| Approval taken back, changes requested | no | changes |
+| Pipeline | no, but the state is in the answer | no |
+| An old comment deleted | no, but the number is in the answer | no |
+
+- **Cost.** Without news, an hour costs 240 requests: 120 looks of about 5 kB. A new comment costs about 7 more. GitLab.com allows 2000 in a minute.
+- **Nothing is written.** Before, a refresh on focus also gave GitLab the pending comments it did not have. Now only an action of the user does that. Otherwise text could leave this computer while nobody is looking.
+- **The user goes first.** A look does not wait in the line of things to send, and nothing waits for a look. When the user sent something in the meantime, cairn throws the answer of the look away. It could be older than what is on the screen.
+- **Nothing moves.** Parts that did not change stay the same objects, so React does not draw them again. The keeper of section 5 holds the text or the field at its height.
+- **Trouble.** The wait doubles after each failure, up to five minutes. `Retry-After` of GitLab comes first. The header says it in a few words. Only a problem with the login gets a message above the page, because the user has to do something.
+- **A new commit.** New comments, answers and approvals still come in. Files, description and pipeline stay those of the version on the screen.
+
 ### 5. One model of a place
 
 Comments, attention lines and "continue where you stopped" all use the same type.
@@ -194,6 +226,8 @@ A small script turns `design/tokens.json` into CSS variables, colors for Shiki a
 - [cairn holds tokens that can write to every project of the user] → Only one file has them. They are encrypted on disk, and tests look for them in the screens, the log and all stored files.
 - [Another program on the computer listens on port 47823 first] → It gets a code that is useless without the PKCE verifier. cairn says that the port is in use.
 - [A crash just after a refresh loses the new tokens] → The user signs in again. Text that was not sent is stored apart from the login.
+- [A resolved or deleted comment is missed] → The look sees the newest change and the number of comments. When one comment is deleted and another is made between two looks, the new one is the newest change. So this is seen too.
+- [After a restart without internet, the time is older than the last look] → Only a fetch of the whole merge request is stored. The content is the same, so the time is careful and not wrong.
 - [Starting `glab` for each request is slow] → Measure it in group 3 with 87 files. Fetch whole files only when they are opened.
 - [Text moves after it was restored] → Correct the position until the user scrolls, and test with a diagram that loads late.
 - [Electron needs frequent security updates] → Follow a [supported version](https://www.electronjs.org/docs/latest/tutorial/electron-timelines). Plan automatic updates before others use cairn.

@@ -38,7 +38,7 @@ export const seen = (value: unknown): Seen[] =>
 function place(value: unknown): ReadingPlace {
   const p = object(value)
   if (typeof p.top !== 'number' || !Number.isFinite(p.top)) return bad()
-  return { path: text(p.path), side: side(p.side), startLine: whole(p.startLine), endLine: whole(p.endLine), textOffset: whole(p.textOffset), quote: text(p.quote, 200), top: p.top }
+  return { path: text(p.path), side: side(p.side), startLine: whole(p.startLine), endLine: whole(p.endLine), textOffset: whole(p.textOffset), quote: text(p.quote, 200), top: p.top, ...(p.near !== undefined && { near: whole(p.near) }) }
 }
 
 export function progress(value: unknown): Progress {

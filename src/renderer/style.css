@@ -257,6 +257,8 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 .code-page > .doc { flex: 1; border: 0; border-radius: 0; }
 .choice { display: flex; gap: var(--space-2); }
 .diff { flex: 1; min-height: 0; }
+/* Pages of files keep their place in another way. */
+.page.steady { overflow-anchor: auto; }
 .reader { height: 100%; overflow: auto; overflow-anchor: none; }
 .reader:focus { outline: none; }
 .code-top .kind { padding: var(--space-12) var(--space-16); }
@@ -267,6 +269,14 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 .line-notes { max-width: 860px; padding: var(--space-12) var(--space-16); }
 .line-notes > .card, .line-notes > [data-reason], .outdated > * { width: 100%; }
 .outdated { max-width: 860px; }
+.since { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); padding: var(--space-8) var(--space-24); border-bottom: 1px solid var(--border); background: var(--bg-bar); font-size: var(--text-small); }
+.since > p:first-child { min-width: 0; }
+.your-threads { display: flex; align-items: center; gap: var(--space-12); margin-left: auto; }
+.gone-files li { padding: var(--space-4) var(--space-12); color: var(--text-muted); text-decoration: line-through; }
+.happened { display: grid; gap: var(--space-4); margin: var(--space-8) 0 var(--space-12); }
+.happened pre { overflow-x: auto; padding: var(--space-8) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg); }
+.happened pre.old { border-left: 3px solid var(--diff-removed); }
+.happened pre.new { border-left: 3px solid var(--diff-added); }
 .outdated pre { overflow-x: auto; padding: var(--space-8) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg); }
 .code-page .composer { scroll-margin: var(--space-48) 0 var(--space-32); }
 .gap { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-24); padding: var(--space-6) var(--space-16); font-size: var(--text-small); background: var(--bg-bar); }

@@ -21,6 +21,10 @@ Click "Sign in with GitLab" and allow cairn in your browser. cairn stores this l
 
 Cmd+F, or Ctrl+F on Linux, finds text on the page you see, also in folded text and in lines that are not shown.
 
+After new commits, cairn says how many there are since your last review. "Since your review" shows only those changes, also after a rebase. A thread shows its lines as they were and as they are now, and "Next thread" goes to the next thread of yours with an answer or changed lines.
+
+An open merge request stays up to date. While you can see the window, cairn looks every 30 seconds for comments, answers, approvals and the pipeline. It only reads then, and what you read or type stays at its place. A new commit does not change the open file. cairn says that there is a newer version, and you choose when to see it.
+
 For a GitLab other than gitlab.com, cairn uses the login of [`glab`](https://docs.gitlab.com/cli/). To use `glab` for gitlab.com too, start with `CAIRN_CLIENT_ID= npm start`.
 
 Run `./check --quick` while editing. Run `./check` for the full check, including hidden windows with an invented GitLab. See [verify-cairn](.agents/skills/verify-cairn/SKILL.md) for individual tests and screenshots.

@@ -6,6 +6,7 @@ import { CodeView, WorkerPoolContextProvider, useWorkerPool, type CodeViewHandle
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
 import { patchOf, pickLines, type CodeRow, type Hunk } from '../shared/code'
 import type { ReadingPlace, Side } from '../shared/types'
+import { keepOrder } from '../shared/watch'
 import { PlaceKeeper } from './keeper'
 import { boxAt, offsetIn, quoteAt } from './text'
 
@@ -27,6 +28,8 @@ export type DiffHandle = {
   reveal(spot: Spot): void
   /** The lines that are drawn now. */
   drawn(): { spot: Spot; element: HTMLElement }[]
+  /** Goes to a line. */
+  go(spot: Spot): void
 }
 
 type Props = {
@@ -189,12 +192,14 @@ function Diff(props: Props) {
   }, [hunks, before, after, path])
   const noted = [...notes.keys()].join()
   const drawing = useRef(0)
+  const order = useRef<string[]>([])
   const items = useMemo(() => [{
     id: path,
     type: 'diff' as const,
     fileDiff: diff.diff,
     version: (drawing.current += 1),
-    annotations: [...notes.keys()].map((key) => {
+    // The library knows a note by its number in this list. With another number, a field loses the focus.
+    annotations: (order.current = keepOrder(order.current, [...notes.keys()])).map((key) => {
       const [side, line] = key.split(':') as [Side, string]
       return { side: librarySide[side], lineNumber: Number(line), metadata: undefined }
     }),
@@ -355,6 +360,7 @@ function Diff(props: Props) {
     const line = t.spot && elementOf(t.spot)
     const place = line && makePlace(line, 0)
     if (place) keeper.current?.hold(place)
+    if (found.matches('.thread')) keeper.current?.keep(found)
   }
 
   const changes = useMemo(() => rows.flatMap((r, i) => (r.kind !== 'same' && (i === 0 || rows[i - 1].kind === 'same') ? [i] : [])), [rows])
@@ -376,6 +382,7 @@ function Diff(props: Props) {
       dress()
       element.focus({ preventScroll: true })
     },
+    go: (spot) => (keeper.current?.userMoves(), goTo(spot, 'center')),
     show: (selector, spot) => {
       target.current = { selector, spot, tries: 0 }
       showTarget()
