@@ -22,7 +22,7 @@ The owner decided on 18 December that `glab` leaves cairn completely. Two reason
 Not in this change:
 
 - Other GitLab servers. They come later, also through OAuth. Each server needs its own OAuth application, so that is a separate change.
-- The `reading-order` skill (`skills/reading-order/`). It runs inside the coding agent of the merge request author, not inside cairn. See the open question below.
+- The `reading-order` skill (`skills/reading-order/`). It runs inside the coding agent of the merge request author, not inside cairn. See decision 1 below.
 - Any change to the OAuth login itself: the PKCE flow, the token vault and the redirect rule stay as they are. PKCE is the extra check that lets a desktop app use OAuth without a secret.
 - GitHub.
 
@@ -59,7 +59,9 @@ These capabilities exist only in active changes, because `openspec/specs/` is st
 - In the running app, a link on `gitlab.example.com` shows the gitlab.com-only message, and the fake GitLab sees no request for it.
 - `openspec validate --all --strict` passes.
 
-## Open questions
+## Decisions
 
-1. **Does the `reading-order` skill keep `glab`?** The skill script runs inside the coding agent of the merge request author. It uses the login of `glab` there, and never reads a token. Advice: keep it for now. The owner said "not in cairn", and the skill is not part of the app. Do move `readAnswer` out of `src/main/` so the app holds no `glab` code. Look at the skill again when other servers come, because it has the same redirect risk.
-2. **What happens to recent entries on another server?** Advice: keep them, with their stored pending comments, and show the gitlab.com-only message when opened. Deleting them would lose text that the user did not send. Hiding them would make the user think the text is gone.
+The owner approved both on 18 December.
+
+1. **The `reading-order` skill keeps `glab` for now.** The skill script runs inside the coding agent of the merge request author. It uses the login of `glab` there, and never reads a token. The owner said "not in cairn", and the skill is not part of the app. Do move `readAnswer` out of `src/main/` so the app holds no `glab` code. Look at the skill again when other servers come, because it has the same redirect risk.
+2. **Recent entries on another server stay.** cairn keeps them, with their stored pending comments, and shows the gitlab.com-only message when one is opened. Deleting them would lose text that the user did not send. Hiding them would make the user think the text is gone.

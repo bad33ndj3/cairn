@@ -21,7 +21,7 @@ See proposal.md for why. The current state, in short:
 
 - Support for other GitLab servers. That needs an OAuth application per server, and a way to register or pick one.
 - Changes to the OAuth flow, the token vault or the redirect rule.
-- Removing `glab` from the `reading-order` skill (open question 1 in proposal.md).
+- Removing `glab` from the `reading-order` skill (decision 1 in proposal.md).
 
 ## Decisions
 
