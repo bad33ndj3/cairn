@@ -1,74 +1,67 @@
 # Tasks
 
-Names between quotes are requirements or scenarios in `specs/app-updates/spec.md`. A task is ticked only when its Verify line passes. Group 1 is a throwaway test: its code is not merged.
+Names between quotes are requirements or scenarios in `specs/app-updates/spec.md`. A task is ticked only when its Verify line passes. Group 1 is a throwaway proof: its code is not merged. Tasks marked **Owner** need the owner's Mac, login keychain or GitHub account. An agent leaves them open.
 
-## 1. Prove that a self-signed certificate is enough
+Safety for every agent task: never touch `/Applications/cairn.app`, the owner's login keychain or a real GitHub release. Tests use a fake feed on `http://127.0.0.1` and temporary keychains only.
 
-Owner's decision on 18-12: build groups 2 to 4 first. This proof runs later, with the owner, before the first real release (task 3.3). If 1.2 or 1.5 fails then, only the certificate changes (a Developer ID).
+## 1. Prove the two risky steps
 
-Work on a second macOS user account, or on a Mac that is not the owner's, so the owner's keychain stays untouched. Use a throwaway public repository for the releases.
+The riskiest part comes first. If 1.1 or 1.2 shows a question from macOS, stop and ask the owner before group 2.
 
-- [ ] 1.1 Make a self-signed code signing certificate with a validity of 20 years in a temporary keychain. Sign two builds, `0.0.1` and `0.0.2`, with it.
-  - Verify: `codesign -d -r- out/cairn.app` shows the same designated requirement for both, with `app.cairn` and the certificate, and no `cdhash`.
-- [ ] 1.2 Give `0.0.1` a feed in the throwaway repository and publish it there. Install it the way a user will: download the zip in the browser, unzip it, drag the app to `/Applications` in Finder, open it, and allow it in System Settings, Privacy & Security. Then publish `0.0.2` as described in design decision 4, and wait.
-  - Verify: `update-downloaded` fires. After a restart, `0.0.2` runs from `/Applications`. The `latest/download` address of GitHub was followed to the asset. `xattr` shows no quarantine mark on `0.0.2`.
-- [ ] 1.3 As a control, open a downloaded `0.0.1` straight from the Downloads folder, without moving it, and wait for `0.0.2`.
-  - Verify: write down what happens. macOS may run such an app from a hidden read-only copy, which the updater may not be able to replace. The README of task 3.4 follows from this.
-- [ ] 1.4 Publish `0.0.3` signed ad hoc, then `0.0.3` with a wrong `sha256` in the feed.
-  - Verify: both give `error`, nothing is installed, and `0.0.2` keeps running. This covers "Another signer" and "Checksum does not match".
-- [ ] 1.5 In `0.0.1`, encrypt a test text with `safeStorage` and choose "Always Allow" once. Update to `0.0.2` and decrypt it.
-  - Verify: `0.0.2` reads the text, and macOS asks nothing. As a control, two ad hoc builds do ask.
-- [ ] 1.6 Then read the same text with plain Electron (`npm start`) on the same data folder, and open the signed build again.
-  - Verify: write down whether macOS asks again, in either app. If it does, add one sentence about `npm start` to the README advice of task 3.4.
-- [ ] 1.7 Make a second test certificate that is valid for one day. Sign `0.1.0` and `0.1.1` with it, install `0.1.0`, and publish `0.1.1` two days later.
-  - Verify: write down whether `0.1.0` still starts, still reads the test text, and still accepts `0.1.1`.
-- [ ] 1.8 Write the results of 1.1 to 1.7 in `design.md`, decision 3, and remove "Not verified yet" where it is proved.
-  - Verify: if 1.2 or 1.5 failed, stop here and ask the owner about a Developer ID before group 2.
-- [ ] 1.9 Check in the running app: take a screenshot of `0.0.2` after the update.
-  - Verify: "About cairn" shows `0.0.2`, and no keychain question appeared.
+- [ ] 1.1 Build a throwaway ad hoc app `cairn-update-proof.app` with versions 1, 2 and 3. Put version 1 in `/Applications` and open it with `open`. The app itself downloads the zip of the next version from `127.0.0.1`, unpacks it with `ditto -x -k`, and starts a detached script that waits for its PID, swaps the bundle and opens the new one. Do two swaps: 1 → 2 → 3. Remove the test app afterwards.
+  - Verify: version 3 runs from `/Applications`, each `mv` in the script log ended with 0, `xattr` shows no `com.apple.quarantine` on the downloads, and the TCC log has no App Management entry. Write down exactly whether any dialog appeared. A hang over 30 seconds counts as a dialog.
+- [ ] 1.2 Create a temporary keychain and delete it afterwards. Add an item with `security -i`, the command on standard input. Then let two ad hoc builds that differ read it with `security find-generic-password -w`, each starting `security` itself.
+  - Verify: both builds read the key, no call waits for a dialog, `ps` never shows the key, and `security list-keychains` is the same before and after.
+- [ ] 1.3 Write the results of 1.1 and 1.2 in `design.md`, decisions 3 and 5, and remove "Not verified yet" where it is proved.
+  - Verify: `openspec validate --all --strict` passes. If a dialog appeared, stop and ask the owner.
 
-## 2. Signed release builds
+## 2. The login key in the keychain
 
-- [ ] 2.1 Let `scripts/mac-app.mjs` sign with the identity in `CAIRN_SIGN_IDENTITY`. Without it, sign ad hoc as today.
-  - Verify: `npm run test:mac` passes, and `codesign -d -r-` shows `cdhash` without the variable and the certificate with it.
-- [ ] 2.2 Let it write `updateFeed` into the `package.json` inside the app, only when `CAIRN_UPDATE_FEED` is set.
-  - Verify: a build without the variable has no `updateFeed`. This is the build side of "Local builds never look".
-- [ ] 2.3 Add `scripts/release-feed.mjs`: zip the app with `ditto -c -k --keepParent` and write the feed with version, url, `sha256`, `size` and `pub_date`.
-  - Verify: a test beside it checks the JSON against design decision 4, and unpacking the zip with `ditto -x -k` keeps `codesign --verify --deep --strict` passing.
-- [ ] 2.4 Check in the running app: open a signed build made with the test certificate of group 1, and open a merge request with the fake GitLab.
-  - Verify: the page of the merge request shows, and `codesign -d -r-` on that build names the test certificate.
+- [ ] 2.1 Add `src/main/keychain.ts`: store and read one key with `/usr/bin/security`, with the key on standard input, and an optional keychain path for tests.
+  - Verify: tests beside it on macOS, on a temporary keychain only, cover write, read back, update and a missing item. `npm run test:rules` passes.
+- [ ] 2.2 Let `src/main/vault.ts` encrypt the login file with that key on macOS, and move an old `safeStorage` login once. Other systems keep `safeStorage`.
+  - Verify: tests beside it cover "Keychain through security", "Migration from safeStorage", "Old login cannot be read" and "Keychain not available".
+- [ ] 2.3 Give the window tests a temporary keychain per data folder through `CAIRN_KEYCHAIN`, which main accepts only together with `CAIRN_USER_DATA`. A test run without it on macOS stops.
+  - Verify: `tests/login.spec.ts` passes with a test for "Migration from safeStorage" and one for "Keychain not available", and no test touches the login keychain.
+- [ ] 2.4 Check in the running app: sign in, restart, and see the review list.
+  - Verify: the window test shows "Signed in to gitlab.com" after the restart, with a screenshot, and the data folder holds no token.
 
-## 3. The release workflow
+## 3. The updater
 
-- [ ] 3.1 Add `.github/workflows/release.yml` as in design decision 7, with `contents: write` only there.
-  - Verify: in the throwaway repository, a tag that differs from `package.json` fails with a clear message and publishes nothing ("Tag and version differ"), and a run without secrets names the missing secret ("Certificate is missing").
-- [ ] 3.2 The owner makes the real certificate and adds the two secrets to the repository. This is a step for the owner. No agent sees the key.
-  - Verify: `gh secret list -R bad33ndj3/cairn` shows both names.
-- [ ] 3.3 Bump `package.json` to `0.2.0` in a pull request, merge it, and push the tag `v0.2.0`.
-  - Verify: the release has the zip and the feed ("Tag of a new version"), and `curl -sIL https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-darwin-arm64.json` ends in `200`.
-- [ ] 3.4 Write the first install in the README: download, move the app to `/Applications` before the first open, open it, and allow it once in System Settings, Privacy & Security. Say that an own build in `/Applications` gets no updates. Use the results of 1.3 and 1.6.
-  - Verify: `./check --quick` passes, and the steps match what macOS showed in 3.5.
-- [ ] 3.5 Check in the running app: the owner installs `0.2.0` from the release page, allows it once, and signs in ("First download", "First release after an own build").
-  - Verify: "About cairn" shows `0.2.0`, the recent list still holds the owner's reviews, and the owner is signed in.
-
-## 4. Updates in the app
-
-- [ ] 4.1 Add the rule for the state and the timing in `src/shared/updates.ts`: idle, checking, downloading, ready, failed, and when to check next.
-  - Verify: tests beside it cover one minute after start, every six hours, a manual check, and offline. `npm run test:rules` passes.
-- [ ] 4.2 Add `src/main/updates.ts`. It starts `autoUpdater` with `serverType: 'json'` only when `updateFeed` is present, and stays silent on errors unless the user asked.
-  - Verify: a window test with `CAIRN_CHECK` records no request to `github.com` ("Build from a checkout"), and `npm run types` passes.
-- [ ] 4.3 Before "Restart now" calls `quitAndInstall()`, let main wait until the window has finished its open draft saves (design decision 5).
-  - Verify: a window test types a comment, triggers the restart path with a fake updater, and finds the text after the restart ("Restart now").
-- [ ] 4.4 Give preload three calls: the state, "Restart now", and "open the release page". Show the quiet line in the window, and add "Check for Updates…" to the app menu.
-  - Verify: `tests/app-updates.spec.ts` drives a fake state through "Version ready", "Up to date" and "Could not check", and checks that no dialog opens and the review does not move.
-- [ ] 4.5 Add the journeys to the [feature map](../../../.agents/skills/verify-cairn/features/README.md) and the update section to the README.
+- [ ] 3.1 Add the rules in `src/shared/updates.ts`: compare versions, read the feed, check that the zip belongs to the same releases, the text of the quiet line, and when to check.
+  - Verify: tests beside it cover one minute after start, every six hours, a manual check, offline, a lower version, a broken feed and a zip from elsewhere.
+- [ ] 3.2 Let `scripts/mac-app.mjs` write `updateFeed` into the `package.json` inside the app, only when `CAIRN_UPDATE_FEED` is set. Add `scripts/release-feed.mjs`: zip the app with `ditto -c -k --keepParent` and write the feed.
+  - Verify: a test beside the script checks the feed against design decision 4, and that the zip unpacks with `ditto -x -k` into an app that passes `codesign --verify --deep --strict`.
+- [ ] 3.3 Add `src/main/updates.ts`: check, download with `net.fetch` in its own session, check size and SHA-256, unpack, check the signature, identifier and version. Only with `updateFeed`, and only from `/Applications`. Tests may give a feed and a target only on `127.0.0.1` with `CAIRN_USER_DATA`.
+  - Verify: `npm run types` passes, and window tests cover "Newer version exists", "Already the newest", "Feed missing or broken", "Wrong checksum", "Damaged or other app", "Not in Applications" and "Build from a checkout".
+- [ ] 3.4 Swap the app when cairn quits, and open it again after "Restart now", with a detached script that puts the old app back on a failure.
+  - Verify: a window test types a comment, clicks "Restart now", sees the test app swapped and the open command given, starts cairn again and finds the comment ("Restart now", "Next start"). Another test makes the swap fail and finds the old app in place ("Swap fails").
+- [ ] 3.5 Give preload the calls for the state, its changes, "Restart now" and the release page. Show the quiet line in the window, and add "Check for Updates…" to the app menu.
+  - Verify: `tests/app-updates.spec.ts` goes through "Version ready", "Up to date" and "Could not check", checks that no dialog opens, the focus stays and the review does not move, and that the requests hold no token or cookie ("What leaves the computer").
+- [ ] 3.6 Add the journeys to the [feature map](../../../.agents/skills/verify-cairn/features/README.md) and the update section to the README.
   - Verify: `./check --quick` passes, including the links check.
-- [ ] 4.6 Check in the running app: publish `0.2.1`. Leave `0.2.0` open, quit when the quiet line appears, and open cairn again ("Release to release", "Next start").
-  - Verify: "About cairn" shows `0.2.1`, the owner is still signed in, pending comments are still there, and macOS asked nothing.
-- [ ] 4.7 Check in the running app: turn off Wi-Fi and choose "Check for Updates…" ("No connection", "Could not check").
+- [ ] 3.7 Check in the running app: the quiet line with "Restart now" over an open review.
+  - Verify: a screenshot in the evidence folder shows the line in a corner, and the review text beside it is not covered.
+
+## 4. The release workflow
+
+- [ ] 4.1 Add `.github/workflows/release.yml` as in design decision 9, with `contents: write` only there and no secret. The tag check is a script that can run locally.
+  - Verify: the script refuses `v0.2.1` when `package.json` says `0.1.0` with a clear message, and accepts the matching tag ("Tag and version differ"). The workflow names no secret ("No certificate").
+- [ ] 4.2 Write the first install in the README: download, move the app to `/Applications` before the first open, open it, and allow it once in System Settings, Privacy & Security. Say that only the app in `/Applications` gets updates.
+  - Verify: `./check --quick` passes.
+- [ ] 4.3 **Owner.** Bump `package.json` to `0.2.0` in a pull request, merge it, and push the tag `v0.2.0`.
+  - Verify: the release has the zip and the feed ("Tag of a new version"), and `curl -sIL https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-darwin-arm64.json` ends in `200`.
+- [ ] 4.4 **Owner.** Install `0.2.0` from the release page in the browser, move it to `/Applications`, allow it once, and open it ("First download"). The old login moves by itself.
+  - Verify: "About cairn" shows `0.2.0`, the recent list still holds the owner's reviews, and the owner is signed in. Write down every question macOS asked. The README steps match what macOS showed.
+
+## 5. A real update
+
+- [ ] 5.1 **Owner.** Publish `0.2.1`. Leave `0.2.0` open until the quiet line appears, then quit and open cairn ("Next start", "No question from macOS", "No prompt after update").
+  - Verify: "About cairn" shows `0.2.1`, the owner is still signed in, pending comments are still there, and macOS asked nothing: no keychain question and no App Management question.
+- [ ] 5.2 **Owner.** With `0.2.1` open, turn off Wi-Fi and choose "Check for Updates…" ("No connection", "Could not check").
   - Verify: the quiet line says that cairn could not look for updates, its link opens the release page in the browser, and no dialog appears.
 
 ## Workflow follow-up
 
-- Archive the change after the owner has seen 4.6 on his own Mac.
-- If the owner later moves to a Developer ID, open a new change for notarization and the one manual install it costs.
+- Archive the change after the owner has seen 5.1 on his own Mac.
+- Later work: an Ed25519 signature on the feed, signed on the owner's Mac, when other people install cairn.

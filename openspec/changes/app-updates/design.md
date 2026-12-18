@@ -5,87 +5,84 @@
 See `proposal.md` for why. Today:
 
 - `scripts/mac-app.mjs` copies Electron 45.8.1 into `out/cairn.app`, flips the fuses and signs it ad hoc with `codesign --sign -`. The app identifier is `app.cairn`. The version comes from `package.json`, which says `0.1.0`. There are no tags and no GitHub Releases yet.
-- The login is a file in the data folder. `src/main/vault.ts` encrypts it with Electron's `safeStorage`, whose key is in the keychain of macOS. An unreadable login is treated as no login: the user signs in again, and reviews and pending comments stay. The `mac-app` change tested that with a fake keychain only.
+- The app in `/Applications` today shows `designated => cdhash H"…"` and `TeamIdentifier=not set` for `codesign -d -r-`.
+- The login is a file in the data folder. `src/main/vault.ts` encrypts it with Electron's `safeStorage`, whose key is in the keychain of macOS. An unreadable login is treated as no login: the user signs in again, and reviews and pending comments stay.
 - The repository is public on GitHub. `.github/workflows/check.yml` runs on pull requests with read rights only, and has a job on `macos-latest`.
-- No Apple Developer account is in use.
+- No Apple Developer account and no certificate is in use, and the owner wants none.
 
 Words used below:
 
 - **Signature**: data that `codesign` adds to the app. It proves the files were not changed since signing, and it can name who signed.
 - **Designated requirement**: the rule inside a signature that says "if you see me again, here's how you tell it's really me". macOS uses it to know that a new build is the same app.
 - **Quarantine**: a mark that the browser puts on a downloaded file. Gatekeeper, the guard of macOS for downloaded apps, checks only files with this mark.
-- **Notarization**: Apple scans an app signed with a Developer ID and gives it a ticket. Gatekeeper then opens it without a block.
+- **App Management**: a privacy setting of macOS. It decides which apps may change other apps in `/Applications`.
 - **Feed**: a small JSON file that says which version is the newest and where its zip is.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- One cause, one fix: a stable signature solves both the keychain question and the updater.
+- Updates without a terminal, without a certificate and without a question from macOS after the first install.
 - No new npm dependency and no server of our own.
-- Every step that can fail is checked before the code around it is written.
+- The riskiest step is proved before the code around it is written.
 
 **Non-Goals:**
 
-- Signing or testing on the owner's real keychain during planning.
+- Using the owner's real login keychain or real `/Applications/cairn.app` in tests or proofs.
 - A release process for other systems.
 
 ## Decisions
 
-### 1. The root cause: ad hoc signatures change with every build
+### 1. Electron's updater cannot take an ad hoc build
 
-An ad hoc signature has a designated requirement, but [it is tied to that one build](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements): "Ad hoc signed code … has a DR but it's tied to that specific version of the code." Two things in cairn depend on the designated requirement:
+An ad hoc signature has a designated requirement, but [it is tied to that one build](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements): "Ad hoc signed code … has a DR but it's tied to that specific version of the code."
 
-1. **The keychain.** Electron says about `safeStorage` that ["without a valid, consistent signature, macOS may not recognize different builds of your app as the same application, which can cause the Keychain to re-prompt the user for permission on every update"](https://github.com/electron/electron/blob/v45.8.1/docs/api/safe-storage.md). The same warning is in [its guide to code signing](https://github.com/electron/electron/blob/v45.8.1/docs/tutorial/code-signing.md#macos-apis-that-require-code-signing).
-2. **The updater.** Electron's [`autoUpdater`](https://github.com/electron/electron/blob/v45.8.1/docs/api/auto-updater.md) says: "Your application must be signed for automatic updates on macOS. This is a requirement of `Squirrel.Mac`." No document says exactly what it checks. The source does. Electron 45.8.1 pins Squirrel.Mac at commit [`fffea30`](https://github.com/electron/electron/blob/v45.8.1/DEPS). At that commit, Squirrel [reads the designated requirement of the running app](https://github.com/Squirrel/Squirrel.Mac/blob/fffea30e4a339a7f7d69a3391314b72548d209bd/Squirrel/SQRLCodeSignature.m#L78-L80) and [accepts a downloaded app only when it meets that requirement](https://github.com/Squirrel/Squirrel.Mac/blob/fffea30e4a339a7f7d69a3391314b72548d209bd/Squirrel/SQRLCodeSignature.m#L127). With an ad hoc signature the requirement is the checksum of the running build, so every new build is refused.
+Electron's [`autoUpdater`](https://github.com/electron/electron/blob/v45.8.1/docs/api/auto-updater.md) says: "Your application must be signed for automatic updates on macOS. This is a requirement of `Squirrel.Mac`." [Its guide to code signing](https://github.com/electron/electron/blob/v45.8.1/docs/tutorial/code-signing.md) says the same. Electron 45.8.1 pins Squirrel.Mac at commit [`fffea30`](https://github.com/electron/electron/blob/v45.8.1/DEPS). At that commit, Squirrel [reads the designated requirement of the running app](https://github.com/Squirrel/Squirrel.Mac/blob/fffea30e4a339a7f7d69a3391314b72548d209bd/Squirrel/SQRLCodeSignature.m#L78-L80) and [accepts a downloaded app only when it meets that requirement](https://github.com/Squirrel/Squirrel.Mac/blob/fffea30e4a339a7f7d69a3391314b72548d209bd/Squirrel/SQRLCodeSignature.m#L127). With an ad hoc signature the requirement is the checksum of the running build, so every new build is refused.
 
-So the fix is the same for both: **sign every release with one stable certificate.** The designated requirement then names the certificate and the identifier `app.cairn`, not the checksum of one build.
+[electron-updater](https://github.com/electron-userland/electron-builder/blob/master/packages/electron-updater/src/MacUpdater.ts) calls the same `autoUpdater` on macOS, through "a proxy server for native Squirrel.Mac". So it has the same limit. [update-electron-app](https://www.electronjs.org/docs/latest/tutorial/updates) and update.electronjs.org sit on top of it too.
 
 ### 2. Options compared
 
-| Option | Terminal | Nagging | Signing needed | Login (keychain) | Cost |
-| --- | --- | --- | --- | --- | --- |
-| A. cairn says a new version exists and opens the release page | No | Yes, every version | None | Asks again every version, unless signed as in decision 1 | Free |
-| B. GitHub Releases and Electron's built-in updater | No | No | One stable certificate | Asks at most once | Free, or 99 USD a year for a Developer ID |
-| C. Homebrew cask in an own tap | Yes, `brew upgrade` | No | None in an own tap | Asks again every version, unless signed | Free |
+| Option | Terminal | Questions from macOS | Work |
+| --- | --- | --- | --- |
+| A. cairn says a new version exists and opens the release page | No | Allow in System Settings for every version, and the keychain for every version | Small |
+| B. Electron's updater or electron-updater | — | — | Cannot work with ad hoc (decision 1) |
+| C. Homebrew cask in an own tap | Yes, `brew upgrade` | None | Small |
+| D. Sparkle 2 through its command line tool | No | Once at the first install | 1–2 days, and a Sparkle key to keep |
+| E. Own updater: `net.fetch`, `ditto`, and a swap when cairn quits | No | Once at the first install | About a day, no new dependency |
 
-**A** is the least code, but each update is a browser download. The download gets the quarantine mark. An app that is not notarized is then blocked, and since macOS Sequoia [the user must allow it in System Settings, Privacy & Security](https://developer.apple.com/news/?id=saqachfa), for every new version. Then the user drags it to `/Applications` by hand. That fails "not annoying".
+**A** fails "no nagging". A browser download gets the quarantine mark. Since macOS Sequoia [the user must allow such an app in System Settings, Privacy & Security](https://developer.apple.com/news/?id=saqachfa), for every new version.
 
-**C** needs a terminal for every update, which fails the first rule. Homebrew also [deprecated `--no-quarantine`](https://brew.sh/2025/11/12/homebrew-5.0.0/) and will disable casks in the main tap that fail Gatekeeper.
+**C** needs a terminal for every update. Homebrew also [deprecated `--no-quarantine` and will disable casks that fail Gatekeeper](https://brew.sh/2025/11/12/homebrew-5.0.0/).
 
-**B is chosen.** The updater is part of Electron, so there is no new dependency. It downloads in the background, and [a downloaded update "will always be applied the next time the application starts"](https://github.com/electron/electron/blob/v45.8.1/docs/api/auto-updater.md), so cairn never has to ask for a restart. Squirrel [removes the quarantine mark](https://github.com/Squirrel/Squirrel.Mac/blob/fffea30e4a339a7f7d69a3391314b72548d209bd/Squirrel/SQRLInstaller.m#L655-L670) from the update it installs, so Gatekeeper only checks the first install. A stays as the fallback: when an update cannot be checked or installed, the user can ask, and cairn shows a link to the release page.
+**D** can work. [Sparkle accepts an update when its EdDSA signature is right, even when the app is ad hoc signed](https://github.com/sparkle-project/Sparkle/blob/2.x/Sparkle/SUUpdateValidator.m). It runs from Electron through [`sparkle-cli`](https://sparkle-project.org/documentation/sparkle-cli/). But it needs an appcast, an EdDSA key as a secret, and a native tool in the bundle. No Electron app was found that does this.
 
-### 3. A self-signed certificate first, Developer ID later
+**E is chosen.** It is the smallest step that works with ad hoc builds, and every part is a tool that macOS or Electron already has.
 
-A self-signed certificate is made by the owner in [Keychain Access](https://support.apple.com/guide/keychain-access/create-self-signed-certificates-kyca8916/mac), for free. It gives a stable designated requirement, which is what decision 1 needs. It does not give notarization: [notarization needs a Developer ID certificate](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution), and that needs the [Apple Developer Program, 99 USD per membership year](https://developer.apple.com/programs/enroll/).
+### 3. No certificate: what macOS checks, and when
 
-What each choice gives:
+Gatekeeper checks an app [only when it carries the quarantine mark](https://developer.apple.com/forums/thread/666452) ("Gatekeeper usually only kicks in the app is quarantined"). Whether an app's own files get that mark is set by [`LSFileQuarantineEnabled`](https://developer.apple.com/documentation/bundleresources/information-property-list/lsfilequarantineenabled). cairn's `Info.plist` does not have that key, and cairn has no sandbox. So a zip that cairn downloads itself has no quarantine mark.
+
+A spike on macOS 27.2.1 with plain Node showed this: a downloaded file and an app unpacked from it with `ditto -x -k` had only `com.apple.provenance`, no `com.apple.quarantine`. The ad hoc app then opened without a dialog. The window tests check the same for Electron's `net.fetch`.
 
 ```text
-                     first install          updates            keychain
-self-signed          blocked once, allow    silent             asks at most once
-                     in Privacy & Security
-Developer ID +       opens after the        silent             asks at most once
+                     first install             updates            keychain
+no certificate       blocked once, allow       silent             asks never, with
+(this plan)          in Privacy & Security                        the key in security
+Developer ID +       opens after the           silent             same
 notarized            normal first question
 ```
 
-For one owner, the one block at the first install is acceptable. For other people it is not, and then the Developer ID is worth paying for. See the decisions in `proposal.md`.
+What `codesign --verify --deep --strict` proves for an ad hoc app: the files match the signature inside the app. It does not prove who made them. Where the update comes from rests on the feed: HTTPS to `github.com`, the repository of the project, and the size and SHA-256 checksum in the feed (decision 6).
 
 **Not verified yet**, and therefore the first group of tasks:
 
-- That Squirrel accepts an update signed with a self-signed certificate. The code in decision 1 checks the designated requirement only, and does not ask for a trusted certificate. But no test of ours has run it.
-- That the keychain stops asking with a self-signed certificate. TN3127 says the keychain and privacy checks use the designated requirement. It does not say that a self-signed certificate is enough, and such a certificate has no Team ID.
-
-- That a first install from a browser download, moved to `/Applications` and allowed once, can update itself. macOS may run a downloaded app that was not moved from a hidden read-only copy, and the updater may not be able to replace that.
-- That `npm start` on the same data folder does not make macOS ask again for the release. Plain Electron has another signature, and it uses the same login file.
-
-If one of the first two fails, the answer is a Developer ID. The rest of the plan stays the same.
-
-Moving to another certificate later breaks the chain once. The new release has another designated requirement, so the old app refuses it. The user then downloads that one release by hand, the same as the first install.
+- That an ad hoc app may replace its own bundle in `/Applications` without a question about App Management. [WWDC22 session 10096](https://developer.apple.com/videos/play/wwdc2022/10096/) says macOS blocks a change to a notarized app "by something that isn't signed by the same development team". cairn is not notarized and has no team, and the swap renames the whole folder. So this rule probably does not apply. Nobody has tried it.
+- That the account of the owner may write to `/Applications`. That account is not in the `admin` group, yet the folder reports as writable. Only a real rename proves it.
 
 ### 4. The feed is a file in each release
 
-The updater reads a [static feed in JSON](https://github.com/Squirrel/Squirrel.Mac/blob/fffea30e4a339a7f7d69a3391314b72548d209bd/README.md#update-file-json-format) when it is called with `serverType: 'json'`. Squirrel [compares `currentRelease` with the running version as numbers](https://github.com/Squirrel/Squirrel.Mac/blob/fffea30e4a339a7f7d69a3391314b72548d209bd/Squirrel/SQRLUpdater.m#L340-L359), and never goes down. Each entry [may carry `sha256` and `size`, and a download that does not match is thrown away](https://github.com/electron/electron/blob/v45.8.1/docs/api/auto-updater.md).
+The feed keeps the format of [Squirrel's static JSON feed](https://github.com/Squirrel/Squirrel.Mac/blob/fffea30e4a339a7f7d69a3391314b72548d209bd/README.md#update-file-json-format), with `sha256` and `size` per entry. It is simple, and it leaves the door open to other tools.
 
 Every release gets two files:
 
@@ -100,40 +97,99 @@ cairn-darwin-arm64.json      {"currentRelease": "0.2.1",
 
 The app asks for `https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-darwin-arm64.json`. GitHub [sends that address to the asset of the latest release](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases). The `url` inside points to the zip of that exact tag, so the feed and the zip always belong together.
 
-Rejected:
+cairn checks the feed itself:
 
-- [update.electronjs.org](https://github.com/electron/update.electronjs.org), a free service of Electron that reads GitHub Releases. It would work, but it adds a service between cairn and GitHub that sees every check. Its rules also ask for code-signed builds, which is unclear for a self-signed certificate.
-- [`update-electron-app`](https://www.electronjs.org/docs/latest/tutorial/updates). It "prompts the user with a native dialog". That is the nagging the owner does not want.
+- It compares versions as three numbers and only goes up.
+- The zip must come from the same host and the same `releases` path of the same repository as the feed.
+- The SHA-256 is 64 hex characters, and the size is a whole number below 1 GB.
 
-### 5. What the user sees
+### 5. The login key goes to the keychain through `/usr/bin/security`
+
+Electron says about `safeStorage` that ["without a valid, consistent signature, macOS may not recognize different builds of your app as the same application, which can cause the Keychain to re-prompt the user for permission on every update"](https://github.com/electron/electron/blob/v45.8.1/docs/api/safe-storage.md). Apple's DTS says a keychain item ["is tagged with the DR of the creating app and any future versions of that app must be able to satisfy that requirement"](https://developer.apple.com/forums/thread/98484). Every ad hoc build has another requirement (decision 1), so the question would come after every update. Any updater has this problem, not only this one.
+
+The way out is the one of [go-keyring](https://github.com/zalando/go-keyring/blob/master/keyring_darwin.go), which [GitHub CLI uses](https://github.com/cli/cli/blob/trunk/go.mod): let the `security` tool of macOS create and read the item. The man page of `security` (`man 1 security`, under `add-generic-password`) says: "By default, the application which creates an item is trusted to access its data without warning." That application is then `/usr/bin/security`, which is signed by Apple and stays the same after a cairn update.
+
+How cairn uses it:
+
+```text
+first save   random 32-byte key ──▶ security -i, stdin: add-generic-password -U -s cairn -a login -w <key>
+             login JSON ──AES-256-GCM(key)──▶ <data folder>/login-sealed   (mode 600)
+load         security find-generic-password -s cairn -a login -w ──stdout──▶ key ──▶ decrypt the file
+```
+
+- The key goes to `security` on standard input, through its interactive mode `security -i`, as go-keyring does. The process list shows only `security -i`. Reading uses `-w`, which prints the key to standard output. The key and the tokens never appear in an argument or a log.
+- The tokens stay in the encrypted file, as today. The keychain only holds the key, which is written once.
+- The trade-off: **any process of the same user can read the key without a question**, with `security find-generic-password -w -s cairn`. It stays encrypted on disk and closed while the keychain is locked. That is the same level as GitHub CLI, and better than a plain file.
+- The data protection keychain would be safer, but it needs entitlements ["authorized by a provisioning profile"](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains), which needs an Apple team. Keytar is [archived](https://github.com/atom/node-keytar) and has the same per-build question as `safeStorage`.
+- On other systems `safeStorage` stays, as today.
+
+Moving an existing login, once:
+
+```text
+start ─▶ login-sealed exists? ─yes─▶ use it
+            │ no
+            ▼
+         old login file (safeStorage) exists? ─no─▶ signed out
+            │ yes
+            ▼
+         read it with safeStorage ─fails─▶ delete it ─▶ signed out: sign in again, reviews stay
+            │ ok
+            ▼
+         save it as above ─▶ delete the old file
+```
+
+Reading the old file may make macOS ask once about the old keychain item, because the first release has another signature than the owner's own build. That is the last time.
+
+**Not verified yet**, and therefore the first group of tasks: that `security -i` takes the command on standard input when it is not a terminal, and that two different ad hoc builds read the same item without a question. Tested only in a temporary keychain, never in the owner's login keychain.
+
+### 6. Integrity without a signature on the feed
+
+The feed comes over HTTPS from `github.com`, and only people with write rights on the repository can publish a release. The zip must match the size and SHA-256 in that feed. An Ed25519 signature on the feed would add little while its key sits in the same workflow: anyone who can publish a release can also sign it. It would help when the key stays on the owner's Mac. That is later work, for when other people install cairn.
+
+### 7. What the user sees
 
 ```text
 start ─▶ wait 1 min ─▶ check ─▶ no newer version ─▶ nothing
                          │
                          ├─▶ offline or feed broken ─▶ nothing, try in 6 h
                          │
-                         └─▶ download quietly ─▶ checksum and signer ok?
+                         └─▶ download quietly ─▶ size, checksum and app intact?
                                                    ├─ no  ─▶ nothing, try in 6 h
                                                    └─ yes ─▶ quiet line: "cairn 0.2.1 is ready.
                                                              It starts the next time you open cairn."
                                                              [Restart now] [×]
-next start ─▶ Squirrel installs the new version ─▶ cairn opens as 0.2.1
+quit ─▶ the new app takes the place of the old one in /Applications
+"Restart now" ─▶ the same, and then cairn opens again
 ```
 
-- No dialog, no notification, no Dock badge, no sound. The quiet line sits in the window and does not move the review.
-- "Restart now" calls `autoUpdater.quitAndInstall()`. cairn never restarts by itself. The screens save a draft on every change through main. A quit from the updater is different from a normal quit: [`before-quit` comes only after all windows are closed](https://github.com/electron/electron/blob/v45.8.1/docs/api/app.md#event-before-quit). So main first asks the window to finish its open saves, and only then calls `quitAndInstall()`.
+- No dialog, no notification, no Dock badge, no sound. The quiet line sits in a corner of the window and does not move the review.
+- cairn never restarts by itself. A normal quit installs the update but does not open cairn again.
+- "Restart now" quits as a normal quit does: the window closes first and saves the place, and every draft was already saved on each change. Only then does the swap start.
 - "Check for Updates…" in the app menu checks at once and shows the state in the same line, including "could not check" with a link to the release page. Without that menu choice, errors stay silent.
 - Six hours is often enough for security releases of Electron, and rare enough that the requests do not matter.
 
-### 6. Only main talks to the network, and only in a release build
+### 8. The updater in main
 
-All update code lives in `src/main`. Preload gives the screens three calls: read the state, "Restart now", and "open the release page". The screens get no address and no network access.
+All update code lives in `src/main`. Preload gives the screens four calls: read the state, hear when it changes, "Restart now", and "open the release page". The screens get no address and no network access.
 
-The release workflow writes the feed address into the small `package.json` inside the app. Only when that address is present does main start the updater. So `npm start`, `npm run mac`, `CAIRN_CHECK` and all tests never make a request for updates. The rule for the state and the timing is a pure function in `src/shared`, with tests beside it.
+```text
+check     net.fetch(feed) in its own in-memory session ─▶ parse (shared rule)
+download  net.fetch(zip) ─▶ <data folder>/update/cairn-<v>.zip, counting size and SHA-256 while it streams
+unpack    ditto -x -k zip <data folder>/update/<v>/
+verify    codesign --verify --deep --strict <v>/cairn.app
+          Info.plist: CFBundleIdentifier is app.cairn, CFBundleShortVersionString is <v>
+install   at quit: a detached /bin/sh script waits for cairn's PID to end,
+          renames cairn.app to cairn.app.old, moves the new app in, removes the old one,
+          puts the old one back when a step fails, and opens cairn after "Restart now"
+```
 
-The requests go to `github.com` and the host it sends to. They carry no token or cookie. Updater requests [follow App Transport Security](https://github.com/electron/electron/blob/v45.8.1/docs/api/auto-updater.md), so they use HTTPS.
+- The updater runs only when the `package.json` inside the app has `updateFeed`, and only when the app runs from `/Applications`. A copy that runs from Downloads runs from a hidden copy that macOS made, and then the check says to move cairn to Applications.
+- `net.fetch` runs in [its own session](https://github.com/electron/electron/blob/v45.8.1/docs/api/session.md) without `persist:`, so it keeps no cookies on disk. The request filter of the main session, which blocks every address outside the app, stays as it is.
+- The requests carry no token or cookie. They go to `github.com` and the host it redirects to.
+- The release workflow writes the feed address into the app. So `npm start`, `npm run mac` and `CAIRN_CHECK` builds never make a request for updates. The rules for versions, the feed, the state and the timing are pure functions in `src/shared`, with tests beside them.
+- Tests may give a feed and a target app only on `http://127.0.0.1`, and only together with `CAIRN_USER_DATA`, the same rule as the test sign-in server. Without that, the target is always the running app in `/Applications`.
 
-### 7. The release workflow
+### 9. The release workflow
 
 A new workflow, `.github/workflows/release.yml`, starts on a tag `v*`:
 
@@ -141,32 +197,44 @@ A new workflow, `.github/workflows/release.yml`, starts on a tag `v*`:
 tag v0.2.1
   ├─ check: tag equals the version in package.json, else stop
   ├─ ./setup && ./check          (the full check, as on a ready pull request)
-  ├─ import the certificate into a temporary keychain
-  ├─ npm run mac  with CAIRN_SIGN_IDENTITY and CAIRN_UPDATE_FEED
-  ├─ codesign --verify --deep --strict, and the designated requirement names the certificate
+  ├─ npm run mac  with CAIRN_UPDATE_FEED   (ad hoc, as today)
+  ├─ codesign --verify --deep --strict
   ├─ ditto -c -k --keepParent  ─▶ zip;  write the feed with sha256 and size
   └─ gh release create v0.2.1  zip + feed
 ```
 
 - It runs on `macos-latest`, which is [Apple silicon (arm64)](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). Standard runners are [free in public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
-- The certificate and its password are two GitHub Actions secrets. The job imports them into a temporary keychain, as [GitHub's guide for signing on macOS](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications) shows. Nothing secret is in the repository.
+- It needs no secret besides the token GitHub gives every job.
 - Only this workflow has `contents: write`. `check.yml` stays read-only.
-- `npm run mac` without those two variables works as today: ad hoc, no feed.
+- `npm run mac` without `CAIRN_UPDATE_FEED` works as today: no feed.
 
-### 8. Versions
+### 10. Versions
 
-Squirrel compares `CFBundleShortVersionString`, which `scripts/mac-app.mjs` already fills from `package.json`. A release therefore starts with a version bump in a pull request, then the tag. The workflow refuses a tag that does not match.
+cairn compares the version in its own `package.json` with the feed. `scripts/mac-app.mjs` already copies that version into `CFBundleShortVersionString`. A release therefore starts with a version bump in a pull request, then the tag. The workflow refuses a tag that does not match.
 
-### 9. Moving from today's app
+### 11. Moving from today's app
 
-The app in `/Applications` today is ad hoc signed. It has no feed and could not accept a signed update anyway. The owner installs the first release by hand, once. At its first start macOS may ask about the keychain, because the signer changed. If the owner refuses, cairn asks to sign in again, as it does today. Reviews and pending comments stay, because the data folder is the same (`~/Library/Application Support/cairn`).
+The app in `/Applications` today has no feed, so it never looks. The owner installs the first release by hand, once. At its first start the login moves to the new key (decision 5). macOS may ask once about the old keychain item. If the owner refuses, cairn asks to sign in again. Reviews and pending comments stay, because the data folder is the same (`~/Library/Application Support/cairn`).
 
 ## Risks / Trade-offs
 
-- [A self-signed certificate is not enough for Squirrel or the keychain] → The first group of tasks checks this before anything else. If it fails, use a Developer ID.
-- [The private key leaks] → Someone could sign a build that cairn accepts. They would still need to publish it as the latest release of the repository. Keep the key only in GitHub secrets and in the owner's keychain. Protect `v*` tags. On a leak: make a new certificate, and every user installs once by hand.
-- [The certificate expires] → Keychain Access may give a short validity. It is not verified whether an expired self-signed certificate still passes Squirrel's check. Make it with a long validity, and check this in the first group of tasks.
-- [A release breaks the data of an older version] → Squirrel never goes back. A newer version must open the data folder of the older ones. A broken release is fixed with a newer one.
-- [Each update is a full zip of about 100 MB or more] → Acceptable for a few releases a month. Squirrel can do binary deltas, which is out of scope.
-- [The feed address points to "latest"] → GitHub's latest release is ["the most recent non-prerelease, non-draft release"](https://docs.github.com/en/rest/releases/releases#get-the-latest-release). A pre-release or a draft is never installed by accident. A fix for an old line of versions would become "latest" by date, so release only from `main`.
-- [The window tests cannot show Squirrel] → They test the quiet line with a fake state. The real update is checked by hand in the running app, in tasks 1 and 4.
+- [macOS asks about App Management, or refuses the swap] → The first group of tasks checks this before anything else. If it asks, stop and ask the owner.
+- [Any process of the user can read the login key] → Accepted, as for GitHub CLI. The tokens stay encrypted in a file with mode 600.
+- [Someone with write rights publishes a bad release] → Then cairn installs it. Protect `v*` tags, and release only from `main`. An Ed25519 key on the owner's Mac would close this (decision 6).
+- [A release breaks the data of an older version] → cairn never goes back. A newer version must open the data folder of the older ones. A broken release is fixed with a newer one.
+- [The swap fails halfway, for example on a full disk] → The script puts the old app back. The next check downloads again.
+- [Each update is a full zip of about 100 MB or more] → Acceptable for a few releases a month.
+- [The feed address points to "latest"] → GitHub's latest release is ["the most recent non-prerelease, non-draft release"](https://docs.github.com/en/rest/releases/releases#get-the-latest-release). A pre-release or a draft is never installed by accident. Release only from `main`.
+- [The window tests cannot show a real `/Applications`] → They swap a test app in a temporary folder, with a fake feed on `127.0.0.1`. The real update is checked by the owner in the owner tasks.
+
+## Research sources
+
+The research for this plan is in the owner's notes "cairn laten updaten zonder certificaat" of 18 December. Its sources:
+
+- Squirrel.Mac [`SQRLCodeSignature.m` at `fffea30`](https://github.com/Squirrel/Squirrel.Mac/blob/fffea30e4a339a7f7d69a3391314b72548d209bd/Squirrel/SQRLCodeSignature.m#L78-L140), electron-builder [`MacUpdater.ts`](https://github.com/electron-userland/electron-builder/blob/master/packages/electron-updater/src/MacUpdater.ts).
+- Electron 45.8.1 docs: [auto-updater](https://github.com/electron/electron/blob/v45.8.1/docs/api/auto-updater.md), [safe-storage](https://github.com/electron/electron/blob/v45.8.1/docs/api/safe-storage.md), [code-signing](https://github.com/electron/electron/blob/v45.8.1/docs/tutorial/code-signing.md).
+- Apple: [TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements), [TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains), [LSFileQuarantineEnabled](https://developer.apple.com/documentation/bundleresources/information-property-list/lsfilequarantineenabled), [Sequoia news](https://developer.apple.com/news/?id=saqachfa), [WWDC22 10096](https://developer.apple.com/videos/play/wwdc2022/10096/), DTS forum threads [666452](https://developer.apple.com/forums/thread/666452) and [98484](https://developer.apple.com/forums/thread/98484).
+- Sparkle [`SUUpdateValidator.m`](https://github.com/sparkle-project/Sparkle/blob/2.x/Sparkle/SUUpdateValidator.m) and [sparkle-cli](https://sparkle-project.org/documentation/sparkle-cli/).
+- [Homebrew 5.0](https://brew.sh/2025/11/12/homebrew-5.0.0/): of 2287 casks that download from GitHub Releases, 400 fail Gatekeeper.
+- go-keyring [`keyring_darwin.go`](https://github.com/zalando/go-keyring/blob/master/keyring_darwin.go), GitHub CLI [`go.mod`](https://github.com/cli/cli/blob/trunk/go.mod).
+- Apps without a certificate that were read: Min, MarkText ([issue 2983](https://github.com/marktext/marktext/issues/2983)), Alacritty, [HostsX](https://github.com/ZzzM/HostsX) and AeroSpace. None of the Electron apps among them updates quietly.
