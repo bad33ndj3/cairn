@@ -42,7 +42,7 @@ typing ──▶ text on this computer          "Not sent"
            comment for everybody
 ```
 
-Without a connection, the copy here is enough to write, change and delete. The next refresh does the rest. Only keeping it here is simpler, but then the comments are not on another computer and not in GitLab itself.
+Without a connection, the copy here is enough to write, change and delete. The rest follows when the user clicks Refresh, writes another comment, finishes the review or opens the merge request again. cairn never does it while it looks for news by itself, because then it only reads. Only keeping it here is simpler, but then the comments are not on another computer and not in GitLab itself.
 
 ### 2. One function compares the two sides
 

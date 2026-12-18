@@ -40,7 +40,8 @@ function problemOf(answer: Answer, host: string): never {
   if (answer.status === 403) return fail('not-allowed', `Your login is not allowed to do this. GitLab says: ${reason(answer)}`, host)
   if (answer.status === 404) return fail('no-access', 'It does not exist, or your account has no access to it.', host)
   if (answer.status === 409) return fail('newer', 'There is a newer version of this merge request.', host)
-  if (answer.status === 429) return fail('too-many', 'GitLab got too many requests. Try again in a minute.', host)
+  const wait = Number(answer.headers.get('retry-after'))
+  if (answer.status === 429) throw new ProblemError({ kind: 'too-many', message: 'GitLab got too many requests. Try again in a minute.', host, ...(wait > 0 && { wait }) })
   if (answer.status >= 500) return fail('offline', `GitLab has a problem (HTTP ${answer.status}).`, host)
   return fail('refused', `GitLab refused this: ${reason(answer)}`, host)
 }
@@ -71,12 +72,12 @@ export function createGitLab(sendNow: SendRequest) {
     }
   }
 
-  async function get(host: string, path: string, method: 'GET' | 'HEAD' = 'GET'): Promise<Answer> {
+  async function get(host: string, path: string, method: 'GET' | 'HEAD' = 'GET', again = 3): Promise<Answer> {
     for (let turn = 0; ; turn++) {
       const answer = await send(host, method, path)
       if (answer.status < 400) return answer
       const seconds = Number(answer.headers.get('retry-after') ?? 10)
-      if (answer.status !== 429 || turn === 3 || !(seconds <= 60)) problemOf(answer, host)
+      if (answer.status !== 429 || turn >= again || !(seconds <= 60)) problemOf(answer, host)
       await wait(Math.max(1, seconds) * 1000)
     }
   }
@@ -158,6 +159,28 @@ export function createGitLab(sendNow: SendRequest) {
     return isCommit(id) ? id : undefined
   }
 
+  /**
+   * Changes when something changed that cairn shows. `updated_at` of a merge request is not enough: it stays the same
+   * after many answers, changed comments, resolved threads and decisions. Those all change the last note,
+   * and a deleted comment changes the number of notes.
+   */
+  const markOf = (mr: any, lastNote: string) =>
+    createHash('sha1')
+      .update(JSON.stringify([mr.diff_refs, mr.updated_at, mr.user_notes_count, mr.state, mr.draft, mr.title, mr.description, mr.target_branch, mr.head_pipeline?.status, lastNote]))
+      .digest('hex')
+  /** The mark of now, for two small requests. It does not wait when GitLab has no time: the one who asks knows better when to try again. */
+  async function mark(ref: MrRef): Promise<string> {
+    const path = mergeRequest(ref)
+    const ask = (what: string) => get(ref.host, what, 'GET', 0).then(json)
+    const [mr, notes] = await Promise.all([ask(path), ask(`${path}/notes?order_by=updated_at&sort=desc&per_page=1`)]).catch(async (error) => {
+      // Without a login, a private project looks like it does not exist. The real reason comes first.
+      people.delete(ref.host)
+      if (error instanceof ProblemError && error.problem.kind === 'no-access') await me(ref.host)
+      throw error
+    })
+    return markOf(mr, String(notes[0]?.updated_at ?? ''))
+  }
+
   async function snapshot(ref: MrRef): Promise<Snapshot> {
     for (let turn = 0; ; turn++) {
       const path = mergeRequest(ref)
@@ -203,6 +226,8 @@ export function createGitLab(sendNow: SendRequest) {
         lastNote: Math.max(0, ...talk.flatMap((d) => (d.notes ?? []).map((n: any) => Number(n.id) || 0))),
         ...(rights && { standing: rights }),
         ...(typeof mr.head_pipeline?.status === 'string' && { pipeline: mr.head_pipeline.status }),
+        // From before the rest was read. So a change in between is seen at the next look.
+        mark: markOf(mr, talk.flatMap((d) => (d.notes ?? []).map((n: any) => String(n.updated_at ?? ''))).reduce((a, b) => (a > b ? a : b), '')),
         fetched: new Date().toISOString(),
       }
     }
@@ -268,6 +293,7 @@ export function createGitLab(sendNow: SendRequest) {
     /** After signing in or out, it can be someone else. */
     forgetPeople: () => people.clear(),
     snapshot,
+    mark,
     threads: (ref: MrRef) => discussions(ref).then(toThreads),
     commits,
     versions,

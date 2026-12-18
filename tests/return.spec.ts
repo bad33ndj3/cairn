@@ -104,7 +104,7 @@ test.describe('new since your review', () => {
     const { page } = await launch(fake)
     fake.push('second', second, { title: 'Lock the job' })
     await button(page, 'Refresh').click()
-    await button(page, /^(Show|Load|Update)/).click()
+    await button(page, 'Show the newer version').click()
     await expect(bar(page)).toContainText('1 new commit since your review')
   })
   test('the author changed an earlier commit: no new commit, but new changes', async () => {

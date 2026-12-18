@@ -6,6 +6,7 @@ import { CodeView, WorkerPoolContextProvider, useWorkerPool, type CodeViewHandle
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
 import { patchOf, pickLines, type CodeRow, type Hunk } from '../shared/code'
 import type { ReadingPlace, Side } from '../shared/types'
+import { keepOrder } from '../shared/watch'
 import { PlaceKeeper } from './keeper'
 import { boxAt, offsetIn, quoteAt } from './text'
 
@@ -183,12 +184,14 @@ function Diff(props: Props) {
   }, [hunks, before, after, path])
   const noted = [...notes.keys()].join()
   const drawing = useRef(0)
+  const order = useRef<string[]>([])
   const items = useMemo(() => [{
     id: path,
     type: 'diff' as const,
     fileDiff: diff.diff,
     version: (drawing.current += 1),
-    annotations: [...notes.keys()].map((key) => {
+    // The library knows a note by its number in this list. With another number, a field loses the focus.
+    annotations: (order.current = keepOrder(order.current, [...notes.keys()])).map((key) => {
       const [side, line] = key.split(':') as [Side, string]
       return { side: librarySide[side], lineNumber: Number(line), metadata: undefined }
     }),

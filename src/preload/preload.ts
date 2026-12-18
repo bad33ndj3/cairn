@@ -12,6 +12,7 @@ const api = {
   recent: ask('recent'),
   open: ask('open'),
   refresh: ask('refresh'),
+  look: ask('look'),
   file: ask('file'),
   since: ask('since'),
   happened: ask('happened'),

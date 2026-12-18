@@ -29,6 +29,12 @@ export function ThreadCard({ thread, where, onPoint }: { thread: Thread; where?:
   const [open, setOpen] = useState(false)
   const [problem, setProblem] = useState<Problem>()
   const [busy, setBusy] = useState(false)
+  // Somebody else can resolve it while the user reads it. Then it does not close by itself.
+  const [was, setWas] = useState(thread.resolved)
+  if (was !== thread.resolved) {
+    setWas(thread.resolved)
+    if (thread.resolved && thread.resolvedBy !== snapshot.me.name) setOpen(true)
+  }
   const answers = drafts.filter((d) => d.threadId === thread.id)
   const first = thread.notes[0]
   const shown = open || !thread.resolved || answers.length > 0
@@ -138,7 +144,7 @@ function PendingCard({ draft, label, warning, quoteForFile, inList }: ComposerPr
       {draft.quote && <blockquote className="quote">{draft.quote.replace(/\s+/g, ' ').slice(0, 300)}</blockquote>}
       {warning && <p className="warning">{warning}</p>}
       {own.trim() ? <Text text={ownWords(own)} c={text} /> : <p className="muted">There is no text.</p>}
-      {draft.here && !draft.refused && <p className="notice">Only on this computer. GitLab gets it when there is a connection.</p>}
+      {draft.here && !draft.refused && <p className="notice">Only on this computer. GitLab gets it when you click Refresh, or with your next comment.</p>}
       {draft.refused && <p className="problem">Not sent. {draft.refused}</p>}
       {problem && <p className="problem" role="alert">{problem.message}</p>}
       <div className="actions">

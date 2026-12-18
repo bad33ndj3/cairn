@@ -131,6 +131,8 @@ export type Snapshot = {
   lastNote?: number
   /** The state of the latest pipeline, such as `failed`. Missing when there is none. */
   pipeline?: string
+  /** Another mark in GitLab means that something changed since. Missing in a version that an older cairn stored. */
+  mark?: string
   /** When cairn fetched it. */
   fetched: string
 }
@@ -246,11 +248,14 @@ export type ProblemKind =
   | 'other-list'
   | 'other'
 
-export type Problem = { kind: ProblemKind; message: string; host?: string }
+/** `wait`: GitLab asked cairn to wait this many seconds. */
+export type Problem = { kind: ProblemKind; message: string; host?: string; wait?: number }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; problem: Problem }
 
 export type Sent = { snapshot: Snapshot; drafts: Draft[] }
+/** `fetched` is the moment of the look. The rest is only there when something changed. Empty: the user did something in between, and that answer counts. */
+export type Looked = { fetched?: string } & Partial<Sent>
 /** `problem`: what did not work. The rest is done. */
 export type Added = Sent & { problem?: Problem }
 /** `decided` is false when the summary and the decision still wait. */
@@ -270,6 +275,8 @@ export type CairnApi = {
   recent(): Promise<Result<Recent[]>>
   open(link: string): Promise<Result<Review & { note?: number }>>
   refresh(ref: MrRef): Promise<Result<Sent>>
+  /** Is there news? For looking in the background: it never writes to GitLab. */
+  look(ref: MrRef): Promise<Result<Looked>>
   /** With `reviewed`, the old text is the one of the last review. Ask `since` first. */
   file(ref: MrRef, head: string, path: string, reviewed: boolean): Promise<Result<FileText>>
   /** What is new since the last review of the user. Null when there was none. */

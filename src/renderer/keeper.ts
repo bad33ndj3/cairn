@@ -10,6 +10,7 @@ export type Reader = {
   bring?(place: ReadingPlace): void
 }
 
+const topOf = (element: Element) => element.getBoundingClientRect().top
 const scrollKeys = new Set(['PageUp', 'PageDown', 'Home', 'End', ' ', 'ArrowUp', 'ArrowDown'])
 
 /**
@@ -20,6 +21,8 @@ export class PlaceKeeper {
   private held?: ReadingPlace
   /** The user went to this card. Until the user moves, it keeps its height. */
   private card?: { element: HTMLElement; top: number; sizes: ResizeObserver }
+  /** The user types here. It matters more than the text beside it: a longer card above can push it away. */
+  private field?: { element: Element; top: number }
   private userUntil = 0
   /** The user scrolled, and the new place is not known yet. */
   private moved = false
@@ -41,6 +44,8 @@ export class PlaceKeeper {
     addEventListener('pointerup', () => this.userUntil === Infinity && user(), options)
     scroller.addEventListener('keydown', (e) => scrollKeys.has(e.key) && user(), options)
     scroller.addEventListener('scroll', () => this.scrolled(), options)
+    scroller.addEventListener('focusin', (e) => (this.field = (e.target as Element).matches('textarea') ? { element: e.target as Element, top: topOf(e.target as Element) } : undefined), options)
+    scroller.addEventListener('focusout', () => (this.field = undefined), options)
   }
 
   get place() {
@@ -81,6 +86,15 @@ export class PlaceKeeper {
   correct = () => {
     cancelAnimationFrame(this.frame)
     if (this.moved) return this.follow()
+    const { top, bottom } = this.reader.scroller.getBoundingClientRect()
+    if (this.field?.element.isConnected && this.field.top > top && this.field.top < bottom) {
+      const distance = topOf(this.field.element) - this.field.top
+      if (Math.abs(distance) >= 0.5) this.reader.scroller.scrollTop += distance
+      // The text can have moved, because the field stays.
+      const box = this.held && this.reader.locate(this.held)
+      if (box && Math.abs(box.top - this.held!.top) >= 0.5) this.onChange((this.held = { ...this.held!, top: box.top }))
+      return
+    }
     if (this.card?.element.isConnected) {
       const distance = this.card.element.getBoundingClientRect().top - this.card.top
       if (Math.abs(distance) >= 0.5) this.reader.scroller.scrollTop += distance
@@ -103,6 +117,7 @@ export class PlaceKeeper {
   private scrolled() {
     if (performance.now() > this.userUntil) return this.correct()
     this.letGo()
+    if (this.field) this.field.top = topOf(this.field.element)
     if (this.userUntil !== Infinity) this.userUntil = performance.now() + 400
     this.moved = true
     if (!this.reader.bring) return this.follow()

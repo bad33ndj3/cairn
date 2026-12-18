@@ -5,6 +5,7 @@ import { readingOrder, type OrderedFile } from '../shared/reading-order'
 import { goThrough, needsYou } from '../shared/since'
 import { hasRange, isOpen, keepPlaces, threadsByFile } from '../shared/threads'
 import { nextUnread, viewState } from '../shared/viewed'
+import { carry, createWatch } from '../shared/watch'
 import type { ChangedFile, Draft, Mark, Finished, Problem, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Since, Snapshot } from '../shared/types'
 import { Conversation } from './Conversation'
 import { Finish } from './Finish'
@@ -22,6 +23,10 @@ const CodeFile = lazy(() => import('./CodeFile'))
 type Visit = { path?: string; place?: ReadingPlace; scroll: number }
 type Open = { path?: string; target?: Target; heading?: string; back?: Visit; visit: number }
 
+/** The user has to do something about these. The others go away by themselves. */
+const needsUser = (problem: Problem) => ['no-login', 'not-installed', 'sign-in'].includes(problem.kind)
+const quietNames: Partial<Record<Problem['kind'], string>> = { offline: 'GitLab does not answer. cairn keeps trying.', 'too-many': 'GitLab asks cairn to wait.' }
+
 const statusNames: Record<string, string> = { opened: 'Open', merged: 'Merged', closed: 'Closed', locked: 'Locked' }
 
 export function Review({ first, onLeave }: { first: ReviewData & { note?: number }; onLeave(): void }) {
@@ -30,6 +35,10 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
   const [snapshot, setSnapshot] = useState(first.snapshot)
   const [newer, setNewer] = useState<Snapshot>()
   const [stale, setStale] = useState(first.stale)
+  /** Looking in the background does not work now. That is only a few words, because the user did not ask for it. */
+  const [quiet, setQuiet] = useState<Problem>()
+  /** The last time that GitLab answered, also when nothing was new. */
+  const [fetched, setFetched] = useState(first.snapshot.fetched)
   const [busy, setBusy] = useState(false)
   const [drafts, setDrafts] = useState(() => first.drafts.filter((d) => d.text.trim()))
   const [said, setSaid] = useState('')
@@ -142,14 +151,15 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
   /** Takes over what GitLab has now, without changing the text the user reads. */
   const take = (latest: Snapshot) => {
     const now = shown.current
-    if (latest.refs.head === now.refs.head && latest.refs.base === now.refs.base) {
-      setSnapshot(latest)
-      setNewer(undefined)
-    } else {
-      setSnapshot({ ...now, threads: keepPlaces(now.threads, latest.threads), fetched: latest.fetched })
-      setNewer(latest)
-    }
+    const same = latest.refs.head === now.refs.head && latest.refs.base === now.refs.base
+    // The files, the description and the pipeline belong to a version. The rest is the same in all versions.
+    const { state, draft, title, standing, reviewed, threads } = latest
+    shown.current = carry(now, same ? latest : { ...now, state, draft, title, standing, reviewed, threads: keepPlaces(now.threads, threads) })
+    setSnapshot(shown.current)
+    setNewer(same ? undefined : latest)
+    readAt(latest.fetched)
   }
+  const readAt = (at: string) => setFetched((now) => (at > now ? at : now))
   const removed = useRef(new Set<string>())
   const editingNow = useRef(editing)
   editingNow.current = editing
@@ -170,28 +180,55 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     ])
   }
 
-  const lastLook = useRef(Date.now())
+  const watch = useRef<ReturnType<typeof createWatch>>(undefined)
+  /** GitLab answers again. */
+  const works = () => {
+    setStale(undefined)
+    setQuiet(undefined)
+    // What is new since the review can have failed for the same reason.
+    if (quiet) setLooks((n) => n + 1)
+  }
   const refresh = async () => {
     if (busy) return
     setBusy(true)
-    lastLook.current = Date.now()
+    setSaid('')
     const answer = await window.cairn.refresh(ref)
     setBusy(false)
+    watch.current?.done(answer.ok ? undefined : answer.problem)
     if (!answer.ok) return setStale(answer.problem)
-    setStale(undefined)
+    works()
+    setSaid('You have the latest news.')
     take(answer.value.snapshot)
     takeDrafts(answer.value.drafts)
   }
-  const again = useRef(refresh)
-  again.current = refresh
+  /** In the background. The user sees the news, and not that cairn looks. */
+  const glance = async () => {
+    const answer = await window.cairn.look(ref)
+    if (!answer.ok) {
+      if (needsUser(answer.problem)) setStale((now) => (now?.kind === answer.problem.kind ? now : answer.problem))
+      else setQuiet(answer.problem)
+      return answer.problem
+    }
+    const { fetched, snapshot, drafts } = answer.value
+    if (!fetched) return
+    works()
+    readAt(fetched)
+    if (snapshot) take(snapshot)
+    if (drafts) takeDrafts(drafts)
+  }
+  const glanceNow = useRef(glance)
+  glanceNow.current = glance
   useEffect(() => {
-    const look = () => Date.now() - lastLook.current > 60_000 && again.current()
-    const online = () => void again.current()
-    addEventListener('focus', look)
-    addEventListener('online', online)
+    const own = (watch.current = createWatch(() => glanceNow.current(), () => document.visibilityState === 'visible'))
+    const { wake, stop } = own
+    document.addEventListener('visibilitychange', wake)
+    addEventListener('focus', wake)
+    addEventListener('online', wake)
     return () => {
-      removeEventListener('focus', look)
-      removeEventListener('online', online)
+      document.removeEventListener('visibilitychange', wake)
+      removeEventListener('focus', wake)
+      removeEventListener('online', wake)
+      stop()
     }
   }, [])
 
@@ -423,10 +460,11 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
     addEventListener('keydown', listen)
     return () => removeEventListener('keydown', listen)
   }, [])
-  const showNewer = () => {
+  const showNewer = (view?: View) => {
     if (!newer) return
     if (timer.current) save()
-    setSnapshot(newer)
+    if (view) setWanted(view)
+    setSnapshot((shown.current = newer))
     setNewer(undefined)
     setPage((now) => ({ ...now, back: undefined }))
     if (listed && !newer.files.some((f) => pathOf(f) === page.path)) openPage(undefined)
@@ -506,7 +544,9 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
           <div className="bar-line">
             <button className="btn-link back" onClick={onLeave}>‹ Merge requests</button>
             <span className="space" />
-            <span className="muted small" role="status">{busy ? 'Looking for changes' : `Read from GitLab at ${when(snapshot.fetched)}`}</span>
+            <span className="muted small" role="status">{busy ? 'Looking for changes' : quiet && !stale && (quietNames[quiet.kind] ?? 'cairn cannot look for changes now.')}</span>
+            {/* Not a status: a screen reader would say the time again and again. */}
+            <span className="muted small">Read from GitLab at <time dateTime={fetched}>{when(fetched)}</time></span>
             <button className="btn-small" disabled={busy} onClick={refresh}>Refresh</button>
             <button className="btn-small" onClick={() => window.cairn.openLink(linkOf(ref))}>Open in GitLab</button>
           </div>
@@ -524,22 +564,19 @@ export function Review({ first, onLeave }: { first: ReviewData & { note?: number
             <button className="tab" aria-current={file ? 'page' : undefined} disabled={!inView.length} onClick={() => !file && openPage(paths[0])}>Files {inView.length}</button>
           </nav>
         </header>
-        <Finish total={files.length} viewed={numberOfViewed} onNewer={showNewer} />
+        <Finish total={files.length} viewed={numberOfViewed} onNewer={() => showNewer()} />
         {newer && (
           <div className="banner" role="status">
             <p>There is a newer version of this merge request. You still read the version you opened. Text you did not send stays.</p>
-            <button
-              className="btn"
-              onClick={showNewer}
-            >
-              Show the newer version
-            </button>
+            {/* For a user who reviewed before: the other view then opens with only the new changes. */}
+            {look?.since && <button className="btn" onClick={() => showNewer('since')}>Show what is new since your review</button>}
+            <button className="btn" onClick={() => showNewer()}>Show the newer version</button>
           </div>
         )}
         {stale && (
-          ['no-login', 'not-installed', 'sign-in'].includes(stale.kind) ? <Help problem={stale} again={refresh} /> : (
+          needsUser(stale) ? <Help problem={stale} again={refresh} /> : (
             <div className="banner banner-danger" role="alert">
-              <p>{stale.message} You read the version of {when(snapshot.fetched)}.{pending > 0 && ' Your pending comments are kept on this computer.'}</p>
+              <p>{stale.message} You read the version of {when(fetched)}.{pending > 0 && ' Your pending comments are kept on this computer.'}</p>
               <button className="btn" onClick={refresh}>Try again</button>
             </div>
           )

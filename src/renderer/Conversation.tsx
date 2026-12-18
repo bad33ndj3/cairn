@@ -22,9 +22,21 @@ export function Conversation({ homes, files, target, children }: { homes: Return
     card.focus({ preventScroll: true })
     card.scrollIntoView({ block: 'center' })
   }, [target])
+  // The browser keeps the text in place when a comment arrives above it. When a message appears above the whole page, it does not.
+  useEffect(() => {
+    const page = box.current!
+    let { top } = page.getBoundingClientRect()
+    const observer = new ResizeObserver(() => {
+      const now = page.getBoundingClientRect().top
+      if (page.scrollTop) page.scrollTop += now - top
+      top = now
+    })
+    observer.observe(page)
+    return () => observer.disconnect()
+  }, [])
   const withThreads = files.filter((f) => homes.byFile.has(pathOf(f)))
   return (
-    <div className="page" ref={box} data-testid="conversation">
+    <div className="page steady" ref={box} data-testid="conversation">
       <div className="talk">
         <section className="card" aria-label="Description">
           <header className="card-head">

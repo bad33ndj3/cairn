@@ -117,6 +117,7 @@ function listen() {
   on('recent', () => reviews.recent())
   on('open', (link) => reviews.open(check.text(link)))
   on('refresh', (ref) => reviews.refresh(check.ref(ref)))
+  on('look', (ref) => reviews.look(check.ref(ref)))
   on('file', (ref, head, path, reviewed) => reviews.file(check.ref(ref), check.id(head), check.text(path), check.yes(reviewed)))
   on('since', (ref, head) => reviews.since(check.ref(ref), check.id(head)))
   on('happened', (ref, head, thread) => reviews.happened(check.ref(ref), check.id(head), check.id(thread)))

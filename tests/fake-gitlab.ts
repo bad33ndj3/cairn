@@ -12,6 +12,8 @@ export type Fault = {
   times: number
   /** `cut`: as `lose`, and after that GitLab never answers again. `lose`: do the work, but give no answer. `drop`: do nothing and give no answer. A number is an HTTP status. */
   act: 'lose' | 'drop' | 'cut' | number
+  /** In seconds, for `Retry-After`. Normally 1. */
+  wait?: number
 }
 export type State = {
   mr: any
@@ -50,7 +52,12 @@ export const people = {
 }
 
 const read = (folder: string): State => JSON.parse(readFileSync(join(folder, 'gitlab.json'), 'utf8'))
+const notesOf = (state: State) => state.discussions.flatMap((d) => d.notes) as any[]
 const write = (folder: string, state: State) => {
+  // As in GitLab, a note knows when it changed, and the merge request often does not.
+  const same = (n: any) => JSON.stringify({ ...n, updated_at: '' })
+  const before = new Set(existsSync(join(folder, 'gitlab.json')) ? notesOf(read(folder)).map(same) : [])
+  for (const n of notesOf(state)) if (!n.updated_at || !before.has(same(n))) n.updated_at = new Date().toISOString()
   writeFileSync(join(folder, `gitlab.json.${process.pid}`), JSON.stringify(state))
   renameSync(join(folder, `gitlab.json.${process.pid}`), join(folder, 'gitlab.json'))
 }
@@ -238,7 +245,7 @@ export function handle(folder: string, method: string, path: string, body?: any)
       }
       if (fault.act === 'drop') return
       if (fault.act === 'lose' || fault.act === 'cut') [lose, cut] = [true, fault.act === 'cut']
-      else return { status: fault.act, headers: { 'Retry-After': '1' }, body: '{"message":"invented fault"}' }
+      else return { status: fault.act, headers: { 'Retry-After': String(fault.wait ?? 1) }, body: '{"message":"invented fault"}' }
       break
     }
   }
@@ -278,7 +285,8 @@ function work(folder: string, state: State, method: string, path: string, body: 
   if (parts[2] !== 'merge_requests' || parts[3] !== String(state.mr.iid)) return json({ message: '404 Not found' }, 404)
   const rest = parts.slice(4)
   if (method === 'GET') {
-    if (!rest.length) return json(state.mr)
+    if (!rest.length) return json({ ...state.mr, user_notes_count: notesOf(state).filter((n) => !n.system).length })
+    if (rest[0] === 'notes' && url.searchParams.get('order_by') === 'updated_at') return json(notesOf(state).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)).slice(0, Number(url.searchParams.get('per_page'))))
     if (rest[0] === 'diffs') return list(state.diffs)
     if (rest[0] === 'discussions') return list(state.discussions)
     if (rest[0] === 'draft_notes') return draftNotes(folder, state, 'GET', [], undefined, () => undefined)

@@ -85,23 +85,63 @@ The system SHALL have its own login on gitlab.com, which the user gives in the b
 - **THEN** the system shows the command that signs in to that host, and a button to check again
 
 ### Requirement: Refresh
-The system SHALL fetch the merge request again when it is opened, when the window gets focus after at least one minute, and when the user asks for it.
+The system SHALL keep an open merge request up to date by itself. It SHALL look for news about every 30 seconds while the window can be seen, and at once when the window comes back or the connection returns. It SHALL fetch the whole merge request only when something is new, when the merge request is opened, and when the user asks for it. What the system does by itself SHALL be only reading.
 
-#### Scenario: New commit while reading
-- **WHEN** a refresh finds a new commit
-- **THEN** the open file does not change by itself
-- **AND** the system says that there is a newer version, with a button to show it
+#### Scenario: Something new
+- **WHEN** somebody writes or changes a comment, answers, resolves a thread or approves, or when the pipeline gets another state
+- **THEN** it is on the screen after the next look, without an action of the user
+- **AND** a thread that was open stays open, also when somebody else resolved it
+
+#### Scenario: Nothing new
+- **WHEN** a look finds nothing new
+- **THEN** the time after "Read from GitLab at" is the time of that look
+- **AND** nothing is announced, and the Refresh button does not change
+
+#### Scenario: Hidden window
+- **WHEN** the window is hidden or minimized
+- **THEN** the system does not look
+- **AND** it looks at once when the window comes back
+
+#### Scenario: New comment while typing
+- **WHEN** a look finds a new comment while the user types
+- **THEN** the typed text, the caret and the focus stay, and the field stays at the same height on the screen
+- **AND** every dotted line still goes from its card to its block
 
 #### Scenario: New comment while reading
-- **WHEN** a refresh finds a new comment
+- **WHEN** a look finds a new comment above the text the user is reading
 - **THEN** the comment is added and the text the user is reading does not move
+- **AND** chosen text stays chosen
+
+#### Scenario: New commit while reading
+- **WHEN** a look or a refresh finds a new commit
+- **THEN** the open file does not change by itself
+- **AND** the system says once that there is a newer version, with a button to show it
+- **AND** after an earlier review, that button shows what is new since that review
+
+#### Scenario: News while sending
+- **WHEN** it is time to look while a comment is being sent
+- **THEN** the comment is in the merge request once, and no text is lost
+
+#### Scenario: A comment that only this computer has
+- **WHEN** a look finds news while a pending comment is not in GitLab yet
+- **THEN** the system does not send that comment
+- **AND** it goes to GitLab when the user clicks Refresh or writes another comment
 
 ### Requirement: Connection problems
 The system SHALL keep the last fetched version readable when GitLab cannot be reached.
 
 #### Scenario: GitLab does not answer
-- **WHEN** a refresh fails
+- **WHEN** a refresh that the user asked for fails
 - **THEN** the system shows the time of the version on screen and a button to try again
+
+#### Scenario: No answer in the background
+- **WHEN** the system looks for news and GitLab does not answer
+- **THEN** it says so once, in a few words, and the page stays as it is
+- **AND** it waits longer after each failure, at most five minutes, and goes on by itself
+
+#### Scenario: Login expired in the background
+- **WHEN** the system looks for news and GitLab no longer accepts the login
+- **THEN** it asks once to sign in, and goes on by itself after that
 
 #### Scenario: Offline at start
 - **WHEN** the user is offline and picks a recently opened merge request
@@ -110,7 +150,8 @@ The system SHALL keep the last fetched version readable when GitLab cannot be re
 
 #### Scenario: Too many requests
 - **WHEN** GitLab answers that there were too many requests
-- **THEN** the system waits as long as GitLab asks and tries again
+- **THEN** the system waits as long as GitLab asks and tries again, also when the window comes back earlier
+- **AND** when GitLab asks for more than an hour, the system tries again after an hour
 
 ### Requirement: Read only
 The system SHALL send only read requests to GitLab.

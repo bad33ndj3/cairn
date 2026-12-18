@@ -9,7 +9,7 @@ import { bodyFor, choices, isReady, noPlace, placeRefused, reconcile, resolves, 
 import { newCommits, onNewBase, versionAt, whatHappened } from '../shared/since'
 import { bodyOf, findArrived, hasRange, lastNote, toPerson } from '../shared/threads'
 import { changedLines, viewState } from '../shared/viewed'
-import type { Added, ChangedFile, Commit, Decision, Draft, Excerpt, FileSizes, FileText, Finished, Happened, Mark, MrRef, Note, Problem, Progress, Refs, Review, Seen, Sent, Side, Since, Snapshot, Thread, ThreadPlace } from '../shared/types'
+import type { Added, ChangedFile, Commit, Decision, Draft, Excerpt, FileSizes, FileText, Finished, Happened, Looked, Mark, MrRef, Note, Problem, Progress, Refs, Review, Seen, Sent, Side, Since, Snapshot, Thread, ThreadPlace } from '../shared/types'
 import { fail, ProblemError } from './problem'
 import { changesOf, filePosition, positionOf, type GitLab } from './gitlab'
 import { targetOf, type Store } from './store'
@@ -26,17 +26,22 @@ const dataUrl = (type: string, body: Uint8Array) => `data:${type};base64,${Buffe
 
 /** The merge requests that are open now, and everything the user can do with them. */
 export function createReviews(gitlab: GitLab, store: Store) {
-  /** `asked` keeps the answers about a version that do not change anymore. */
-  type Open = { latest: Snapshot; versions: Map<string, Snapshot>; asked: Map<string, Promise<unknown>> }
+  /** `asked` keeps the answers about a version that do not change anymore. `seen` is the mark that the last look found news at. */
+  type Open = { latest: Snapshot; versions: Map<string, Snapshot>; asked: Map<string, Promise<unknown>>; seen?: string }
   type Round = { since: Since | null; then?: { refs: Refs; files: ChangedFile[] } }
   const open = new Map<string, Open>()
   const sending = new Set<string>()
 
   /** One thing at a time for each merge request. Otherwise a slow refresh could hide a comment that was just sent. */
   const queues = new Map<string, Promise<unknown>>()
+  /** How many turns there ever were, and how many are not done yet. */
+  let turns = 0
+  let busy = 0
   function inTurn<T>(ref: MrRef, work: () => Promise<T>): Promise<T> {
     const key = keyOf(ref)
-    const result = (queues.get(key) ?? Promise.resolve()).then(work)
+    turns++
+    busy++
+    const result = (queues.get(key) ?? Promise.resolve()).then(work).finally(() => busy--)
     queues.set(key, result.catch(() => {}))
     return result
   }
@@ -476,6 +481,29 @@ export function createReviews(gitlab: GitLab, store: Store) {
         await sync(snapshot, pending)
         return { snapshot, drafts: drafts(keyOf(ref)) }
       })
+    },
+
+    /**
+     * Looks for news in the background. It only reads: pending comments wait for something that the user does.
+     * It never takes a turn, so the user never waits for it. When the user did something in between, that has the newest answer,
+     * and this one could be older. Then it is thrown away.
+     */
+    async look(ref: MrRef): Promise<Looked> {
+      const key = keyOf(ref)
+      const now = opened(ref)
+      if (busy) return {}
+      const turn = turns
+      const mark = await gitlab.mark(ref)
+      if (turns !== turn) return {}
+      const fetched = new Date().toISOString()
+      if (mark === now.latest.mark || mark === now.seen) {
+        now.latest = { ...now.latest, fetched }
+        return { fetched }
+      }
+      const fresh = await withPrints(await gitlab.snapshot(ref))
+      if (turns !== turn) return {}
+      now.seen = mark
+      return { fetched: fresh.fetched, snapshot: accept(fresh), drafts: drafts(key) }
     },
 
     async file(ref: MrRef, head: string, path: string, reviewed = false): Promise<FileText> {
