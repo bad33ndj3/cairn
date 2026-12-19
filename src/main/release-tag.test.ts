@@ -25,5 +25,11 @@ test('No certificate: the release workflow names no secret and only it may write
   const release = readFileSync('.github/workflows/release.yml', 'utf8').replace(/^\s*#.*$/gm, '')
   expect(release).not.toMatch(/secrets\.|CSC_|APPLE_|certificate|p12/i)
   expect(release).toMatch(/permissions:\n\s+contents: write/)
+  // The job that may write runs no code of the repository.
+  const publish = release.slice(release.indexOf('  publish:'))
+  expect(publish).toContain('contents: write')
+  expect(publish).not.toMatch(/checkout|npm|\.\/|node /)
+  expect(release.slice(0, release.indexOf('  publish:'))).not.toContain('contents: write')
+  expect(release).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main')
   expect(readFileSync('.github/workflows/check.yml', 'utf8')).not.toContain('contents: write')
 })
