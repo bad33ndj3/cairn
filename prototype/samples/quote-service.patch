@@ -1,0 +1,142 @@
+diff --git a/src/quote-service.ts b/src/quote-service.ts
+index f13e19f..f8b6dcb 100644
+--- a/src/quote-service.ts
++++ b/src/quote-service.ts
+@@ -1,124 +1,129 @@
+ import { Clock } from './clock'
+ import { Ledger } from './ledger'
+-import type { Parcel, Rate, Route } from './types'
++import type { Parcel, Quote, Rate, Route } from './types'
+ 
+ /** A quote stays valid for this many minutes. */
+-const VALID_MINUTES = 15
++const VALID_MINUTES = 10
+ 
+ export class QuoteService {
+   constructor(
+     private readonly ledger: Ledger,
+     private readonly clock: Clock,
+   ) {}
+ 
+   /** Returns the cheapest rate for a parcel on a route. */
+   async cheapest(parcel: Parcel, route: Route): Promise<Rate> {
+     const rates = await this.ledger.rates(route)
+     if (rates.length === 0) {
+       throw new Error('no rates for this route')
+     }
+     let best = rates[0]
+     for (const rate of rates) {
+       if (this.price(rate, parcel) < this.price(best, parcel)) {
+         best = rate
+       }
+     }
+     return best
+   }
+ 
+   private price(rate: Rate, parcel: Parcel): number {
+     return rate.base + rate.perKilo * parcel.kilos
+   }
+ 
+   /** Books a parcel and writes the price to the ledger. */
+-  async book(parcel: Parcel, route: Route) {
+-    const rate = await this.cheapest(parcel, route)
++  async book(parcel: Parcel, route: Route, quote?: Quote) {
++    const rate = quote?.rate ?? (await this.cheapest(parcel, route))
++    if (quote && !this.isFresh(quote.quotedAt)) {
++      throw new Error('this quote is too old, ask for a new one')
++    }
+     const price = this.price(rate, parcel)
+-    await this.ledger.write(parcel.id, price)
++    // The ledger refuses a second write with the same key, so a retry after a lost connection never books the same parcel twice, even when the first answer arrives after the second request was already on its way to the ledger.
++    const key = `${parcel.id}:${route.id}`
++    await this.ledger.write(parcel.id, price, { key })
+     return { parcel: parcel.id, price }
+   }
+ 
+   isFresh(quotedAt: Date): boolean {
+     const age = this.clock.now().getTime() - quotedAt.getTime()
+     return age < VALID_MINUTES * 60_000
+   }
+ 
+   /** Surcharge for the north zone. */
+   northSurcharge(parcel: Parcel): number {
+     if (parcel.kilos > 40) {
+       return 12
+     }
+     return 0
+   }
+ 
+   /** Surcharge for the east zone. */
+   eastSurcharge(parcel: Parcel): number {
+-    if (parcel.kilos > 41) {
++    if (parcel.kilos > 46) {
+       return 12
+     }
+     return 0
+   }
+ 
+   /** Surcharge for the south zone. */
+   southSurcharge(parcel: Parcel): number {
+     if (parcel.kilos > 42) {
+       return 12
+     }
+     return 0
+   }
+ 
+   /** Surcharge for the west zone. */
+   westSurcharge(parcel: Parcel): number {
+     if (parcel.kilos > 43) {
+       return 12
+     }
+     return 0
+   }
+ 
+   /** Surcharge for the harbour zone. */
+   harbourSurcharge(parcel: Parcel): number {
+-    if (parcel.kilos > 44) {
++    if (parcel.kilos > 49) {
+       return 12
+     }
+     return 0
+   }
+ 
+   /** Surcharge for the airport zone. */
+   airportSurcharge(parcel: Parcel): number {
+     if (parcel.kilos > 45) {
+       return 12
+     }
+     return 0
+   }
+ 
+   /** Surcharge for the station zone. */
+   stationSurcharge(parcel: Parcel): number {
+     if (parcel.kilos > 46) {
+       return 12
+     }
+     return 0
+   }
+ 
+   /** Surcharge for the depot zone. */
+   depotSurcharge(parcel: Parcel): number {
+-    if (parcel.kilos > 47) {
++    if (parcel.kilos > 52) {
+       return 12
+     }
+     return 0
+   }
+ 
+   /** Surcharge for the market zone. */
+   marketSurcharge(parcel: Parcel): number {
+     if (parcel.kilos > 48) {
+       return 12
+     }
+     return 0
+   }
+ 
+   /** Surcharge for the island zone. */
+   islandSurcharge(parcel: Parcel): number {
+     if (parcel.kilos > 49) {
+       return 12
+     }
+     return 0
+   }

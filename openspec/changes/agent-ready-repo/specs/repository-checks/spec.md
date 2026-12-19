@@ -1,0 +1,77 @@
+# Spec Delta
+
+## Purpose
+
+Gives each worktree the same tools and clear answers when a change breaks something.
+
+## ADDED Requirements
+
+### Requirement: Set up a fresh worktree
+The repository SHALL provide one command, `./setup`, to prepare the tools and dependencies at the versions recorded in the repository.
+
+#### Scenario: Clean start
+- **WHEN** a developer has only the prerequisites listed in the README and runs `./setup` twice
+- **THEN** both runs succeed without prompts, a GitLab login or personal tools
+- **AND** neither run changes tracked files, another worktree or the user's settings
+
+#### Scenario: A tool is missing
+- **WHEN** setup cannot install a required tool
+- **THEN** it stops with an error that names the tool, the required version and how to get it
+
+### Requirement: One complete check
+The repository SHALL provide one command, `./check`, for both local use and continuous integration (CI), the automated checks on GitHub.
+
+#### Scenario: Full run
+- **WHEN** a developer or CI runs `./check`
+- **THEN** it runs the quick checks, builds the desktop app and runs its tests, including the offline review
+- **AND** it reports each result and duration, leaves tracked files alone and fails if any required step fails or cannot run
+
+#### Scenario: Clean CI machine
+- **WHEN** GitHub starts a job with only the documented prerequisites
+- **THEN** it runs `./setup` and the same check command a developer runs, without a second list of test steps
+
+#### Scenario: Quick feedback
+- **WHEN** an agent runs `./check --quick` during an edit
+- **THEN** it checks formatting, code rules, project links, design tokens and small tests without opening the app
+- **AND** it runs `openspec validate --all --strict` to check active changes and current specs
+- **AND** the result says which desktop checks still need to run
+
+#### Scenario: One test fails
+- **WHEN** a test fails locally or on GitHub
+- **THEN** the output shows the failing step, expected and actual results, and the file and line when available
+- **AND** it prints the command to repeat that test alone and where to find the evidence
+
+#### Scenario: Temporary exception
+- **WHEN** a developer sets `CAIRN_SKIP_RULE`, a local setting naming one style rule
+- **THEN** the result names the skipped rule and labels the run incomplete
+- **AND** unknown rules and attempts to skip safety checks fail
+- **AND** CI rejects the setting
+
+### Requirement: Check the real design
+The checks SHALL apply the `appearance` requirements to the app using one token file in the repository.
+
+#### Scenario: Invalid token use
+- **WHEN** a component uses an unnamed design value or an unknown token
+- **THEN** the quick check fails with the file, line and offending value
+
+#### Scenario: Missing color or poor contrast
+- **WHEN** a color is missing in a theme or text contrast falls below 4.5 to 1
+- **THEN** the quick check fails with the theme and token names
+- **AND** for contrast it reports the measured ratio, including for highlighted words in code
+
+### Requirement: Spend CI time on the latest change
+CI SHALL run quick checks on every pull request update, including drafts. It SHALL run the full check on each supported desktop system before merge.
+
+#### Scenario: Another push to a draft
+- **WHEN** a new commit arrives on a draft
+- **THEN** CI cancels older runs for that pull request and starts the quick check
+- **AND** the developer can request the full check for that commit
+
+#### Scenario: Ready for review
+- **WHEN** a pull request becomes ready or receives another commit while ready
+- **THEN** CI runs the full check after the quick check passes
+- **AND** a quick result or a full result from an earlier commit cannot count as a full pass
+
+#### Scenario: A pull request changes the checks themselves
+- **WHEN** CI runs code from a pull request
+- **THEN** the job has read-only repository access, no GitLab or signing secrets and no permission to publish a release

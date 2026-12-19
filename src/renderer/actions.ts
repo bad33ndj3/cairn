@@ -1,0 +1,90 @@
+// What cairn can do, in one list. The Keys panel shows its keys, and Search anything offers the actions that a screen can do now.
+import { useLayoutEffect, useRef } from 'react'
+import type { MrRef } from '../shared/types'
+
+export type ActionId =
+  | 'next-change' | 'viewed-next' | 'next-thread' | 'comment' | 'back' | 'old-text' | 'find'
+  | 'finish' | 'open-in-gitlab' | 'refresh' | 'conversation' | 'merge-requests' | 'keys'
+
+/** A line of the Keys panel. With `action`, it is also something to choose in Search anything. */
+export type KeyLine = { keys: string[]; about: string; action?: { id: ActionId; name: string } }
+
+export const keyLines: KeyLine[] = [
+  { keys: ['j', 'k'], about: 'Next or previous block or line. In code also the arrows.' },
+  { keys: ['Shift', 'j', 'k'], about: 'Choose more blocks or lines (also Shift and click)' },
+  { keys: ['←', '→'], about: 'Old or new version, side by side' },
+  { keys: ['n'], about: 'Next change', action: { id: 'next-change', name: 'Next change' } },
+  { keys: ['v'], about: 'This file is viewed. Go to the next one.', action: { id: 'viewed-next', name: 'Viewed, next' } },
+  { keys: ['t'], about: 'Next thread of yours with an answer or changed lines', action: { id: 'next-thread', name: 'Next thread' } },
+  { keys: ['c'], about: 'Comment on the block or line, the chosen ones or the selected text', action: { id: 'comment', name: 'Comment' } },
+  { keys: ['b'], about: 'Back to the page you came from', action: { id: 'back', name: 'Back' } },
+  { keys: ['Tab'], about: 'From a block or line to its comments' },
+  { keys: ['o'], about: 'Show or hide all old text of a document', action: { id: 'old-text', name: 'Show or hide old text' } },
+  { keys: ['Cmd', 'f'], about: 'Find on this page. Then Enter or Cmd+g for the next match, with Shift for the previous one.', action: { id: 'find', name: 'Find on this page' } },
+  { keys: ['Cmd', 'k'], about: 'Search anything: an action, a merge request, a file or words in all changed files' },
+  { keys: ['Cmd', 'Enter'], about: 'Add the comment to your review' },
+  { keys: ['Cmd', 'Shift', 'Enter'], about: 'Send this one comment now' },
+  { keys: ['Esc'], about: 'Close the field. Your text stays.' },
+]
+
+export const treeKeyLines: KeyLine[] = [
+  { keys: ['↓', '↑'], about: 'Next or previous row' },
+  { keys: ['→'], about: 'Open a folder, or go into it' },
+  { keys: ['←'], about: 'Close a folder, or go to the folder above' },
+  { keys: ['Home', 'End'], about: 'First or last row' },
+  { keys: ['Enter', 'Space'], about: 'Open the file, or open or close the folder' },
+]
+
+/** What the buttons do. They have no key. */
+const buttons: { id: ActionId; name: string }[] = [
+  { id: 'finish', name: 'Finish review' },
+  { id: 'open-in-gitlab', name: 'Open in GitLab' },
+  { id: 'refresh', name: 'Refresh' },
+  { id: 'conversation', name: 'Conversation' },
+  { id: 'merge-requests', name: 'Merge requests' },
+  { id: 'keys', name: 'Keys' },
+]
+
+export type Action = { id: ActionId; name: string; keys: string[] }
+/** Every action, in the order of the window. */
+export const actionList: Action[] = [...keyLines.flatMap((l) => (l.action ? [{ ...l.action, keys: l.keys }] : [])), ...buttons.map((b) => ({ ...b, keys: [] }))]
+
+/** The open merge request, for the files and the text in it. */
+export type OpenReview = {
+  ref: MrRef
+  head: string
+  files: { path: string; viewed: boolean; deleted: boolean }[]
+  /** GitLab does not list every file. */
+  incomplete: boolean
+  openFile(path: string): void
+  /** Opens a file at a line, with the Cmd+F bar on these words. */
+  openLine(path: string, line: number, deleted: boolean, words: string): void
+}
+
+/** What a screen offers while it is on the screen. */
+export type Offer = {
+  actions?: Partial<Record<ActionId, (() => void) | false | undefined>>
+  review?: OpenReview
+}
+
+const offers: { current: Offer }[] = []
+
+/** Offers the things of a screen while it is there. The newest screen goes first. */
+export function useOffer(offer: Offer) {
+  const own = useRef(offer)
+  own.current = offer
+  useLayoutEffect(() => {
+    const entry = own
+    offers.unshift(entry)
+    return () => void offers.splice(offers.indexOf(entry), 1)
+  }, [])
+}
+
+/** The actions that can be done now, with what they do. */
+export function available(): (Action & { run(): void })[] {
+  return actionList.flatMap((a) => {
+    const run = offers.map((o) => o.current.actions?.[a.id]).find((r) => typeof r === 'function')
+    return run ? [{ ...a, run }] : []
+  })
+}
+export const openReview = () => offers.map((o) => o.current.review).find(Boolean)

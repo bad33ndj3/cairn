@@ -1,0 +1,22 @@
+## 1. Independent reviews
+
+- [x] 1.1 Give each run its own data and fake services. Verify two sign-ins can wait at once and the nine offline restarts recover the file, line, height and exact marks.
+- [x] 1.2 Run setup twice in two fresh worktrees. Run the checks together. Verify each restarted window shows only its own mark and keeps screenshots after teardown.
+- [x] 1.3 Exercise both agents separately. Verify each discovers the same skill and follows its launch steps.
+
+## 2. Guidance and checks
+
+- [x] 2.1 Link the guide, skill, scenarios, code and tests. Verify quick checks discover every mapped test without a window.
+- [x] 2.2 Verify a broken link, low contrast, invalid skip and stale build each fail. Break a saved position and verify the failure names the file and line.
+- [x] 2.3 Run the skill from a clean profile. Verify the doctor, link, offline result and retained report and images.
+- [ ] 2.4 Verify all window sizes and keyboard focus in all three themes when light and OLED ship.
+- [x] 2.5 Verify cairn's own login with a unique invented token against a loopback service, including redirects. Decision 18-12: glab leaves cairn, so no glab test. Proof: `src/main/oauth.test.ts` (the token goes only to GitLab) and `tests/login.spec.ts` (no token readable anywhere).
+
+## 3. Pull requests
+
+Decision 18-12 (later that day): the repo is public, so GitHub runs `Quick` on every pull request and `Full (macOS)` on ready ones. Both are required for a merge into main.
+The live checks: pull request #19 for 3.1 and 3.2, and pull request #18 (never merged) for 3.3.
+
+- [x] 3.1 On GitHub verify a pull request runs quick checks and a second push cancels the old run. Proof: on #19, the second push cancelled run 50293831012 while its `Quick` still ran, and the draft skipped `Full (macOS)`.
+- [x] 3.2 On GitHub verify ready-for-review and subsequent commits run the full macOS check for that revision, including hidden windows and offline restarts. Proof: on #19, ready-for-review started `Full (macOS)` (run 50293907013, which got no Mac from GitHub), and the next commit d78e414 passed it: 222 window tests in hidden windows, the 9 offline restarts included (run 50297748729).
+- [x] 3.3 On GitHub force a desktop failure. Verify the report, screenshots and repeat command survive, then restore the test and verify a passing run. Proof: #18, run 50291880945 failed 1 of 222 tests and kept report.jsonl, the repeat command and screenshots in `desktop-evidence`; run 50294119264 passed after the restore.
