@@ -4,6 +4,8 @@ const part = /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u
 
 /** What cairn says about a link that is not to a merge request. */
 export const notALink = 'This is not a link to a merge request in GitLab.'
+/** What cairn says about a link to another server than gitlab.com. */
+export const onlyGitLabCom = 'cairn works with gitlab.com only for now. Other GitLab servers come later.'
 
 /** Reads a link to a merge request, or to a part of it. */
 export function parseLink(text: string): (MrRef & { note?: number }) | undefined {

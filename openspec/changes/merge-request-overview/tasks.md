@@ -14,7 +14,7 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 
 - [x] 2.1 Show the groups below the field for a link when signed in, with the next step, risk, viewed files and the time of the last change. Verify "Groups by who has to act", "Next step in words", "No reading order" and "Nothing waits" with window tests. Proof: "Groups by who has to act" in `tests/overview.spec.ts`. The number of projects in "Nothing waits" comes with 3.2.
 - [x] 2.2 Ask again on focus and every 5 minutes, only on the start screen. Verify with a test that counts the requests while a review is open: none. Proof: the last test in `tests/overview.spec.ts`.
-- [ ] 2.3 Search and paste in the same field. Verify "Search", "Link", "Link to another server" and "Nothing found" with window tests.
+- [x] 2.3 Search and paste in the same field. Verify "Search", "Link", "Link to another server" and "Nothing found" with window tests. Proof: "Search or paste" in `tests/overview.spec.ts`, and `fits()` in `src/shared/overview.test.ts`. Enter opens the first merge request that fits.
 - [ ] 2.4 Add the page `overview.md` to the feature map of verify-cairn. Verify that `./check --quick` passes and the command of the row runs.
 - [ ] 2.5 Check in the running app. Verify with screenshots of the start screen with both groups, with nothing waiting, and with one project that did not answer.
 

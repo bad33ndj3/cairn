@@ -54,3 +54,9 @@ export function highSteps(description: string): number | undefined {
   const levels = stepLevels(description)
   return levels?.length ? levels.filter((level) => level === 'high').length : undefined
 }
+
+/** Does the merge request fit every word? Title, number, project and author count. */
+export function fits(item: { title: string; ref: { project: string; iid: number }; author: { name: string; username: string } }, words: string): boolean {
+  const text = `${item.title} !${item.ref.iid} ${item.ref.iid} ${item.ref.project} ${item.author.name} ${item.author.username}`.toLowerCase()
+  return words.toLowerCase().split(/\s+/).filter(Boolean).every((word) => text.includes(word))
+}

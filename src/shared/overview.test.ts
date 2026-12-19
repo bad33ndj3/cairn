@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { groupOf, highSteps, nextStep, type Standing } from './overview'
+import { fits, groupOf, highSteps, nextStep, type Standing } from './overview'
 
 const head = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
 const reviewer = (more: Partial<Standing> = {}): Standing => ({ reviewer: true, mine: false, head, ...more })
@@ -50,5 +50,13 @@ describe('State at a glance', () => {
   test('No reading order: no number, and not "low"', () => {
     expect(highSteps('Why we do this.')).toBeUndefined()
     expect(highSteps(`<!-- cairn:v1 head=${head} -->\n1. **high** \`a.go\`: Never finished.`)).toBeUndefined()
+  })
+})
+
+describe('Search or paste', () => {
+  const item = { title: 'Count parcels per day', ref: { project: 'parcels/web', iid: 30 }, author: { name: 'Sam', username: 'sam' } }
+  test('Search: a part of the title, the number, the project or the author', () => {
+    for (const words of ['parcels per', 'COUNT', '!30', '30', 'web', 'sam', 'day sam']) expect(fits(item, words)).toBe(true)
+    for (const words of ['courier', '31', 'day robin']) expect(fits(item, words)).toBe(false)
   })
 })

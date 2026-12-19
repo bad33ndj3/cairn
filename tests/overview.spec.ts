@@ -100,3 +100,65 @@ test('asks again on focus on the start screen, and never while a review is open'
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect.poll(lists).toBe(before + 4)
 })
+
+test.describe('Search or paste', () => {
+  const withList = () => {
+    const fake = createFake(sample)
+    fake.change((s) => (s.others = [
+      other(30, { title: 'Count parcels per day', reviewers: [{ user: people.robin, state: 'unreviewed' }] }),
+      other(31, { title: 'Show the courier', author: people.robin }),
+    ]))
+    return fake
+  }
+  const field = (page: Page) => page.getByLabel('Search, or paste a link to a merge request')
+
+  test('Search: only what fits stays', async () => {
+    const { page } = await start(newFolder(), withList())
+    await expect(rows(page, 'Your merge requests')).toHaveCount(1)
+    await field(page).fill('courier')
+    await expect(group(page, 'Waiting for your review')).toHaveCount(0)
+    await expect(rows(page, 'Your merge requests')).toHaveCount(1)
+    await field(page).fill('per day')
+    await expect(rows(page, 'Waiting for your review')).toContainText('Count parcels per day')
+    await expect(group(page, 'Your merge requests')).toHaveCount(0)
+    await picture(page, 'overview-search')
+  })
+
+  test('Enter opens the first merge request that fits', async () => {
+    const fake = withList()
+    fake.change((s) => (s.reviewers = [{ user: people.robin, state: 'unreviewed' }]))
+    const { page } = await start(newFolder(), fake)
+    await field(page).fill('failed parcels')
+    await expect(rows(page, 'Waiting for your review')).toHaveCount(1)
+    await field(page).press('Enter')
+    await page.getByTestId('conversation').waitFor()
+  })
+
+  test('Link: a merge request that is not in the list can be opened', async () => {
+    const { page } = await start(newFolder(), withList())
+    await expect(rows(page, 'Your merge requests')).toHaveCount(1)
+    await field(page).fill(link)
+    await expect(overview(page)).toContainText('!12 in parcels/api')
+    await expect(overview(page)).toContainText('This merge request is not in your list.')
+    await overview(page).getByRole('button', { name: /!12 in parcels\/api/ }).click()
+    await page.getByTestId('conversation').waitFor()
+  })
+
+  test('Link to another server: the same message as the start screen', async () => {
+    const { page } = await start(newFolder(), withList())
+    await expect(rows(page, 'Your merge requests')).toHaveCount(1)
+    await field(page).fill('https://gitlab.example.com/parcels/api/-/merge_requests/12')
+    await expect(overview(page)).toContainText('cairn works with gitlab.com only for now')
+    await expect(overview(page).getByRole('listitem')).toHaveCount(0)
+  })
+
+  test('Nothing found: it says so, and the search can be cleared', async () => {
+    const { page } = await start(newFolder(), withList())
+    await expect(rows(page, 'Your merge requests')).toHaveCount(1)
+    await field(page).fill('zebra')
+    await expect(overview(page)).toContainText('Nothing matches “zebra”.')
+    await overview(page).getByRole('button', { name: 'Clear the search' }).click()
+    await expect(field(page)).toHaveValue('')
+    await expect(rows(page, 'Your merge requests')).toHaveCount(1)
+  })
+})
