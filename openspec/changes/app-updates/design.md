@@ -202,6 +202,7 @@ install   at quit: a detached /bin/sh script waits for cairn's PID to end,
 - The requests carry no token or cookie. They go to `github.com` and the host it redirects to.
 - The release workflow writes the feed address into the app. So `npm start`, `npm run mac` and `CAIRN_CHECK` builds never make a request for updates. The rules for versions, the feed, the state and the timing are pure functions in `src/shared`, with tests beside them.
 - Tests may give a feed and a target app only on `http://127.0.0.1`, and only together with `CAIRN_USER_DATA`, the same rule as the test sign-in server. Without that, the target is always the running app in `/Applications`.
+  - A release build, with `updateFeed` in its `package.json`, ignores every `CAIRN_TEST_*`. So these variables can never point a real install at another feed.
   - `CAIRN_TEST_FEED` is the feed on `127.0.0.1`. `CAIRN_TEST_TARGET` is a `cairn.app` in the temporary folder. `CAIRN_TEST_FIRST_CHECK` shortens the first minute, so a test sees the check in the background.
   - With a test target, the swap script writes what happened and the open command into the data folder, and never runs `open`.
   - The updater's session uses Chromium's network, so the tests let Chromium reach only `127.0.0.1` (`--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`). Every test checks the addresses the updater asked for.
@@ -212,17 +213,20 @@ A new workflow, `.github/workflows/release.yml`, starts on a tag `v*`:
 
 ```text
 tag v0.2.1
-  ├─ check: tag equals the version in package.json, else stop
+build (read-only)
+  ├─ check: tag equals the version in package.json, and the commit is on main, else stop
   ├─ ./setup && ./check          (the full check, as on a ready pull request)
   ├─ npm run mac  with CAIRN_UPDATE_FEED   (ad hoc, as today)
   ├─ codesign --verify --deep --strict
   ├─ ditto -c -k --keepParent  ─▶ zip;  write the feed with sha256 and size
-  └─ gh release create v0.2.1  zip + feed
+  └─ upload zip + feed as an artifact
+publish (contents: write, no code of the repository)
+  └─ download the artifact, gh release create v0.2.1  zip + feed
 ```
 
 - It runs on `macos-latest`, which is [Apple silicon (arm64)](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). Standard runners are [free in public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 - It needs no secret besides the token GitHub gives every job.
-- Only this workflow has `contents: write`. `check.yml` stays read-only.
+- Only the publish job of this workflow has `contents: write`. It runs no npm and no script of the repository. `check.yml` stays read-only.
 - `npm run mac` without `CAIRN_UPDATE_FEED` works as today: no feed.
 
 ### 10. Versions
