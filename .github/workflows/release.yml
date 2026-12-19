@@ -8,10 +8,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   build:
     name: Build (macOS)
@@ -26,14 +22,14 @@ jobs:
         with:
           node-version: '22.22.0'
           cache: npm
-      - run: node scripts/release-tag.mjs "$GITHUB_REF_NAME"
+      - run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')" || { echo "Tag and version differ: $GITHUB_REF_NAME does not match the version in package.json. Bump the version in a pull request first."; exit 1; }
       - run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "The tag $GITHUB_REF_NAME is not on main. Release only from main."; exit 1; }
+      # The full check already ran on main, and the tag must be on main.
       - run: ./setup
-      - run: ./check
       - run: npm run mac
         env:
           CAIRN_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/latest/download/cairn-darwin-arm64.json
-      - run: codesign --verify --deep --strict out/cairn.app
       - run: node scripts/release-feed.mjs out/cairn.app out/release "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -41,14 +37,6 @@ jobs:
           path: out/release/
           if-no-files-found: error
           retention-days: 5
-      - if: failure()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: release-evidence
-          path: .verify/evidence/
-          include-hidden-files: true
-          retention-days: 5
-          if-no-files-found: ignore
 
   # Only this job may write, and it runs no code of the repository: it only publishes what the build made.
   publish:

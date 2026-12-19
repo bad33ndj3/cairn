@@ -58,9 +58,9 @@ The riskiest part comes first. If 1.1 or 1.2 shows a question from macOS, stop a
 
 ## 4. The release workflow
 
-- [x] 4.1 Add `.github/workflows/release.yml` as in design decision 9, with `contents: write` only there and no secret. The tag check is a script that can run locally.
-  - Verify: the script refuses `v0.2.1` when `package.json` says `0.1.0` with a clear message, and accepts the matching tag ("Tag and version differ"). The workflow names no secret ("No certificate").
-  - Proof: `.github/workflows/release.yml` and `scripts/release-tag.mjs`. `src/main/release-tag.test.ts` (3 tests) checks the message for another version, the matching tag, and that the workflow names no secret and only it has `contents: write`. Not run on GitHub: no tag or release was made.
+- [x] 4.1 Add `.github/workflows/release.yml` as in design decision 9, with `contents: write` only there and no secret. The tag check is one line in the workflow.
+  - Verify: the tag line refuses `v0.2.1` when `package.json` says `0.1.0` with a clear message, and accepts the matching tag ("Tag and version differ"). The workflow names no secret ("No certificate").
+  - Proof: `.github/workflows/release.yml`. The tag line, run in bash here, refused `v0.2.1` with "Tag and version differ" and accepted `v0.1.0`. `src/main/release-feed.test.ts` checks that the workflow names no secret and only its publish job may write, without code of the repository. Not run on GitHub: no tag or release was made.
 - [x] 4.2 Write the first install in the README: download, move the app to `/Applications` before the first open, open it, and allow it once in System Settings, Privacy & Security. Say that only the app in `/Applications` gets updates.
   - Verify: `./check --quick` passes.
   - Proof: "First install" in the README. The words of the macOS dialog are not checked on this Mac: task 4.4 checks them.

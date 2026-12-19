@@ -33,3 +33,15 @@ describe.skipIf(process.platform !== 'darwin')('scripts/release-feed.mjs', () =>
     expect(() => script(join(work, 'build'), join(work, 'out'), base)).toThrow(/Usage/)
   })
 })
+
+test('No certificate: the release workflow names no secret, and only its publish job may write, without code of the repository', () => {
+  // The comments may say that there is no certificate.
+  const release = readFileSync('.github/workflows/release.yml', 'utf8').replace(/^\s*#.*$/gm, '')
+  expect(release).not.toMatch(/secrets\.|CSC_|APPLE_|certificate|p12/i)
+  const publish = release.slice(release.indexOf('  publish:'))
+  expect(publish).toContain('contents: write')
+  expect(publish).not.toMatch(/checkout|npm|\.\/|node /)
+  expect(release.slice(0, release.indexOf('  publish:'))).not.toContain('contents: write')
+  expect(release).toContain('Tag and version differ')
+  expect(release).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main')
+})

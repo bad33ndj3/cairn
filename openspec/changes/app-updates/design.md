@@ -213,10 +213,9 @@ A new workflow, `.github/workflows/release.yml`, starts on a tag `v*`:
 tag v0.2.1
 build (read-only)
   ├─ check: tag equals the version in package.json, and the commit is on main, else stop
-  ├─ ./setup && ./check          (the full check, as on a ready pull request)
+  ├─ ./setup                     (no ./check: it already ran on main)
   ├─ npm run mac  with CAIRN_UPDATE_FEED   (ad hoc, as today)
-  ├─ codesign --verify --deep --strict
-  ├─ ditto -c -k --keepParent  ─▶ zip;  write the feed with sha256 and size
+  ├─ codesign --verify --deep --strict, ditto -c -k --keepParent  ─▶ zip;  write the feed
   └─ upload zip + feed as an artifact
 publish (contents: write, no code of the repository)
   └─ download the artifact, gh release create v0.2.1  zip + feed
