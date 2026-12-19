@@ -48,10 +48,34 @@ rm -rf /Applications/cairn.app && ditto out/cairn.app /Applications/cairn.app &&
 Then drag it from the Dock to keep it there. Run both commands again after you change cairn.
 
 - The app uses the same data as `npm start`: your stored reviews and pending comments stay. Do not run both at the same time. A second start only brings the open window forward.
-- The login is encrypted with a key in your keychain. macOS may ask once if the app may use it, and may ask again after each new build. If the login cannot be read, cairn asks you to sign in again. Your reviews and pending comments stay.
+- The login is encrypted with a key in your login keychain. macOS's own `security` tool keeps that key, so a new build reads it without a question. Any program that you run can read it too, as with GitHub CLI. A login from an older cairn moves there once by itself. If the login cannot be read, cairn asks you to sign in again. Your reviews and pending comments stay.
 - The app has no certificate, only a local signature. It is for your own Mac.
 - Finder gives an app a short `PATH`. That does not matter: cairn needs no other program to talk to GitLab.
 - `npm run test:mac` builds the app and tests it. The other tests do not need it.
+
+## Updates
+
+A release from the [release page](https://github.com/bad33ndj3/cairn/releases) updates itself. A build from `npm run mac` or `npm start` never looks for updates.
+
+### First install
+
+cairn has no certificate from Apple, so macOS blocks the first download once.
+
+1. Download `cairn-<version>-darwin-arm64.zip` from the [release page](https://github.com/bad33ndj3/cairn/releases), for a Mac with Apple silicon. Open the zip if your browser did not.
+2. Move `cairn.app` to `/Applications` before you open it. Only the app in `/Applications` gets updates.
+3. Open it. macOS says that it could not check cairn, and does not open it. Choose "Done".
+4. Open System Settings, Privacy & Security. Under Security, choose "Open Anyway" next to cairn, and confirm with your password.
+
+You do this once. Later versions arrive through the updater and open without a question.
+
+### How updates work
+
+- cairn looks one minute after it starts, and then every six hours. "Check for Updates…" in the cairn menu looks at once.
+- A new version downloads quietly. Then a line in the corner says it is ready, with "Restart now".
+- cairn never restarts by itself. When you quit, the new version takes the place of the old one in `/Applications`. "Restart now" does the same and opens cairn again.
+- Your stored reviews, pending comments and the text you typed stay.
+- Only the app in `/Applications` gets updates. A copy in Downloads or elsewhere does not, and "Check for Updates…" says so.
+- cairn checks the size and checksum of the download, and the signature of the app inside, before it installs anything. The request goes to `github.com` only, without your login or any review.
 
 ## Reading order
 

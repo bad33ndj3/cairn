@@ -1,0 +1,47 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, test } from 'vitest'
+import { makeApp } from '../../tests/update-app'
+import { readFeed } from '../shared/updates'
+
+const base = 'https://github.com/bad33ndj3/cairn/releases/download/v0.2.1'
+const feedAddress = 'https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-darwin-arm64.json'
+const script = (...args: string[]) => execFileSync(process.execPath, ['scripts/release-feed.mjs', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+
+// The script needs ditto, codesign and plutil.
+describe.skipIf(process.platform !== 'darwin')('scripts/release-feed.mjs', () => {
+  test('Tag of a new version: the zip and a feed that cairn accepts, with its size and checksum', () => {
+    const work = mkdtempSync(join(tmpdir(), 'cairn-release-'))
+    const app = makeApp(join(work, 'build'), '0.2.1')
+    script(app, join(work, 'out'), base)
+    const zip = join(work, 'out/cairn-0.2.1-darwin-arm64.zip')
+    const feed = JSON.parse(readFileSync(join(work, 'out/cairn-darwin-arm64.json'), 'utf8'))
+    const bytes = readFileSync(zip)
+    expect(readFeed(feed, feedAddress)).toEqual({ version: '0.2.1', url: `${base}/cairn-0.2.1-darwin-arm64.zip`, size: bytes.length, sha256: (execFileSync('/usr/bin/shasum', ['-a', '256', zip], { encoding: 'utf8' }).split(' ')[0]) })
+    // No certificate: it unpacks into an ad hoc app that passes the strict check.
+    execFileSync('/usr/bin/ditto', ['-x', '-k', zip, join(work, 'unpacked')])
+    execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', join(work, 'unpacked/cairn.app')])
+    expect(execFileSync('/usr/bin/codesign', ['-d', '-r-', join(work, 'unpacked/cairn.app')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })).toContain('cdhash')
+  })
+
+  test('refuses an address for another version, and an app that is not cairn.app', () => {
+    const work = mkdtempSync(join(tmpdir(), 'cairn-release-'))
+    const app = makeApp(join(work, 'build'), '0.2.0')
+    expect(() => script(app, join(work, 'out'), base)).toThrow(/The app is 0.2.0/)
+    expect(() => script(join(work, 'build'), join(work, 'out'), base)).toThrow(/Usage/)
+  })
+})
+
+test('No certificate: the release workflow names no secret, and only its publish job may write, without code of the repository', () => {
+  // The comments may say that there is no certificate.
+  const release = readFileSync('.github/workflows/release.yml', 'utf8').replace(/^\s*#.*$/gm, '')
+  expect(release).not.toMatch(/secrets\.|CSC_|APPLE_|certificate|p12/i)
+  const publish = release.slice(release.indexOf('  publish:'))
+  expect(publish).toContain('contents: write')
+  expect(publish).not.toMatch(/checkout|npm|\.\/|node /)
+  expect(release.slice(0, release.indexOf('  publish:'))).not.toContain('contents: write')
+  expect(release).toContain('Tag and version differ')
+  expect(release).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main')
+})

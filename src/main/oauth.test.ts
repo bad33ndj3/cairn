@@ -149,6 +149,14 @@ describe('sign in', () => {
     expect((await get()).status).toBe(200)
     expect(box.text).toBeUndefined()
   })
+  test('a login that cannot be read now is read again at the next request', async () => {
+    const { oauth, box } = await setup()
+    await oauth.signIn()
+    let fails = 1
+    const again = await setup({}, { ...box, vault: { ...box.vault, load: async () => (fails-- > 0 ? Promise.reject(new Error('locked')) : box.text) } })
+    expect(await again.oauth.login()).toBe('out')
+    expect(await again.oauth.login()).toBe('in')
+  })
   test('a stored login of another server or application is not used', async () => {
     const { oauth, box } = await setup()
     await oauth.signIn()

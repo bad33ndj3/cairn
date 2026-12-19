@@ -33,6 +33,14 @@ const api = {
   openLink: tell('openLink'),
   searchText: ask('searchText'),
   stopSearch: tell('stopSearch'),
+  updates: ask('updates'),
+  onUpdates: (listener: (updates: unknown) => void) => {
+    const hear = (_: unknown, updates: unknown) => listener(updates)
+    ipcRenderer.on('updates:changed', hear)
+    return () => void ipcRenderer.off('updates:changed', hear)
+  },
+  restartNow: tell('restartNow'),
+  openReleases: tell('openReleases'),
 } as unknown as CairnApi
 
 contextBridge.exposeInMainWorld('cairn', api)
