@@ -50,7 +50,7 @@ Alternatives we rejected:
 Three traps the harness must handle:
 
 - **Restarts.** A stored login holds the server address, including the port. A restart must reuse the same fake OAuth server, or cairn says "not signed in" where a test expects the offline version. Offline tests keep the server and set `cut` on the fake GitLab. The fake OAuth server already drops the connection when the fake GitLab gives no answer.
-- **No real gitlab.com.** The main process uses Node's `fetch`. That does not go through Chromium's network stack ([Electron `net` explains the two stacks](https://www.electronjs.org/docs/latest/api/net)), so `--host-resolver-rules` does not stop it. A window test without `CAIRN_OAUTH_SERVER` could reach the real gitlab.com. So `start()` always sets it, also without a fake GitLab. Then it points at a fake that answers nothing.
+- **No real gitlab.com.** The main process uses Node's `fetch`. That does not go through Chromium's network stack ([Electron `net` explains the two stacks](https://www.electronjs.org/docs/latest/api/net)), so `--host-resolver-rules` does not stop it. A window test without `CAIRN_OAUTH_SERVER` could reach the real gitlab.com. So `start()` always sets it, also without a fake GitLab. Then it points at a fake on this computer. Without a fake GitLab, that fake answers every API request with 200 and echoes the request back.
 - **401 in a fake GitLab.** Today a fault with HTTP 401 means "not signed in with `glab`". Through the OAuth client, a 401 starts a refresh and one retry, and then ends the login. Tests for an ended login use `oauth.end()` or `oauth.expire()` instead of a 401 fault.
 
 ### 2. The packaged Mac app reuses a login
