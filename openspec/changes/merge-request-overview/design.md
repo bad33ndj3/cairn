@@ -68,3 +68,7 @@ The preload gets `overview()` and `projects(search)`, plus `chooseProjects(ids)`
 ## Migration Plan
 
 The `setting` table is created when it is missing, as the other tables are. An older cairn ignores it. Nothing to roll back.
+
+## Measured
+
+`overview()` with 30 merge requests as reviewer, on a fake GitLab that waits 100 ms per request: 722 ms on Linux in the sandbox. That is 1 request for the user, 2 lists at once, and 30 reviewer calls 6 at a time. Proof: the last test in `src/main/overview.test.ts`.

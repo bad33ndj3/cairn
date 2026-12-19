@@ -4,10 +4,10 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 
 ## 1. The riskiest part: the first two groups from GitLab
 
-- [ ] 1.1 Teach `tests/fake-gitlab.ts` several merge requests, the two lists, the reviewers of each and a projects list. The first merge request stays the one the old tests use. Verify that `./check` passes without a change to an old test.
-- [ ] 1.2 Write the grouping rules in `src/shared/overview.ts`: the reviewer state, the stored review and the author decide the group. Verify "Your review is needed", "Nothing left to do for the user" and an unknown reviewer state with tests beside it.
-- [ ] 1.3 Add `overview()` in main: the two lists, the reviewer calls through `get()`, and the next step from the store. Verify "Halfway", "Never opened", "New commits" and "Part cannot be fetched" with tests in `src/main/`. Count the requests: at most 6 at once.
-- [ ] 1.4 Measure `overview()` with 30 merge requests and a fake that waits 100 ms per request. Verify that the list is complete within 2 seconds, and write the numbers in `design.md` under "Measured".
+- [ ] 1.1 Teach `tests/fake-gitlab.ts` several merge requests, the two lists and the reviewers of each. The projects list comes with 3.1. The first merge request stays the one the old tests use. Verify that `./check` passes without a change to an old test.
+- [x] 1.2 Write the grouping rules in `src/shared/overview.ts`: the reviewer state, the stored review and the author decide the group. Verify "Your review is needed", "Nothing left to do for the user" and an unknown reviewer state with tests beside it. Proof: `src/shared/overview.test.ts`.
+- [x] 1.3 Add `overview()` in main: the two lists, the reviewer calls through `get()`, and the next step from the store. Verify "Halfway", "Never opened", "New commits" and "Part cannot be fetched" with tests in `src/main/`. Count the requests: at most 6 at once. Proof: `src/main/overview.test.ts`.
+- [x] 1.4 Measure `overview()` with 30 merge requests and a fake that waits 100 ms per request. Verify that the list is complete within 2 seconds, and write the numbers in `design.md` under "Measured". Proof: 722 ms.
 - [ ] 1.5 Check in the running app. Verify with verify-cairn: sign in on the fake, call `window.cairn.overview()` in the hidden window, and see both groups.
 
 ## 2. The list on the start screen

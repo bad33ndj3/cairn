@@ -2,6 +2,7 @@
 import type { Change } from './lines'
 import type { Updates } from './updates'
 import type { LineHit } from './search'
+import type { Group } from './overview'
 
 export type MrRef = { host: string; project: string; iid: number }
 
@@ -214,6 +215,24 @@ export type Progress = {
 /** `viewed` and `files` come from the stored version, and are absent when it is gone. */
 export type Recent = { ref: MrRef; title: string; path?: string; opened: string; viewed?: number; files?: number }
 
+/** One merge request in the overview. Title and author come from others: text only. */
+export type OverviewItem = {
+  ref: MrRef
+  title: string
+  author: Person
+  draft: boolean
+  /** When it last changed, as GitLab says. */
+  updated: string
+  group: Group
+  next: string
+  /** Steps with level high. Undefined without a reading order. */
+  high?: number
+  viewed?: number
+  files?: number
+}
+/** `missing` names the projects that did not answer. */
+export type Overview = { items: OverviewItem[]; checked: string; missing: string[] }
+
 export type Review = { snapshot: Snapshot; drafts: Draft[]; progress: Progress; marks: Marks; stale?: Problem }
 
 export type FileText = {
@@ -298,6 +317,8 @@ export type CairnApi = {
   /** False: GitLab did not confirm that the login has ended there. */
   signOut(): Promise<Result<boolean>>
   recent(): Promise<Result<Recent[]>>
+  /** The merge requests that wait for the user. Only for gitlab.com. */
+  overview(): Promise<Result<Overview>>
   open(link: string): Promise<Result<Review & { note?: number }>>
   refresh(ref: MrRef): Promise<Result<Sent>>
   /** Is there news? For looking in the background: it never writes to GitLab. */
