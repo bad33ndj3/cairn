@@ -1,5 +1,5 @@
 import { expect, type ElectronApplication, type Page } from '@playwright/test'
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, close, newFolder, outside, picture, start } from './app'
 import { createFake, discussion, link, people } from './fake-gitlab'
@@ -138,6 +138,18 @@ test('when the login ends while writing, the text stays and is sent after signin
   expect(fake.writes()).toHaveLength(1)
   expect(fake.writes()[0].path).toContain(`merge_requests/12/discussions`)
   expect(fake.state.discussions[0].notes[0].position.new_path).toBe(`${folder}/design.md`)
+})
+
+test('No command line tool: a glab with a login on the PATH changes nothing, and cairn never runs it', async () => {
+  // This glab writes down each call. cairn must never make one.
+  const bin = newFolder()
+  writeFileSync(join(bin, 'glab'), '#!/bin/sh\necho "$@" >> "$0.calls"\necho "Logged in to gitlab.com as sam"\n', { mode: 0o755 })
+  const { page } = await start(newFolder(), createFake(sample, description), { PATH: `${bin}:${process.env.PATH}` })
+  await expect(page.getByText('Signed in to gitlab.com')).toBeVisible()
+  await open(page)
+  await expect(page.getByTestId('conversation')).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(/glab|command line/i)
+  expect(existsSync(join(bin, 'glab.calls'))).toBe(false)
 })
 
 test('Keychain not available: a computer without a safe place for the login says so', async () => {
