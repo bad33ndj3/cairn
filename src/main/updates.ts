@@ -58,12 +58,6 @@ function first(where: Where): UpdateState {
   return { kind: 'idle' }
 }
 
-class Failed extends Error {
-  constructor(readonly when: 'check' | 'install', cause?: unknown) {
-    super(`cairn could not ${when === 'check' ? 'look for updates' : 'install the update'}`, { cause })
-  }
-}
-
 export type Updater = { updates(): Updates; check(asked: boolean): void; restartNow(): void }
 
 /**
@@ -104,15 +98,11 @@ export function createUpdater(where: Where, folder: string, send: (updates: Upda
   }
 
   async function find(): Promise<Release | undefined> {
-    try {
-      const response = await get(where.feed!, 30_000)
-      if (!response.ok) throw new Error(`feed: HTTP ${response.status}`)
-      const release = readFeed(await response.json(), where.feed!)
-      if (!release) throw new Error('feed: not a feed of cairn')
-      return newer(release.version, app.getVersion()) ? release : undefined
-    } catch (error) {
-      throw new Failed('check', error)
-    }
+    const response = await get(where.feed!, 30_000)
+    if (!response.ok) throw new Error(`feed: HTTP ${response.status}`)
+    const release = readFeed(await response.json(), where.feed!)
+    if (!release) throw new Error('feed: not a feed of cairn')
+    return newer(release.version, app.getVersion()) ? release : undefined
   }
 
   async function download(release: Release) {
@@ -147,7 +137,7 @@ export function createUpdater(where: Where, folder: string, send: (updates: Upda
       return unpacked
     } catch (error) {
       rmSync(folder, { recursive: true, force: true })
-      throw new Failed('install', error)
+      throw error
     }
   }
 
@@ -160,17 +150,19 @@ export function createUpdater(where: Where, folder: string, send: (updates: Upda
     asked = ask
     busy = true
     set({ kind: 'checking' })
+    let when: 'check' | 'install' = 'check'
     void (async () => {
       try {
         const release = await find()
         if (!release) return set({ kind: 'up-to-date', version: app.getVersion() })
         set({ kind: 'downloading', version: release.version })
+        when = 'install'
         ready = await download(release)
         set({ kind: 'ready', version: release.version })
-      } catch (error) {
-        // Never a dialog. Only the kind of the failure goes to the log: the cause holds commands and the home folder.
-        console.error(`cairn: ${error instanceof Failed ? error.message : 'the update failed'}`)
-        set({ kind: 'failed', when: error instanceof Failed ? error.when : 'install' })
+      } catch {
+        // Never a dialog. Only the kind of the failure goes to the log: the error holds commands and the home folder.
+        console.error(`cairn: could not ${when === 'check' ? 'look for updates' : 'install the update'}`)
+        set({ kind: 'failed', when })
       } finally {
         busy = false
         checks++
