@@ -7,6 +7,7 @@ import * as check from './check'
 import { createGitLab } from './gitlab'
 import { clientId, createOAuth } from './oauth'
 import { ProblemError } from './problem'
+import { createOverview } from './overview'
 import { createReviews } from './reviews'
 import { openStore } from './store'
 import { createUpdater, updateSettings, type Updater } from './updates'
@@ -88,6 +89,7 @@ function listen(updater: Updater) {
   // It refuses every host other than gitlab.com before a request goes out.
   const gitlab = createGitLab(oauth.send)
   const reviews = createReviews(gitlab, store)
+  const overview = createOverview(gitlab, store)
   app.on('quit', () => store.close())
 
   const on = (name: keyof CairnApi, work: (...args: unknown[]) => unknown) =>
@@ -125,6 +127,7 @@ function listen(updater: Updater) {
     return sure
   })
   on('recent', () => reviews.recent())
+  on('overview', () => overview())
   on('open', (link) => reviews.open(check.text(link)))
   on('refresh', (ref) => reviews.refresh(check.ref(ref)))
   on('look', (ref) => reviews.look(check.ref(ref)))

@@ -10,6 +10,7 @@ const api = {
   stopSignIn: tell('stopSignIn'),
   signOut: ask('signOut'),
   recent: ask('recent'),
+  overview: ask('overview'),
   open: ask('open'),
   refresh: ask('refresh'),
   look: ask('look'),

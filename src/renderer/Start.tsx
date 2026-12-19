@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { linkOf } from '../shared/link'
+import { linkOf, parseLink } from '../shared/link'
 import { shortName } from '../shared/order'
 import type { Login, Problem, Recent, Review } from '../shared/types'
+import { Overview } from './Overview'
 import { when } from './review-context'
 
 // The words stay when the user comes back to this screen.
@@ -14,6 +15,8 @@ export function Start({ onOpen }: { onOpen(review: Review & { note?: number }): 
   const [busy, setBusy] = useState('')
   const [login, setLogin] = useState<Login>()
   const [said, setSaid] = useState('')
+  const [first, setFirst] = useState<string>()
+  const hasLogin = !!login && login !== 'out'
   useEffect(() => void window.cairn.login().then((r) => r.ok && setLogin(r.value)), [])
   useEffect(() => void window.cairn.recent().then((r) => setRecent(r.ok ? r.value : [])), [])
 
@@ -47,10 +50,11 @@ export function Start({ onOpen }: { onOpen(review: Review & { note?: number }): 
       <form
         onSubmit={(event: FormEvent) => {
           event.preventDefault()
-          void open(link)
+          // Words that are not a link open the first merge request that fits them.
+          void open(hasLogin && !parseLink(link) && first ? first : link)
         }}
       >
-        <label htmlFor="link">Link to a merge request in GitLab</label>
+        <label htmlFor="link">{hasLogin ? 'Search, or paste a link to a merge request' : 'Link to a merge request in GitLab'}</label>
         <div className="field">
           <input
             id="link"
@@ -65,6 +69,7 @@ export function Start({ onOpen }: { onOpen(review: Review & { note?: number }): 
         </div>
       </form>
       {problem && <Help problem={problem.problem} again={() => open(problem.link)} onLogin={signedIn} />}
+      {hasLogin && <Overview words={link} busy={busy} onOpen={open} onClear={() => setLink((typed = ''))} onFirst={setFirst} onSignedOut={() => setLogin('out')} />}
       {login && !(login === 'out' && problem?.problem.kind === 'sign-in') && (
         <section className="login" aria-label="Your login on gitlab.com">
           {login !== 'out' ? (

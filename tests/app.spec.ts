@@ -123,10 +123,12 @@ test.describe('Only gitlab.com for now', () => {
     await expect(alert).toContainText('cairn works with gitlab.com only for now. Other GitLab servers come later.')
     await expect(alert.getByRole('button')).toHaveCount(0)
   }
-  /** Nothing went to a GitLab: not to the fake, not through the sign-in server, not out of a screen. */
-  const nothingAsked = async ({ app, oauth }: { app: ElectronApplication; oauth: { api: unknown[] } }, fake: Fake) => {
-    expect(fake.log()).toEqual([])
-    expect(oauth.api).toEqual([])
+  /** The list of the start screen asks gitlab.com for the user, two lists and their reviewers. That is not about this merge request. */
+  const ownList = (path: string) => path === 'user' || path.startsWith('merge_requests?') || /^projects\/\d+\/merge_requests\/\d+\/reviewers/.test(path)
+  /** Nothing went to a GitLab for it: not to the fake, not through the sign-in server, not out of a screen. */
+  const nothingAsked = async ({ app, oauth }: { app: ElectronApplication; oauth: { api: { path: string }[] } }, fake: Fake) => {
+    expect(fake.log().filter((l) => !ownList(l.path))).toEqual([])
+    expect(oauth.api.filter((l) => !ownList(l.path))).toEqual([])
     expect(await outside(app)).toEqual([])
   }
 

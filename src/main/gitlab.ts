@@ -292,6 +292,11 @@ export function createGitLab(sendNow: SendRequest) {
   return {
     /** After signing in or out, it can be someone else. */
     forgetPeople: () => people.clear(),
+    me,
+    /** Open merge requests on the whole server. `query` comes from cairn, never from a screen. */
+    openMergeRequests: (host: string, query: string) => list(host, `merge_requests?state=opened&${query}`),
+    reviewers: async (host: string, projectId: number, iid: number): Promise<{ id: number; state: string }[]> =>
+      (await list(host, `projects/${projectId}/merge_requests/${iid}/reviewers`)).map((r) => ({ id: Number(r.user?.id), state: String(r.state) })),
     snapshot,
     mark,
     threads: (ref: MrRef) => discussions(ref).then(toThreads),

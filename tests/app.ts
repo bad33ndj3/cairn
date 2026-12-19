@@ -126,6 +126,8 @@ export async function start(folder: string, fake: Fake | undefined, env: Record<
       // The size of a big Mac screen. The screen of a CI Mac is smaller and would give the narrow layout.
       CAIRN_WIDTH: '1440', CAIRN_HEIGHT: '1000',
       PATH: process.env.PATH!, HOME: folder, TMPDIR: tmpdir(), ...env, ...keychain,
+      // Linux needs the screen, such as the one of xvfb-run.
+      ...(process.platform === 'linux' && process.env.DISPLAY && { DISPLAY: process.env.DISPLAY }),
       CAIRN_USER_DATA: folder, CAIRN_WINDOW: 'hidden', CAIRN_FAKE: fake?.folder ?? '',
       CAIRN_CLIENT_ID: testClient, CAIRN_OAUTH_SERVER: oauth.url,
     },

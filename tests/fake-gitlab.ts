@@ -1,4 +1,4 @@
-/** An invented GitLab in a folder. It knows one merge request, and refuses the same places as the real one. */
+/** An invented GitLab in a folder. It knows one merge request, a few more for the lists of the overview, and refuses the same places as the real one. */
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -43,6 +43,23 @@ export type State = {
   delay: number
   /** Requests with these words in their path wait until the test removes them. */
   hold?: string
+  /** More open merge requests, only for the lists of the overview and their reviewers. */
+  others?: Other[]
+}
+export type Other = { mr: any; reviewers: { user: any; state: string }[] }
+
+/** An invented open merge request for the overview. Only the lists and its reviewers know it. */
+export function other(iid: number, more: { title?: string; project?: { id: number; path: string }; author?: any; reviewers?: { user: any; state: string }[]; head?: string; description?: string; updated?: string; mergeable?: boolean } = {}): Other {
+  const at = more.project ?? { id: 5151, path: 'parcels/web' }
+  return {
+    mr: {
+      iid, project_id: at.id, title: more.title ?? `Change number ${iid}`, description: more.description ?? 'Why we do this.', state: 'opened', draft: false,
+      author: more.author ?? people.sam, sha: more.head ?? sha(`other ${iid}`), references: { full: `${at.path}!${iid}` },
+      web_url: `https://gitlab.com/${at.path}/-/merge_requests/${iid}`, updated_at: more.updated ?? '2026-01-05T10:00:00Z',
+      detailed_merge_status: more.mergeable ? 'mergeable' : 'not_approved', reviewers: (more.reviewers ?? []).map((r) => r.user),
+    },
+    reviewers: more.reviewers ?? [],
+  }
 }
 
 export const sha = (name: string) => createHash('sha1').update(name).digest('hex')
@@ -276,13 +293,26 @@ function work(folder: string, state: State, method: string, path: string, body: 
   const parts = url.pathname.slice(1).split('/').map(decodeURIComponent)
   if (path === 'user') return json(state.me)
   if (path === 'version') return json({ version: state.version })
-  if (parts[0] !== 'projects' || ![project.path, String(project.id)].includes(parts[1])) return json({ message: '404 Project Not Found' }, 404)
-  if (!['GET', 'HEAD'].includes(method) && parts[1] !== String(project.id)) return json({ message: 'a write must use the number of the project' }, 500)
   const list = (items: unknown[]) => {
     const page = Number(url.searchParams.get('page') ?? 1)
     const pages = Math.max(1, Math.ceil(items.length / state.pageSize))
     return json(items.slice((page - 1) * state.pageSize, page * state.pageSize), 200, { 'X-Next-Page': page < pages ? String(page + 1) : '', 'X-Total-Pages': String(pages) })
   }
+  const first: Other = {
+    mr: { ...state.mr, sha: state.versions[0]?.refs.head_sha, references: { full: `${project.path}!${state.mr.iid}` }, updated_at: state.mr.created_at, reviewers: state.reviewers.map((r) => r.user) },
+    reviewers: state.reviewers,
+  }
+  const all = [first, ...(state.others ?? [])]
+  if (parts[0] === 'merge_requests' && parts.length === 1 && method === 'GET') {
+    if (url.searchParams.get('state') !== 'opened') return missing()
+    const reviewer = url.searchParams.get('reviewer_id')
+    const mine = url.searchParams.get('scope') === 'created_by_me'
+    return list(all.filter((x) => (!reviewer || x.reviewers.some((r) => String(r.user.id) === reviewer)) && (!mine || x.mr.author.id === state.me.id)).map((x) => x.mr))
+  }
+  const another = state.others?.find((x) => String(x.mr.project_id) === parts[1] && String(x.mr.iid) === parts[3])
+  if (another && parts[2] === 'merge_requests' && parts[4] === 'reviewers' && method === 'GET') return list(another.reviewers)
+  if (parts[0] !== 'projects' || ![project.path, String(project.id)].includes(parts[1])) return json({ message: '404 Project Not Found' }, 404)
+  if (!['GET', 'HEAD'].includes(method) && parts[1] !== String(project.id)) return json({ message: 'a write must use the number of the project' }, 500)
   if (parts[2] === 'repository') {
     if (parts[3] === 'branches') return parts[4] === state.mr.target_branch ? json({ name: parts[4], commit: { id: sha('target') } }) : json({ message: '404 Branch Not Found' }, 404)
     if (parts[3] === 'tree') {

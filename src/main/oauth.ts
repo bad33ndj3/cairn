@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type Server, type ServerResponse } from 'node:http'
+import { onlyGitLabCom } from '../shared/link'
 import type { Login } from '../shared/types'
 import type { Answer, SendRequest } from './gitlab'
 import { fail, ProblemError } from './problem'
@@ -10,7 +11,7 @@ import { fail, ProblemError } from './problem'
 export const clientId = '32f3c51e5ee62f796719bad8671d0a52a83d110e4a6df77cfb3d98ef18c0896a'
 export const oauthHost = 'gitlab.com'
 /** Each GitLab server needs an OAuth application of its own, so other servers come later. Nothing goes out for them. */
-export const onlyOurHost = (host: string) => host === oauthHost || fail('other-server', 'cairn works with gitlab.com only for now. Other GitLab servers come later.', host)
+export const onlyOurHost = (host: string) => host === oauthHost || fail('other-server', onlyGitLabCom, host)
 
 /** Keeps text on this computer, encrypted. It answers false when it cannot do that safely. */
 export type Vault = { load(): Promise<string | undefined>; save(text: string): Promise<boolean>; clear(): Promise<void> }
