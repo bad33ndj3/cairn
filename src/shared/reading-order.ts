@@ -179,6 +179,14 @@ export function readingOrder(description: string, files: ChangedFile[]): Reading
   }
 }
 
+/** The level of each usable step, without looking at the files. Undefined when there is no block that can be used. */
+export function stepLevels(description: string): Level[] | undefined {
+  const [block] = findBlocks(description)
+  if (!block || block.version !== 1 || !block.finished) return
+  const lines = block.lines.map((line) => line.trimEnd()).filter((line) => line && !/^ {0,3}#{1,6} /.test(line))
+  return lines.map(readStep).flatMap((step) => ('why' in step ? [] : [step.level]))
+}
+
 /**
  * Where the reasons of one file belong. Every view of a file can use this.
  * `lineCount` is the number of lines in the new version. Leave it out when the view cannot point at lines.
