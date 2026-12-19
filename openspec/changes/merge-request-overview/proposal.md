@@ -32,7 +32,7 @@ Not in this change:
 
 ### Modified Capabilities
 
-None. The start screen stays for a user who has not chosen any project.
+None. The start screen keeps the field for a link and the recent list. When the user is signed in, the overview comes above them. Without chosen projects it shows only the groups that need no project, and offers to choose projects.
 
 ## Impact
 
