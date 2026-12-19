@@ -162,7 +162,7 @@ export async function start(folder: string, fake: Fake | undefined, env: Record<
 /** Addresses outside the app that a screen tried to load. */
 export const outside = (app: ElectronApplication) => app.evaluate(() => (globalThis as any).__outside as string[])
 
-async function checkNetwork(app: ElectronApplication) {
+export async function checkNetwork(app: ElectronApplication) {
   expect(await outside(app)).toEqual([])
   expect(await app.evaluate(() => (globalThis as any).blocked)).toEqual([])
   expect((await updateRequests(app)).filter((url) => !updateAddress.test(url))).toEqual([])

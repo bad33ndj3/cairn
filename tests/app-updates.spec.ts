@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { releasePage } from '../src/shared/updates'
-import { close, newFolder, picture, start, test, updateRequests } from './app'
+import { checkNetwork, close, newFolder, picture, start, test, updateRequests } from './app'
 import { createFake, link, type Files } from './fake-gitlab'
 import { createFakeFeed, higher, lower, running, type FakeFeed } from './fake-feed'
 import { makeApp } from './update-app'
@@ -40,6 +40,13 @@ const line = (page: Page) => page.getByRole('status', { name: 'Updates' })
 const state = (page: Page) => page.evaluate(async () => (await (window as any).cairn.updates()).value)
 /** "Check for Updates…" in the app menu, as the user chooses it. */
 const checkForUpdates = (app: ElectronApplication) => app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById('check-for-updates')!.click())
+/** Clicks "Restart now" and waits until cairn has ended. The network is checked first: the window is gone after. */
+const restartNow = async (app: ElectronApplication, page: Page) => {
+  await checkNetwork(app)
+  const ended = new Promise((done) => app.process().once('exit', done))
+  await line(page).getByRole('button', { name: 'Restart now' }).click({ noWaitAfter: true })
+  await ended
+}
 const readyText = `cairn ${higher} is ready. It starts the next time you open cairn.`
 
 test.describe('Look for a new version quietly', () => {
@@ -65,6 +72,21 @@ test.describe('Look for a new version quietly', () => {
     await line(page).getByRole('button', { name: 'Close' }).click()
     await expect(line(page)).toBeHidden()
     expect(await updateRequests(app)).toEqual([feed.feed, feed.url + feed.paths()[1]])
+  })
+
+  test('A check in the background does not hide what the user asked to see', async () => {
+    const feed = await newFeed()
+    const at = newFolder()
+    feed.publish(higher, { hold: true })
+    const { app, page } = await launch(at, { feed, target: installed(at), first: 2000 })
+    await checkForUpdates(app)
+    await expect(line(page)).toContainText(`Downloading cairn ${higher}…`)
+    // The first check of the timer comes during the download.
+    await page.waitForTimeout(2500)
+    await expect(line(page)).toContainText(`Downloading cairn ${higher}…`)
+    expect(await state(page)).toEqual({ state: { kind: 'downloading', version: higher }, asked: true })
+    feed.letGo()
+    await expect(line(page)).toContainText(readyText)
   })
 
   test('Already the newest: nothing downloads and nothing shows; "Check for Updates…" says it is up to date, and that goes away', async () => {
@@ -241,7 +263,7 @@ test.describe('Own updater replaces the app when cairn quits', () => {
       expect(JSON.stringify(headers)).not.toMatch(/gitlab|merge_requests|Half a sen/i)
       expect(headers['user-agent']).toBe('cairn')
     }
-    await line(page).getByRole('button', { name: 'Restart now' }).click()
+    await restartNow(app, page)
     await expect.poll(() => swapResult(at), { timeout: 30_000 }).toBe('swapped')
     expect(openCommand(at)).toBe(`/usr/bin/open ${target}`)
     expect(versionOf(target)).toBe(higher)
@@ -278,7 +300,7 @@ test.describe('Own updater replaces the app when cairn quits', () => {
     // Now the folder of the app may not change anymore.
     chmodSync(join(target, '..'), 0o555)
     try {
-      await line(first.page).getByRole('button', { name: 'Restart now' }).click()
+      await restartNow(first.app, first.page)
       await expect.poll(() => swapResult(at), { timeout: 30_000 }).toBe('failed')
     } finally {
       chmodSync(join(target, '..'), 0o755)
@@ -297,11 +319,11 @@ test.describe('Own updater replaces the app when cairn quits', () => {
     const at = newFolder()
     const target = installed(at)
     feed.publish(higher)
-    const { page } = await launch(at, { feed, target, first: 0 })
+    const { app, page } = await launch(at, { feed, target, first: 0 })
     await expect(line(page)).toContainText(readyText)
     // The new app is gone: the old one moves aside, the second step fails, and the old one must come back.
     rmSync(join(at, 'update', higher, 'cairn.app'), { recursive: true })
-    await line(page).getByRole('button', { name: 'Restart now' }).click()
+    await restartNow(app, page)
     await expect.poll(() => swapResult(at), { timeout: 30_000 }).toBe('failed')
     expect(versionOf(target)).toBe(running)
     expect(readdirSync(join(target, '..'))).toEqual(['cairn.app'])

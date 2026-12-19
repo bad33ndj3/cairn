@@ -18,13 +18,15 @@ const loopback = /^http:\/\/127\.0\.0\.1:\d+\//
 type Where = { feed?: string; target?: string; test: boolean; first: number }
 
 /** Where the feed is, and which app to replace. A test may name both, only on this computer and with its own user data. */
-export function updateSettings(env: NodeJS.ProcessEnv): Where {
+export function updateSettings(env: NodeJS.ProcessEnv, appPath = app.getAppPath()): Where {
+  // Only a release build has the address of its feed. `npm start` and `npm run mac` have none.
+  const own = JSON.parse(readFileSync(join(appPath, 'package.json'), 'utf8')).updateFeed
+  // A release build never takes a feed, a target or a time from a test: every CAIRN_TEST_* is ignored there.
+  if (typeof own === 'string' && releaseFeed.test(own)) return { feed: own, target: installed(), test: false, first: firstCheck }
   const feed = env.CAIRN_TEST_FEED
   if (feed === undefined) {
     if (env.CAIRN_TEST_TARGET || env.CAIRN_TEST_FIRST_CHECK) throw new Error('CAIRN_TEST_TARGET and CAIRN_TEST_FIRST_CHECK need CAIRN_TEST_FEED')
-    // Only a release build has the address of its feed. `npm start` and `npm run mac` have none.
-    const own = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).updateFeed
-    return { feed: typeof own === 'string' && releaseFeed.test(own) ? own : undefined, target: installed(), test: false, first: firstCheck }
+    return { target: installed(), test: false, first: firstCheck }
   }
   if (!env.CAIRN_USER_DATA || !loopback.test(feed)) throw new Error('CAIRN_TEST_FEED is only for tests on this computer')
   const first = Number(env.CAIRN_TEST_FIRST_CHECK ?? firstCheck)
@@ -150,9 +152,12 @@ export function createUpdater(where: Where, folder: string, send: (updates: Upda
   }
 
   function check(ask: boolean) {
+    // One check at a time. "Check for Updates…" during a check only shows the state, and a timer does not hide it.
+    if (busy || state.kind === 'off' || state.kind === 'ready') {
+      asked ||= ask
+      return tell()
+    }
     asked = ask
-    // One check at a time. "Check for Updates…" during a check only shows the state.
-    if (busy || state.kind === 'off' || state.kind === 'ready') return tell()
     busy = true
     set({ kind: 'checking' })
     void (async () => {
@@ -163,8 +168,8 @@ export function createUpdater(where: Where, folder: string, send: (updates: Upda
         ready = await download(release)
         set({ kind: 'ready', version: release.version })
       } catch (error) {
-        // Never a dialog. Only the kind of the failure goes to the log.
-        console.error(`cairn: ${error instanceof Error ? `${error.message}: ${(error.cause as Error)?.message}` : 'update failed'}`)
+        // Never a dialog. Only the kind of the failure goes to the log: the cause holds commands and the home folder.
+        console.error(`cairn: ${error instanceof Failed ? error.message : 'the update failed'}`)
         set({ kind: 'failed', when: error instanceof Failed ? error.when : 'install' })
       } finally {
         busy = false
@@ -187,7 +192,7 @@ done
 result=failed
 rm -rf "$target.old"
 if [ ! -e "$target.old" ] && mv "$target" "$target.old"; then
-  if mv "$new" "$target"; then result=swapped; rm -rf "$target.old"; else mv "$target.old" "$target"; fi
+  if mv "$new" "$target"; then result=swapped; rm -rf "$target.old"; else rm -rf "$target"; mv "$target.old" "$target"; fi
 fi
 if [ -n "$again" ]; then
   if [ -n "$log" ]; then echo "/usr/bin/open $target" > "$log.open"; else /usr/bin/open "$target"; fi
