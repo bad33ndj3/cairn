@@ -7,7 +7,7 @@ Keeps every choice in one place, so nobody has to search for it.
 ## ADDED Requirements
 
 ### Requirement: One page
-The system SHALL show theme, text size, file list, code layout, accounts and projects on one settings page. A change works at once.
+The system SHALL show theme, text size, file list, code layout, account and projects on one settings page. A change works at once.
 
 #### Scenario: See the effect
 - **WHEN** the user picks a theme or a text size
@@ -17,8 +17,8 @@ The system SHALL show theme, text size, file list, code layout, accounts and pro
 - **WHEN** the user chose the inline layout while reading a file
 - **THEN** the settings page shows inline as the choice
 
-### Requirement: Accounts
-The system SHALL show for each GitLab host in `glab` who is signed in, and SHALL let the user check the connection.
+### Requirement: Account
+The system SHALL show who is signed in to gitlab.com with cairn's own login, and SHALL let the user sign in, sign out and check the connection.
 
 #### Scenario: Check the connection
 - **WHEN** the user checks the connection

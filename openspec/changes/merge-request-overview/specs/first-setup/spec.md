@@ -10,12 +10,12 @@ Gets a new user to their first merge request quickly.
 The system SHALL offer four steps at the first start: connect, projects, theme and the skill for an agent. Every step except connecting can be skipped.
 
 #### Scenario: Already signed in
-- **WHEN** `glab` already has a login that works
+- **WHEN** cairn already has a login on gitlab.com that works
 - **THEN** the first step is done and the setup starts at the projects
 
 #### Scenario: Not signed in
-- **WHEN** `glab` is installed and the user enters the address of a GitLab host
-- **THEN** the user can sign in to that host with the browser, and `glab` keeps the login
+- **WHEN** cairn has no login
+- **THEN** the user signs in to gitlab.com with the browser, as on the start screen, and no other program is needed
 
 #### Scenario: Skip all
 - **WHEN** the user skips the setup

@@ -11,10 +11,11 @@ The start screen only knows merge requests that were opened in cairn before. To 
 - Search, choose a project, or paste a link in the same field.
 - Bring all settings together on one page.
 - Help a new user to connect, choose projects and choose a theme.
+- Work with gitlab.com only, with cairn's own login, as the rest of cairn does now.
 
 This change is ready when a user can start the day in cairn and find every merge request in their projects that waits for them.
 
-Build the first two groups and the project choice first. The group without a reviewer and the first setup can come last.
+Build in this order. First "Waiting for your review", "Your merge requests" and the choice of projects. Then "Waiting for the author" and "No reviewer yet". Then the settings page and the first setup.
 
 Not in this change:
 
@@ -37,4 +38,4 @@ None. The start screen stays for a user who has not chosen any project.
 
 - Asks GitLab for much more data than one merge request. The list has to stay fast with many projects.
 - The risk column needs a reading order in the description. Without one it stays empty.
-- The button that copies the skill needs `reading-order-skill`.
+- The button that copies the skill uses `skills/reading-order`, which is already on main.

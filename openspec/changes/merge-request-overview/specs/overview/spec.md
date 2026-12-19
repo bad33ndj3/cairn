@@ -33,8 +33,12 @@ The system SHALL show open merge requests in the groups "Waiting for your review
 The system SHALL say for each merge request what the user can do next.
 
 #### Scenario: Halfway
-- **WHEN** the user viewed 1 of 9 files
+- **WHEN** the user opened the merge request in cairn before and viewed 1 of 9 files
 - **THEN** the next step is "Continue, 8 files left"
+
+#### Scenario: Never opened
+- **WHEN** the user never opened the merge request in cairn
+- **THEN** the next step is "Start reading"
 
 #### Scenario: New commits
 - **WHEN** there are 3 commits since the review of the user
@@ -68,7 +72,11 @@ The system SHALL search in title, number, project and author, and SHALL open a p
 
 #### Scenario: Link
 - **WHEN** the user pastes a link to a merge request that is not in the list
-- **THEN** the system shows its number, project and host, and offers to open it
+- **THEN** the system shows its number and project, and offers to open it
+
+#### Scenario: Link to another server
+- **WHEN** the user pastes a link to a merge request on another server than gitlab.com
+- **THEN** the system says that cairn works with gitlab.com only for now, as the start screen does
 
 #### Scenario: Nothing found
 - **WHEN** nothing matches
