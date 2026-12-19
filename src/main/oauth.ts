@@ -59,7 +59,8 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
       if (!text || tokens) return
       const stored = JSON.parse(text)
       if (stored.server === server && stored.clientId === clientId) tokens = stored.tokens
-    }).catch(() => {}))
+    // A keychain that does not answer now (locked, busy) may answer at the next request.
+    }).catch(() => void (loading = undefined)))
 
   async function keep(next: Tokens) {
     kept = await vault.save(JSON.stringify({ server, clientId, tokens: next })).catch(() => false)
