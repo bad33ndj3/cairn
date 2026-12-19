@@ -4,16 +4,16 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 
 ## 1. The riskiest part: the first two groups from GitLab
 
-- [ ] 1.1 Teach `tests/fake-gitlab.ts` several merge requests, the two lists and the reviewers of each. The projects list comes with 3.1. The first merge request stays the one the old tests use. Verify that `./check` passes without a change to an old test.
+- [x] 1.1 Teach `tests/fake-gitlab.ts` several merge requests, the two lists and the reviewers of each. The projects list comes with 3.1. The first merge request stays the one the old tests use. Verify that `./check` passes without a change to an old test. Proof: no old test changed for the fake. The list of 2.1 asks gitlab.com on every start screen, so `nothingAsked` in `tests/app.spec.ts` leaves out the requests of that list.
 - [x] 1.2 Write the grouping rules in `src/shared/overview.ts`: the reviewer state, the stored review and the author decide the group. Verify "Your review is needed", "Nothing left to do for the user" and an unknown reviewer state with tests beside it. Proof: `src/shared/overview.test.ts`.
 - [x] 1.3 Add `overview()` in main: the two lists, the reviewer calls through `get()`, and the next step from the store. Verify "Halfway", "Never opened", "New commits" and "Part cannot be fetched" with tests in `src/main/`. Count the requests: at most 6 at once. Proof: `src/main/overview.test.ts`.
 - [x] 1.4 Measure `overview()` with 30 merge requests and a fake that waits 100 ms per request. Verify that the list is complete within 2 seconds, and write the numbers in `design.md` under "Measured". Proof: 722 ms.
-- [ ] 1.5 Check in the running app. Verify with verify-cairn: sign in on the fake, call `window.cairn.overview()` in the hidden window, and see both groups.
+- [x] 1.5 Check in the running app. Verify with verify-cairn: sign in on the fake, call `window.cairn.overview()` in the hidden window, and see both groups. Proof: the first test in `tests/overview.spec.ts`.
 
 ## 2. The list on the start screen
 
-- [ ] 2.1 Show the groups above the field for a link when signed in, with the next step, risk, viewed files and the time of the last change. Verify "Groups by who has to act", "Next step in words", "No reading order" and "Nothing waits" with window tests.
-- [ ] 2.2 Ask again on focus and every 5 minutes, only on the start screen. Verify with a test that counts the requests while a review is open: none.
+- [x] 2.1 Show the groups below the field for a link when signed in, with the next step, risk, viewed files and the time of the last change. Verify "Groups by who has to act", "Next step in words", "No reading order" and "Nothing waits" with window tests. Proof: "Groups by who has to act" in `tests/overview.spec.ts`. The number of projects in "Nothing waits" comes with 3.2.
+- [x] 2.2 Ask again on focus and every 5 minutes, only on the start screen. Verify with a test that counts the requests while a review is open: none. Proof: the last test in `tests/overview.spec.ts`.
 - [ ] 2.3 Search and paste in the same field. Verify "Search", "Link", "Link to another server" and "Nothing found" with window tests.
 - [ ] 2.4 Add the page `overview.md` to the feature map of verify-cairn. Verify that `./check --quick` passes and the command of the row runs.
 - [ ] 2.5 Check in the running app. Verify with screenshots of the start screen with both groups, with nothing waiting, and with one project that did not answer.

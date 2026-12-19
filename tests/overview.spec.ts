@@ -1,6 +1,6 @@
-import { expect } from '@playwright/test'
-import { newFolder, start, test } from './app'
-import { createFake, other, people } from './fake-gitlab'
+import { expect, type Page } from '@playwright/test'
+import { newFolder, picture, start, test } from './app'
+import { createFake, link, other, people, sha } from './fake-gitlab'
 import { sample } from './sample'
 
 test('the running app answers the overview: your review and your own merge request', async () => {
@@ -14,4 +14,89 @@ test('the running app answers the overview: your review and your own merge reque
   expect(answer.ok).toBe(true)
   expect(answer.value.items.map((i: any) => [i.ref.iid, i.group, i.next])).toEqual([[30, 'review', 'Start reading'], [31, 'yours', 'Open']])
   expect(fake.writes()).toEqual([])
+})
+
+const overview = (page: Page) => page.getByRole('region', { name: 'Merge requests that need you' })
+const group = (page: Page, name: string) => overview(page).getByRole('region', { name })
+const rows = (page: Page, name: string) => group(page, name).getByRole('listitem')
+
+test.describe('Groups by who has to act', () => {
+  test('your review first, then your own merge requests, each with the next step', async () => {
+    const order = `Why.\n\n<!-- cairn:v1 head=${sha('x')} -->\n1. **high** \`src/a.ts\`: Look.\n2. **high** \`src/b.ts\`: Look.\n<!-- /cairn -->\n`
+    const fake = createFake(sample)
+    fake.change((s) => (s.others = [
+      other(30, { title: 'Count parcels per day', reviewers: [{ user: people.robin, state: 'unreviewed' }], description: order, updated: '2026-01-07T10:00:00Z' }),
+      other(31, { title: 'Show the courier', author: people.robin, mergeable: true }),
+      other(32, { title: 'Done already', reviewers: [{ user: people.robin, state: 'approved' }] }),
+    ]))
+    const { page } = await start(newFolder(), fake)
+    await expect(rows(page, 'Waiting for your review')).toHaveCount(1)
+    await expect(rows(page, 'Waiting for your review').first()).toContainText('Count parcels per day')
+    await expect(rows(page, 'Waiting for your review').first()).toContainText('Start reading')
+    await expect(rows(page, 'Waiting for your review').first()).toContainText('2 high')
+    await expect(rows(page, 'Your merge requests').first()).toContainText('Merge')
+    await expect(overview(page)).not.toContainText('Done already')
+    // No reading order: no risk, and not "low".
+    await expect(rows(page, 'Your merge requests').first()).not.toContainText(/high|low/)
+    await picture(page, 'overview-groups')
+  })
+
+  test('Halfway: the review of the sample merge request goes on where it stopped', async () => {
+    const fake = createFake(sample)
+    fake.change((s) => (s.reviewers = [{ user: people.robin, state: 'unreviewed' }]))
+    const { page } = await start(newFolder(), fake)
+    await rows(page, 'Waiting for your review').first().click()
+    await page.getByTestId('conversation').waitFor()
+    await page.locator('.file', { hasText: 'retry.ts' }).click()
+    await page.getByRole('button', { name: /^Viewed/ }).click()
+    await page.getByRole('button', { name: '‹ Merge requests' }).click()
+    await expect(rows(page, 'Waiting for your review').first()).toContainText(/Continue, \d+ files left/)
+    await expect(rows(page, 'Waiting for your review').first()).toContainText(/1 of \d+ viewed/)
+  })
+
+  test('Nothing waits: it says so, with the time of the check', async () => {
+    const { page } = await start(newFolder(), createFake(sample))
+    await expect(overview(page)).toContainText(/Nothing waits for you\. Checked at \d/)
+    await picture(page, 'overview-nothing')
+  })
+
+  test('Part cannot be fetched: the project is named, and the rest shows', async () => {
+    const fake = createFake(sample)
+    fake.change((s) => {
+      s.others = [other(30, { reviewers: [{ user: people.robin, state: 'unreviewed' }] }), other(31, { author: people.robin })]
+      s.faults = [{ match: 'projects/5151/merge_requests/30/reviewers', times: 99, act: 500 }]
+    })
+    const { page } = await start(newFolder(), fake)
+    await expect(overview(page)).toContainText('parcels/web did not answer')
+    await expect(rows(page, 'Waiting for your review')).toHaveCount(1)
+    await picture(page, 'overview-missing')
+  })
+
+  test('signed out: no list, and no request for it', async () => {
+    const fake = createFake(sample)
+    const { page } = await start(newFolder(), fake, {}, { signedOut: true })
+    await expect(page.getByRole('button', { name: 'Sign in with GitLab' })).toBeVisible()
+    await expect(overview(page)).toHaveCount(0)
+    expect(fake.log().filter((l) => l.path.startsWith('merge_requests'))).toEqual([])
+  })
+})
+
+test('asks again on focus on the start screen, and never while a review is open', async () => {
+  const fake = createFake(sample)
+  const { page } = await start(newFolder(), fake)
+  const lists = () => fake.log().filter((l) => l.path.startsWith('merge_requests?')).length
+  await expect(overview(page)).toContainText('Nothing waits for you')
+  // The window can get the focus once while it starts.
+  await page.waitForTimeout(500)
+  await page.getByLabel('Link to a merge request').fill(link)
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await page.getByTestId('conversation').waitFor()
+  const before = lists()
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.waitForTimeout(500)
+  expect(lists()).toBe(before)
+  await page.getByRole('button', { name: '‹ Merge requests' }).click()
+  await expect.poll(lists).toBe(before + 2)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect.poll(lists).toBe(before + 4)
 })

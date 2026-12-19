@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { linkOf } from '../shared/link'
 import { shortName } from '../shared/order'
 import type { Login, Problem, Recent, Review } from '../shared/types'
+import { Overview } from './Overview'
 import { when } from './review-context'
 
 // The words stay when the user comes back to this screen.
@@ -65,6 +66,7 @@ export function Start({ onOpen }: { onOpen(review: Review & { note?: number }): 
         </div>
       </form>
       {problem && <Help problem={problem.problem} again={() => open(problem.link)} onLogin={signedIn} />}
+      {login && login !== 'out' && <Overview busy={busy} onOpen={open} onSignedOut={() => setLogin('out')} />}
       {login && !(login === 'out' && problem?.problem.kind === 'sign-in') && (
         <section className="login" aria-label="Your login on gitlab.com">
           {login !== 'out' ? (
