@@ -20,7 +20,6 @@ describe.skipIf(process.platform !== 'darwin')('scripts/release-feed.mjs', () =>
     const feed = JSON.parse(readFileSync(join(work, 'out/cairn-darwin-arm64.json'), 'utf8'))
     const bytes = readFileSync(zip)
     expect(readFeed(feed, feedAddress)).toEqual({ version: '0.2.1', url: `${base}/cairn-0.2.1-darwin-arm64.zip`, size: bytes.length, sha256: (execFileSync('/usr/bin/shasum', ['-a', '256', zip], { encoding: 'utf8' }).split(' ')[0]) })
-    expect(new Date(feed.releases[0].updateTo.pub_date).getTime()).toBeGreaterThan(Date.now() - 60_000)
     // No certificate: it unpacks into an ad hoc app that passes the strict check.
     execFileSync('/usr/bin/ditto', ['-x', '-k', zip, join(work, 'unpacked')])
     execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', join(work, 'unpacked/cairn.app')])

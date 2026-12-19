@@ -39,23 +39,15 @@ export function sameReleases(feed: string, zip: string) {
   return !!repo && z.pathname.startsWith(`${repo}download/`) && !z.pathname.includes('/../')
 }
 
-/** The newest release in a feed, in the format of design decision 4. Undefined when anything is missing or odd. */
+/** The release in a feed, in the format of design decision 4: `{ version, url, sha256, size }`. Undefined when anything is missing or odd. */
 export function readFeed(json: unknown, feed: string): Release | undefined {
-  const top = json as { currentRelease?: unknown; releases?: unknown }
-  if (!top || typeof top !== 'object' || !parts(top.currentRelease) || !Array.isArray(top.releases)) return
-  const entry = top.releases.find((r) => r?.version === top.currentRelease)?.updateTo
-  if (!entry || entry.version !== top.currentRelease) return
-  const { url, sha256, size } = entry
+  if (!json || typeof json !== 'object') return
+  const { version, url, sha256, size } = json as Record<string, any>
+  if (!parts(version)) return
   if (typeof url !== 'string' || !sameReleases(feed, url)) return
   if (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256)) return
   if (!Number.isSafeInteger(size) || size <= 0 || size > maxSize) return
-  return { version: entry.version, url, sha256, size }
-}
-
-/** The feed file of one release. */
-export function makeFeed(release: Release, date: Date) {
-  const { version, url, sha256, size } = release
-  return { currentRelease: version, releases: [{ version, updateTo: { version, name: version, url, sha256, size, pub_date: date.toISOString() } }] }
+  return { version, url, sha256, size }
 }
 
 /** How long until the next check in the background. Undefined: no more checks, because a version is ready or updates are off. */

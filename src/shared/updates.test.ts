@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { every, firstCheck, lineOf, makeFeed, newer, nextCheck, readFeed, sameReleases, type Release } from './updates'
+import { every, firstCheck, lineOf, newer, nextCheck, readFeed, sameReleases, type Release } from './updates'
 
 const feed = 'https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-darwin-arm64.json'
 const release: Release = {
@@ -23,28 +23,20 @@ describe('versions', () => {
 })
 
 describe('Feed missing or broken', () => {
-  test('a feed of design decision 4 gives its release, and makeFeed writes that format', () => {
-    const json = makeFeed(release, new Date('2026-12-18T12:00:00Z'))
-    expect(json).toEqual({
-      currentRelease: '0.2.1',
-      releases: [{ version: '0.2.1', updateTo: { version: '0.2.1', name: '0.2.1', url: release.url, sha256: release.sha256, size: release.size, pub_date: '2026-12-18T12:00:00.000Z' } }],
-    })
-    expect(readFeed(JSON.parse(JSON.stringify(json)), feed)).toEqual(release)
+  test('a feed of design decision 4 gives its release', () => {
+    expect(readFeed(JSON.parse(JSON.stringify(release)), feed)).toEqual(release)
   })
   test('anything missing or odd gives no release', () => {
-    const good = () => makeFeed(release, new Date()) as any
+    const good = () => ({ ...release }) as any
     const broken: ((f: any) => void)[] = [
-      (f) => delete f.currentRelease,
-      (f) => (f.currentRelease = 'latest'),
-      (f) => (f.releases = {}),
-      (f) => (f.releases[0].version = '0.2.0'),
-      (f) => (f.releases[0].updateTo.version = '0.2.2'),
-      (f) => (f.releases[0].updateTo.sha256 = 'A'.repeat(64)),
-      (f) => (f.releases[0].updateTo.sha256 = 'a'.repeat(63)),
-      (f) => (f.releases[0].updateTo.size = '123'),
-      (f) => (f.releases[0].updateTo.size = 0),
-      (f) => (f.releases[0].updateTo.size = 2_000_000_000),
-      (f) => delete f.releases[0].updateTo.url,
+      (f) => delete f.version,
+      (f) => (f.version = 'latest'),
+      (f) => (f.sha256 = 'A'.repeat(64)),
+      (f) => (f.sha256 = 'a'.repeat(63)),
+      (f) => (f.size = '123'),
+      (f) => (f.size = 0),
+      (f) => (f.size = 2_000_000_000),
+      (f) => delete f.url,
     ]
     for (const change of broken) {
       const f = good()
@@ -63,7 +55,7 @@ describe('Feed missing or broken', () => {
       'https://github.com/bad33ndj3/cairn/releases/download/v0.2.1/cairn.zip?x=1',
     ]) {
       expect(sameReleases(feed, url), url).toBe(false)
-      expect(readFeed(makeFeed({ ...release, url }, new Date()), feed)).toBeUndefined()
+      expect(readFeed({ ...release, url }, feed)).toBeUndefined()
     }
     expect(sameReleases('http://127.0.0.1:4000/bad33ndj3/cairn/releases/latest/download/f.json', 'http://127.0.0.1:4000/bad33ndj3/cairn/releases/download/v1/c.zip')).toBe(true)
   })

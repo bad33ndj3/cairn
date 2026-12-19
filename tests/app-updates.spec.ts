@@ -112,9 +112,9 @@ test.describe('Look for a new version quietly', () => {
     await expect(line(page)).toBeHidden()
     const broken = [
       'not json',
-      { currentRelease: higher, releases: [] },
+      { version: higher },
       // A zip outside the releases of the project.
-      { currentRelease: higher, releases: [{ version: higher, updateTo: { version: higher, url: `${feed.url}/someone/else/releases/download/v${higher}/cairn.zip`, sha256: 'a'.repeat(64), size: 10 } }] },
+      { version: higher, url: `${feed.url}/someone/else/releases/download/v${higher}/cairn.zip`, sha256: 'a'.repeat(64), size: 10 },
     ]
     for (const json of broken) {
       feed.serve(json)

@@ -5,7 +5,6 @@ import { createServer, type IncomingHttpHeaders } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { makeFeed } from '../src/shared/updates'
 import { makeApp } from './update-app'
 
 /** The version in package.json: the one the test app runs. A release starts with a bump, so the tests never name a version. */
@@ -63,7 +62,7 @@ export async function createFakeFeed() {
       const path = `${repo}/download/v${version}/cairn-${version}-darwin-arm64.zip`
       const sha256 = fault.sha256 ?? createHash('sha256').update(body).digest('hex')
       replies.set(path, { status: 200, body, cut: fault.cut, hold: fault.hold })
-      this.serve(makeFeed({ version, url: url + path, sha256, size: body.length }, new Date()))
+      this.serve({ version, url: url + path, sha256, size: body.length })
       return path
     },
     /** Any feed file, also a broken one. */

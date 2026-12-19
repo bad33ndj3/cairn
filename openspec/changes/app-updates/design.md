@@ -87,17 +87,15 @@ Not covered by this proof, and therefore owner tasks: a first copy that came fro
 
 ### 4. The feed is a file in each release
 
-The feed keeps the format of [Squirrel's static JSON feed](https://github.com/Squirrel/Squirrel.Mac/blob/fffea30e4a339a7f7d69a3391314b72548d209bd/README.md#update-file-json-format), with `sha256` and `size` per entry. It is simple, and it leaves the door open to other tools.
+The feed is one flat object: the version, the address of the zip, its SHA-256 and its size. Squirrel is not used, so its nested format brings nothing.
 
 Every release gets two files:
 
 ```text
 cairn-0.2.1-darwin-arm64.zip
-cairn-darwin-arm64.json      {"currentRelease": "0.2.1",
-                              "releases": [{"version": "0.2.1",
-                                            "updateTo": {"version": "0.2.1", "name": "0.2.1",
-                                                         "url": ".../cairn-0.2.1-darwin-arm64.zip",
-                                                         "sha256": "…", "size": …, "pub_date": "…"}}]}
+cairn-darwin-arm64.json      {"version": "0.2.1",
+                              "url": ".../cairn-0.2.1-darwin-arm64.zip",
+                              "sha256": "…", "size": …}
 ```
 
 The app asks for `https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-darwin-arm64.json`. GitHub [sends that address to the asset of the latest release](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases). The `url` inside points to the zip of that exact tag, so the feed and the zip always belong together.
