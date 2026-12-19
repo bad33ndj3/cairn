@@ -29,6 +29,8 @@ const files: Files = {
 function setup(fake: Fake = createFake(files), folder = mkdtempSync(join(tmpdir(), 'cairn-store-'))) {
   const send: SendRequest = async (_, method, path, body) => {
     const answer = handle(fake.folder, method, path, body) ?? fail('offline', 'GitLab did not answer.')
+    // Like the OAuth client: a 401 on a GET ends the login. Only a POST such as approve gets the 401 itself.
+    if (answer.status === 401 && method === 'GET') fail('sign-in', 'Your login on gitlab.com has ended. Sign in again.')
     const headers = new Map(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]))
     return { status: answer.status, headers, body: Buffer.from(answer.body as string) }
   }
@@ -75,7 +77,7 @@ describe('open', () => {
     expect(await kind(reviews.open('hello'))).toBe('bad-link')
     expect(await kind(reviews.open(link.replace('12', '13')))).toBe('no-access')
     fake.change((s) => (s.faults = [{ match: 'user', times: 1, act: 401 }, { match: 'merge_requests', times: 9, act: 404 }]))
-    expect(await kind(reviews.open(link))).toBe('not-allowed')
+    expect(await kind(reviews.open(link))).toBe('sign-in')
   })
   test('another server: no request, and its stored pending comments stay as they are', async () => {
     const { reviews, store, fake } = setup()

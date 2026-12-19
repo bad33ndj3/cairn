@@ -17,6 +17,8 @@ function setup(fake = createFake(files)) {
   let between: (() => void) | undefined
   const send: SendRequest = async (_, method, path, body) => {
     const answer = handle(fake.folder, method, path, body) ?? fail('offline', 'GitLab did not answer.')
+    // Like the OAuth client: a 401 on a GET ends the login. Only a POST such as approve gets the 401 itself.
+    if (answer.status === 401 && method === 'GET') fail('sign-in', 'Your login on gitlab.com has ended. Sign in again.')
     if (path.includes('/notes?order_by')) between?.()
     return { status: answer.status, headers: new Map(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v])), body: Buffer.from(answer.body as string) }
   }
@@ -111,10 +113,10 @@ describe('looking in the background', () => {
     fake.change((s) => (s.faults = [{ match: 'merge_requests/12', times: 2, act: 429, wait: 300 }]))
     expect(await asked(async () => expect(await kind(reviews.look(ref))).toMatchObject({ kind: 'too-many', wait: 300 }))).toHaveLength(2)
   })
-  test('a refusal of the login is the reason, and not "it does not exist"', async () => {
+  test('an ended login is the reason, and not "it does not exist"', async () => {
     const { fake, reviews } = await opened()
     fake.change((s) => (s.faults = [{ match: 'merge_requests/12', times: 2, act: 404 }, { match: 'user', times: 1, act: 401 }]))
-    expect(await kind(reviews.look(ref))).toMatchObject({ kind: 'not-allowed' })
+    expect(await kind(reviews.look(ref))).toMatchObject({ kind: 'sign-in' })
   })
 })
 
