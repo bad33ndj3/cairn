@@ -1,6 +1,6 @@
 import { chromium, expect, type Browser, type Page } from '@playwright/test'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdtempSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { close, newFolder, oauthOf, start, test } from './app'
@@ -145,6 +145,18 @@ test('keeps what `npm start` stored: the merge request, and a comment that was n
   await app.page.locator('.file', { hasText: 'retry.ts' }).click()
   await expect(app.page.locator('main .pending', { hasText: 'Why 8, and not 5?' })).toBeVisible()
   await shot(app.page, 'data-kept.png')
+})
+
+test('Login from `npm start`: the packaged app asks once to sign in when it cannot read the stored login', async () => {
+  const folder = newFolder()
+  const fake = await signedIn(folder)
+  // Without its keychain, the key of the stored login is gone. `finder()` makes a new, empty keychain.
+  rmSync(`${folder}.keychain-db`)
+  const app = await launch(folder, await oauthOf(fake))
+  expect(await app.page.evaluate(() => (window as any).cairn.login())).toEqual({ ok: true, value: 'out' })
+  await expect(app.page.getByRole('button', { name: 'Sign in with GitLab' })).toHaveCount(1)
+  await expect(app.page.getByRole('alert')).toHaveCount(0)
+  await shot(app.page, 'login-unreadable.png')
 })
 
 test('Sign in from Finder: the start screen offers to sign in, and asks for no other program', async () => {
