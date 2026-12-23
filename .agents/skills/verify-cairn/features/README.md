@@ -8,6 +8,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | --- | --- | --- | --- | --- |
 | [List](list.md) | start-and-connection | Valid link | [Start](../../../../src/renderer/Start.tsx) | `npm run test:app -- tests/app.spec.ts -g 'a wrong link'` |
 | [App frame](frame.md) | app-frame | Network off | [Frame](../../../../src/renderer/Frame.tsx) | `npm run test:app -- tests/frame.spec.ts -g 'Network off:'` |
+| [Places and tabs](frame.md) | app-frame | Places and tabs keep their place | [Style](../../../../src/renderer/style.css) | `npm run test:app -- tests/frame.spec.ts -g 'Places and tabs keep their place'` |
 | [Map in the band](frame.md) | app-frame | A strip of a hiking map | [Map](../../../../src/shared/height-map.ts) | `npm run test:app -- tests/frame.spec.ts -g 'A strip of a hiking map, Reduced motion'` |
 | [Themes](themes.md) | design-tokens | Open the app | [Styles](../../../../src/renderer/style.css) | `npm run test:app -- tests/app.spec.ts -g 'Open the app:'` |
 | [Merge request list](merge-request-list.md) | merge-request-list | Fifty rows | [List](../../../../src/renderer/Overview.tsx) | `npm run test:app -- tests/merge-request-list.spec.ts -g '50 rows scroll'` |

@@ -64,6 +64,13 @@ for (const [path, words] of stops) {
     if (path.endsWith('design.md')) await expect(page.getByAltText(/^Diagram/)).toBeVisible()
     await expect(place(page)).toBeVisible()
     if (path.endsWith('queue.ts')) expect((await place(page).boundingBox())!.height).toBeGreaterThan(20)
+    // A place in the last 40 px of the page comes back 80 px from the top, on purpose. So a line that stands low is first read
+    // in the middle of the page, with the wheel, as a reader does. Then the test does not depend on how high the rows above it are.
+    if ((await place(page).boundingBox())!.y > 600) {
+      await place(page).hover()
+      await page.mouse.wheel(0, (await top(page)) - 400)
+      await expect.poll(() => top(page)).toBeLessThan(420)
+    }
     await place(page).click()
     await expect(place(page)).toBeInViewport()
     await page.waitForTimeout(350) // The app saves the reading place after 150 ms.

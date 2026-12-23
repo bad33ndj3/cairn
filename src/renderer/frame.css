@@ -3,7 +3,7 @@
 .screen { position: relative; flex: 1; min-height: 0; }
 
 /* The band */
-.band { flex: none; display: flex; align-items: center; gap: var(--space-12); height: var(--size-header); padding: 0 var(--space-24); overflow: hidden; border-bottom: 1px solid var(--border); background: var(--bg-brand); color: var(--on-brand); }
+.band { flex: none; display: flex; align-items: center; gap: var(--space-12); height: var(--size-header); padding: 0 var(--space-24); overflow: hidden; box-shadow: inset 0 calc(-1 * var(--size-rule)) 0 var(--border); background: var(--bg-brand); color: var(--on-brand); }
 /* On the band the focus ring takes the colour of the text: in Lavender the accent is the colour of the band. */
 .band :focus-visible { outline-color: var(--on-brand); }
 .logo { flex: none; display: flex; align-items: center; gap: var(--space-8); font-size: var(--text-title-4); font-weight: var(--weight-wordmark); line-height: var(--leading-single); white-space: nowrap; }
@@ -15,11 +15,11 @@
 .band-button { flex: none; display: inline-flex; align-items: center; gap: var(--space-8); min-height: var(--size-control); padding: 0 var(--space-8); border: 1px solid transparent; border-radius: var(--radius-medium); background: none; color: var(--on-brand); white-space: nowrap; }
 .band-button:hover { background: color-mix(in srgb, var(--on-brand) 12%, transparent); }
 .band-button svg, .band-search svg { flex: none; width: var(--size-icon); height: var(--size-icon); }
-.band-button path, .band-search path { stroke-width: 1.75; }
 .band-back { font-size: var(--text-read); }
 .band-places { flex: none; display: flex; gap: var(--space-4); }
 /* The current place: a light fill in the colour of the band's text. */
-.band-places [aria-current='page'] { font-weight: var(--weight-strong); background: color-mix(in srgb, var(--on-brand) 12%, transparent); }
+.band-places > button[data-word] { display: inline-block; align-content: center; }
+.band-places [aria-current='page'] { font-weight: var(--weight-strong); background: color-mix(in srgb, var(--on-brand) 12%, transparent); box-shadow: inset 0 calc(-1 * var(--space-2)) 0 var(--on-brand); }
 .band-line { padding: 0 var(--space-12); border-color: color-mix(in srgb, var(--on-brand) 60%, transparent); }
 .band-path { flex: 0 1 auto; max-width: 30vw; opacity: 0.8; }
 
@@ -51,7 +51,7 @@
 .band-search kbd { flex: none; border-color: var(--border); color: var(--text-muted); }
 
 /* The status bar. Refresh stands first, so it never moves. Words grow to the right of the account, into free room. */
-.status-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-16); min-height: var(--size-status-bar); padding: 0 var(--space-12) 0 var(--space-4); border-top: 1px solid var(--border); background: var(--bg-bar); color: var(--text-muted); font-size: var(--text-small); }
+.status-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-16); min-height: var(--size-status-bar); padding: 0 var(--space-12) 0 var(--space-4); box-shadow: inset 0 var(--size-rule) 0 var(--border); background: var(--bg-bar); color: var(--text-muted); font-size: var(--text-small); }
 .sb-item { display: inline-flex; align-items: center; gap: var(--space-6); white-space: nowrap; }
 .sb-text { white-space: nowrap; }
 .sb-check { display: inline-flex; align-self: stretch; }
@@ -59,10 +59,11 @@
 .sb-words { display: inline-flex; align-items: center; }
 .sb-problem.warn { margin-right: var(--space-6); }
 .sb-item svg, .sb-button svg { flex: none; width: var(--size-icon); height: var(--size-icon); }
-.sb-item path, .sb-button path { stroke-width: 1.75; }
 .status-bar .warn { color: var(--attention); }
 .status-bar time { font-variant-numeric: tabular-nums; }
-.sb-button { display: inline-flex; align-self: stretch; align-items: center; gap: var(--space-6); padding: 0 var(--space-8); border: 0; background: none; color: var(--text-muted); white-space: nowrap; }
+/* The status bar starts on the same place with and without Refresh. */
+.status-bar > .sb-account:first-child { margin-left: var(--space-8); }
+.sb-button { display: inline-flex; align-self: stretch; align-items: center; min-height: var(--size-status-bar); gap: var(--space-6); padding: 0 var(--space-8); border: 0; background: none; color: var(--text-muted); white-space: nowrap; }
 .sb-button:hover { background: var(--bg-hover); color: var(--text); }
 .sb-button:focus-visible { outline-offset: -2px; }
 .sb-button.pipeline-failed { color: var(--danger); font-weight: var(--weight-strong); }

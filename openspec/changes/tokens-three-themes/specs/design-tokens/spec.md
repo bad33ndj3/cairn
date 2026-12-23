@@ -78,6 +78,16 @@ The system SHALL offer size tokens for the new layout: list row 40 px, file row 
 - **THEN** the header size that screens read is 44 px
 - **AND** no screen moves in this change, because none reads it yet
 
+#### Scenario: One stroke for icons
+- **WHEN** an icon is drawn on a grid of 16, 20 or 24 and shown at any size
+- **THEN** its lines are 1.5 px on the screen, from the token `size-icon-stroke`
+- **AND** the map in the band and the dotted connectors keep their own lines
+
+#### Scenario: Lines of text on whole pixels
+- **WHEN** a screen reads `leading-single`, `leading-tight`, `leading-ui` or `leading-read`
+- **THEN** the line of text is a whole number of 4 px, the nearest to 1, 1.3, 1.5 or 1.6 times the text
+- **AND** the line of code is not changed
+
 #### Scenario: Hardcoded control height
 
 - **WHEN** a screen uses a nonzero pixel value in height, width, min-height, min-width, top or inset instead of a token

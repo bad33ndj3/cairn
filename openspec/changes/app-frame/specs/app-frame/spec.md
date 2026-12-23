@@ -25,6 +25,16 @@ The system SHALL show the same band of 44 px on top and the same status bar of 3
 - **THEN** the bar says how many at its right end, such as "1 pending comment", and its tooltip says "1 pending comment, kept on this computer"
 - **AND** after going back to the start screen the bar no longer says it
 
+#### Scenario: Places and tabs keep their place
+- **WHEN** the user goes from "Merge requests" to "Settings", or from one tab of a merge request to another
+- **THEN** the current place is bold, and no place or tab moves or changes its width
+- **AND** every place and tab keeps its name for a screen reader
+
+#### Scenario: Lines on whole pixels
+- **WHEN** the user opens any screen
+- **THEN** the hairline of the band and of the bar is drawn inside them, so what stands in them starts on a whole pixel
+- **AND** the band is still 44 px and the bar 32 px
+
 #### Scenario: Failed pipeline
 - **WHEN** the latest pipeline of the version on the screen failed
 - **THEN** the bar shows "Pipeline failed", which opens the pipelines in GitLab

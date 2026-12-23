@@ -116,6 +116,16 @@ test.describe('commits and pipelines', () => {
       await expect(pipelines(page).locator('.stage-head')).toHaveText(['build1/2', 'test0/3', 'quality0/2', 'deploy0/1'])
       await expect(job(page, 'compile')).toHaveAttribute('aria-pressed', 'true')
       await expect(rows(page).nth(8)).toHaveAttribute('aria-current', 'true')
+      // The pipeline that is shown has a short bar in the accent colour before it, and no fill.
+      const shown = await rows(page).nth(8).locator('td').first().evaluate((cell) => {
+        const bar = getComputedStyle(cell, '::before'), probe = document.createElement('i')
+        probe.style.color = 'var(--accent)'
+        cell.append(probe)
+        const accent = getComputedStyle(probe).color
+        probe.remove()
+        return { fill: getComputedStyle(cell).backgroundColor, bar: bar.backgroundColor === accent && bar.width, same: cell.getBoundingClientRect().height === cell.parentElement!.previousElementSibling!.getBoundingClientRect().height }
+      })
+      expect(shown).toEqual({ fill: 'rgba(0, 0, 0, 0)', bar: '2px', same: true })
     })
     expect(fake.writes()).toEqual([])
   })

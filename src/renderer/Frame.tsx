@@ -40,8 +40,8 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
         <>
           <span className="band-rule" aria-hidden />
           <nav className="band-places" aria-label="Places">
-            <button className="band-button" aria-current={place === 'start' ? 'page' : undefined} onClick={() => onPlace('start')}>Merge requests</button>
-            <button className="band-button" aria-current={place === 'settings' ? 'page' : undefined} onClick={() => onPlace('settings')}>Settings</button>
+            <button className="band-button" data-word="Merge requests" aria-current={place === 'start' ? 'page' : undefined} onClick={() => onPlace('start')}>Merge requests</button>
+            <button className="band-button" data-word="Settings" aria-current={place === 'settings' ? 'page' : undefined} onClick={() => onPlace('settings')}>Settings</button>
           </nav>
         </>
       )}

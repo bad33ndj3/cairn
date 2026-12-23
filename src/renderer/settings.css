@@ -10,13 +10,13 @@
 .settings-box { padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg-bar); }
 .text-example, .settings-read { font-size: var(--text-read); line-height: var(--leading-read); }
 .text-example { justify-self: stretch; }
-.settings-icon { flex: none; width: var(--size-icon-large); height: var(--size-icon-large); fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.settings-icon { flex: none; width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .settings-icon.ok { color: var(--success); }
 .settings .btn { gap: var(--space-8); }
 @media (max-width: 799px) { .settings-part { grid-template-columns: minmax(0, 1fr); } }
 
 /* Three theme cards, each with a small diff in the colours of its own theme. */
-.theme-cards { justify-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-12); }
+.theme-cards { justify-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(0, var(--size-theme-card))); gap: var(--space-12); }
 .theme-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-8); padding: var(--space-12); border: 1px solid var(--outline); border-radius: var(--radius-medium); background: transparent; text-align: left; }
 .theme-card:hover { background: var(--bg-hover); }
 .theme-card[aria-pressed='true'], .settings .seg button[aria-pressed='true'] { color: var(--accent); }
@@ -40,7 +40,7 @@
 .projects li + li { border-top: 1px solid var(--border); }
 .projects label { display: flex; align-items: center; gap: var(--space-12); min-height: var(--size-list-row); padding: var(--space-8) var(--space-16); cursor: pointer; }
 .projects input { width: var(--size-icon); height: var(--size-icon); margin: 0; accent-color: var(--action); }
-.project-name { font: var(--text-ui)/var(--leading-ui) var(--font-mono); }
+.project-name { font: var(--text-ui)/var(--leading-ui) var(--font-mono); font-variant-numeric: tabular-nums; }
 .projects .count { margin-left: auto; }
 
 /* First run: the card that connects cairn to GitLab. */

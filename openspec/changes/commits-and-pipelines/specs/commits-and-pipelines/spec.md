@@ -37,6 +37,7 @@ The system SHALL show the newest pipeline with its stages and jobs, the log of i
 #### Scenario: Choose a pipeline
 - **WHEN** the user chooses an older pipeline in the list
 - **THEN** that pipeline shows on top with its own stages and jobs
+- **AND** its row in the list has a short bar in the accent colour before it, and no fill
 
 #### Scenario: Choose pipeline 51
 

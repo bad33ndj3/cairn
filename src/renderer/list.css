@@ -41,7 +41,7 @@
 /* The group head stays in place while its rows scroll under it. It sticks to the edge of the window, not of the padding of .start.home. */
 .mr-head { position: sticky; top: calc(-1 * var(--space-16)); z-index: 1; display: flex; align-items: center; gap: var(--space-8); height: var(--size-control-large); padding: 0 var(--space-12); border-top: 1px solid var(--border); background: var(--bg-bar); font-weight: var(--weight-strong); cursor: pointer; }
 .mr-head::-webkit-details-marker { display: none; }
-.mr-head::before { content: ''; width: var(--space-6); height: var(--space-6); border-right: 2px solid var(--text-muted); border-bottom: 2px solid var(--text-muted); transform: rotate(45deg); margin: 0 var(--space-4) var(--space-2) var(--space-2); }
+.mr-head::before { content: ''; width: var(--space-6); height: var(--space-6); border-right: var(--size-icon-stroke) solid var(--text-muted); border-bottom: var(--size-icon-stroke) solid var(--text-muted); transform: rotate(45deg); margin: 0 var(--space-4) var(--space-2) var(--space-2); }
 details:not([open]) > .mr-head::before { transform: rotate(-45deg); margin-bottom: 0; }
 .mr-head:focus-visible { outline-offset: -2px; }
 .mr-list { list-style: none; }

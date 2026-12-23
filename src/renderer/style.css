@@ -29,7 +29,11 @@ a { color: var(--accent); }
 a:hover { color: var(--text); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 code, pre { font: var(--text-small)/var(--leading-code) var(--font-mono); }
+/* Numbers that change or stand below each other keep their width. Numbers in a sentence keep the shape of the letter. */
+.overview, .tabs, .status-bar, .pipes, .pipes-head, .commits-head, .commit, .rail, .tree, .find, .turn, .progress, .gap, .sa-progress, td, th, time, kbd { font-variant-numeric: tabular-nums; }
 code { background: var(--bg-hover); border-radius: var(--radius-small); padding: var(--space-2) var(--space-6); overflow-wrap: anywhere; }
+/* Code inside a sentence never makes its line higher. A block of code, like the path above a file, keeps its own line. */
+:is(p, li) code:not(pre code, .path) { line-height: var(--leading-single); }
 pre { margin: 0; }
 pre code { display: block; width: max-content; min-width: 100%; background: none; padding: 0; overflow-wrap: normal; }
 del { text-decoration: line-through; }
@@ -124,7 +128,8 @@ kbd { display: inline-block; min-width: var(--size-key); padding: var(--space-2)
 @media (max-width: 900px) { .title-line .copy-button { padding: 0 var(--space-12); } .title-line .copy-label { display: none; } }
 /* The copy icon fades and the check mark draws itself. Both lie on the same place, so the button keeps its size. */
 .copy-button path { transition: opacity 0.16s ease-out; }
-.copy-tick { stroke: var(--success); stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+/* The tick of Copy is drawn on a grid of 24 and shown at 16. */
+.copy-tick { stroke: var(--success); stroke-width: calc(var(--size-icon-stroke) * 1.5); stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
 .copied .copy-shape { opacity: 0; }
 .copied .copy-tick { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset 0.18s ease-out; }
 .copy-button svg, .turn svg { width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -133,12 +138,15 @@ kbd { display: inline-block; min-width: var(--size-key); padding: var(--space-2)
 .turn.success { color: var(--success); }
 .turn.muted { color: var(--text-muted); }
 .tab-count { color: var(--text-muted); font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
-.line-counts { align-self: center; margin-left: auto; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+/* The line counts stand on the line of the tabs. */
+.line-counts { align-self: flex-start; padding-top: var(--space-8); margin-left: auto; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .line-counts .added { color: var(--success); }
 .line-counts .removed { color: var(--danger); }
 .tabs { display: flex; gap: var(--space-8); margin-top: var(--space-8); margin-left: calc(-1 * var(--space-12)); }
 .tab { padding: var(--space-8) var(--space-12) var(--space-12); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-muted); }
 .tab:hover { color: var(--text); }
+/* The current place is bold. Its room is kept for the bold word, so a tab never pushes its neighbours. */
+:is(.tab, .band-places > button)[data-word]::after { content: attr(data-word); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: var(--weight-strong); white-space: nowrap; }
 .tab[aria-current='page'] { border-color: var(--accent); color: var(--text); font-weight: var(--weight-strong); }
 .tab:focus-visible { outline-offset: -2px; }
 .columns { flex: 1; display: grid; grid-template-columns: var(--size-file-list) minmax(0, 1fr); min-height: 0; }
@@ -157,15 +165,17 @@ kbd { display: inline-block; min-width: var(--size-key); padding: var(--space-2)
 .folder { direction: rtl; text-align: left; font-weight: var(--weight-regular); }
 .folder::before { content: '\200e'; }
 .count { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--text-muted); font-size: var(--text-small); }
-.count svg { width: var(--size-icon-small); height: var(--size-icon-small); }
-svg path { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+.count svg { width: var(--size-icon); height: var(--size-icon); }
+svg path { fill: none; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round; }
+/* Icons: one stroke on the screen, whatever the size of the drawing. The map and the dotted connectors draw their own lines. */
+svg:not(.map, .connectors) :is(path, circle, rect, line, polyline, ellipse):not(.copy-tick) { vector-effect: non-scaling-stroke; stroke-width: var(--size-icon-stroke); }
 
 /* A page that scrolls */
 .page { position: absolute; inset: 0; overflow: auto; overflow-anchor: none; padding: var(--space-24); scroll-padding: 96px 0 var(--space-24); }
 .page > * { max-width: 1160px; margin-inline: auto; }
 .sheet-head { position: sticky; top: calc(-1 * var(--space-24)); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); padding: var(--space-12) 0; background: var(--bg); box-shadow: var(--shadow-divider); }
 .sheet-head > .bar-line { flex: 1 1 auto; }
-.path { min-width: 0; background: none; padding: 0; color: var(--text-muted); overflow-wrap: anywhere; }
+.path { min-width: 0; background: none; padding: 0; color: var(--text-muted); line-height: var(--leading-code); overflow-wrap: anywhere; }
 .path > span:last-child { color: var(--text); font-weight: var(--weight-strong); }
 .path-line { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
 .path-line .copy-button { border-color: transparent; }
@@ -238,8 +248,9 @@ button.bar:hover { width: var(--space-6); }
 .text :is(h3, h4, h5, h6) { font-size: var(--text-read); }
 .wide { overflow-x: auto; }
 .block :is(pre), .text pre, .as-code { padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg-bar); }
-.block table, .text table { border-collapse: collapse; font-size: var(--text-ui); line-height: var(--leading-ui); overflow-wrap: normal; }
-.block :is(th, td), .text :is(th, td) { padding: var(--space-8) var(--space-12); border: 1px solid var(--border); text-align: left; vertical-align: top; }
+/* A table draws each line once, on a whole pixel. */
+.block table, .text table { border-collapse: separate; border-spacing: 0; border-top: 1px solid var(--border); border-left: 1px solid var(--border); font-size: var(--text-ui); line-height: var(--leading-ui); overflow-wrap: normal; }
+.block :is(th, td), .text :is(th, td) { padding: var(--space-8) var(--space-12); border: solid var(--border); border-width: 0 1px 1px 0; text-align: left; vertical-align: top; }
 .block th, .text th { background: var(--bg-bar); }
 .front td { white-space: pre-line; }
 .block blockquote, .text blockquote, .quote { padding-left: var(--space-12); border-left: 3px solid var(--border); color: var(--text-muted); }
@@ -331,7 +342,7 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 .code-bottom:has(> .gap) { padding-top: 0; }
 .code-top .gap, .code-bottom .gap { border-bottom: 1px solid var(--border); }
 .code-bottom .gap { border-top: 1px solid var(--border); }
-.code-notes { font: var(--text-ui)/var(--leading-ui) var(--font-sans); }
+.code-notes { font: var(--text-ui)/var(--leading-ui) var(--font-sans); font-variant-numeric: tabular-nums; }
 .line-notes, .outdated { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-8); }
 .line-notes { max-width: 860px; padding: var(--space-12) var(--space-16); }
 .line-notes > .card, .line-notes > [data-reason], .outdated > * { width: 100%; }
@@ -361,7 +372,7 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 /* Fewer lines than one step: one button, also under the line numbers. */
 .gap .gap-all:only-child { grid-area: 1 / 1 / auto / span 2; display: grid; grid-template-columns: calc((var(--digits) + 3) * 1ch - var(--size-rule)) auto; column-gap: calc(2ch); margin-left: 0; padding: 0 var(--space-8) 0 0; }
 .gap-all:only-child svg { justify-self: center; }
-.gap-all span { font: var(--text-small)/var(--leading-tight) var(--font-sans); }
+.gap-all span { font: var(--text-small)/var(--leading-tight) var(--font-sans); font-variant-numeric: tabular-nums; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-8) var(--space-16); }
 .facts dt { color: var(--text-muted); }
 .versions { display: flex; flex-wrap: wrap; gap: var(--space-24); }
