@@ -763,6 +763,44 @@ test.describe('File tree', () => {
       await picture(page, `tree-shown-${width}`)
     })
 
+  test('Hide and show the tree: the open file gets the focus, also when the review was drawn again just before the click', async () => {
+    const { page } = await launch(createFake(sample, block()))
+    // The width of the window, in the hands of the test: a change draws the review again, and not from a click.
+    await page.addInitScript(() => {
+      const real = window.matchMedia.bind(window)
+      const lists = ((window as any).widths = [] as { matches: boolean; heard: (() => void)[] }[])
+      window.matchMedia = (query: string) => {
+        if (!query.includes('1201px')) return real(query)
+        const list = { matches: true, media: query, heard: [] as (() => void)[], addEventListener: (_: string, hear: () => void) => list.heard.push(hear), removeEventListener() {} }
+        lists.push(list)
+        return list as unknown as MediaQueryList
+      }
+    })
+    await page.reload()
+    await open(page)
+    await toTree(page)
+    await row(page, retry).click()
+    await expect(page.locator('[data-line]').first()).toBeAttached()
+    await page.getByRole('button', { name: 'Hide', exact: true }).click()
+    await expect(page.locator('.rail')).toHaveCount(0)
+    // A slow computer does this by itself: the click comes after the drawing, and before React has run the effects of that drawing.
+    await page.evaluate(() => new Promise<void>((done, fail) => {
+      const seen = new MutationObserver(() => {
+        seen.disconnect()
+        document.querySelector<HTMLElement>('.show-files')!.click()
+        done()
+      })
+      seen.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
+      for (const list of (window as any).widths) {
+        list.matches = false
+        for (const hear of list.heard) hear()
+      }
+      setTimeout(() => fail(new Error('The review was not drawn again')), 5000)
+    }))
+    await expect(tree(page)).toBeVisible()
+    await expect(row(page, retry)).toBeFocused()
+  })
+
   test('Only the changes since your review: the tree holds only those files, and the gone ones stay below it', async () => {
     const first: Files = { 'src/a.ts': { old: 'a\n', new: 'b\n' }, 'src/b.ts': { old: 'a\n', new: 'b\n' }, 'docs/c.md': { new: '# C\n' }, 'src/extra.ts': { new: 'x\n' } }
     const fake = createFake(first)
