@@ -13,6 +13,7 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 - [x] 2.3 The head of the list and its width. Verify "Head of the list" and "Narrow window".
 - [x] 2.4 The two state cards. Verify "Order written for an older commit" and "No reading order in the description".
 - [x] 2.5 Add the row "File list" to the feature map of verify-cairn, with its page.
+- [x] 2.6 The open file: a ring around the stone and a bold name, no fill and no line on the row. Verify "Stone of the open file" and "Open and viewed file".
 
 ## 3. Check in the running app
 

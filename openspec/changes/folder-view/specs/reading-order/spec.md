@@ -10,6 +10,11 @@ The system SHALL show the file list in one of two views: "Reading order" and "Fi
 - **THEN** the same 8 files are shown inside their folders, each with its number from the reading order
 - **AND** the open file stays open and is the current row in the tree
 
+#### Scenario: Open file in the tree
+- **WHEN** the tree is shown and a file is open
+- **THEN** a short bar in the accent colour stands before its row and its name is bold
+- **AND** the row has no fill, and is as high as the row of a file that is not open
+
 #### Scenario: Not explained in the tree
 - **WHEN** the tree is shown and a file is not in the reading order block of the description
 - **THEN** its row says "not explained", also to a screen reader

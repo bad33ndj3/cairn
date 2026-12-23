@@ -150,7 +150,8 @@ kbd { display: inline-block; min-width: var(--size-key); padding: var(--space-2)
 .rail ul { list-style: none; margin-bottom: var(--space-20); }
 .file { display: flex; align-items: center; gap: var(--space-8); width: 100%; min-height: var(--size-control-large); padding: var(--space-8) var(--space-12); border: 0; border-radius: var(--radius-medium); background: transparent; text-align: left; }
 .file:hover { background: var(--bg-hover); }
-.file[aria-current='page'] { background: var(--bg-hover); box-shadow: var(--shadow-current); font-weight: var(--weight-strong); }
+/* The open file has no fill: hover is the only fill in the list. The stone or the bar says where you are. */
+.file[aria-current='page'] { font-weight: var(--weight-strong); }
 .file-name { flex: 1; display: grid; min-width: 0; }
 /* The end of a folder tells more than its start. */
 .folder { direction: rtl; text-align: left; font-weight: var(--weight-regular); }

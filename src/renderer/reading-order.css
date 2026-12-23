@@ -57,4 +57,7 @@
 .tree .file { grid-template-columns: 34px var(--size-icon) minmax(0, 1fr) auto; }
 .tree .file-name > :not(.name) { grid-column: 3 / -1; }
 .tree .file > .level { grid-area: 1 / 4; }
+/* The tree has no stones: a short bar in front of the open file. */
+.tree .file[aria-current='page'] { position: relative; }
+.tree .file[aria-current='page']::before { content: ''; position: absolute; left: var(--space-2); top: var(--space-6); bottom: var(--space-6); width: var(--space-2); border-radius: var(--radius-full); background: var(--accent); }
 .not-explained { font-size: var(--text-small); font-weight: var(--weight-regular); color: var(--text-muted); }
