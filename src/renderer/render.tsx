@@ -235,7 +235,7 @@ function Diagram({ source, parts: wanted, ...at }: { source: string; parts?: boo
           onKeyDown={(event) => {
             const list = [...event.currentTarget.querySelectorAll('button')]
             const step = steps[event.key]
-            if (!step || event.target === event.currentTarget) return
+            if (!step || event.target === event.currentTarget || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
             event.preventDefault()
             list[Math.min(Math.max(list.indexOf(event.target as HTMLButtonElement) + step, 0), list.length - 1)].focus()
           }}

@@ -307,10 +307,13 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     }
   }
 
+  /** The part of a diagram that the user commented on. The focus goes back there when the field closes. */
+  const chosenPart = useRef<HTMLElement>(null)
   /** `part`: the name of a part of a diagram in this block. It is the quote, and the comment is on the whole diagram. */
   const comment = (index?: number, part?: string) => {
     if (unchanged) return setSaid('You cannot comment here. GitLab takes no comments on the lines of a file that is not changed.')
     const picked = part === undefined ? selection() : undefined
+    if (part === undefined) chosenPart.current = null
     const at = index ?? Number((current() ?? inView(element(Number(adder.current!.dataset.for ?? -1))) ?? firstSeen())?.dataset.index ?? -1)
     const range = picked ?? (part === undefined && chosen && at >= chosen.from && at <= chosen.to ? chosen : { from: at, to: at })
     const list = rows.slice(range.from, range.to + 1).filter((r) => !r.block.hidden)
@@ -516,8 +519,6 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     keeper.current?.keep(card)
   }, [target])
 
-  /** The part of a diagram that the user commented on. The focus goes back there when the field closes. */
-  const chosenPart = useRef<HTMLElement>(null)
   const click = (event: MouseEvent) => {
     const on = event.target as HTMLElement
     const row = on.closest<HTMLElement>('[data-index]')

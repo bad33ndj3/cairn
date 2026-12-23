@@ -152,7 +152,7 @@ test.describe('Part of a diagram', () => {
     const resize = (width: number) => app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setContentSize(w, 900), width)
     const wide = await place(page, 'Bell')
     sameBox(wide, await drawn(page, 'bell'))
-    await resize(760)
+    await resize(620)
     await expect.poll(async () => (await place(page, 'Bell')).scale).toBeLessThan(wide.scale * 0.9)
     for (const [name, id] of [['The shop', 'shop'], ['Bell', 'bell'], ['Desk', 'desk']]) sameBox(await place(page, name), await drawn(page, id))
     // The image and its parts fit in the page.
