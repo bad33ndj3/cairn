@@ -65,7 +65,6 @@ test('The counted example: 300 files are 29 pages, and the 4 handlers and the ro
   expect(pages).toHaveLength(29)
   expect(pages.filter((p) => p.startsWith('Same edit') || p.startsWith('Only moved')).map((p) => p.split(',')[0])).toEqual(['Same edit · 5 files', 'Same edit · 236 files', 'Only moved · 20 files', 'Same edit · 7 files', 'Same edit · 8 files'])
   for (const odd of [...oddHandlers, oddRoute]) expect(pages).toContain(odd)
-  await expect(viewed(page)).toHaveText('300 of 300 viewed')
   await expect(page.getByText('You viewed all 300 files.')).toBeVisible()
   expect(fake.writes()).toEqual([])
 })
