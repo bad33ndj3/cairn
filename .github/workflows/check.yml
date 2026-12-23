@@ -1,7 +1,7 @@
 name: Check
 on:
+  # Not again when a draft becomes ready: the commit is the same, and so are its results.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   workflow_dispatch:
 
 permissions:
@@ -27,15 +27,16 @@ jobs:
       - run: ./setup
       - run: ./check --quick
 
-  # The window tests, on four computers at once. The speed tests measure time, so they run in mac.yml.
+  # The window tests, on sixteen computers at once. Each runs one window at a time: two at a time made the tests that
+  # measure time almost too slow, and gave no more speed than more computers. The speed tests run in mac.yml.
   windows:
-    name: Window tests (${{ matrix.part }} of 4)
+    name: Window tests (${{ matrix.part }} of 16)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -47,7 +48,8 @@ jobs:
       - run: ./setup
       # Ubuntu blocks the sandbox of Chromium. The tests keep that sandbox on, as in the real app.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: npm run test:app -- --shard=${{ matrix.part }}/4
+      # `--fully-parallel` deals out single tests, not whole files, so the parts take about as long.
+      - run: npm run test:app -- --shard=${{ matrix.part }}/16 --fully-parallel
         env:
           CAIRN_SPEED: 'off'
       - if: failure()
