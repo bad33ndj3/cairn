@@ -68,6 +68,21 @@ test.describe('Rows on one line', () => {
     await picture(page, 'list-fifty-scrolled')
   })
 
+  test('Same width for a short and a long list: 1200 pixels in a window of 1800, with 5 rows and with 51', async () => {
+    const widths: number[] = []
+    for (const most of [4, 50]) {
+      const fake = fiftyAnd12()
+      fake.change((s) => { s.others = s.others!.slice(0, most) })
+      const { page, app } = await start(newFolder(), fake, { CAIRN_WIDTH: '1800', CAIRN_HEIGHT: '1000' })
+      await expect(rows(page).first()).toBeVisible()
+      expect(await rows(page).count()).toBeGreaterThanOrEqual(Math.min(most, 11))
+      widths.push((await overview(page).boundingBox())!.width)
+      await picture(page, `list-width-${most}`)
+      await app.close()
+    }
+    expect(widths).toEqual([1200, 1200])
+  })
+
   test('a title of 120 characters does not push the next step off the row', async () => {
     const { page } = await start(newFolder(), fiftyAnd12(), wide)
     const first = rows(page).first()

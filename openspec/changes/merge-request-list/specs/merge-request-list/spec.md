@@ -18,6 +18,10 @@ The system SHALL show each merge request as one row of 40 px with its title, pro
 - **WHEN** a merge request has a title of 120 characters
 - **THEN** the title is cut and the next step is shown in full on the same row
 
+#### Scenario: Same width for a short and a long list
+- **WHEN** the window is 1800 px wide
+- **THEN** the list is 1200 px wide with 5 merge requests and with 51
+
 #### Scenario: Heading
 - **WHEN** the list holds merge requests
 - **THEN** a heading says how many need the user, such as "46 merge requests need you", counting "Waiting for your review" and "Your merge requests" without drafts

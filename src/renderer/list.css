@@ -1,10 +1,9 @@
 /* The list of merge requests on the start screen. Rows of 40 px on one line. Only names from design/tokens.json. */
 .sr-only { position: absolute; width: var(--size-rule); height: var(--size-rule); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Signed in, the list takes the width of the window. */
+/* Signed in, the list is at most 1200 px wide, with any number of rows: it does not get wider at the eleventh merge request. */
 .start.home { padding: var(--space-16) var(--space-24) var(--space-48); }
-.start.home > * { max-width: 1600px; }
-.start.home:not(:has(.overview li:nth-child(11))) > * { max-width: 1200px; }
+.start.home > * { max-width: 1200px; }
 .login-notice { margin-top: var(--space-24); }
 
 .list-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); margin-top: var(--space-8); }
