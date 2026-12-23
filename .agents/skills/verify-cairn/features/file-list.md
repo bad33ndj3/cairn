@@ -2,15 +2,15 @@
 
 ## Sub-features
 
-The reading order beside the page as a trail of stones. Each row has a stone (filled viewed, ring for the open file, amber edge for high, dotted for skip), the number, the name cut in the middle at 30 characters, and on line two the first reason or else the folder cut at the start. "high" and "skip" stand on the right. A tooltip with the full path and the reasons shows on hover and on keyboard focus; Escape closes it. The head has the Reading order / File tree switch, Hide, "N of M viewed" and "N high". Above the rows a card warns when the order was written for an older commit. Without a reading order there is one folded line, "No reading order"; it opens to a text and a button to the skill, and always starts folded. The row rule is `fileRow()` in `src/shared/file-row.ts`; the list is `src/renderer/FileList.tsx`.
+The reading order beside an open file, in the Files tab only, as a trail of stones. Each row has a stone (filled viewed, ring for the open file, amber edge for high, dotted for skip), the number, the name cut in the middle at 30 characters, and on line two the first reason or else the folder cut at the start. "high" and "skip" stand on the right. A tooltip with the full path and the reasons shows on hover and on keyboard focus; Escape closes it. The head has the Reading order / File tree switch, Hide, "N of M viewed" and "N high". Above the rows a card warns when the order was written for an older commit. Without a reading order there is one folded line, "No reading order"; it opens to a text and a button to the skill, and always starts folded. The row rule is `fileRow()` in `src/shared/file-row.ts`; the list is `src/renderer/FileList.tsx`.
 
 ## How to get to it (user POV)
 
-Open a merge request at 1440 px and start reading: the list is 360 px wide. Under 1200 px it is hidden until "Files, 0 of 9 viewed" shows it, and under 1100 px it is 280 px with one line of reason. Tab through the rows to see the tooltip.
+Open a merge request at 1440 px and click Files, or start reading: the list is 360 px wide. Under 1200 px it is hidden until "Files, 0 of 9 viewed" shows it, and under 1100 px it is 280 px with one line of reason. Tab through the rows to see the tooltip.
 
 ## Driving it with Playwright
 
-Rows are `.rail .file[data-path="<path>"]`; the stone is `.stone` with a class `stone-viewed`, `stone-current`, `stone-high`, `stone-skip` or `stone-plain`. Line two is `.second.why` or `.second.folder`. The tooltip is `getByRole('tooltip')`. The warning card is `getByRole('status', { name: 'Outdated reading order' })`. The folded line is `.no-order > summary`; click it before you use "Get the skill". The 9-file and long-path samples are in `tests/file-list.spec.ts`.
+Call `toFiles(page)` or `openFile(page, name)` from `tests/app.ts` first: the conversation has no list. Rows are `.rail .file[data-path="<path>"]`; the stone is `.stone` with a class `stone-viewed`, `stone-current`, `stone-high`, `stone-skip` or `stone-plain`. Line two is `.second.why` or `.second.folder`. The tooltip is `getByRole('tooltip')`. The warning card is `getByRole('status', { name: 'Outdated reading order' })`. The folded line is `.no-order > summary`; click it before you use "Get the skill". The 9-file and long-path samples are in `tests/file-list.spec.ts`.
 
 ## Gotchas
 

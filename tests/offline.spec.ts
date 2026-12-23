@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { close, newFolder, picture, start, test } from './app'
+import { close, newFolder, picture, start, test, toFiles } from './app'
 import { createFake, link, type Files } from './fake-gitlab'
 import { folder, largeFile, sample } from './sample'
 
@@ -50,6 +50,7 @@ for (const [path, words] of stops) {
       await picture(page, 'link')
       await page.getByRole('button', { name: 'Open', exact: true }).click()
       await expect(page.getByTestId('conversation')).toContainText('Please read the spec first')
+      await toFiles(page)
       await expect(page.locator('.file')).toHaveCount(9)
       await page.getByRole('button', { name: 'Refresh' }).click()
       await expect(viewed(page)).toHaveCount(0)

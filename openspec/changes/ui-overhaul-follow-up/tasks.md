@@ -11,7 +11,7 @@ A task is ticked only when everything in its verify line passes. (safe) or (care
 ## 2. Design review round 1 (15 screenshot pairs)
 
 - [x] 2.1 Conversation tab without the file list on the left: two centred columns, about 990 px, 32 px gap. The file list belongs to the Files tab. (careful) Verify with a screenshot next to the design.
-- [x] 2.2 Reading order in the right column of the conversation as the numbered trail with risk words and a full-width Continue button. (careful) Verify with a screenshot.
+- [x] 2.2 Reading order in the right column of the conversation as a card with a full-width Continue button. The numbered trail that stood under it is gone again: the Files tab has it. (careful) Verify with a screenshot.
 - [x] 2.3 A thread card in the conversation shows the diff lines it is about, and a reply field. (careful) Verify with a window test.
 - [x] 2.4 Start screen without the old link field and the sign-out text; the table header right under the heading. (careful: many window tests use the link field) Verify that no test lost an assertion.
 - [x] 2.5 Short lists centred at about 1200 px. (safe) Verify with a screenshot.

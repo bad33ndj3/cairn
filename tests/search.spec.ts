@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { test, newFolder, outside, start } from './app'
+import { test, newFolder, outside, start, openFile } from './app'
 import { createFake, discussion, link, people, sha, type Fake, type Files } from './fake-gitlab'
 import { folder, pixel, sample } from './sample'
 import { current as currentSpec, currentSpec as currentText, delta, deltaSpec } from './spec-sample'
@@ -26,7 +26,7 @@ const open = async (page: Page, name?: string) => {
   await page.getByLabel('Link to a merge request').fill(link)
   await page.getByRole('button', { name: 'Open', exact: true }).click()
   if (!name) return page.getByTestId('conversation').waitFor()
-  await page.locator('.file', { hasText: name }).first().click()
+  await openFile(page, name)
   await page.getByTestId('page').waitFor()
 }
 
@@ -132,9 +132,9 @@ test.describe('Search bar', () => {
     await open(page, 'send.ts')
     await find(page, 'courier')
     await expect(count(page)).toHaveText('1 of 3')
-    await page.locator('.file', { hasText: 'other.ts' }).click()
+    await openFile(page, 'other.ts')
     await expect(count(page)).toHaveText('1 match')
-    await page.locator('.file', { hasText: 'proposal.md' }).first().click()
+    await openFile(page, 'proposal.md')
     await expect(count(page)).toHaveText('2 matches')
     expect(await page.getByTestId('page').evaluate((e) => e.scrollTop)).toBe(0)
     await page.keyboard.press('ControlOrMeta+g')
@@ -343,7 +343,7 @@ test.describe('Text that is not visible', () => {
     await expect(page.locator('.words del')).toHaveText('5')
     await field(page).fill('zeppelin')
     await at(page, 'zeppelin', 'Gone with the zeppelin.')
-    await page.locator('.file', { hasText: 'spec.md' }).first().click()
+    await openFile(page, 'spec.md')
     await page.getByText('SHALL').first().waitFor()
     await field(page).fill('help desk')
     await expect(count(page)).toHaveText('1 of 1')
@@ -356,7 +356,7 @@ test.describe('Text that is not visible', () => {
     await find(page, 'submarine')
     await at(page, 'submarine', 'the submarine')
     await page.keyboard.press('Escape')
-    await page.locator('.file', { hasText: 'send.ts' }).click()
+    await openFile(page, 'send.ts')
     await page.getByTestId('diff').getByText('Resolved · 1').waitFor()
     await find(page, 'submarine')
     await at(page, 'submarine', 'the submarine')
@@ -434,7 +434,7 @@ test.describe('Honest about the result', () => {
     await open(page)
     // The file waits until the test has seen the text. A fixed wait was over too soon on a busy computer.
     fake.change((s) => void (s.hold = '/raw'))
-    await page.locator('.file', { hasText: 'send.ts' }).click()
+    await openFile(page, 'send.ts')
     await find(page, 'courier')
     await expect(count(page)).toHaveText('The file is loading.')
     fake.change((s) => void (s.hold = undefined))
@@ -450,16 +450,16 @@ test.describe('Honest about the result', () => {
     })
     const { page } = await launch(fake)
     await open(page)
-    await page.locator('.file', { hasText: 'send.ts' }).click()
+    await openFile(page, 'send.ts')
     await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 20_000 })
     await find(page, 'courier')
     await expect(count(page)).toHaveText('This file did not load, so its text is not searched.')
     fake.change((s) => void (s.faults = []))
     await page.getByRole('button', { name: 'Try again' }).click()
     await expect(count(page)).toHaveText('1 of 3')
-    await page.locator('.file', { hasText: 'box.png' }).click()
+    await openFile(page, 'box.png')
     await expect(count(page)).toHaveText('This is not a text file, so it is not searched.')
-    await page.locator('.file', { hasText: 'made.ts' }).click()
+    await openFile(page, 'made.ts')
     await expect(count(page)).toContainText('1 match')
     await expect(count(page)).toContainText('The lines are not searched.')
     await page.getByRole('button', { name: 'Show the changes' }).click()
@@ -472,7 +472,7 @@ test('Large diff: typing in 50,000 lines stays under 100 ms', async () => {
   const lines = Array.from({ length: 50_000 }, (_, i) => `  step(${i}, 'parcel')`)
   const { page } = await launch(createFake({ 'src/huge.ts': { old: 'const a = 1\n', new: lines.join('\n') + '\n' } }))
   await open(page)
-  await page.locator('.file', { hasText: 'huge.ts' }).click()
+  await openFile(page, 'huge.ts')
   await page.getByRole('button', { name: 'Compare both versions' }).click()
   await page.locator('[data-line="3"]').first().waitFor({ timeout: 60_000 })
   await page.keyboard.press('ControlOrMeta+f')

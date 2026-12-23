@@ -8,7 +8,7 @@ The conversation tab shows the description in a card, the threads and the commen
 
 - The description is a page to read: "Sam opened this 2 d ago", then the text at reading size (16 px, line height 1.6), at most 76 characters wide. No card around it.
 - Threads and comments sit on cards in `bg-bar`. A pending comment has a "Pending" label in `accent`.
-- A side column beside the text: the reading order card (unchanged) and a new Checks card.
+- A side column beside the text: the reading order card (how far you are and where to go on, without a list of files) and a new Checks card.
 - The Checks card says "Ready to merge" or "Not ready to merge" with one reason, chosen in the order of RULES.md: pipeline failed, conflict, behind the target branch, waiting for approval, open threads, pipeline running, draft. Open, it lists the pipeline, approvals, open threads, the branch and draft, each with an icon and a word. It folds; the head and the reason stay visible. It only shows state: there is no Merge button yet.
 - To know that, the snapshot of a merge request keeps what GitLab says about merging: `detailed_merge_status`, `has_conflicts`, `blocking_discussions_resolved`, and the approvals (`approvals_required`, `approvals_left`, `approved_by`). The approvals answer was already asked for; no new request.
 - Finish review is a dialog in the middle of the window, over a darker page, with a Close button. It warns "3 files not viewed yet" whenever files are not viewed.

@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { test, close, newFolder, signIn, start } from './app'
+import { test, close, newFolder, signIn, start, openFile } from './app'
 import { createFake, discussion, link, people, sha, type Fake, type Files } from './fake-gitlab'
 
 // cairn looks for news by itself. The clock of the window is not real, so no test waits for it.
@@ -20,7 +20,7 @@ const launch = async (fake: Fake, at = newFolder()) => {
   await run.page.clock.install()
   await run.page.getByLabel('Link to a merge request').fill(link)
   await run.page.getByRole('button', { name: 'Open', exact: true }).click()
-  await run.page.locator('.file').first().waitFor()
+  await run.page.locator('.top').waitFor()
   // Everything that a screen reader says by itself.
   await run.page.evaluate(() => {
     const w = window as any
@@ -51,7 +51,7 @@ const seeing = (page: Page, state: 'visible' | 'hidden') => page.evaluate((state
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
   document.dispatchEvent(new Event('visibilitychange'))
 }, state)
-const file = (page: Page, name: string) => page.locator('.file', { hasText: name }).click()
+const file = (page: Page, name: string) => openFile(page, name)
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true })
 const number = (page: Page, n: number) => page.locator(`[data-additions] [data-column-number="${n}"], [data-unified] [data-column-number="${n}"]:not([data-line-type="change-deletion"])`)
 const block = (page: Page, words: string) => page.locator('.row > .block', { hasText: words }).first()

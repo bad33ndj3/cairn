@@ -1,7 +1,7 @@
 import { expect, type ElectronApplication, type Page } from '@playwright/test'
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, runs, close, newFolder, outside, picture, start } from './app'
+import { test, runs, close, newFolder, outside, picture, start, openFile, toFiles } from './app'
 import { createFake, discussion, link, people, sha, type Fake } from './fake-gitlab'
 import { keyOf } from '../src/shared/link'
 import { openStore } from '../src/main/store'
@@ -20,7 +20,7 @@ const open = async (page: Page, address = link) => {
   await page.getByRole('button', { name: 'Open', exact: true }).click()
 }
 const file = async (page: Page, name: string) => {
-  await page.locator('.file', { hasText: name }).click()
+  await openFile(page, name)
   await page.locator('.doc .row').first().waitFor()
 }
 const row = (page: Page, text: string) => page.locator('.row', { has: page.locator('.block', { hasText: text }) }).first()
@@ -50,7 +50,9 @@ test.describe('open', () => {
     await expect(talk).toContainText('Please read the spec first')
     await expect(talk).toContainText('Good idea.')
     await expect(talk).not.toContainText('must not be shown')
+    await toFiles(page)
     expect(await page.locator('.rail .file .name').allTextContents()).toEqual(['proposal.md', 'delivery/spec.md', 'design.md', 'tasks.md', 'by-hand.md', 'couriers.md', 'queue.png', 'retry.ts'])
+    await page.getByRole('button', { name: /^Conversation/ }).click()
     await page.getByRole('button', { name: 'Merge requests' }).click()
     await page.getByRole('button', { name: /Send failed parcels again/ }).click()
     await expect(talk).toBeVisible()
@@ -108,7 +110,7 @@ test.describe('open', () => {
     await page.getByRole('button', { name: /Send failed parcels again/ }).click()
     await expect(page.getByRole('alert')).toContainText('You read the version of')
     await expect(row(page, 'at most 8 times')).toBeVisible()
-    await page.locator('.file', { hasText: 'design.md' }).click()
+    await openFile(page, 'design.md')
     await expect(page.getByText('needs a connection')).toBeVisible()
   })
 })
@@ -242,7 +244,7 @@ test.describe('read', () => {
       await expect(page.locator('.legend')).toContainText(words)
       await expect(page.locator('.bar')).toHaveCount(0)
     }
-    await page.locator('.file', { hasText: 'retry.ts' }).click()
+    await openFile(page, 'retry.ts')
     await expect(page.locator('.sheet-head').getByRole('button', { name: 'Open in GitLab' })).toBeVisible()
   })
   test('a broken diagram shows its source, and the next one still works', async () => {
@@ -276,6 +278,7 @@ test.describe('threads', () => {
     const { page } = await launch(full())
     await open(page)
     await expect(page.getByTestId('conversation').locator('.thread')).toContainText(['File is gone'])
+    await toFiles(page)
     await expect(page.locator('.file', { hasText: 'spec.md' }).locator('.count')).toContainText('7')
     await file(page, 'spec.md')
     await expect(row(page, 'at most 8 times').locator('.thread')).toContainText(['First', 'Second', 'On old text'])
@@ -286,7 +289,7 @@ test.describe('threads', () => {
     await expect(done.locator('.comment')).toHaveCount(0)
     await done.getByRole('button').click()
     await expect(done.getByRole('button', { name: 'Reopen' })).toBeVisible()
-    await page.locator('.file', { hasText: 'retry.ts' }).click()
+    await openFile(page, 'retry.ts')
     await expect(page.locator('.thread')).toContainText('On code')
   })
   test('cards beside each other never overlap, and go below the text in a narrow window', async () => {
@@ -707,6 +710,8 @@ test.describe('place and keys', () => {
     await page.keyboard.type(link)
     await page.keyboard.press('Enter')
     await expect(page.getByTestId('conversation')).toBeVisible()
+    await page.locator('.files-tab').focus()
+    await page.keyboard.press('Enter')
     await page.locator('.file', { hasText: 'spec.md' }).focus()
     await page.keyboard.press('Enter')
     await page.locator('.doc .row').first().waitFor()
@@ -739,11 +744,9 @@ test.describe('narrow window', () => {
     const resize = (w: number) => app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setContentSize(w, 900), w)
     const files = page.getByRole('button', { name: 'Files, 0 of 8 viewed' })
     await open(page)
-    // The conversation can bring the list back too.
-    await files.click()
-    await expect(page.locator('.rail')).toBeVisible()
-    await page.getByRole('button', { name: 'Hide', exact: true }).click()
-    await expect(files).toBeFocused()
+    // The conversation has no list, so no button for it either.
+    await expect(page.getByTestId('conversation')).toBeVisible()
+    await expect(files).toHaveCount(0)
     await page.getByRole('button', { name: /^Start with/ }).click()
     await page.locator('.doc .row').first().waitFor()
     await expect(page.locator('.rail')).toHaveCount(0)
@@ -777,7 +780,7 @@ test.describe('size', () => {
       await page.getByTestId('conversation').waitFor()
       const time = await page.evaluate(async () => {
         const from = performance.now()
-        document.querySelector<HTMLElement>('.file')!.click()
+        document.querySelector<HTMLElement>('.files-tab')!.click()
         while (!document.querySelector('.doc .row')) await new Promise(requestAnimationFrame)
         await new Promise(requestAnimationFrame)
         return performance.now() - from

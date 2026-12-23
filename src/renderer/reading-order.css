@@ -19,8 +19,8 @@
 .file-changed { color: var(--diff-changed); font-size: var(--text-small); font-weight: var(--weight-regular); }
 .order-problems { display: grid; gap: var(--space-8); margin: 0 var(--space-12) var(--space-16); padding: var(--space-8) var(--space-12); border: 1px solid var(--diff-changed); border-radius: var(--radius-medium); overflow-wrap: anywhere; }
 .order-problems summary { cursor: pointer; }
-.rail .order-problems ul { margin: var(--space-8) 0 0; padding-left: var(--space-16); list-style: disc; }
-.rail .order-problems li + li { margin-top: var(--space-6); }
+.order-problems ul { margin: var(--space-8) 0 0; padding-left: var(--space-16); list-style: disc; }
+.order-problems li + li { margin-top: var(--space-6); }
 
 /* Above the text of a file */
 .reasons { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-12); padding: var(--space-12) var(--space-16); margin-top: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg-bar); }
