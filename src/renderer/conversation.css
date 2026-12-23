@@ -8,6 +8,8 @@
 .talk-side > .show-files { justify-self: start; }
 .talk-main section:not(.card) { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-12); }
 .talk-main section > .card { width: 100%; }
+/* `justify-items: start` makes a part as wide as its widest code or table. Without this limit it runs under the side column. */
+.talk-main section > * { max-width: 100%; }
 .talk h2 { font-size: var(--text-title-4); }
 
 /* The description is a page to read, not a card. */

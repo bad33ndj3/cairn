@@ -16,6 +16,11 @@ The system SHALL show the description as a page to read, with who opened the mer
 - **AND** the reading order and the Checks card stand beside the text
 - **AND** nothing is written to GitLab other than the pending comment
 
+#### Scenario: Wide text in the description
+- **WHEN** the description or a comment has code or a table that is wider than the column
+- **THEN** the text stays in its column and never runs under the reading order or the Checks card
+- **AND** only that code or that table scrolls sideways
+
 ### Requirement: Checks card
 The system SHALL show in the Checks card whether an open merge request can be merged. When it cannot, it SHALL give one reason, the first in this order: pipeline failed, conflict, behind the target branch, waiting for approval, open threads, pipeline running, draft. The card SHALL NOT merge.
 
