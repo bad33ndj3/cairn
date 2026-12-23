@@ -1,9 +1,10 @@
 /** An invented merge request of 87 files in 12 folders, for the file tree. */
 import type { Files } from './fake-gitlab'
 
-const code = (name: string, version: number) => `// ${name}\nexport const version = ${version}\n`
+/** Every file has another edit, so none of them are read together. */
+const code = (name: string, version: number) => `// ${name}\nexport const version = '${name} ${version}'\n`
 const add = (files: Files, folder: string, names: string[]) => {
-  for (const name of names) files[`${folder}/${name}`] = { old: code(name, 1), new: code(name, 2) }
+  for (const name of names) files[`${folder}/${name}`] = { old: code(`${folder}/${name}`, 1), new: code(`${folder}/${name}`, 2) }
 }
 const numbered = (prefix: string, n: number, end: string) => Array.from({ length: n }, (_, i) => `${prefix}-${String(i + 1).padStart(2, '0')}${end}`)
 

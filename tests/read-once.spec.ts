@@ -217,8 +217,27 @@ test('A group without a connection, in a narrow window and with only the keyboar
   await expect(title(page)).toHaveText('Same edit · 7 files')
   await expect(button(page, /^Files, 0 of 8 viewed/)).toBeVisible()
   expect(await page.evaluate(() => document.querySelector('main')!.scrollWidth <= document.querySelector('main')!.clientWidth)).toBe(true)
+  await expect(page.locator('main .edit-lines').first().locator('.edit-line')).toHaveCount(4)
+  await expect(page.getByText('This file needs a connection', { exact: false }).or(page.getByRole('button', { name: 'Try again' })).first()).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('#same-files .same-name')).toHaveCount(7)
   await picture(page, 'narrow')
   await button(page, 'Open one at random').focus()
   await page.keyboard.press('Enter')
   await expect(path(page)).not.toHaveText(eight[0])
 })
+
+for (const theme of ['Light', 'Lavender']) {
+  test(`Read it once in ${theme}`, async () => {
+    const { page } = await start(newFolder(), createFake(small, oneStep), { CAIRN_HEIGHT: '900' })
+    await page.locator('.band').getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('region', { name: 'Theme', exact: true }).getByRole('button', { name: new RegExp(`^${theme}`) }).click()
+    await page.locator('.band').getByRole('button', { name: 'Merge requests' }).click()
+    await page.getByLabel('Link to a merge request').fill(link)
+    await page.getByRole('button', { name: 'Open', exact: true }).click()
+    await openFiles(page)
+    await expect(lines(page).first()).toBeVisible()
+    await button(page, '1 file here is not the same').click()
+    await expect(page.locator('#same-differs')).toBeInViewport()
+    await picture(page, theme.toLowerCase())
+  })
+}

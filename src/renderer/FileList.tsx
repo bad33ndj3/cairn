@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState, type FocusEvent, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { fileGroups, largeReviewThreshold, visibleCount } from '../shared/file-groups'
-import { fileRow, walked } from '../shared/file-row'
-import { pathOf } from '../shared/order'
+import { cutStart, fileRow, walked } from '../shared/file-row'
+import { pathOf, shortName } from '../shared/order'
 import type { OrderedFile } from '../shared/reading-order'
 import { filesIn, listRows, type SameEdit, type SameEdits } from '../shared/same-edit'
 import { Count } from './FileTree'
@@ -167,6 +167,8 @@ export function FileList({ files, total, preview, current, together, edits, expl
             <span className="name">{r.name}</span>
             {(!nested || (entry.heading && !entry.shared)) && <span className={`second ${r.second.kind}`}>{r.second.text}</span>}
             {explained && !entry.reasons.length && <span className="unseen"> not explained</span>}
+            {/* Many of these files can have the same name. */}
+            {nested && entry.shared && (word || member) && <span className="second folder">{cutStart(shortName(path).folder || 'repository root')}</span>}
             {same && <span className="second">Viewed as the same edit</span>}
             {facts.changed(path) && <span className="file-changed">Changed since you viewed it</span>}
             {facts.pending(path) && <span className="file-changed">Pending</span>}

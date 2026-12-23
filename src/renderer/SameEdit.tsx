@@ -129,7 +129,7 @@ export function SameBottom({ group, ...names }: Names & { group: SameEdit }) {
       {differs.length + unknown.length > 0 && (
         <section className="same-differs" id="same-differs" tabIndex={-1} aria-label="Not the same">
           <h2>{count(differs.length + unknown.length)} here {differs.length + unknown.length === 1 ? 'is' : 'are'} not the same</h2>
-          <p className="muted same-text">They are single files in the list, and you view them one by one.</p>
+          <p className="muted same-text">In the list, {differs.length + unknown.length === 1 ? 'it stands on its own, and you view it' : 'they stand on their own, and you view them'} apart from this page.</p>
           {other.map((d) => (
             <div key={pathOf(d.files[0])} className="same-other">
               <FileNames files={d.files.map(nameOf)} {...names} />

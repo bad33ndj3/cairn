@@ -194,7 +194,12 @@ function Loaded(props: Props) {
           {together?.bottom}
         </>
       ) : (
-        <div className="doc empty" data-not-searched="The file is loading."><p className="muted" role="status">The file is loading.</p></div>
+        <>
+          {together?.top}
+          {/* The changed lines are here already. Who marks the group now, saw them. */}
+          {together?.lines}
+          <div className="doc empty" data-not-searched="The file is loading."><p className="muted" role="status">The file is loading.</p></div>
+        </>
       )}
     </div>
   )
