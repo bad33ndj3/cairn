@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readlinkSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, readlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
@@ -66,4 +66,51 @@ test('No release without the tests on a Mac: the build waits for them, and publi
   expect(job('publish')).toContain('needs: build')
   expect(release).not.toMatch(/always\(\)|continue-on-error/)
   expect(readFileSync('.github/workflows/mac.yml', 'utf8')).toMatch(/runs-on: macos-latest[^]*- run: \.\/check\n/)
+})
+
+const workflows = readdirSync('.github/workflows').map((name) => ({ name, text: readFileSync(join('.github/workflows', name), 'utf8') }))
+const job = (text: string, name: string) => text.slice(text.indexOf(`\n  ${name}:\n`) + 1).split(/\n(?=  \S)/)[0]
+
+test('Every action is one of GitHub itself, at a full commit hash with its version beside it', () => {
+  const uses = workflows.flatMap(({ text }) => [...text.matchAll(/^\s*(?:- )?uses: (.+)$/gm)].map((match) => match[1]))
+  expect(uses.length).toBeGreaterThan(8)
+  // A tag can move to other code. A full hash cannot.
+  for (const use of uses) expect(use).toMatch(/^(actions\/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+|\.\/\.github\/workflows\/[\w-]+\.yml)$/)
+  // The token of the job does not stay behind in the folder that the tests and the build can read.
+  for (const { text } of workflows) expect(text.split('persist-credentials: false').length).toBe(text.split('actions/checkout@').length)
+})
+
+test('Every workflow starts with read rights, and none runs for a pull request with the rights of main', () => {
+  expect(workflows.map((workflow) => workflow.name).sort()).toEqual(['check.yml', 'dmg.yml', 'mac.yml', 'release.yml'])
+  for (const { name, text } of workflows) {
+    expect(text, name).toContain('\npermissions:\n  contents: read\n\n')
+    expect(text, name).not.toMatch(/pull_request_target|workflow_run|issue_comment|write-all/)
+    expect(text.match(/: write\b/g) ?? [], name).toHaveLength(name === 'release.yml' ? 1 : 0)
+    expect(text, name).not.toMatch(/secrets\./)
+  }
+})
+
+test('No text from GitHub is pasted into a shell line: a run step reads it from its environment', () => {
+  for (const { name, text } of workflows) {
+    const lines = text.split('\n')
+    lines.forEach((line, at) => {
+      const run = /^(\s*(?:- )?)run:(.*)$/.exec(line)
+      if (!run) return
+      // A step of more lines goes on while the lines are indented deeper than the word `run`.
+      const rest = lines.slice(at + 1)
+      const end = rest.findIndex((next) => next.trim() !== '' && next.search(/\S/) <= run[1].length)
+      const script = [run[2], ...rest.slice(0, end < 0 ? rest.length : end)].join('\n')
+      expect(script, `${name}:${at + 1}`).not.toContain('${{')
+    })
+  }
+})
+
+test('What is published is built without a cache: every package comes from npm and is checked against the lock file', () => {
+  const build = job(readFileSync('.github/workflows/release.yml', 'utf8'), 'build')
+  expect(build).toContain('package-manager-cache: false')
+  expect(build).not.toMatch(/^\s*cache: /m)
+})
+
+test('A forgotten test.only fails on GitHub instead of passing with one test', () => {
+  expect(readFileSync('playwright.config.ts', 'utf8')).toContain('forbidOnly: !!process.env.CI')
 })

@@ -87,3 +87,12 @@ CI SHALL run the quick checks and the window tests on Linux on every pull reques
 #### Scenario: A pull request changes the checks themselves
 - **WHEN** CI runs code from a pull request
 - **THEN** the job has read-only repository access, no GitLab or signing secrets and no permission to publish a release
+
+#### Scenario: A workflow uses an action
+- **WHEN** a workflow names an action
+- **THEN** it is an action of GitHub at a full commit hash, with its version beside it
+- **AND** no step pastes text from GitHub into its shell line
+
+#### Scenario: A forgotten `test.only`
+- **WHEN** a window test on GitHub is marked as the only one to run
+- **THEN** the run fails instead of passing with one test
