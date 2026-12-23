@@ -9,11 +9,14 @@ const script = join(import.meta.dirname, '../skills/reading-order/reading-order.
 const order = (head: string) => `Why we retry.
 
 <!-- cairn:v2 head=${head} -->
-## Reading order
+<details>
+<summary>Reading order</summary>
 
 ### Delivery: Avoid sending the same parcel twice.
 1. **high** \`retry.ts:2\`: Check the retry limit.
 2. **low** \`test retry.ts\`
+
+</details>
 <!-- /cairn -->
 `
 
