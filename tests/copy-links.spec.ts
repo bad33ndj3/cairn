@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { newFolder, picture, start, test, type Run } from './app'
+import { newFolder, picture, start, test, type Run, toFiles } from './app'
 import { createFake, discussion, link, people, type Fake, type Files } from './fake-gitlab'
 
 // One action to copy a link or a path. A link comes from the numbers that cairn knows, and copying asks GitLab nothing.
@@ -27,7 +27,10 @@ const clipboard = ({ app }: Run) => app.evaluate(({ clipboard }) => clipboard.re
 const said = (page: Page) => page.locator('.review > .unseen[role="status"]')
 const comment = (page: Page, words: string) => page.locator('main .comment', { hasText: words })
 const copyComment = (at: Locator) => at.getByRole('button', { name: 'Copy link to this comment' })
-const file = (page: Page, path: string) => page.locator(`.file[data-path="${path}"]`).click()
+const file = async (page: Page, path: string) => {
+  await toFiles(page)
+  await page.locator(`.file[data-path="${path}"]`).click()
+}
 const add = async (page: Page, words: string) => {
   await page.keyboard.type(words)
   await page.keyboard.press('ControlOrMeta+Enter')
@@ -183,7 +186,6 @@ test.describe('Copy links', () => {
       await picture(page, `copy-narrow-comment-${theme}`)
       await page.locator('.files-tab').click()
       if (await page.locator('.sheet-head .path').textContent() !== deep) {
-        await page.locator('.show-files').click()
         await file(page, deep)
         // As a narrow window opens: the text has the room.
         await page.locator('.hide-files').click()

@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { test, close, holdDiffLibrary, newFolder, outside, start, type Run } from './app'
+import { test, close, holdDiffLibrary, newFolder, outside, start, type Run, openFile } from './app'
 import { createFake, discussion, link, people, sha, type Fake, type Files } from './fake-gitlab'
 import { pixel } from './sample'
 
@@ -30,10 +30,7 @@ const size = async (run: Run, width: number, height = 900) => {
 const open = async (page: Page, name = 'send.ts') => {
   await page.getByLabel('Link to a merge request').fill(link)
   await page.getByRole('button', { name: 'Open', exact: true }).click()
-  // The list and the header come together. A narrow window starts without the list.
-  await page.locator('.top').waitFor()
-  if (!(await page.locator('.rail').count())) await page.getByRole('button', { name: /^Files, / }).click()
-  await page.locator('.file', { hasText: name }).click()
+  await openFile(page, name)
 }
 const inline = (page: Page) => page.getByRole('button', { name: 'Inline' }).click()
 /** One line of code. Side by side, an unchanged line stands in both columns. */
@@ -132,7 +129,7 @@ test.describe('read code', () => {
     await expect(page.getByRole('list', { name: 'Old version' })).toBeVisible()
     await inline(page)
     await expect(page.getByRole('list', { name: 'Changes' })).toBeVisible()
-    await page.locator('.file', { hasText: 'other.ts' }).click()
+    await openFile(page, 'other.ts')
     await expect(page.getByRole('region', { name: 'Changes in src/other.ts' }).getByRole('list', { name: 'Changes' })).toBeVisible()
     await page.waitForTimeout(300)
     await close(app)
@@ -157,7 +154,7 @@ test.describe('read code', () => {
     await size(run, 1201)
     await pressed('Inline')
     await size(run, 1200)
-    await page.locator('.file', { hasText: 'other.ts' }).click()
+    await openFile(page, 'other.ts')
     await pressed('Inline')
   })
 
@@ -608,9 +605,9 @@ test.describe('write on code', () => {
     await open(page)
     await number(page, 'new', 43).click()
     await page.keyboard.type('Not ready yet')
-    await page.locator('.file', { hasText: 'other.ts' }).click()
+    await openFile(page, 'other.ts')
     await expect(page.locator('.file', { hasText: 'send.ts' })).toContainText('Not sent')
-    await page.locator('.file', { hasText: 'send.ts' }).click()
+    await openFile(page, 'send.ts')
     await expect(field(page)).toHaveValue('Not ready yet')
     await close(app)
     const again = await launch(fake, at)
@@ -633,7 +630,7 @@ test.describe('files without a useful diff', () => {
     'gone.ts': { old: 'const a = 1\n' },
     'fresh.ts': { new: 'const a = 1\nconst b = 2\n' },
   }
-  const go = (page: Page, name: string) => page.locator('.file', { hasText: name }).click()
+  const go = (page: Page, name: string) => openFile(page, name)
 
   test('Binary file: both sizes, and both versions of a picture', async () => {
     const { page } = await launch(createFake(all))
@@ -730,9 +727,9 @@ test('the same line at the same height: another layout, another width, another f
     const el = [...root.querySelectorAll<HTMLElement>('[data-content] > [data-line]')].find((e) => e.getBoundingClientRect().top >= top.top + top.height / 4)!
     return { line: Number(el.dataset.line), top: el.getBoundingClientRect().top }
   })
-  await page.locator('.file', { hasText: 'other.ts' }).click()
+  await openFile(page, 'other.ts')
   await expect(page.getByRole('region', { name: 'Changes in src/other.ts' })).toBeVisible()
-  await page.locator('.file', { hasText: 'send.ts' }).click()
+  await openFile(page, 'send.ts')
   await expect(line(page, 'new', seen.line)).toBeVisible()
   await expect.poll(async () => Math.abs((await top(page, 'new', seen.line)) - seen.top)).toBeLessThan(2)
   await page.waitForTimeout(400)
@@ -770,7 +767,7 @@ test('a page of text does not wait for the diff library', async () => {
   await open(page, 'readme.md')
   await expect(page.getByRole('heading', { name: 'Parcels' })).toBeVisible()
   await expect.poll(library.asked).toBe(true)
-  await page.locator('.file', { hasText: 'send.ts' }).click()
+  await openFile(page, 'send.ts')
   await expect(page.locator('.sheet-head .path')).toHaveText(/send\.ts/)
   await expect(line(page, 'new', 34)).toHaveCount(0)
   await library.release()

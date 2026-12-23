@@ -220,7 +220,7 @@ for (const theme of ['Black', 'Light', 'Lavender']) {
   test(`Progress after reading in ${theme}: the home row has 3 of 9 viewed and risk from the order`, async () => {
     const paths = Array.from({ length: 9 }, (_, i) => `docs/route-${i}.md`)
     const order = paths.map((path, i) => `${i + 1}. **${i < 2 ? 'high' : 'low'}** \`${path}\`: Check the retry limit.`)
-    const fake = createFake(Object.fromEntries(paths.map((path) => [path, { new: '# Route\n' }])), [`<!-- cairn:v2 head=${sha('head')} -->`, '### Delivery: Read the routes.', ...order, '<!-- /cairn -->'].join('\n'))
+    const fake = createFake(Object.fromEntries(paths.map((path, i) => [path, { new: `# Route ${i}\n` }])), [`<!-- cairn:v2 head=${sha('head')} -->`, '### Delivery: Read the routes.', ...order, '<!-- /cairn -->'].join('\n'))
     fake.change((s) => {
       s.reviewers = [{ user: people.robin, state: 'unreviewed' }]
       s.others = inOneProject()

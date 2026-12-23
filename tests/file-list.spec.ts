@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { close, newFolder, picture, start, test } from './app'
+import { close, newFolder, picture, start, test, toFiles } from './app'
 import { createFake, link, sha, type Fake, type Files } from './fake-gitlab'
 
 // The file list as a trail of stones: the 9-file sample, the long-path sample and no reading order. Invented data only.
@@ -77,6 +77,7 @@ const stone = (page: Page, path: string) => row(page, path).locator('.stone').ge
 test.describe('the file list', () => {
   test('Nine files with a reading order, Stones, Viewed file with high risk, and Head of the list', async () => {
     const { page } = await launch(createFake(nine, block(ninePaths)))
+    await toFiles(page)
     await expect(rows(page)).toHaveCount(9)
     await expect(rail(page).locator('.rail-high')).toHaveText('3 high')
     await expect(rail(page).locator('.progress')).toHaveText('0 of 9 viewed')
@@ -87,7 +88,6 @@ test.describe('the file list', () => {
     expect(await rest.locator('.name').allTextContents()).toEqual(['tasks.md', 'retry.go', 'retry_test.go'])
     expect(await rail(page).locator('.risk').allTextContents()).toEqual(['high', 'high', 'high', 'skip'])
 
-    await page.getByRole('button', { name: /^Start with 1\./ }).click()
     await page.getByRole('button', { name: 'Viewed, next' }).click()
     await expect(row(page, ninePaths.spec)).toHaveAttribute('aria-current', 'page')
     expect(await stone(page, ninePaths.proposal)).toContain('stone-viewed')
@@ -144,6 +144,7 @@ test.describe('the file list', () => {
 
   test('No reading order: cairn order with folders, and a folded card that leads to the skill', async () => {
     const { page, app } = await launch(createFake(nine, 'Webhooks are sent again.'))
+    await toFiles(page)
     await expect(rows(page)).toHaveCount(9)
     await expect(rail(page).locator('.second.why')).toHaveCount(0)
     expect(await rail(page).locator('.second.folder').allTextContents()).toEqual([change, '…spec/changes/retry-webhooks/specs', change, change, 'repository root', 'internal/delivery', 'internal/delivery', 'internal/delivery', 'migrations'])
@@ -154,7 +155,7 @@ test.describe('the file list', () => {
     await expect(line).toHaveAccessibleName('No reading order')
     // Not a live region: opening the card would read all of it aloud.
     expect(await card.evaluate((e) => e.closest('[role="status"], [role="alert"], [aria-live]'))).toBeNull()
-    // Folded: one line, as high as a control, and Tab goes past the button to the first file.
+    // Folded: one line, as high as a control, and Tab goes past the button to the first file, which is open.
     await expect(skill).toBeHidden()
     expect((await card.boundingBox())!.height).toBe(32)
     await picture(page, 'file-list-no-order')
@@ -178,9 +179,11 @@ test.describe('the file list', () => {
     await app.evaluate(({ shell }) => ((shell as any).openExternal = async (url: string) => ((globalThis as any).opened = url)))
     await skill.click()
     await expect.poll(() => app.evaluate(() => (globalThis as any).opened)).toBe('https://github.com/bad33ndj3/cairn/tree/main/skills/reading-order')
-    // The choice is not kept: beside a file the card starts folded.
-    await rows(page).first().click()
-    await expect(page.locator('.sheet-head .path')).toBeVisible()
+    // The choice is not kept: on another page the card starts folded, beside the conversation too.
+    await page.locator('.tabs').getByRole('button', { name: /^Conversation/ }).click()
+    await expect(page.locator('.talk-side .no-order > summary')).toBeVisible()
+    await expect(skill).toBeHidden()
+    await toFiles(page)
     await expect(line).toBeVisible()
     await expect(skill).toBeHidden()
   })
@@ -188,14 +191,14 @@ test.describe('the file list', () => {
   for (const theme of ['Black', 'Light', 'Lavender'])
     test(`No reading order in ${theme}: the card fits beside the conversation and beside a file, wide and narrow`, async () => {
       const { page, app } = await launch(createFake(nine, 'Webhooks are sent again.'), 1440, theme)
-      const card = rail(page).locator('.no-order')
+      const card = page.locator('.no-order')
       const check = async (name: string) => {
         await expect(card).not.toHaveAttribute('open')
         expect((await card.boundingBox())!.height).toBe(32)
         await picture(page, `no-order-${theme.toLowerCase()}-${name}-folded`)
         await card.locator('summary').click()
         await expect(card.getByRole('button', { name: 'Get the skill' })).toBeVisible()
-        expect(await rail(page).evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0)
+        expect(await card.locator('..').evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0)
         await expect(card.locator('.chevron')).toHaveCSS('rotate', '90deg')
         await picture(page, `no-order-${theme.toLowerCase()}-${name}-open`)
       }
@@ -204,10 +207,8 @@ test.describe('the file list', () => {
         await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
         await page.locator('.tabs').getByRole('button', { name: /^Conversation/ }).click()
         await expect(page.getByTestId('conversation')).toBeVisible()
-        if (!(await card.isVisible())) await page.getByRole('button', { name: /^Files, 0 of 9 viewed$/ }).click()
         await check(`conversation-${width}`)
-        await rows(page).first().click()
-        await expect(page.locator('.sheet-head .path')).toBeVisible()
+        await toFiles(page)
         await check(`file-${width}`)
       }
     })
@@ -216,6 +217,11 @@ test.describe('the file list', () => {
     const fake = createFake(nine, block(ninePaths))
     fake.push('second', nine)
     const { page } = await launch(fake)
+    // On the conversation the card stands under the button that starts this order.
+    const start = page.getByRole('button', { name: /^Start with 1\./ })
+    const talkCard = page.locator('.talk-side').getByRole('status', { name: 'Outdated reading order' })
+    expect((await talkCard.boundingBox())!.y).toBeGreaterThan((await start.boundingBox())!.y)
+    await toFiles(page)
     const card = rail(page).getByRole('status', { name: 'Outdated reading order' })
     await expect(card).toContainText(`This order was written for ${sha('head').slice(0, 8)}`)
     await expect(card).toContainText('There is 1 newer commit, so it can be out of date.')
@@ -223,7 +229,6 @@ test.describe('the file list', () => {
     await expect(rows(page).first().locator('.name')).toHaveText('proposal.md')
     await expect(rows(page).first().locator('.second')).toHaveText(reasons.proposal)
     await picture(page, 'file-list-outdated')
-    await rows(page).first().click()
     await page.getByRole('button', { name: 'Hide', exact: true }).click()
     await expect(page.getByRole('status', { name: 'Outdated reading order' })).toBeVisible()
   })
@@ -231,8 +236,8 @@ test.describe('the file list', () => {
   test('Wide window and Narrow window: 360 pixels and two lines, 280 pixels and one line', async () => {
     for (const [width, list, most] of [[1440, 360, 2], [1000, 280, 1]] as const) {
       const { page, app } = await launch(createFake(nine, block(ninePaths)), width)
-      if (width < 1200) await page.getByRole('button', { name: /^Files, 0 of 9 viewed$/ }).click()
       await page.getByRole('button', { name: /^Start with 1\./ }).click()
+      if (width < 1200) await page.getByRole('button', { name: /^Files, 0 of 9 viewed$/ }).click()
       expect(Math.round((await rail(page).boundingBox())!.width)).toBe(list)
       // The switch and Hide stay on one line.
       const tops = await rail(page).locator('.rail-head button').evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top))

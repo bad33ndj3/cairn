@@ -33,6 +33,21 @@ export async function picture(page: Page, name: string) {
   info.annotations.push({ type: 'window', description: `${relative(info.project.outputDir, path)} · ${size} · oled` })
 }
 
+/** The file list stands beside a file, so from another page this opens the first file. A narrow window hides the list until the user asks for it. */
+export async function toFiles(page: Page) {
+  if (await page.locator('.rail').count()) return
+  const tab = page.locator('.files-tab')
+  if ((await tab.getAttribute('aria-current')) !== 'page') await tab.click()
+  await page.locator('.rail, .show-files').first().waitFor()
+  if (await page.locator('.show-files').count()) await page.locator('.show-files').click()
+  await page.locator('.rail').waitFor()
+}
+/** Opens a file from the list, by a part of its row. */
+export async function openFile(page: Page, name: string) {
+  await toFiles(page)
+  await page.locator('.rail .file', { hasText: name }).click()
+}
+
 // A test can close a window early to restart. Always capture and close any others, even on failure.
 export const test = base.extend<{ windows: void }>({
   windows: [async ({}, use) => {

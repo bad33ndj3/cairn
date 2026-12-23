@@ -616,7 +616,7 @@ export function Review({ first, onLeave, onMissing }: {
   }
   /**
    * The folders the user opened or closed, for this merge request. A small one starts with all folders open,
-   * a large one with only the folders of the open file, or in the conversation of the first file to read.
+   * a large one with only the folders of the open file, or of the first file to read when the conversation opens.
    */
   const [folders, setFolders] = useState(() => new Map(foldersOf(start.path ?? firstFile ?? '').map((path) => [path, true])))
   const folderOpen = (path: string) => folders.get(path) ?? files.length <= 50
@@ -831,7 +831,7 @@ export function Review({ first, onLeave, onMissing }: {
   const toGroup = (to = mates ?? beside?.group) => !group && to && <button className="btn-small" onClick={() => follow(to.first, { together: true })}>{beside?.word === 'differs' ? 'Differs from' : beside?.word === 'not compared' ? 'Not compared with' : 'Same as'} {to.paths.length} files</button>
   const bar = file && (group ? (
     <div className="bar-line">
-      {showFiles}
+      {!listShown && files.length > 0 && <button className="btn-small show-files" onClick={() => showList(true)}>Files, {paths.filter(viewed).length} of {inView.length} viewed</button>}
       {before && <button className="btn-small" title="Back (b)" aria-keyshortcuts="b" onClick={goBack}>‹ Back to {before.path ? shortName(before.path).name : `the ${before.part ?? 'conversation'}`}</button>}
       <h2 className="same-title">{groupTitle(group)}</h2>
       {group.paths.some((path) => state(path) === 'changed') && <span className="file-changed">Changed since you viewed it</span>}
@@ -912,18 +912,19 @@ export function Review({ first, onLeave, onMissing }: {
     notSent: (path: string) => ownAt(path).some((d) => !d.pending),
   }
   const high = ordered.filter((f) => f.level === 'high').length
-  // Moving the trail from Conversation to Files replaces its DOM. Keep keyboard focus on the same row.
-  const refocusRow = useRef(false)
-  const openRow = (path: string, together?: boolean) => {
-    refocusRow.current = !file && !!document.activeElement?.closest('.rail .file')
-    if (together) openStop(path)
-    else openPage(path)
-  }
-  useLayoutEffect(() => {
-    if (refocusRow.current) document.querySelector<HTMLElement>('.rail [aria-current="page"]')?.focus()
-    refocusRow.current = false
-  }, [page.visit])
-  const navigation = listShown && !page.part && <nav className="rail" aria-label={file ? 'Changed files' : 'Reading trail'}>
+  /** What the user must know about the reading order, above the list and beside the conversation. */
+  const orderState = <>
+    <OutdatedOrder order={order} snapshot={snapshot} />
+    <NoOrder order={order} />
+    <OrderProblems order={order} />
+  </>
+  const gone = view === 'since' && news!.gone.length > 0 && (
+    <section aria-label="No longer in this merge request">
+      <h2>No longer in this merge request</h2>
+      <ul className="gone-files">{news!.gone.map((path) => <li key={path} className="cut" title={path}>{shortName(path).name}</li>)}</ul>
+    </section>
+  )
+  const navigation = file && listShown && <nav className="rail" aria-label="Changed files">
     <div className="rail-head">
       <div className="seg" role="group" aria-label="View of the file list">
         <button aria-pressed={fileList === 'order'} onClick={() => chooseList('order')}>Reading order</button>
@@ -938,9 +939,7 @@ export function Review({ first, onLeave, onMissing }: {
       )}
       {snapshot.filesMissing && <p className="progress">This list is not complete.</p>}
     </div>
-    <OutdatedOrder order={order} snapshot={snapshot} />
-    <NoOrder order={order} />
-    <OrderProblems order={order} />
+    {orderState}
     {fileList === 'tree' ? (
       <FileTree
         entries={ordered}
@@ -950,29 +949,23 @@ export function Review({ first, onLeave, onMissing }: {
         complete={!snapshot.filesMissing}
         isOpen={folderOpen}
         onFolder={(path, open) => setFolders((now) => new Map(now).set(path, open))}
-        onOpen={openRow}
+        onOpen={openPage}
         file={facts}
         viewed={viewed}
       />
     ) : (
       <FileList
         files={ordered}
-        preview={!file}
         total={files.length}
         current={listed && pathOf(listed)}
         together={!!group}
         edits={edits}
         explained={order.from === 'description'}
         facts={rowFacts}
-        onOpen={openRow}
+        onOpen={(path, together) => (together ? openStop(path) : openPage(path))}
       />
     )}
-    {view === 'since' && news!.gone.length > 0 && (
-      <section aria-label="No longer in this merge request">
-        <h2>No longer in this merge request</h2>
-        <ul className="gone-files">{news!.gone.map((path) => <li key={path} className="cut" title={path}>{shortName(path).name}</li>)}</ul>
-      </section>
-    )}
+    {gone}
   </nav>
 
   // The way back and Open in GitLab are in the band. The last check, its problem, the pipeline and pending comments are in the status bar.
@@ -1039,8 +1032,8 @@ export function Review({ first, onLeave, onMissing }: {
         )}
         {snapshot.filesMissing && <div className="banner"><p>GitLab does not give all files of this merge request, because it is too large. This list is not complete.</p></div>}
         {markProblem && <div className="banner banner-danger" role="alert"><p>{markProblem}</p></div>}
-        {/* With the list hidden, the warning stands above the file. */}
-        {!listShown && <div className="review-state"><OutdatedOrder order={order} snapshot={snapshot} /></div>}
+        {/* With the list hidden, the warning stands above the file. The conversation has it beside the button that starts the order. */}
+        {!listShown && (file || page.part) && <div className="review-state"><OutdatedOrder order={order} snapshot={snapshot} /></div>}
         <SinceBar
           since={look?.head === head ? look.since : undefined}
           problem={look?.head === head && !stale ? look.problem : undefined}
@@ -1052,8 +1045,8 @@ export function Review({ first, onLeave, onMissing }: {
           onThread={nextThread}
           onFirst={() => (news ? openPage(firstFile) : openStop(firstFile && stopOf(firstFile)))}
         />
-        <div className={`columns${file && listShown && !page.part ? '' : ' no-list'}`}>
-          {file && navigation}
+        <div className={`columns${navigation ? '' : ' no-list'}`}>
+          {navigation}
           <main ref={main} onPointerDownCapture={press} onPointerUpCapture={release}>
             {page.part === 'commits' ? (
               <Commits
@@ -1070,9 +1063,10 @@ export function Review({ first, onLeave, onMissing }: {
               <Pipelines mr={ref} rows={pipes?.list} problem={pipes?.problem ?? (pipes ? undefined : stale)} commits={commitList?.list} onAgain={againPart} />
             ) : !file ? (
               <Conversation checks={newer ?? snapshot} key={snapshot.refs.head} homes={homes} files={files} target={page.target} back={page.back?.talk}>
-                {showFiles}
                 <OrderCard order={order} viewed={numberOfViewed} next={goOn} together={goOn && edits.of(goOn) && wordsOf(goOn)} onNext={() => openStop(goOn)} openThreads={open} pending={pending} complete={!snapshot.filesMissing} />
-                {navigation}
+                {orderState}
+                {/* With no file left to show, the Files tab is off. */}
+                {!inView.length && gone}
               </Conversation>
             ) : listed && !inView.includes(listed) ? (
               <div className="page" data-testid="page" role="region" aria-label={pathOf(file)}>

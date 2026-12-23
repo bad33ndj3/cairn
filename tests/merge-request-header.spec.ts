@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { newFolder, picture, start, test } from './app'
+import { newFolder, picture, start, test, openFile } from './app'
 import { createFake, discussion, link, people, type Fake, type Files } from './fake-gitlab'
 
 // The top of a merge request: the title, where it goes, whose turn it is, and the tabs.
@@ -88,7 +88,7 @@ test.describe('the header of a merge request', () => {
     const { page } = await launch(fake)
     await expect(turn(page)).toHaveText('You requested changes. Waiting for Sam.')
     expect(await colorOf(page, 'header.top .turn')).toBe(await color(page, 'text-muted'))
-    await page.locator('.file', { hasText: 'guide.md' }).click()
+    await openFile(page, 'guide.md')
     await button(page, 'Viewed, next').click()
     await expect(page.locator('.file.viewed', { hasText: 'guide.md' })).toBeVisible()
     fake.push('second', { ...files, 'src/other.ts': { old: 'const a = 1\n', new: 'const a = 3\n' } }, { title: 'Count again' })

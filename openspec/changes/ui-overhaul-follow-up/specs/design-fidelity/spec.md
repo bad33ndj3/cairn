@@ -28,8 +28,8 @@ The system SHALL fill the Viewed and Risk columns of the merge request list from
 - **WHEN** a merge request has no reading order
 - **THEN** its Risk cell is empty, not zero
 
-### Requirement: Conversation beside the reading trail
-The conversation SHALL centre the discussion beside its numbered trail. The full left navigation belongs on Files.
+### Requirement: Conversation beside the reading order
+The conversation SHALL centre the discussion beside the reading order card and the Checks card. The list of files belongs only on Files.
 
 #### Scenario: Thread with a diff
 - **WHEN** a file thread refers to lines in the current patch

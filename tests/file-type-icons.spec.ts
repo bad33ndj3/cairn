@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { newFolder, outside, picture, start, test } from './app'
+import { newFolder, outside, picture, start, test, toFiles } from './app'
 import { createFake, discussion, link, people, sha, type Files } from './fake-gitlab'
 
 /** Every file of one folder, with the type its icon must show. */
@@ -18,6 +18,7 @@ const openTree = async (page: Page) => {
   await page.getByLabel('Link to a merge request').fill(link)
   await page.getByRole('button', { name: 'Open', exact: true }).click()
   await page.getByTestId('conversation').waitFor()
+  await toFiles(page)
   await page.getByRole('button', { name: 'File tree', exact: true }).click()
   await expect(tree(page)).toBeVisible()
 }

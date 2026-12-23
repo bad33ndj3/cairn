@@ -27,9 +27,8 @@ export type FileFacts = {
  * The reading order as a trail of stones. Each group is its own trail.
  * The browser's `title` does not show on keyboard focus, so the list draws its own tooltip.
  */
-export function FileList({ files, total, preview, current, together, edits, explained, facts, onOpen }: {
+export function FileList({ files, total, current, together, edits, explained, facts, onOpen }: {
   files: OrderedFile[]
-  preview: boolean
   total: number
   /** The path of the open file. */
   current?: string
@@ -86,7 +85,7 @@ export function FileList({ files, total, preview, current, together, edits, expl
   // The tooltip stands where the row was. When the list scrolls, it goes.
   useEffect(() => {
     if (!tip) return
-    const scroller = preview ? own.current : own.current?.closest('.rail')
+    const scroller = own.current?.closest('.rail')
     const close = (event: KeyboardEvent) => event.key === 'Escape' && hide()
     scroller?.addEventListener('scroll', hide, { passive: true })
     document.addEventListener('keydown', close, true)
@@ -178,7 +177,6 @@ export function FileList({ files, total, preview, current, together, edits, expl
             {word && word !== 'apart' && <span className="differs">{word}</span>}
             {/* New files are common; the page says it. Deleted and renamed change what the user reads. */}
             {(entry.file.kind === 'deleted' || entry.file.kind === 'renamed') && <span className="kind">{entry.file.kind}</span>}
-            {preview && !r.risk && entry.level && <span className="muted">{entry.level}</span>}
             {r.risk && <span className={`risk risk-${r.risk}`}>{r.risk}</span>}
             {threads > 0 && <Count n={threads} />}
           </span>
@@ -217,7 +215,7 @@ export function FileList({ files, total, preview, current, together, edits, expl
         const skip = all.every((f) => f.level === 'skip')
         const stone = done === all.length ? 'viewed' : group === active ? 'current' : skip ? 'skip' : 'plain'
         return (
-          <section key={key} aria-label={preview && key === 'flat' ? 'Files in order' : name} className={fold ? 'file-step' : undefined}>
+          <section key={key} aria-label={name} className={fold ? 'file-step' : undefined}>
             {fold ? (
               <h2>
                 <button className="step-head" aria-expanded={open} disabled={filtering} onClick={() => setFolds(new Map(folds).set(key, !open))}>

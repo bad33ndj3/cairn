@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The list of changed files beside the page. It shows the reading order as a trail, says why each file matters, and shows how far the user is.
+The list of changed files beside an open file, in the Files tab. It shows the reading order as a trail, says why each file matters, and shows how far the user is.
 
 ## ADDED Requirements
 
@@ -81,6 +81,7 @@ The system SHALL show a card above the rows when the reading order has a problem
 - **THEN** a card above the rows says "This order was written for" with the commit, and "There is 1 newer commit, so it can be out of date."
 - **AND** the files still show in the order of the description
 - **AND** with the list hidden, the card stands above the file
+- **AND** on the conversation, the card stands under the button that starts the order
 
 #### Scenario: No reading order in the description
 - **WHEN** the description has no reading order block

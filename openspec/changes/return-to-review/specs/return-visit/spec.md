@@ -40,6 +40,10 @@ The system SHALL let the user switch between "Since your review" and "All change
 - **WHEN** the author rebased the branch
 - **THEN** changes that only come from the target branch are not shown as new
 
+#### Scenario: Only files that are gone
+- **WHEN** files left the merge request since the review, no other file changed, and the user chooses "Since your review" on the conversation
+- **THEN** the names of those files stand beside the conversation, because the Files tab has no file to open
+
 #### Scenario: Old version is gone
 - **WHEN** GitLab no longer has the version the user reviewed
 - **THEN** all changes are shown and the system says why

@@ -228,12 +228,13 @@ test.describe('Finish review', () => {
   })
 })
 
-test('Thread with a diff: read the lines beside the trail and reply in place', async () => {
+test('Thread with a diff: read the lines beside the reading order and reply in place', async () => {
   const fake = createFake(files, description)
   fake.change((s) => s.discussions.push(discussion(people.sam, 'Is this the retry?', fake.position('src/worker.ts', { new_line: 34 }))))
   const { page } = await launch(fake)
-  await expect(page.locator('.columns > .rail')).toHaveCount(0)
-  await expect(page.locator('.talk-side .trail').first()).toBeVisible()
+  // The files are only in the Files tab. Beside the talk stands where to start.
+  await expect(page.locator('.talk-side').getByRole('button', { name: /^Start with 1\./ })).toBeVisible()
+  await expect(page.locator('.file, .tree, .file-filters, .show-files, .hide-files')).toHaveCount(0)
   const thread = conversation(page).locator('.thread')
   await expect(thread.locator('.deletion')).toContainText('step(34)')
   await expect(thread.locator('.addition')).toContainText('retry(34)')

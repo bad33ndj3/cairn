@@ -6,7 +6,7 @@ See the author’s steps and reasons, mark a file, and resume offline.
 
 ## How to get to it (user POV)
 
-Use Start with 1. delivery/spec.md in the conversation or choose a file from Changed files. Click Viewed, next or press v. Reopen the recent review after restart.
+Use Start with 1. delivery/spec.md in the conversation, or click Files and choose a file from the list. Click Viewed, next or press v. Reopen the recent review after restart.
 
 ## Driving it with Playwright
 

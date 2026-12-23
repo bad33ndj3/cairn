@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { newFolder, picture, start, test } from './app'
+import { newFolder, picture, start, test, openFile } from './app'
 import { createFake, link, other, people, sha } from './fake-gitlab'
 import { sample } from './sample'
 
@@ -47,7 +47,7 @@ test.describe('Groups by who has to act', () => {
     const { page } = await start(newFolder(), fake)
     await rows(page, 'Waiting for your review').first().click()
     await page.getByTestId('conversation').waitFor()
-    await page.locator('.file', { hasText: 'retry.ts' }).click()
+    await openFile(page, 'retry.ts')
     await page.getByRole('button', { name: /^Viewed/ }).click()
     await page.getByRole('button', { name: 'Merge requests', exact: true }).click()
     await expect(rows(page, 'Waiting for your review').first()).toContainText(/Continue, \d+ files left/)
