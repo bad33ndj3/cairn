@@ -3,7 +3,7 @@
 ## Decisions
 
 - **The row is a rule.** `fileRow()` in `src/shared/file-row.ts` turns a file of the reading order into what the row shows: name, second line, stone, risk word, tooltip. The screen only draws it. That keeps the choice of stone and text testable without a window.
-- **Stone order.** One stone shows one state. The open file wins, then viewed, then skip, then high. A viewed high-risk file is filled: the risk word "high" still stands on the right.
+- **Stone order.** One stone shows one state. The open file wins, then viewed, then skip, then high. A viewed high-risk file is filled: the risk word "high" still stands on the right. The open file has a ring around its stone and a bold name, and no fill or line on the row: a fill means only "the pointer is here". When the open file is viewed the stone stays filled inside the ring, so both facts show.
 - **Reason length.** The design lets a reason wrap without limit. A reason can be 1000 characters, so the row shows two lines at most (one under 1100 px) and the tooltip has the whole text.
 - **Several reasons.** A file can have more than one reason in a v1 block. Line two shows the first; the tooltip shows each one on its own line.
 - **Kind of file.** Deleted and renamed files show the word in muted text on the right, beside the risk word. The design does not draw it, but it changes what the user reads. "new" is left out: it is common, it would take room from the name, and the page says it.

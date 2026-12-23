@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-Switch the file list between the reading order and a tree of folders. Open and close folders, move with the arrow keys, see per folder how many files are viewed, see the type of a file as an icon, and keep the choice for the next merge request.
+Switch the file list between the reading order and a tree of folders. Open and close folders, move with the arrow keys, see per folder how many files are viewed, see the type of a file as an icon, see the open file by a short bar before its row and a bold name, and keep the choice for the next merge request.
 
 ## How to get to it (user POV)
 

@@ -107,6 +107,52 @@ test.describe('the file list', () => {
     await expect(row(page, ninePaths.worker).locator('.risk')).toHaveText('high')
   })
 
+  test('Stone of the open file, Open and viewed file, and Open file in the tree', async () => {
+    const { page } = await launch(createFake(nine, block(ninePaths)))
+    await toFiles(page)
+    const look = (path: string, list = '.rail') => page.locator(`${list} .file[data-path="${path}"]`).evaluate((el) => {
+      const own = getComputedStyle(el), dot = el.querySelector('.stone'), bar = getComputedStyle(el, '::before')
+      const stone = dot && getComputedStyle(dot)
+      return {
+        height: el.getBoundingClientRect().height, fill: own.backgroundColor, edge: own.boxShadow, weight: getComputedStyle(el.querySelector('.name')!).fontWeight,
+        ring: stone?.boxShadow.split('0px 0px 0px').length, hollow: stone ? stone.backgroundColor !== stone.borderTopColor : undefined, size: dot?.getBoundingClientRect().width,
+        bar: [bar.content, bar.width, bar.backgroundColor], accent: stone?.borderTopColor,
+      }
+    })
+    const clear = 'rgba(0, 0, 0, 0)'
+    const name = await row(page, ninePaths.spec).getAttribute('aria-label') ?? await row(page, ninePaths.spec).innerText()
+    const closed = await look(ninePaths.spec)
+    expect(closed).toMatchObject({ fill: clear, edge: 'none', weight: '400', ring: 1, size: 10 })
+
+    // The open file: a ring around its stone and a bold name. No fill, no line at the left, and the row is not higher.
+    await row(page, ninePaths.spec).click()
+    await expect(row(page, ninePaths.spec)).toHaveAttribute('aria-current', 'page')
+    await page.mouse.move(700, 500)
+    const open = await look(ninePaths.spec)
+    expect(open).toMatchObject({ fill: clear, edge: 'none', weight: '600', ring: 3, hollow: true, size: 10, height: closed.height })
+    expect(await row(page, ninePaths.spec).getAttribute('aria-label') ?? await row(page, ninePaths.spec).innerText()).toBe(name)
+    // Hover is the only fill, on the open file too.
+    await row(page, ninePaths.spec).hover()
+    expect((await look(ninePaths.spec)).fill).not.toBe(clear)
+    await picture(page, 'file-list-open-file')
+
+    // Open and viewed: the stone stays filled inside its ring.
+    await page.getByRole('button', { name: 'Viewed, next' }).click()
+    await row(page, ninePaths.spec).click()
+    await page.mouse.move(700, 500)
+    await expect(row(page, ninePaths.spec)).toHaveClass(/viewed/)
+    expect(await look(ninePaths.spec)).toMatchObject({ fill: clear, edge: 'none', ring: 3, hollow: false, height: closed.height })
+
+    // The tree has no stones: a bar of 2 pixels in the accent colour stands before the open file.
+    await page.getByRole('button', { name: 'File tree', exact: true }).click()
+    const tree = await look(ninePaths.spec, '.tree'), other = await look(ninePaths.proposal, '.tree')
+    expect(tree).toMatchObject({ fill: clear, edge: 'none', weight: '600', height: other.height })
+    expect(tree.bar).toEqual(['""', '2px', open.accent])
+    expect(other.bar[0]).toBe('none')
+    await picture(page, 'file-tree-open-file')
+    await page.getByRole('button', { name: 'Reading order', exact: true }).click()
+  })
+
   test('Long path, Tooltip on keyboard focus, and Click with the mouse', async () => {
     const { page } = await launch(createFake(long, block(longPaths)))
     await page.getByRole('button', { name: /^Start with 1\./ }).click()

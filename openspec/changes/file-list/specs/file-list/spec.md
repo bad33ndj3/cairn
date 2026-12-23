@@ -23,7 +23,7 @@ The system SHALL show each file of the reading order as a row of two lines: the 
 - **THEN** the second line shows the first reason and the tooltip shows both
 
 ### Requirement: Stones
-The system SHALL mark each row with a stone. The stone of the open file SHALL be a ring, of a viewed file filled, of a file with level skip dotted, and of a file with level high amber. Only one of these shows: open, then viewed, then skip, then high. A line SHALL join the stones of one list. The risk word "high" or "skip" SHALL stand on the right of the row, so the level is not shown only as a color.
+The system SHALL mark each row with a stone. The stone of the open file SHALL have a ring around it, of a viewed file SHALL be filled, of a file with level skip dotted, and of a file with level high amber. Only one of these shows: open, then viewed, then skip, then high. A line SHALL join the stones of one list. The risk word "high" or "skip" SHALL stand on the right of the row, so the level is not shown only as a color.
 
 #### Scenario: Stones
 - **WHEN** file 1 is viewed, file 2 is open, file 3 has level high and file 4 has level skip
@@ -33,6 +33,19 @@ The system SHALL mark each row with a stone. The stone of the open file SHALL be
 #### Scenario: Viewed file with high risk
 - **WHEN** a file with level high is viewed
 - **THEN** its stone is filled and the row still says "high"
+
+### Requirement: Row of the open file
+The system SHALL show the open file by the ring around its stone and a bold name. Its row SHALL have no fill and no line at its side: only the row under the pointer has a fill. Its row SHALL be as high as when the file is not open. An open file that is viewed SHALL keep its stone filled inside the ring.
+
+#### Scenario: Stone of the open file
+- **WHEN** the user opens file 2
+- **THEN** its stone has a ring around it and its name is bold
+- **AND** its row has no fill and no line at its side, and is as high as before
+- **AND** its row gets a fill while the pointer is on it
+
+#### Scenario: Open and viewed file
+- **WHEN** the open file is viewed
+- **THEN** its stone is filled inside the ring
 
 ### Requirement: Long names and folders
 The system SHALL cut a file name longer than 30 characters in the middle, so its start and end both show, and SHALL cut a long folder at the start, so the part next to the file shows. A tooltip SHALL show the full path and every reason of the file. It SHALL show on hover and when the row gets the focus from the keyboard, and Escape SHALL close it.

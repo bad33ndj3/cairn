@@ -6,7 +6,7 @@
 
 /* One row: stone, number, name over reason or folder, risk word. */
 .rail .file.stone-row { position: relative; display: grid; grid-template-columns: var(--size-stone) var(--size-icon) minmax(0, 1fr) auto; align-items: center; gap: 0 var(--space-8); min-height: var(--size-file-row); padding: var(--space-4) var(--space-8); font-weight: var(--weight-regular); line-height: var(--leading-ui); }
-.stone-row .file-number { justify-content: flex-start; }
+.stone-row .file-number { justify-content: flex-end; }
 .file-lines { display: grid; min-width: 0; }
 .file-lines .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file.stone-row[aria-current='page'] .name { font-weight: var(--weight-strong); }
@@ -21,8 +21,10 @@
 /* The stones and the line that joins them. */
 .stone { position: relative; z-index: 1; box-sizing: border-box; width: var(--size-stone); height: var(--size-stone); border: 2px solid var(--text-muted); border-radius: var(--radius-full); background: var(--bg-bar); }
 .stone-viewed { border-color: var(--accent); background: var(--accent); }
-.stone-current { border-color: var(--accent); box-shadow: 0 0 0 var(--space-4) color-mix(in srgb, var(--accent) 30%, transparent); }
-.file[aria-current='page'] .stone-current { background: var(--bg-hover); }
+/* The open file: a ring around its stone. The gap has the colour of what is behind it. A viewed open file keeps its stone filled. */
+.stone-current { border-color: var(--accent); box-shadow: 0 0 0 var(--space-2) var(--bg-bar), 0 0 0 var(--space-4) var(--accent); }
+.file:hover .stone-current { box-shadow: 0 0 0 var(--space-2) var(--bg-hover), 0 0 0 var(--space-4) var(--accent); }
+.file.viewed .stone-current { background: var(--accent); }
 .stone-skip { border-style: dotted; }
 .stone-high { border-color: var(--attention); }
 .trail { list-style: none; }
