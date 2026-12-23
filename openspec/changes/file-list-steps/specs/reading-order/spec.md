@@ -1,7 +1,12 @@
 ## MODIFIED Requirements
 
 ### Requirement: Format of the block
-The system SHALL read a block that starts with a line `<!-- cairn:v1 head=<commit> -->` and ends with a line `<!-- /cairn -->`. In v1 each step is one numbered line with a level in bold, a path between backticks with optional lines, a colon and a reason. The order of the lines is the reading order, whatever the numbers say. A `cairn:v2` block also accepts `### Name: reason` headings. Under each heading the reason on a file is optional. Files with individual reasons appear first.
+The system SHALL read a block that starts with a line `<!-- cairn:v1 head=<commit> -->` and ends with a line `<!-- /cairn -->`. In v1 each step is one numbered line with a level in bold, a path between backticks with optional lines, a colon and a reason. The order of the lines is the reading order, whatever the numbers say. A `cairn:v2` block also accepts `### Name: reason` headings. Under each heading the reason on a file is optional. Files with individual reasons appear first. The lines `<details>`, `<summary>…</summary>` and `</details>` only fold the block on GitLab, and are not steps. The skill writes them.
+
+#### Scenario: Folded block
+- **WHEN** the block stands inside `<details>` with a summary
+- **THEN** the order, the numbers of the steps and the warnings are the same as without it
+- **AND** nothing of it stays in the description that cairn shows
 
 #### Scenario: Several lines or ranges
 - **WHEN** a path ends with `:12,32-38`
