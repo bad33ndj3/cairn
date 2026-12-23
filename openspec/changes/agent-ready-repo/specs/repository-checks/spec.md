@@ -47,6 +47,28 @@ The repository SHALL provide one command, `./check`, for both local use and cont
 - **AND** unknown rules and attempts to skip safety checks fail
 - **AND** CI rejects the setting
 
+### Requirement: Take new versions calmly
+The repository SHALL get new versions of its packages and of the actions on GitHub as pull requests, at most once a week, and only after a version has been out for some days.
+
+#### Scenario: A new version of a package
+- **WHEN** a package or an action has a new version that is at least 7 days old
+- **THEN** the next Monday one pull request holds all small updates of the packages, and one holds those of the actions
+- **AND** a big version comes alone, after 30 days
+- **AND** the same checks as for any pull request decide whether it can merge
+
+#### Scenario: A new Electron
+- **WHEN** Electron has a new version
+- **THEN** it comes in a pull request of its own, without the week of waiting
+
+#### Scenario: The diff viewer
+- **WHEN** `@pierre/diffs` or Shiki has a new version
+- **THEN** no pull request comes, and a person decides when to move them
+
+#### Scenario: Install
+- **WHEN** `./setup` installs the packages
+- **THEN** every package has the exact version and checksum of the lock file
+- **AND** no package runs a script of its own
+
 ### Requirement: Check the real design
 The checks SHALL apply the `appearance` requirements to the app using one token file in the repository.
 
