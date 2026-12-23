@@ -15,6 +15,7 @@ import type { ChangedFile, Commit, Draft, HowToMerge, Mark, Finished, Problem, P
 import { keyLines, treeKeyLines, useOffer, type KeyLine } from './actions'
 import { Commits } from './Commits'
 import { Conversation, talkPlace, type TalkPlace } from './Conversation'
+import { CopyButton } from './CopyButton'
 import { FileList } from './FileList'
 import { Count, FileTree, Tick } from './FileTree'
 import { Finish } from './Finish'
@@ -25,7 +26,7 @@ import { Pipelines } from './Pipelines'
 import { findFromLine, forgetLine } from './page-search'
 import { createFind } from './paths'
 import { LevelLabel, NoOrder, OrderCard, OrderProblems, OutdatedOrder } from './ReadingOrder'
-import { LiveContext, ReviewContext, when, type Editing, type LiveReview, type ReviewActions, type Target } from './review-context'
+import { LiveContext, NoteContext, ReviewContext, when, type Editing, type LiveReview, type ReviewActions, type Target } from './review-context'
 import { anythingNew, NotNew, SinceBar, type View } from './Since'
 import { Help } from './Start'
 
@@ -116,7 +117,7 @@ export function Review({ first, onLeave, onMissing }: {
   const start = useMemo(() => {
     const thread = snapshot.threads.find((t) => t.notes.some((n) => n.id === first.note))
     const of = thread && [...threadsByFile([thread], snapshot.files).byFile.keys()][0]
-    if (thread) return { path: of, target: { thread: thread.id } }
+    if (thread) return { path: of, target: { thread: thread.id, note: first.note } }
     return { path: first.progress.unchanged || snapshot.files.some((f) => pathOf(f) === first.progress.path) ? first.progress.path : undefined }
   }, [])
   const [page, setPage] = useState<Open>({ ...start, visit: 0 })
@@ -499,6 +500,13 @@ export function Review({ first, onLeave, onMissing }: {
       setSaid(resolved ? 'The thread is resolved.' : 'The thread is open again.')
       take(answer.value)
     },
+    async copy(text, words) {
+      // Empty first, so the same words twice are also said twice.
+      setSaid('')
+      const { ok } = await window.cairn.copy(text)
+      setSaid(ok ? words : 'cairn could not copy it.')
+      return ok
+    },
     takesFocus(id) {
       if (focus.current !== id) return false
       focus.current = undefined
@@ -653,7 +661,7 @@ export function Review({ first, onLeave, onMissing }: {
     if (!from || from.button.isConnected || from.visit !== page.visit) return
     if (x < from.box.left || x > from.box.right || y < from.box.top || y > from.box.bottom) return
     const buttons = main.current!.querySelectorAll<HTMLButtonElement>('.sheet-head button')
-    ;[...buttons].find((b) => b.textContent === from.button.textContent)?.click()
+    ;[...buttons].find((b) => b.textContent === from.button.textContent && b.ariaLabel === from.button.ariaLabel)?.click()
   }
   const keys = useRef<(event: KeyboardEvent) => void>(undefined)
   keys.current = (event) => {
@@ -730,10 +738,6 @@ export function Review({ first, onLeave, onMissing }: {
   })
   const lines = useMemo(() => lineCounts(snapshot.files, !snapshot.filesMissing), [snapshot.files, snapshot.filesMissing])
   const numbers = useMemo(() => new Map(order.files.map((f) => [pathOf(f.file), f.number])), [order])
-  const copyBranch = () => {
-    void window.cairn.copy(snapshot.sourceBranch)
-    setSaid(`${snapshot.sourceBranch} is copied.`)
-  }
   const [takingBack, setTakingBack] = useState(false)
   const takeBack = async () => {
     setTakingBack(true)
@@ -766,9 +770,12 @@ export function Review({ first, onLeave, onMissing }: {
       {showFiles}
       {before && <button className="btn-small" title="Back (b)" aria-keyshortcuts="b" onClick={goBack}>‹ Back to {before.path ? shortName(before.path).name : 'the conversation'}</button>}
       {entry?.level && <LevelLabel level={entry.level} />}
-      <code className="path" title={pathOf(file)}>
-        {pathOf(file).split('/').map((part, i) => <span key={i}>{i > 0 && <span className="path-divider">/</span>}{part}</span>)}
-      </code>
+      <span className="path-line">
+        <code className="path" title={pathOf(file)}>
+          {pathOf(file).split('/').map((part, i) => <span key={i}>{i > 0 && <span className="path-divider">/</span>}{part}</span>)}
+        </code>
+        <CopyButton name="Copy file path" text={pathOf(file)} said={`${pathOf(file)} is copied.`} />
+      </span>
       {!listed && <span className="label">Not changed</span>}
       {file.kind !== 'changed' && <span className="label">{file.kind[0].toUpperCase() + file.kind.slice(1)}</span>}
       {order.from === 'description' && entry && !entry.reasons.length && <span className="muted small">Not explained in the reading order</span>}
@@ -907,12 +914,13 @@ export function Review({ first, onLeave, onMissing }: {
   })
 
   return (
-    <LiveContext value={live}><ReviewContext value={actions}>
+    <LiveContext value={live}><ReviewContext value={actions}><NoteContext value={page.target && 'thread' in page.target ? page.target.note : undefined}>
       <div className="review">
         <header className="top">
           <div className="title-line">
             <h1 title={snapshot.title}>{snapshot.title} <span className="muted">!{ref.iid}</span></h1>
             {mine && snapshot.state === 'opened' && !snapshot.draft && <button className="btn" onClick={() => window.cairn.openLink(linkOf(ref))}>Back to draft in GitLab</button>}
+            <CopyButton className="btn" name="Copy link to this merge request" label="Copy link" text={linkOf(ref)} said="The link to this merge request is copied." />
             <button className="btn finish-button" popoverTarget="finish">Finish review{pending ? ` · ${pending} pending` : ''}</button>
           </div>
           <div className="about">
@@ -921,7 +929,7 @@ export function Review({ first, onLeave, onMissing }: {
               {' · '}<strong>{mine ? 'You' : snapshot.author.name}</strong> {snapshot.state !== 'opened' ? 'asked' : mine ? 'want' : 'wants'} to merge <code className="branch" title={snapshot.sourceBranch}>{cutMiddle(snapshot.sourceBranch)}</code> into <code className="branch" title={snapshot.targetBranch}>{cutMiddle(snapshot.targetBranch)}</code>
               {' · '}opened <time dateTime={snapshot.created}>{ago(snapshot.created)}</time>
             </p>
-            <button className="btn-small copy-branch" aria-label="Copy source branch name" title="Copy source branch name" onClick={copyBranch}><CopyIcon /></button>
+            <CopyButton name="Copy source branch name" text={snapshot.sourceBranch} said={`${snapshot.sourceBranch} is copied.`} />
             <span className="space" />
             <p className={`turn ${turn.tone}`}><TurnIcon tone={turn.tone} kind={turn.kind} />{turn.text}</p>
             {standing?.approved && <button className="btn-small" disabled={takingBack} onClick={takeBack}>Take back approval</button>}
@@ -980,10 +988,6 @@ export function Review({ first, onLeave, onMissing }: {
                 numbers={numbers}
                 onAgain={againPart}
                 onFile={(path) => openPage(path)}
-                onCopy={(sha) => {
-                  void window.cairn.copy(sha)
-                  setSaid(`${sha.slice(0, 8)} is copied.`)
-                }}
               />
             ) : page.part === 'pipelines' ? (
               <Pipelines mr={ref} rows={pipes?.list} problem={pipes?.problem ?? (pipes ? undefined : stale)} commits={commitList?.list} onAgain={againPart} />
@@ -1029,7 +1033,7 @@ export function Review({ first, onLeave, onMissing }: {
         <Keys />
         {warm && kinds.length > 0 && <Suspense><WarmColors names={kinds} /></Suspense>}
       </div>
-    </ReviewContext></LiveContext>
+    </NoteContext></ReviewContext></LiveContext>
   )
 }
 
@@ -1038,8 +1042,6 @@ function TurnIcon({ tone, kind }: { tone: Tone; kind: TurnKind }) {
   const d = tone === 'success' ? 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7' : kind === 'closed' ? 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 12h8' : 'M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0'
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
 }
-
-const CopyIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1" /></svg>
 
 function OpenFile({ snapshot, file }: { snapshot: Snapshot; file: ChangedFile }) {
   const open = async () => {

@@ -96,4 +96,4 @@ The system SHALL say that cairn uses no AI itself, and SHALL offer the reading o
 
 #### Scenario: Copy
 - **WHEN** the user chooses "Copy skill"
-- **THEN** the text of the skill is on the clipboard, and the button says "Copied"
+- **THEN** the text of the skill is on the clipboard, and the button shows a check mark for a moment
