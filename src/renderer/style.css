@@ -242,7 +242,11 @@ button.bar:hover { width: var(--space-6); }
 .picture { display: block; max-width: 100%; height: auto; }
 .no-picture { display: inline-block; padding: var(--space-8) var(--space-12); border: 1px dashed var(--text-muted); border-radius: var(--radius-medium); color: var(--text-muted); font-size: var(--text-ui); }
 .diagram { padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg); }
-.diagram img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.parts { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
+.diagram img { display: block; max-width: 100%; height: auto; }
+/* A part of a diagram. A bigger part lies below a smaller one, in the order that Mermaid draws them. */
+.part { position: absolute; padding: 0; border: 0; border-radius: var(--radius-small); background: none; cursor: pointer; }
+.part:hover { box-shadow: var(--shadow-focus); }
 .diagram-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
 .gone { padding: 0; border: 0; background: none; color: var(--danger); text-align: left; text-decoration: underline; font-size: var(--text-ui); }
 .spec-note { padding: 0 var(--space-12) var(--space-4); color: var(--text-muted); font-size: var(--text-small); }

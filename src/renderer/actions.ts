@@ -35,6 +35,12 @@ export const treeKeyLines: KeyLine[] = [
   { keys: ['Enter', 'Space'], about: 'Open the file, or open or close the folder' },
 ]
 
+export const diagramKeyLines: KeyLine[] = [
+  { keys: ['→', '←'], about: 'Next or previous part' },
+  { keys: ['Home', 'End'], about: 'First or last part' },
+  { keys: ['Enter', 'Space'], about: 'Comment on the part' },
+]
+
 /** What the buttons do. They have no key. */
 const buttons: { id: ActionId; name: string }[] = [
   { id: 'finish', name: 'Finish review' },

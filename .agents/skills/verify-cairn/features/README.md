@@ -23,6 +23,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Continue reading](reading-order.md) | reading-order | Interrupted review | [Place](../../../../src/renderer/keeper.ts) | `npm run test:app -- tests/offline.spec.ts -g 'design.md line'` |
 | [Code diff](code-diff.md) | code-diff | Switch layout | [Diff](../../../../src/renderer/CodeDiff.tsx) | `npm run test:app -- tests/code.spec.ts -g 'Switch layout:'` |
 | [Comments](comments.md) | writing-comments | Start a thread | [Threads](../../../../src/renderer/Threads.tsx) | `npm run test:app -- tests/app.spec.ts -g 'on a block, with the button'` |
+| [Part of a diagram](comments.md) | writing-comments | Part of a diagram | [Diagram](../../../../src/renderer/render.tsx) | `npm run test:app -- tests/diagram-parts.spec.ts -g 'a click on a box'` |
 | [Pending comments](finish-review.md) | writing-comments | Add to review | [Pending](../../../../src/shared/pending.ts) | `npm run test:app -- tests/review.spec.ts -g 'Start a thread, and Add'` |
 | [Finish review](finish-review.md) | finishing-a-review | Everything is sent | [Finish](../../../../src/renderer/Finish.tsx) | `npm run test:app -- tests/review.spec.ts -g 'Everything is sent:'` |
 | [Finish review button](finish-review.md) | finishing-a-review | Reading comes first | [Header](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/review.spec.ts -g 'Reading comes first:'` |
