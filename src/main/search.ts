@@ -15,6 +15,8 @@ export const tooLarge = 'It is larger than cairn reads.'
 const noAccess = 'GitLab does not have it, or your account has no access to it.'
 
 const atOnce = 4
+/** So many files go in one question, when the source can read many at once. */
+const together = 100
 const shownLines = 500
 /** Without a connection, cairn tries again after this many milliseconds. */
 const offlinePause = 5000
@@ -25,6 +27,10 @@ type Reading = {
   texts: Map<string, string>
   skipped: Map<string, string>
   busy: Set<string>
+  /** Requests that are on their way. */
+  asking: number
+  /** Files that the question for many files did not give. They are asked one by one. */
+  alone: Set<string>
   offline: Set<string>
   stopped: boolean
   /** No new request before this moment. */
@@ -46,6 +52,11 @@ export function createTextSearch(source: {
   stored(ref: MrRef, path: string, commit: string): Readable | undefined
   /** Asks GitLab, and stores the text. */
   read(ref: MrRef, path: string, commit: string): Promise<Readable>
+  /**
+   * Asks for many files of one commit with one question, and stores the texts. `later` did not fit in the question.
+   * A path that is in neither is asked alone. Undefined: this source only reads one by one.
+   */
+  readMany?(ref: MrRef, commit: string, paths: string[]): Promise<{ found: Map<string, Readable>; later: string[] } | undefined>
 }) {
   /** One version for each merge request: the one of the last question. */
   const readings = new Map<string, Reading>()
@@ -54,7 +65,7 @@ export function createTextSearch(source: {
   const take = (r: Reading, path: string, found: Readable) => (typeof found === 'string' ? r.texts.set(path, found) : r.skipped.set(path, found.skip))
 
   function start(s: Snapshot): Reading {
-    const r: Reading = { s, files: readingOrder(s.description, s.files).files.map((f) => f.file), texts: new Map(), skipped: new Map(), busy: new Set(), offline: new Set(), stopped: false, pause: 0 }
+    const r: Reading = { s, files: readingOrder(s.description, s.files).files.map((f) => f.file), texts: new Map(), skipped: new Map(), busy: new Set(), asking: 0, alone: new Set(), offline: new Set(), stopped: false, pause: 0 }
     for (const file of r.files) {
       const path = pathOf(file)
       if (viewOf(file) === 'binary') r.skipped.set(path, notText)
@@ -78,26 +89,48 @@ export function createTextSearch(source: {
       }, wait)
       return
     }
-    for (const file of waiting(r).slice(0, atOnce - r.busy.size)) {
-      const path = pathOf(file)
-      r.busy.add(path)
-      void source.read(r.s.ref, path, commitOf(r, file)).then(
-        (found) => {
-          r.offline.delete(path)
-          take(r, path, found)
-        },
-        (error: unknown) => {
-          const problem = error instanceof ProblemError ? error.problem : undefined
-          // A file counts once: offline, or not searched, or still to read after a sign-in.
-          r.offline.delete(path)
-          if (problem?.kind === 'sign-in') r.problem = problem
-          else if (problem?.kind === 'offline' || problem?.kind === 'too-many') {
-            r.offline.add(path)
-            r.pause = Math.max(r.pause, Date.now() + (problem.wait ? problem.wait * 1000 : offlinePause))
-          } else r.skipped.set(path, problem?.kind === 'no-access' ? noAccess : (problem?.message ?? 'cairn could not read it.'))
-        },
-      ).finally(() => {
-        r.busy.delete(path)
+    while (r.asking < atOnce) {
+      const next = waiting(r)
+      if (!next.length) return
+      const commit = commitOf(r, next[0])
+      const group = source.readMany ? next.filter((f) => !r.alone.has(pathOf(f)) && commitOf(r, f) === commit).slice(0, together).map(pathOf) : []
+      // One file costs one request either way.
+      const paths = group.length > 1 ? group : [pathOf(next[0])]
+      for (const path of paths) r.busy.add(path)
+      r.asking++
+      const failed = (error: unknown) => {
+        const problem = error instanceof ProblemError ? error.problem : undefined
+        // A file counts once: offline, or not searched, or still to read after a sign-in.
+        for (const path of paths) r.offline.delete(path)
+        if (problem?.kind === 'sign-in') r.problem = problem
+        else if (problem?.kind === 'offline' || problem?.kind === 'too-many') {
+          for (const path of paths) r.offline.add(path)
+          r.pause = Math.max(r.pause, Date.now() + (problem.wait ? problem.wait * 1000 : offlinePause))
+        } else for (const path of paths) r.skipped.set(path, problem?.kind === 'no-access' ? noAccess : (problem?.message ?? 'cairn could not read it.'))
+      }
+      const asked = paths.length > 1
+        ? source.readMany!(r.s.ref, commit, paths).then((many) => {
+          const later = new Set(many?.later)
+          for (const path of paths) {
+            const found = many?.found.get(path)
+            r.offline.delete(path)
+            if (found !== undefined) take(r, path, found)
+            else if (!later.has(path)) r.alone.add(path)
+          }
+        }, (error: unknown) => {
+          const kind = error instanceof ProblemError ? error.problem.kind : undefined
+          const known = kind === 'sign-in' || kind === 'too-many'
+          // One by one is the way that always worked, and it says what is wrong with a file.
+          if (!known) for (const path of paths) r.alone.add(path)
+          if (known || kind === 'offline') failed(error)
+        })
+        : source.read(r.s.ref, paths[0], commit).then((found) => {
+          r.offline.delete(paths[0])
+          take(r, paths[0], found)
+        }, failed)
+      void asked.finally(() => {
+        for (const path of paths) r.busy.delete(path)
+        r.asking--
         pump(r)
       })
     }
