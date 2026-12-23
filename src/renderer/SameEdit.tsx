@@ -31,14 +31,14 @@ export const EditLines = ({ lines }: { lines: string[] }) => <div className="edi
 const most = 12
 
 function OtherLines({ lines }: { lines: OtherLine[] }) {
-  // A line that is only here stands beside the line of the group that it replaces.
+  // A line that is only here, and the line of the group that it replaces. Each shows the words that the other does not have.
   const pairs = new Map<number, string>()
   for (let i = 0; i < lines.length; ) {
     let middle = i
     while (middle < lines.length && !lines[middle].here) middle++
     let end = middle
     while (end < lines.length && lines[end].here) end++
-    for (let k = 0; k < Math.min(middle - i, end - middle); k++) if (lines[i + k].line[0] === lines[middle + k].line[0] && lines[i + k].line[0] !== '\\') pairs.set(middle + k, lines[i + k].line)
+    for (let k = 0; k < Math.min(middle - i, end - middle); k++) if (lines[i + k].line[0] === lines[middle + k].line[0] && lines[i + k].line[0] !== '\\') pairs.set(middle + k, lines[i + k].line).set(i + k, lines[middle + k].line)
     i = end
   }
   const space = [...pairs].some(([i, line]) => bare(line) === bare(lines[i].line))
@@ -47,11 +47,14 @@ function OtherLines({ lines }: { lines: OtherLine[] }) {
       {space && <p className="muted same-text">In a line, only the white space differs. A dot is a space.</p>}
       <div className="edit-lines">
         {lines.slice(0, most).map(({ here, line }, i) => {
-          const was = pairs.get(i)
-          const spaces = was !== undefined && bare(was) === bare(line)
+          const other = pairs.get(i)
+          const spaces = other !== undefined && bare(other) === bare(line)
+          const [was, now] = here ? [other, line] : [line, other]
+          const own = here ? 'new' : 'removed'
+          const Mark = here ? 'ins' : 'del'
           return (
             <EditLine key={i} line={line} note={here ? 'only here' : 'not here'}>
-              {was !== undefined && compareWords(was.slice(1), line.slice(1), true).flatMap((w, k) => (w.change === 'removed' ? [] : w.change === 'new' ? <ins key={k}>{visible(w.text, spaces)}</ins> : visible(w.text, false)))}
+              {was !== undefined && now !== undefined ? compareWords(was.slice(1), now.slice(1), true).flatMap((w, k) => (w.change === own ? <Mark key={k}>{visible(w.text, spaces)}</Mark> : w.change === 'same' ? visible(w.text, false) : [])) : undefined}
             </EditLine>
           )
         })}

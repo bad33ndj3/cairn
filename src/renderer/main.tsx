@@ -24,6 +24,8 @@ import './states.css'
 import './pipelines.css'
 import './conversation.css'
 import './file-list.css'
+import './same-edit.css'
+import './same-edit.css'
 import './file-icons.css'
 
 // Before the first paint, so a stored theme never flashes Black first.
