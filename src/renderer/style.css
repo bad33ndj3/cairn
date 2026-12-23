@@ -288,7 +288,13 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 .code-top .kind { padding: var(--space-12) var(--space-16); }
 .code-top .above { border-width: 0 0 1px; }
 .code-top .reasons { margin: var(--space-16) var(--space-24); }
-.code-bottom { padding-bottom: var(--space-48); }
+.code-top { padding-bottom: var(--space-8); }
+.code-bottom { padding: var(--space-8) 0 var(--space-48); }
+/* The row for hidden lines belongs to the code, so there is no room between them. */
+.code-top:has(> .gap:last-child) { padding-bottom: 0; }
+.code-bottom:has(> .gap) { padding-top: 0; }
+.code-top .gap, .code-bottom .gap { border-bottom: 1px solid var(--border); }
+.code-bottom .gap { border-top: 1px solid var(--border); }
 .code-notes { font: var(--text-ui)/var(--leading-ui) var(--font-sans); }
 .line-notes, .outdated { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-8); }
 .line-notes { max-width: 860px; padding: var(--space-12) var(--space-16); }
@@ -304,8 +310,22 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 .happened pre.new { border-left: 3px solid var(--diff-added); }
 .outdated pre { overflow-x: auto; padding: var(--space-8) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg); }
 .code-page .composer { scroll-margin: var(--space-48) 0 var(--space-32); }
-.gap { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-24); padding: var(--space-6) var(--space-16); font-size: var(--text-small); background: var(--bg-bar); }
-.code-top .gap, .code-bottom .gap { padding-left: var(--space-code-gap); }
+/* The first column is as wide as the line numbers of the library: 2ch, the digits, 1ch. The code starts 2ch later. */
+.gap { display: grid; grid-template-columns: calc((var(--digits) + 3) * 1ch) minmax(0, 1fr); font-family: var(--font-mono); background: var(--bg-bar); color: var(--text-muted); }
+.code-notes .gap { margin-left: calc((var(--digits) + 3) * -1ch); }
+.gap button { display: flex; align-items: center; min-height: var(--size-add-comment); padding: 0; border: 1px solid transparent; border-radius: var(--radius-small); background: none; }
+.gap button:hover, .gap button:focus-visible { border-color: var(--outline); background: var(--bg-hover); color: var(--text); }
+.gap button:focus-visible { outline-offset: -2px; }
+.gap svg { width: var(--size-icon); height: var(--size-icon); }
+.gap .gap-step { grid-column: 1; justify-content: center; }
+/* In the middle of the digits. */
+.gap svg { margin-left: calc(1ch); }
+.gap .gap-all { grid-area: 1 / 2 / span 2; place-self: center start; margin-left: calc(2ch - var(--space-8) - var(--size-rule)); padding: 0 var(--space-8); }
+/* Fewer lines than one step: one button, also under the line numbers. */
+.gap .gap-all:only-child { grid-area: 1 / 1 / auto / span 2; display: grid; grid-template-columns: calc((var(--digits) + 3) * 1ch - var(--size-rule)) auto; margin-left: 0; padding: 0 var(--space-8) 0 0; }
+.gap-all:only-child svg { justify-self: center; }
+.gap-all:only-child span { margin-left: calc(2ch); }
+.gap-all span { font: var(--text-small)/var(--leading-tight) var(--font-sans); }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-8) var(--space-16); }
 .facts dt { color: var(--text-muted); }
 .versions { display: flex; flex-wrap: wrap; gap: var(--space-24); }

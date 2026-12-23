@@ -199,6 +199,29 @@ const LineReason = ({ id, at }: { id: number; at: ReasonLines & { reason: Reason
   <div data-reason={id} data-at={spotKey('new', at.start)} tabIndex={-1}><ReasonCard reason={at.reason} at={at} /></div>
 )
 
+const arrows = {
+  // From the edge of the code that gets longer, into the hidden lines.
+  below: 'M3 2.5h10M8 5.5v8M4.5 10 8 13.5l3.5-3.5',
+  above: 'M3 13.5h10M8 10.5v-8M4.5 6 8 2.5 11.5 6',
+  all: 'M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3',
+}
+const Arrow = ({ to }: { to: keyof typeof arrows }) => <svg viewBox="0 0 16 16" aria-hidden><path d={arrows[to]} /></svg>
+
+/** Stands for unchanged lines that are not on the page. The small buttons stand under the line numbers, each beside the code that it makes longer. */
+function HiddenLines({ count, first, last, onShow }: { count: number; first: boolean; last: boolean; onShow(where: 'above' | 'below' | 'all'): void }) {
+  const steps = count > 10 ? (['below', 'above'] as const).filter((where) => !(where === 'below' ? first : last)) : []
+  const words = `${count} unchanged ${count === 1 ? 'line' : 'lines'}`
+  return (
+    <div className="gap">
+      {/* The title is also the name. With a label next to it, a screen reader says the same words twice. */}
+      {steps.map((where) => (
+        <button key={where} className="gap-step" title={`Show 10 lines ${where}`} onClick={() => onShow(where)}><Arrow to={where} /></button>
+      ))}
+      <button className="gap-all" aria-label={`Show ${steps.length ? 'all ' : ''}${words}`} onClick={() => onShow('all')}>{!steps.length && <Arrow to="all" />}<span aria-hidden>{words}</span></button>
+    </div>
+  )
+}
+
 /** The unchanged lines that the user asked for. They stay until cairn closes, also when the user reads another file in between. */
 const asked = new Map<string, Range[]>()
 
@@ -417,13 +440,7 @@ function Sheet({ file, reviewed, place, scroll, target, bar, onPlace, source }: 
     diff.current?.keep({ side: 'new', line: up ? gap.new + gap.count : gap.new - 1 })
     show(showMore(gap, where))
   }
-  const gapRow = (gap: Gap, first: boolean, last: boolean) => (
-    <div className="gap">
-      {gap.count > 10 && !first && <button className="btn-link" onClick={() => reveal(gap, 'below', last)}>Show 10 lines below</button>}
-      <button className="btn-link" onClick={() => reveal(gap, 'all', last)}>{gap.count > 10 ? `Show all ${gap.count} lines` : `Show ${linesText(gap.count)}`}</button>
-      {gap.count > 10 && !last && <button className="btn-link" onClick={() => reveal(gap, 'above', last)}>Show 10 lines above</button>}
-    </div>
-  )
+  const gapRow = (gap: Gap, first: boolean, last: boolean) => <HiddenLines count={gap.count} {...{ first, last }} onShow={(where) => reveal(gap, where, last)} />
 
   // What stands below a line.
   const notes = new Map<string, ReactNode>()
@@ -516,6 +533,7 @@ function Sheet({ file, reviewed, place, scroll, target, bar, onPlace, source }: 
         <NearContext value={near}><CodeDiff
           ref={diff}
           {...{ path, before, after, hunks, rows, layout, notes, marked, pointed, top }}
+          digits={String(Math.max(texts.old.length, texts.new.length)).length}
           onPlace={keepPlace}
           bottom={end && gapRow(end, false, true)}
           place={target ? undefined : start?.place}

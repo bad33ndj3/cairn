@@ -3,7 +3,7 @@
 // a keyboard, names for a screen reader, choosing lines, and a place that survives a restart.
 import { preloadHighlighter, registerCustomTheme, type FileDiffMetadata } from '@pierre/diffs'
 import { CodeView, WorkerPoolContextProvider, useWorkerPool, type CodeViewHandle } from '@pierre/diffs/react'
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
 import { patchOf, pickLines, type CodeRow, type Hunk } from '../shared/code'
 import { splitLines } from '../shared/lines'
 import { themes } from '../shared/settings'
@@ -47,6 +47,8 @@ type Props = {
   hunks: Hunk[]
   rows: CodeRow[]
   layout: Layout
+  /** How many digits the longest line number has. */
+  digits: number
   /** What stands below a line. */
   notes: Map<string, ReactNode>
   /** Lines that a comment is about. */
@@ -99,7 +101,7 @@ const styles = `
     --diffs-light-bg: var(--bg); --diffs-light: var(--text);
     --diffs-dark-bg: var(--bg); --diffs-dark: var(--text);
     --diffs-font-family: var(--font-mono); --diffs-font-size: var(--text-ui); --diffs-line-height: var(--leading-code); --diffs-tab-size: 4;
-    --diffs-gap-style: 0; --diffs-gap-block: 0px;
+    --diffs-gap-style: 0; --diffs-gap-block: 0px; --diffs-scrollbar-gutter-override: 0px; --diffs-min-number-column-width: calc(var(--digits) * 1ch);
     --diffs-bg-addition-emphasis-override: var(--diff-added-word); --diffs-bg-deletion-emphasis-override: var(--diff-removed-word);
     --diffs-fg-number-override: var(--text-muted); --diffs-fg-number-addition-override: var(--text-muted); --diffs-fg-number-deletion-override: var(--text-muted);
     --diffs-bg-context-override: var(--bg-bar); --diffs-bg-context-gutter-override: var(--bg-bar); --diffs-bg-separator-override: var(--bg-bar); --diffs-bg-buffer-override: var(--border);
@@ -108,7 +110,8 @@ const styles = `
   [data-line-type='change-deletion']:is([data-line], [data-column-number], [data-no-newline]) { background-color: var(--diff-removed-bg); }
   /* Syntax colors are for the line background. Changed words need more contrast. */
   [data-diff-span], [data-diff-span] * { color: var(--text) !important; }
-  [data-separator='simple'] { min-height: var(--space-4); }
+  /* The row for hidden lines already stands between two pieces of code. */
+  [data-separator='simple'] { min-height: 0; }
   [data-additions] [data-gutter] { border-left-color: var(--border) !important; }
   [data-column-number] { cursor: pointer; touch-action: none; }
   [data-column-number]:hover { color: var(--text); text-decoration: underline; }
@@ -120,6 +123,8 @@ const styles = `
   [data-column-number][data-pointed] { box-shadow: var(--shadow-pointed); }
   [data-chosen] { background-color: color-mix(in srgb, var(--accent) 26%, var(--bg)) !important; color: var(--text) !important; }
   [data-line-annotation] { border-block: 1px solid var(--border); }
+  /* The buttons for hidden lines stand under the line numbers, so what stands below a line lies on top of the margin. */
+  [data-line-annotation] { z-index: 4; }
   [data-gutter-buffer='annotation'] { border-block: 1px solid var(--border); }
   ${colorRules}
   ::highlight(cairn-find) { background-color: var(--attention); color: var(--bg); }
@@ -729,6 +734,7 @@ function Diff(props: Props & { first?: { hunks: Hunk[]; diff: FileDiffMetadata }
       role="region"
       aria-label={`Changes in ${path}`}
       data-testid="diff"
+      style={{ '--digits': props.digits } as CSSProperties}
       onPointerDown={press}
       // With Shift or on a number, the browser would select text.
       onMouseDown={(event) => {
@@ -761,6 +767,11 @@ function Diff(props: Props & { first?: { hunks: Hunk[]; diff: FileDiffMetadata }
           diffIndicators: 'classic',
           lineHoverHighlight: 'disabled',
           hunkSeparators: 'simple',
+          // These sizes belong to the styles: no line between two pieces, and the page itself makes the room above and below the code.
+          itemMetrics: { hunkSeparatorHeight: 0, spacing: 0 },
+          // There is one file, so nothing stands around the gap. But the library draws this much more outside the screen, and with less than 20
+          // the lines jump: it holds the drawn part with a sticky position that is up to 19 pixels off, by chance.
+          layout: { paddingTop: 0, paddingBottom: 0, gap: 20 },
           disableFileHeader: true,
           pointerEventsOnScroll: true,
           unsafeCSS: styles,

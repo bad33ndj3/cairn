@@ -3,7 +3,7 @@ import { globSync, readFileSync } from 'node:fs'
 const file = 'design/tokens.json'
 const tokens = JSON.parse(readFileSync(file, 'utf8'))
 const names = new Set([...Object.values(tokens).flatMap((group) => group.tokens?.map((t) => t.name) ?? []),
-  ...Object.keys(tokens.type.families).map((name) => 'font-' + name), 'indent']) // measured per line
+  ...Object.keys(tokens.type.families).map((name) => 'font-' + name), 'indent', 'digits']) // measured per line and per file
 const fail = (message) => { console.error(message); process.exitCode = 1 }
 
 // Inspect CSS, the styles inside the diff's shadow root and React style properties.
