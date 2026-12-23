@@ -34,6 +34,7 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 - [x] 4.2 Open a chosen line with the Cmd+F bar on the same words. Verify "Open at the line", "Words only in the source of a page" and "Newer version". Proof: "Open at the line", "Words only in the source of a page" and "Newer version".
 - [x] 4.3 Show titles, paths and lines as plain text, each line in its own direction. Verify "Markup in a line" and "Characters that change the direction" with invented lines that hold HTML, a link and a direction character. Proof: "Markup in a line and in a title, and characters that change the direction".
 - [x] 4.4 Check in the running app. Verify with screenshots that a long line is cut around the match, the words stand out, and the progress line reads "Searched 40 of 52 files" while files are read. Proof: `searched-40-of-52.png` in `.verify/evidence/fa20d190-35b4-4c08-99fe-a1e28b713b07`.
+- [x] 4.5 Let Back return to the page before a result. Verify "Back after a result" with a test for a file, a line in another file and a line in the same file, from code and from a page of text. Proof: the tests under "Back after Search anything" in `tests/search-anything.spec.ts`.
 
 ## 5. Check in the running app
 

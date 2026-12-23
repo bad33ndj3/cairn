@@ -2,11 +2,11 @@
 
 ## Sub-features
 
-Cmd+K (Ctrl+K on Linux) opens one window for an action, a recent merge request, a changed file or words in all changed files. Arrows choose, Enter does it. A text result opens its file at the line, with the Cmd+F bar on the same words.
+Cmd+K (Ctrl+K on Linux) opens one window for an action, a recent merge request, a changed file or words in all changed files. Arrows choose, Enter does it. A text result opens its file at the line, with the Cmd+F bar on the same words. After a file or a text result, Back (`b`) returns to the same place in the page before it.
 
 ## How to get to it (user POV)
 
-Open the parcel link. Press Cmd+K anywhere, also in a diff or a comment field. Type "next th", "!12", "send ts" or a word such as "parcel". Escape closes the window and puts the focus back.
+Open the parcel link. Press Cmd+K anywhere, also in a diff or a comment field. Type "next th", "!12", "send ts" or a word such as "parcel". Escape closes the window and puts the focus back. After a text result, close the Cmd+F bar with Escape before you press `b`, because the bar has the focus.
 
 ## Driving it with Playwright
 
