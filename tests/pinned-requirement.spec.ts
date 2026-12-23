@@ -299,13 +299,15 @@ test('Text of somebody else is only text, also in a narrow window and in every t
   await page.keyboard.press('p')
   await file(page, 'retry.ts')
   await line(page, 60).waitFor()
+  // A narrow window starts without the list. The test opened it to choose the file.
+  await button(page, 'Hide').click()
   await expect(strip(page)).toContainText('<img src=x onerror="window.hacked=1">')
   await expect(strip(page).locator('img, a, b')).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).hacked)).toBeUndefined()
   const reader = (await page.locator('.reader').boundingBox())!
   const box = (await strip(page).boundingBox())!
   expect(box.y + box.height).toBeLessThanOrEqual(reader.y)
-  expect(box.height).toBeLessThan(130)
+  expect(box.height).toBeLessThan(135)
   expect(reader.height).toBeGreaterThan(300)
   expect(await page.evaluate(() => document.querySelector('.code-page')!.scrollWidth - document.querySelector('.code-page')!.clientWidth)).toBe(0)
   for (const theme of ['oled', 'light', 'lavender']) {

@@ -304,6 +304,7 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 .pin > .attention { color: var(--attention); }
 .pin-words { flex: 1 1 var(--size-picker); min-width: 0; }
 .pin-text { max-height: 4lh; overflow: hidden auto; overflow-wrap: anywhere; }
+@media (max-width: 900px) { .pin-text { max-height: 3lh; } }
 .pin-text.cut { overflow: hidden; }
 .pin-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-12); font-size: var(--text-small); }
 .pin-fold { display: flex; align-items: center; width: var(--size-icon); height: 1lh; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--text-muted); }

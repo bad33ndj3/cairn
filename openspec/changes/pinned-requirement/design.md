@@ -28,7 +28,7 @@ Removed text, and text of the current spec that stands between the changes, cann
 
 ## Where it stands
 
-The strip is in the bar with the name of the file, and the code starts below that bar. So it never lies on top of code. It shows at most 4 lines and then scrolls. Folded, it is one line. When its height changes, the part that already keeps the reading place keeps the line of code at the same height. Only at the very top or the end of a file there is no room to scroll, and then the code moves with the strip.
+The strip is in the bar with the name of the file, and the code starts below that bar. So it never lies on top of code. It shows at most 4 lines and then scrolls, or 3 in a window of 900 pixels or less. Folded, it is one line. When its height changes, the part that already keeps the reading place keeps the line of code at the same height. Only at the very top or the end of a file there is no room to scroll, and then the code moves with the strip.
 
 The strip is not on a page of text. There the pinned blocks have a bar beside them.
 
