@@ -1,6 +1,7 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
 import type { ReadingOrder } from '../shared/reading-order'
 import type { Decision, Draft, Finished, Problem, Result, Snapshot, Thread } from '../shared/types'
+import type { Pinned } from './Pin'
 import type { TextContext } from './render'
 
 export type NewDraft = Pick<Draft, 'kind'> & Partial<Omit<Draft, 'id' | 'text' | 'state' | 'sent'>>
@@ -46,6 +47,8 @@ export type ReviewActions = {
   goToLine(path: string, line: number): void
   /** Puts it on the clipboard, and says `said` when that worked. It asks GitLab nothing. */
   copy(text: string, said: string): Promise<boolean>
+  /** The text that stays above the code. */
+  pinned: Pinned
   text: Omit<TextContext, 'definitions'>
 }
 

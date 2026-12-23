@@ -175,6 +175,7 @@ function listen(updater: Updater) {
   on('searchText', (ref, head, words) => reviews.searchText(check.ref(ref), check.id(head), check.words(words)))
   tell('stopSearch', (ref) => reviews.stopSearch(check.ref(ref)))
   tell('saveProgress', (ref, progress) => reviews.saveProgress(check.ref(ref), check.progress(progress)))
+  on('knownText', async (ref, head, path) => reviews.knownText(check.ref(ref), check.id(head), check.text(path)))
   tell('openLink', (url) => void shell.openExternal(check.website(url)))
   on('projects', () => projectChoices(store.projects()))
   on('chooseProject', (name, on) => {

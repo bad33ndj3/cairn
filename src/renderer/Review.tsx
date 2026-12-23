@@ -23,6 +23,7 @@ import { Finish } from './Finish'
 import { MergeDialog } from './Merge'
 import { useScreenFacts } from './facts'
 import { MarkdownFile } from './MarkdownFile'
+import { PinStrip, usePin } from './Pin'
 import { Pipelines } from './Pipelines'
 import { findFromLine, forgetLine } from './page-search'
 import { createFind } from './paths'
@@ -178,6 +179,10 @@ export function Review({ first, onLeave, onMissing }: {
     timer.current = 0
     window.cairn.saveProgress(ref, progress.current)
   }, [])
+  const pinned = usePin(snapshot, first.progress.pin, (pin) => {
+    progress.current = { ...progress.current, pin }
+    save()
+  })
   const saveSoon = (place: ReadingPlace) => {
     progress.current = { ...progress.current, places: { ...progress.current.places, [place.path]: place } }
     timer.current ||= window.setTimeout(save, 150)
@@ -195,10 +200,10 @@ export function Review({ first, onLeave, onMissing }: {
     const { path } = next
     // A file without new changes only has something to show in the other view.
     if (news && !news.files.includes(path!) && files.some((f) => pathOf(f) === path)) setWanted('all')
-    const { places, last } = progress.current
+    const { places, last, pin } = progress.current
     const inList = shown.current.files.some((f) => pathOf(f) === path)
     // A file outside the list has no place in the reading order, so the user goes on where they left it.
-    progress.current = { places, path, last: inList ? path : last, ...(path && !inList && { unchanged: true }) }
+    progress.current = { places, pin, path, last: inList ? path : last, ...(path && !inList && { unchanged: true }) }
     save()
     setPage((now) => ({ ...next, visit: now.visit + 1 }))
   }
@@ -225,6 +230,9 @@ export function Review({ first, onLeave, onMissing }: {
     const noLine = above && above.getBoundingClientRect().bottom >= scroller!.getBoundingClientRect().bottom
     setTrail((now) => [...now, { path: from, part, place: from && !noLine ? progress.current.places[from] : undefined, scroll: scroller?.scrollTop ?? 0, ...(!from && scroller?.scrollTop && { talk: talkPlace(scroller) }) }])
     showNow.current({ path, ...to })
+  }
+  const goToPin = () => {
+    if (pinned.pin && pinned.line !== undefined) follow(pinned.pin.path, { target: { line: pinned.line } })
   }
   const goBack = () => {
     const back = trail[trail.length - 1]
@@ -412,6 +420,7 @@ export function Review({ first, onLeave, onMissing }: {
     drafts,
     answersIn: (thread) => answers.current.get(thread) ?? noDrafts,
     text,
+    pinned,
     openPage,
     goToLine: (path, line) => follow(path, { target: { line } }),
     words: (id) => texts.current.get(id) ?? '',
@@ -672,6 +681,7 @@ export function Review({ first, onLeave, onMissing }: {
     if (main.current?.closest('[inert]')) return
     if (event.repeat || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || (event.target as HTMLElement).closest('input, textarea, select, [popover]')) return
     if (event.key === 'b') goBack()
+    else if (event.key === 'p' && aboveCode) goToPin()
     else if (event.key === 'v') viewedAndNext()
     else if (event.key === 't') nextThread()
     else return
@@ -687,6 +697,7 @@ export function Review({ first, onLeave, onMissing }: {
     actions: {
       'viewed-next': !!listed && viewedAndNext,
       'next-thread': waiting.length > 0 && nextThread,
+      pinned: pinned.line !== undefined && page.path !== pinned.pin!.path && goToPin,
       back: trail.length > 0 && goBack,
       finish: () => document.getElementById('finish')?.showPopover(),
       'open-in-gitlab': () => window.cairn.openLink(linkOf(ref)),
@@ -767,10 +778,13 @@ export function Review({ first, onLeave, onMissing }: {
     if (!problem) setSaid(latest.state === 'merged' ? 'It is merged.' : 'GitLab merges it when the pipeline passes.')
     return problem
   }
+  /** On a page of code, the pinned text stands below the name of the file. */
+  const aboveCode = !!pinned.pin && !!file && !isMarkdown(pathOf(file))
   const entry = listed && order.files.find((f) => f.file === listed)
   const before = trail[trail.length - 1]
   const showFiles = !listShown && files.length > 0 && <button className="btn-small show-files" onClick={() => showList(true)}>Files, {paths.filter(viewed).length} of {inView.length} viewed</button>
   const bar = file && (
+    <>
     <div className="bar-line">
       {showFiles}
       {before && <button className="btn-small" title="Back (b)" aria-keyshortcuts="b" onClick={goBack}>‹ Back to {before.path ? shortName(before.path).name : `the ${before.part ?? 'conversation'}`}</button>}
@@ -797,6 +811,8 @@ export function Review({ first, onLeave, onMissing }: {
         <button className="btn-primary" aria-keyshortcuts="v" title={`${next ? `Then: ${next}` : 'This is the last file'} (v)`} onClick={viewedAndNext}>{next ? 'Viewed, next' : 'Viewed'}</button>
       ))}
     </div>
+    {aboveCode && <PinStrip pinned={pinned} onGo={goToPin} />}
+    </>
   )
   /** The texts of the user at a file that are not sent yet. */
   const ownAt = (path: string) => drafts.filter((d) => (d.path === path || homes.byFile.get(path)?.some((t) => t.id === d.threadId)) && texts.current.get(d.id)?.trim())

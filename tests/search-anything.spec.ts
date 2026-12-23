@@ -308,11 +308,11 @@ test.describe('Actions', () => {
     const panel = page.getByRole('dialog', { name: 'Keys' })
     await expect(panel).toBeVisible()
     await expect(panel.locator('dt')).toHaveText([
-      'j k', 'Shift j k', '← →', 'n', 'v', 't', 'c', 'b', 'Tab', 'o', 'Cmd f', 'Cmd k', 'Cmd Enter', 'Cmd Shift Enter', 'Esc',
+      'j k', 'Shift j k', '← →', 'n', 'v', 't', 'c', 'p', 'b', 'Tab', 'o', 'Cmd f', 'Cmd k', 'Cmd Enter', 'Cmd Shift Enter', 'Esc',
       '↓ ↑', '→', '←', 'Home End', 'Enter Space',
       '→ ←', 'Home End', 'Enter Space',
     ])
-    await expect(panel.locator('dd').nth(11)).toHaveText('Search anything: an action, a merge request, a file or words in all changed files')
+    await expect(panel.locator('dd').nth(12)).toHaveText('Search anything: an action, a merge request, a file or words in all changed files')
     await expect(panel.locator('dd').nth(3)).toHaveText('Next change')
   })
 })
