@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { changesFromDiff, changesFromTexts, linePairs, moveLines, nearNew, splitLines, type Change } from './lines'
+import { largeTexts } from '../../tests/rule-load'
 
 const folder = mkdtempSync(join(tmpdir(), 'cairn-lines-'))
 /** The diff that Git itself makes. GitLab uses the same one. */
@@ -105,19 +106,15 @@ test('the new line nearest to an old one', () => {
 })
 
 describe('A very large text', () => {
-  const text = (change: (i: number) => string[]) => Array.from({ length: 30_000 }, (_, i) => change(i)).flat().join('\n') + '\n'
-  const line = (i: number) => (i % 3 ? `const row_${i} = ${i}` : i % 2 ? '}' : '')
   const apply = (before: string, after: string, changes: Change[]) => {
     const [a, b] = [splitLines(before), splitLines(after)]
     for (const c of [...changes].reverse()) a.splice(c.old - 1, c.oldCount, ...b.slice(c.new - 1, c.new - 1 + c.newCount))
     return a.join('\n') + '\n'
   }
   test('every change stands at its own place, and together they give the new text', () => {
-    const before = text((i) => [line(i)])
-    const after = text((i) => (i % 500 === 100 ? [] : i % 500 === 200 ? [line(i), `added(${i})`, '}'] : i % 500 === 301 ? [`changed(${i})`] : [line(i)]))
-    const from = performance.now()
+    // How long it takes: "the rules" in tests/speed.spec.ts.
+    const { before, after } = largeTexts()
     const changes = changesFromTexts(before, after)
-    expect(performance.now() - from).toBeLessThan(1000)
     // Three places in every 500 lines. Some fall next to lines that repeat, and then Git also makes two parts of one.
     expect(changes.length).toBeGreaterThanOrEqual(180)
     expect(changes.length).toBeLessThan(220)

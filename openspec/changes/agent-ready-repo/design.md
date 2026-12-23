@@ -30,11 +30,37 @@ does not break the map. Only dark is available in the app. Check token values
 for all themes and use the normal text color on highlighted code words.
 
 Every update of a pull request gets the quick checks and the window tests on
-Linux, in sixteen parts at once. Each part runs one window at a time. Two at a
+Linux, in twelve parts at once. Each part runs one window at a time. Two at a
 time gave little speed on a computer of GitHub, and a test that measures time
 came close to its limit. Playwright deals out single tests, so the parts take
 about as long. A draft that becomes ready has the same commit, so nothing runs
-again. The speed tests are not in there: on a shared
+again.
+
+Why twelve: GitHub runs at most 20 jobs of one account at the same time on the
+Free plan ([limits](https://docs.github.com/en/actions/reference/limits)), and
+there are often 3 to 5 pull requests. One run with sixteen parts has 18 jobs.
+On 23-12, five pull requests were pushed within three minutes with sixteen
+parts. Exactly 20 jobs ran at the same time for four minutes, a job waited up
+to 111 seconds for a computer, and the runs took 141 to 199 seconds, 179 on
+average. Alone, such a run took 97 to 103 seconds.
+
+A part costs 26 seconds besides its tests, so more parts are more work, and the
+last job waits in the same line. The seconds for a run, as average and slowest,
+worked out from the measured times (588 seconds of tests, the slowest part 1.3
+times the mean, 7 seconds to get a free computer). For the five real pushes
+this gives 157 and 200 with sixteen parts, so it is about right:
+
+| Parts | Jobs | Alone | Two, 30 s apart | Three, 30 s apart | The five real pushes |
+| --- | --- | --- | --- | --- | --- |
+| 16 | 18 | 91 | 111, 131 | 142, 157 | 157, 200 |
+| 12 | 14 | 107 | 127, 147 | 136, 148 | 139, 172 |
+| 8 | 10 | 139 | 139, 139 | 152, 179 | 147, 180 |
+| 6 | 8 | 171 | 171, 171 | 171, 171 | 171, 171 |
+
+Twelve is 16 seconds slower alone, and the fastest from three pull requests on.
+Eight is 48 seconds slower alone and never clearly faster than twelve.
+
+The speed tests are not in there: on a shared
 computer the times differ too much. The full command runs on a Mac every
 night, before a release, and by hand from Actions for a branch.
 Use [concurrency](https://docs.github.com/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
