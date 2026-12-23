@@ -41,6 +41,8 @@ const sameClock = (page: Page) => page.clock.setSystemTime(Date.now())
 const arrived = async (page: Page) => {
   await page.evaluate(() => document.getAnimations().filter((a) => (a as CSSAnimation).animationName === 'arrive').forEach((a) => a.finish()))
   await page.clock.runFor(100)
+  // A hidden window draws only when asked: this first picture takes the old frame, the next one the new.
+  await page.screenshot()
 }
 const open = async (page: Page) => {
   await page.getByLabel('Link to a merge request').fill(link)
@@ -278,6 +280,8 @@ test.describe('the frame of every screen', () => {
       const fake = createFake(sample, description)
       fake.change((s) => (s.mr.head_pipeline = { status: 'failed' }))
       const { page } = await start(newFolder(), fake)
+      // A hidden window can hold the fade of new words half way. Without motion the picture is always whole.
+      await page.emulateMedia({ reducedMotion: 'reduce' })
       if (theme !== 'Black') {
         await band(page).getByRole('button', { name: 'Settings', exact: true }).click()
         await page.getByRole('region', { name: 'Theme', exact: true }).getByRole('button', { name: new RegExp(`^${theme}`) }).click()
@@ -296,7 +300,6 @@ test.describe('the frame of every screen', () => {
       // Colour is never the only sign: an icon and words.
       expect(await css(page, '.status-bar .warn', 'color')).toBe(await color(page, 'attention'))
       await expect(bar(page).locator('.warn svg')).toBeVisible()
-      await arrived(page)
       await picture(page, `bar-behind-${name}`)
     })
   }
