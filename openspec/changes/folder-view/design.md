@@ -60,7 +60,7 @@ The tree handles its keys in a React `onKeyDown` and calls `preventDefault`. Rea
 
 The open folders are a set in the state of `Review`, for this merge request.
 
-- At the start: all folders open with 50 files or fewer. With more, only the folders of the open file, or in the conversation those of the first file that is not viewed.
+- At the start: all folders open with 50 files or fewer. With more, only the folders of the open file, and after the conversation also those of the first file that is not viewed.
 - When a file opens, its folders are added to the set.
 - A folder the user closes is removed, and stays closed until the user opens it or a file inside it opens.
 

@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { newFolder, picture, start, test } from './app'
+import { newFolder, picture, start, test, openFile } from './app'
 import { createFake, fifty, link, people, project, type Fake } from './fake-gitlab'
 import { description, sample } from './sample'
 
@@ -13,7 +13,7 @@ const open = async (page: Page, address = link) => {
   await page.getByRole('button', { name: 'Open', exact: true }).click()
 }
 const file = async (page: Page, name: string) => {
-  await page.locator('.file', { hasText: name }).first().click()
+  await openFile(page, name)
   await page.locator('.doc .row').first().waitFor()
 }
 const looks = (fake: Fake) => fake.log().filter((l) => l.path.includes('merge_requests?state=opened')).length
@@ -98,7 +98,7 @@ test.describe('states and failures', () => {
       await file(page, 'design.md')
       await expect(page.locator('.doc')).toContainText('The wait stands in the database')
       // A file that was never fetched says why it does not show.
-      await page.locator('.file', { hasText: 'tasks.md' }).first().click()
+      await openFile(page, 'tasks.md')
       await expect(page.getByRole('alert')).toContainText('This file needs a connection, because it was never fetched before.')
       await file(page, 'proposal.md')
     })

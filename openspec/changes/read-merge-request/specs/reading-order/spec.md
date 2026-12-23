@@ -125,8 +125,8 @@ The system SHALL let the user switch between the reading order and a file tree. 
 The system SHALL hide the file list when the window is 1200 pixels wide or less, so the text keeps its width. The user can show and hide it.
 
 #### Scenario: Narrow window
-- **WHEN** a file or the conversation is open in a window of 1200 pixels wide or less
-- **THEN** the file list is hidden, and "Files, 0 of 8 viewed" above the file or under the description shows it again
+- **WHEN** a file is open in a window of 1200 pixels wide or less
+- **THEN** the file list is hidden, and "Files, 0 of 8 viewed" above the file shows it again
 - **AND** "Hide" in the list hides it, and focus goes to the button that brings it back
 - **AND** that choice counts only for a narrow window: a wide window shows the list again
 

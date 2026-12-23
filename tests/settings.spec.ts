@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { close, newFolder, picture, signIn, start, test } from './app'
+import { close, newFolder, picture, signIn, start, test, openFile, toFiles } from './app'
 import { createFake, fifty, link, people, type Files } from './fake-gitlab'
 import { sample } from './sample'
 
@@ -90,7 +90,7 @@ test.describe('Text size', () => {
     // Code grows with the text: 14 px and lines of 20 px become about 18 and 25.7 px, the same on both sides.
     await page.getByLabel('Link to a merge request').fill(link)
     await page.getByRole('button', { name: 'Open', exact: true }).click()
-    await page.locator('.file', { hasText: 'send.ts' }).click()
+    await openFile(page, 'send.ts')
     const code = page.locator('[data-line]').first()
     await code.waitFor()
     const [size, height] = await code.evaluate((e) => [getComputedStyle(e).fontSize, getComputedStyle(e).lineHeight].map(Number.parseFloat))
@@ -111,9 +111,10 @@ test.describe('Review choices', () => {
     await page.locator('.top').waitFor()
     // In a merge request the band has the way back, not the places.
     await expect(band(page).getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0)
+    await toFiles(page)
     await expect(page.getByRole('button', { name: 'File tree' })).toHaveAttribute('aria-pressed', 'true')
     await page.getByRole('button', { name: 'Reading order', exact: true }).click()
-    await page.locator('.file', { hasText: 'send.ts' }).click()
+    await openFile(page, 'send.ts')
     await page.getByRole('button', { name: 'Inline' }).click()
     await page.waitForTimeout(200)
     await band(page).getByRole('button', { name: 'Merge requests', exact: true }).click()

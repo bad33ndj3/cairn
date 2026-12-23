@@ -7,13 +7,14 @@ The conversation tab of a merge request: the description to read, the talk about
 ## ADDED Requirements
 
 ### Requirement: Description as a page
-The system SHALL show the description as a page to read, with who opened the merge request and when, at reading size and at most 76 characters wide. Beside it the system SHALL show the reading order and the Checks card. Text from the description is shown as text and never acted on.
+The system SHALL show the description as a page to read, with who opened the merge request and when, at reading size and at most 76 characters wide. Beside it the system SHALL show where to start in the reading order, warnings about that order, and the Checks card. The files themselves are only in the Files tab. Text from the description is shown as text and never acted on.
 
 #### Scenario: The description as a page
 - **WHEN** the user opens a merge request with a description with headings, a thread in a file, a general thread and a pending comment
 - **THEN** the description shows with "Sam opened this" and its headings, without a card around it
 - **AND** the threads and comments sit on cards, the pending comment has the label "Pending"
-- **AND** the reading order and the Checks card stand beside the text
+- **AND** beside the text stand how far the user is, the button "Start with 1." or "Continue at", and the Checks card
+- **AND** there is no list or tree of files on the page
 - **AND** nothing is written to GitLab other than the pending comment
 
 #### Scenario: Wide text in the description

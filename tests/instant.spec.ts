@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { close, newFolder, picture, start, test } from './app'
+import { close, newFolder, picture, start, test, toFiles } from './app'
 import { createFake, discussion, link, other, people, sha, type Fake, type Files } from './fake-gitlab'
 
 // What this computer has is on the screen before GitLab answers, and the screen says that it is stored.
@@ -132,6 +132,7 @@ for (const [kind, path, shown] of [['text', 'docs/guide.md', '.doc .row'], ['cod
     fake.change((s) => void (s.hold = 'repository/files'))
     const { page } = await start(newFolder(), fake)
     await open(page)
+    await toFiles(page)
     await page.locator(`.file[data-path="${path}"]`).click()
     await expect(page.getByText('The file is loading.')).toBeVisible()
     await page.getByRole('button', { name: 'Viewed, next' }).hover()

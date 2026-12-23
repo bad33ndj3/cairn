@@ -2,7 +2,7 @@ import { expect } from '@playwright/test'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, newFolder, start } from './app'
+import { test, newFolder, start, toFiles } from './app'
 import { createFake, link, sha } from './fake-gitlab'
 
 const script = join(import.meta.dirname, '../skills/reading-order/reading-order.mjs')
@@ -46,8 +46,9 @@ test('cairn reads the shared and individual reasons', async () => {
   await page.getByRole('button', { name: 'Open', exact: true }).click()
   const conversation = page.getByTestId('conversation')
   await expect(conversation).toContainText('from the description · 0 of 2 viewed · 1 high')
-  await expect(conversation).toContainText('Check the retry limit.')
-  await expect(conversation).toContainText('Avoid sending the same parcel twice.')
+  await toFiles(page)
+  await expect(page.locator('.rail')).toContainText('Check the retry limit.')
+  await expect(page.locator('.rail')).toContainText('Avoid sending the same parcel twice.')
   await expect(page.locator('.order-problems')).toHaveCount(0)
   expect(fake.writes()).toEqual([])
 })
