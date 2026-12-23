@@ -468,8 +468,9 @@ for (const [load, make] of loads) {
         return [line, performance.now() - from, stop()]
       })
       hold(load, 'first text search: the first line', [first[0]], 300)
-      hold(load, 'first text search: all files', [first[1]], big ? 9000 : 1000)
-      hold(load, 'first text search: requests', [fake.log().slice(asked).filter((l) => l.path.includes('/raw?')).length], big ? 300 : 12, 'requests')
+      hold(load, 'first text search: all files', [first[1]], 760)
+      // A question for many files counts as a request, as a file that is asked alone does.
+      hold(load, 'first text search: requests', [fake.log().slice(asked).filter((l) => l.path.includes('/raw?') || l.path.startsWith('graphql?')).length], 6, 'requests')
       hold(load, 'first text search: the longest pause of the window', [first[2]], 50)
       await settled(fake)
 

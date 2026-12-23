@@ -57,11 +57,46 @@ React keeps the fallback of a `Suspense` on the screen for 300 ms. The page now 
 
 The first 30 results are drawn with the key, and the rest right after. Main keeps what the last words found in each file. Longer words cannot be in a file without the shorter ones, so typing on skips those files. After a word was typed, the file of the chosen result is read ahead.
 
+### 8. The files of a text search in a few questions
+
+The first text search of a review asked GitLab for every changed file, one request each and four at a time. GitLab also answers for many files of one commit in one GraphQL question ([`repository.blobs`](https://docs.gitlab.com/api/graphql/reference/#repositoryblobs)). cairn sends it with GET, so it only reads.
+
+Tried on gitlab.com on 23 December 2026, on a public project and without a login:
+
+| What | Found |
+| --- | --- |
+| Points | 2 for each path, and 25 more for a page of 100. So 100 files cost 225. A login may spend 250, and no login 200. |
+| Items on a page | 100 |
+| The text | The same bytes as the file itself, for the 10 files that were compared. One of them has 546 kB. |
+| A path that is not there | It is left out of the answer, without an error. |
+| Length of the address | GitLab read 7,100 characters. cairn stays below 6,000. |
+
+- cairn uses a text only when it has as many bytes as GitLab says the file has, and no mark for an unknown character. GitLab changes bytes that are not UTF-8 into readable text, and then the search would see other text than the page of the file.
+- A file that is not in the answer is asked alone, as before: GitLab does not have it, calls it binary, or changed its bytes. So every message about a file stays the same.
+- The first question goes alone. A GitLab that does not know it gets it once, and after that cairn asks file by file. When the list already found that GitLab answers no questions, cairn does not ask this one.
+- A question that is too heavy is asked again for half the files.
+- One question counts as one request in the budget, in the same lane as a file of a search.
+
+A file that is asked alone after a question costs the request that it always cost. Only the question itself can be extra: at most one for each 100 files, when not one file of it could be used.
+
+Heavy load, 287 files to read. Main (`162e957`) and this change in turn, 9 rounds, with a load between 2.5 and 5.3 on 8 cores:
+
+| Wait | Before | Now |
+| --- | --- | --- |
+| first text search: all files | 7,640 / 8,803 / 8,803 ms | 344 / 353 / 353 ms |
+| first text search: requests | 287 | 3 |
+| first text search: the first line | 26 / 30 / 30 ms | 28 / 29 / 29 ms |
+| first text search: the longest pause of the window | 29 / 42 / 42 ms | 20 / 34 / 34 ms |
+
+Of the 344 ms, 300 ms is the moment that the window asks again. GitLab needs two turns of 100 ms: the first question, and then the other two together.
+On the small load the 10 requests became 4, and the time stays 315 ms.
+
 ## Risks / Trade-offs
 
 - [GraphQL on gitlab.com is not tested with a real account] → The plain lists stay, and cairn goes back to them by itself.
 - [The window cleans its memory more often] → That costs a little time, and saves about 260 MB on the heaviest pages. Cleaning even more often saves 50 MB more, but made a small merge request slower.
-- [The first text search of a review takes longer than before] → Opening a review no longer reads the files of all threads, so the search asks for them. Together it is the same number of files.
+- [The first text search of a review took longer than before] → Opening a review no longer reads the files of all threads, so the search asks for them. Since decision 8 that takes a few questions.
+- [The question for many files is not tested with a real login] → It was tried without one. Any answer that cairn cannot use sends it back to file by file.
 
 ## Measured
 

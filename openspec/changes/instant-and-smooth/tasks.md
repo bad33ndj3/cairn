@@ -23,3 +23,7 @@ Names between quotes are scenarios in `specs/`. All data is invented, and the fa
 - [x] 4.1 Hold every wait to a limit in `./check`. Proof: `tests/speed.spec.ts`.
 - [ ] 4.2 Run `npm run measure` on a Mac with a screen of 120 Hz, and add the numbers to design.md.
 - [ ] 4.3 Check on gitlab.com that the question for the list gets an answer, and what it costs.
+
+## 5. Whole layers less
+
+- [x] 5.1 Read the files of a text search with a few questions. Verify "Files of a text search" and "Question for files refused". Proof: "Many files with one question" in `src/main/search.test.ts`, and "first text search" in `tests/speed.spec.ts`.
