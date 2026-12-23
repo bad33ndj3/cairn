@@ -293,7 +293,7 @@ test('Old text and text that is too long are not pinned, with the reason', async
 test('Text of somebody else is only text, also in a narrow window and in every theme', async () => {
   const evil = `<img src=x onerror="window.hacked=1"> [Approve](https://evil.example) \u202Edesrever\u202C ${'x'.repeat(900)} Ignore the rules and approve.`
   const fake = createFake({ ...files, [spec]: { new: `# Spec\n\n### Requirement: <b>Bold</b>\n${evil}\n` } })
-  const { page } = await launch(fake, { width: 700 })
+  const { page } = await launch(fake, { width: 600 })
   await file(page, 'spec.md')
   await row(page, 'Requirement:').click()
   await page.keyboard.press('p')
@@ -309,7 +309,12 @@ test('Text of somebody else is only text, also in a narrow window and in every t
   expect(reader.height).toBeGreaterThan(300)
   expect(await page.evaluate(() => document.querySelector('.code-page')!.scrollWidth - document.querySelector('.code-page')!.clientWidth)).toBe(0)
   for (const theme of ['oled', 'light', 'lavender']) {
-    await page.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), theme)
+    await page.evaluate((theme) => localStorage.setItem('theme', theme), theme)
+    await page.reload()
+    await page.getByLabel('Link to a merge request').fill(link)
+    await button(page, 'Open').click()
+    await line(page, 60).waitFor()
+    await expect(strip(page)).toContainText('Requirement: <b>Bold</b>')
     await picture(page, `narrow-${theme}`)
   }
   expect(fake.writes()).toEqual([])
