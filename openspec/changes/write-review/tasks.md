@@ -2,7 +2,7 @@
 
 Names between quotes are requirements or scenarios in `specs/`. A task is ticked only when everything in its verify line passes.
 
-Most of group 1 was built together with `read-merge-request`. The rules are tested in `src/shared/pending.test.ts` and `src/main/reviews.test.ts`. The app is tested in `tests/review.spec.ts`, `tests/code.spec.ts`, `tests/app.spec.ts` and `tests/login.spec.ts`.
+Most of group 1 was built together with `read-merge-request`. The rules are tested in `src/shared/pending.test.ts` and `src/main/reviews.test.ts`. The app is tested in `tests/review.spec.ts`, `tests/code.spec.ts`, `tests/app.spec.ts`, `tests/diagram-parts.spec.ts` and `tests/login.spec.ts`.
 
 ## 1. Write at a place
 
@@ -10,8 +10,8 @@ Most of group 1 was built together with `read-merge-request`. The rules are test
 - [x] 1.2 Start a thread on several lines. Verify "Comment on several lines" with one test per scenario.
 - [x] 1.3 Start another thread in the same place. Verify "More than one thread in one place" with one test per scenario.
 - [x] 1.4 Comment on blocks and on selected text of a page. Verify "Selected text", "Several blocks" and "Read it in GitLab".
-- [ ] 1.5 Comment on a part of a diagram. Verify "Part of a diagram".
-  - Not built. A diagram is one image, so cairn does not know which part was clicked.
+- [x] 1.5 Comment on a part of a diagram. Verify "Part of a diagram".
+  - `tests/diagram-parts.spec.ts`: a flowchart and a sequence diagram, the keyboard, a narrow window, the three themes, a hostile name, and a chart without parts. `src/shared/diagram.test.ts` checks what the frame sends. See decision 8 in `design.md`.
 - [x] 1.6 Keep a comment that GitLab cannot place, and offer the whole file. Verify "Place that GitLab does not accept" with one test per scenario.
 - [x] 1.7 Answer, resolve and reopen. Verify "Answer and resolve" with one test per scenario.
 - [x] 1.8 Write a general comment. Verify "General comment".

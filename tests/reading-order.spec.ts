@@ -992,7 +992,7 @@ test.describe('File tree in the running app', () => {
     for (let i = 0; i < 40 && (await page.evaluate(() => document.activeElement?.textContent)) !== 'File tree'; i++) await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
     await expect(tree(page)).toBeVisible()
-    // Hide, then the button of the card "No reading order in the description", then the tree.
+    // Hide, then the line of the folded card "No reading order", then the tree. "Get the skill" is not in between while the card is folded.
     await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')

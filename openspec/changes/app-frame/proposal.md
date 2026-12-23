@@ -8,9 +8,9 @@ The new design puts one frame around every screen: a band on top and a status ba
 
 ## What Changes
 
-- A band of 44 px (`size-header`) on top of every screen, in `bg-brand` with `on-brand` text. It has the stones mark and the wordmark "cairn", moving contour lines, and a search field.
+- A band of 44 px (`size-header`) on top of every screen, in `bg-brand` with `on-brand` text. It has the stones mark and the wordmark "cairn", a strip of a hiking map that slides slowly, and a search field.
 - In a merge request the band also has "Merge requests" (the way back), the project and number, and Open in GitLab. These leave the review header.
-- The contour lines move with CSS only. They stop when the system asks for reduced motion and while the window is hidden. They have their own zone between the title and the search field, fade out at both ends, and hide below 1100 px.
+- The map is an invented landscape: height lines with a stronger index line every fifth, a dashed trail with two cairns, and the height of the two highest tops. It slides sideways with CSS only, about 5.8 px per second. It stands still when the system asks for reduced motion and while the window is hidden. It has its own zone between the title and the search field, fades out at both ends, and hides below 1100 px.
 - The search field opens Search anything (Cmd+K). What the user types or pastes in it goes to that window. There is no second search.
 - A status bar of 32 px (`size-status-bar`) at the bottom of every screen. It shows the connection and account, the time of the last check with Refresh, a failed pipeline, and pending comments.
 - With the network off, the bar says so after the next check, in a few words, said once. The page keeps the last data with its time. cairn already waits longer after each failure and goes on by itself (`src/shared/watch.ts`); that does not change.
@@ -22,7 +22,7 @@ This change is ready when:
 
 - the start screen and a merge request show the same band of 44 px and the same bar of 32 px, and the bar touches the bottom of the window;
 - with GitLab cut off, the bar says "GitLab does not answer. cairn keeps trying." after one check, the time of the last data stays, and the words go away after the next check that works;
-- the contour lines report `animation-name: none` under reduced motion, are paused in a hidden window, and are gone in a window of 1000 px;
+- the map reports `animation-name: none` under reduced motion, is paused in a hidden window, and is gone in a window of 1000 px;
 - `./check` passes, apart from the window tests that fail on main under the virtual screen.
 
 Not in this change:

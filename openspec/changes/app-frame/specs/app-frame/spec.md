@@ -63,16 +63,22 @@ The system SHALL open Search anything from the search field in the band. There S
 - **THEN** the focus ring has the colour `on-brand`
 
 ### Requirement: Calm contour lines
-The system SHALL move the contour lines of the band with CSS only, in their own zone between the title and the search field, fading out at both ends.
+The system SHALL show a strip of a hiking map in the band, in its own zone between the title and the search field, fading out at both ends. The map SHALL slide sideways with CSS only, by moving one picture, and SHALL be hidden from screen readers.
+
+#### Scenario: A strip of a hiking map
+- **WHEN** the window is 1100 px wide or wider
+- **THEN** the band shows height lines that never cross, with every fifth line drawn stronger
+- **AND** a dashed trail with cairns on it, and the height of a top in metres
+- **AND** the map slides to the left at about 5.8 px per second, one round of 1040 px in 180 seconds, and the end of a round joins its start
 
 #### Scenario: Reduced motion
 - **WHEN** the system asks for reduced motion
-- **THEN** the lines stand still
+- **THEN** the map stands still, as a picture
 
 #### Scenario: Hidden window
 - **WHEN** the window is hidden
-- **THEN** the lines stand still, and move again when the window comes back
+- **THEN** the map stands still, and moves again when the window comes back
 
 #### Scenario: Narrow window
 - **WHEN** the window is narrower than 1100 px
-- **THEN** the lines are gone, and the mark and the search field stay
+- **THEN** the map is gone, and the mark and the search field stay

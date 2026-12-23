@@ -64,7 +64,7 @@ CI SHALL run the quick checks and the window tests on Linux on every pull reques
 
 #### Scenario: Another push
 - **WHEN** a new commit arrives on a pull request
-- **THEN** CI cancels older runs for that pull request and starts the quick checks and the window tests, in sixteen parts at once
+- **THEN** CI cancels older runs for that pull request and starts the quick checks and the window tests, in twelve parts at once
 - **AND** a result from an earlier commit cannot count for the new one
 
 #### Scenario: A draft becomes ready
