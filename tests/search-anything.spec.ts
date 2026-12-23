@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { newFolder, picture, start, test } from './app'
+import { holdDiffLibrary, newFolder, picture, start, test } from './app'
 import { createFake, discussion, link, people, sha, type Fake, type Files } from './fake-gitlab'
 import { folder, sample } from './sample'
 
@@ -649,6 +649,142 @@ test.describe('Checks in the running app, with only the keyboard', () => {
     await expect.poll(() => now(page)).toMatchObject({ words: 'courier', visible: true })
     await picture(page, 'cmd-f-next-match')
     expect(await covered()).toEqual([])
+  })
+})
+
+test.describe('Back after Search anything', () => {
+  /** Two long files of code and a long page, so that every file has a place to return to. */
+  const steps = (name: string, word: string) => Array.from({ length: 120 }, (_, i) => (i === 99 ? `  ${word}(100)` : `  ${name}(${i + 1})`)).join('\n') + '\n'
+  const long: Files = {
+    'src/pack.ts': { new: steps('pack', 'lastBox') },
+    'src/send.ts': { new: steps('send', 'lastTruck') },
+    'docs/guide.md': { new: '# Guide\n\n' + Array.from({ length: 60 }, (_, i) => (i === 49 ? 'The lighthouse is here.' : `Rule ${i + 1} of the guide.`)).join('\n\n') + '\n' },
+  }
+  const path = (page: Page) => page.locator('.sheet-head .path')
+  const back = (page: Page) => page.getByRole('button', { name: /^‹ Back to/ })
+  const line = (page: Page, words: string) => page.locator('[data-line], .doc .row').filter({ hasText: words }).first()
+  const top = async (page: Page, words: string) => (await line(page, words).boundingBox())?.y ?? 9999
+  /** Scrolls the open file until these words are on the screen, and gives their height. */
+  const read = async (page: Page, words: string) => {
+    await expect(line(page, '1')).toBeVisible()
+    await page.locator('.reader, .page').hover()
+    await expect(async () => {
+      if (!(await line(page, words).isVisible()) || !((await top(page, words)) < 600)) await page.mouse.wheel(0, 200)
+      expect(await top(page, words)).toBeLessThan(600)
+    }).toPass({ intervals: [50] })
+    await page.waitForTimeout(500)
+    return top(page, words)
+  }
+  const returned = async (page: Page, words: string, at: number) => {
+    await expect.poll(async () => Math.abs((await top(page, words)) - at)).toBeLessThan(2)
+    await page.waitForTimeout(400)
+    expect(Math.abs((await top(page, words)) - at)).toBeLessThan(2)
+  }
+  const toFile = async (page: Page, words: string) => {
+    await search(page, words)
+    await group(page, 'Files').first().click()
+    await expect(window_(page)).toBeHidden()
+  }
+  const toText = async (page: Page, word: string) => {
+    await search(page, word)
+    await group(page, 'Text').first().click()
+    await expect(bar(page)).toHaveValue(word)
+    await expect.poll(() => now(page)).toMatchObject({ words: word, visible: true })
+    await page.keyboard.press('Escape')
+    await expect(bar(page)).toBeHidden()
+  }
+
+  for (const [from, words] of [['src/pack.ts', 'pack(50)'], ['docs/guide.md', 'Rule 30 of']]) {
+    test(`Back after a file: the same place in ${from}`, async () => {
+      const { page } = await launch(createFake(long))
+      await open(page, from.split('/')[1])
+      const at = await read(page, words)
+      await toFile(page, 'send ts')
+      await expect(path(page)).toHaveText('src/send.ts')
+      await page.keyboard.press('b')
+      await expect(path(page)).toHaveText(from)
+      await returned(page, words, at)
+      await expect(back(page)).toHaveCount(0)
+    })
+
+    test(`Back after a text result in another file: the same place in ${from}`, async () => {
+      const { page } = await launch(createFake(long))
+      await open(page, from.split('/')[1])
+      const at = await read(page, words)
+      await toText(page, 'lastTruck')
+      await expect(path(page)).toHaveText('src/send.ts')
+      await page.keyboard.press('b')
+      await expect(path(page)).toHaveText(from)
+      await returned(page, words, at)
+    })
+  }
+
+  for (const [from, words, word] of [['src/pack.ts', 'pack(30)', 'lastBox'], ['docs/guide.md', 'Rule 12 of', 'lighthouse']]) {
+    test(`Back after a text result in the same file: the same place in ${from}`, async () => {
+      const { page } = await launch(createFake(long))
+      await open(page, from.split('/')[1])
+      const at = await read(page, words)
+      await toText(page, word)
+      await expect(line(page, words)).not.toBeInViewport()
+      await page.keyboard.press('b')
+      await returned(page, words, at)
+      await expect(path(page)).toHaveText(from)
+    })
+  }
+
+  test('Back twice: through both files, and the file on the screen is no step', async () => {
+    const { page } = await launch(createFake(long))
+    await open(page, 'pack.ts')
+    const first = await read(page, 'pack(50)')
+    await toText(page, 'lighthouse')
+    const second = await top(page, 'The lighthouse')
+    await toFile(page, 'send ts')
+    await expect(path(page)).toHaveText('src/send.ts')
+    await toFile(page, 'send ts')
+    await expect(back(page)).toHaveText('‹ Back to guide.md')
+    await page.keyboard.press('b')
+    await expect(path(page)).toHaveText('docs/guide.md')
+    await returned(page, 'The lighthouse', second)
+    await page.keyboard.press('b')
+    await expect(path(page)).toHaveText('src/pack.ts')
+    await returned(page, 'pack(50)', first)
+    await expect(back(page)).toHaveCount(0)
+  })
+
+  test('Back to the conversation, the commits and the pipelines, and not after a choice in the list of files', async () => {
+    const { page } = await launch(createFake(long))
+    await open(page)
+    await toFile(page, 'send ts')
+    await back(page).click()
+    await expect(page.getByTestId('conversation')).toBeVisible()
+    for (const part of ['commits', 'pipelines']) {
+      await page.locator(`.${part}-tab`).click()
+      await toFile(page, 'send ts')
+      await expect(back(page)).toHaveText(`‹ Back to the ${part}`)
+      await page.keyboard.press('b')
+      await expect(page.getByTestId(part)).toBeVisible()
+    }
+    await toFile(page, 'send ts')
+    await page.locator('.file', { hasText: 'pack.ts' }).click()
+    await expect(path(page)).toHaveText('src/pack.ts')
+    await expect(back(page)).toHaveCount(0)
+  })
+
+  test('Back before the line is there: the Cmd+F bar does not open later and move the page', async () => {
+    const { app, page } = await launch(createFake(long))
+    const library = await holdDiffLibrary(app)
+    await open(page, 'guide.md')
+    const at = await read(page, 'Rule 30 of')
+    await search(page, 'lastTruck')
+    await group(page, 'Text').first().click()
+    await expect(path(page)).toHaveText('src/send.ts')
+    await page.keyboard.press('b')
+    await expect(path(page)).toHaveText('docs/guide.md')
+    // After 3 seconds the bar opens by itself, also without its line.
+    await page.waitForTimeout(3300)
+    await expect(bar(page)).toBeHidden()
+    await returned(page, 'Rule 30 of', at)
+    await library.release()
   })
 })
 

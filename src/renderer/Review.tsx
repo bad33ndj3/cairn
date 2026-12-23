@@ -49,7 +49,7 @@ function CodeFile({ loading, ...props }: ComponentProps<Code['default']> & { loa
 const WarmColors = lazy(() => loadCode().then((code) => ({ default: code.WarmColors })))
 
 /** A page the user came from, and where they were on it. */
-type Visit = { path?: string; place?: ReadingPlace; scroll: number; talk?: TalkPlace }
+type Visit = { path?: string; part?: Part; place?: ReadingPlace; scroll: number; talk?: TalkPlace }
 /** `part`: the Commits or Pipelines tab, instead of the conversation. */
 type Open = { path?: string; target?: Target; heading?: string; back?: Visit; part?: Part; visit: number }
 type Part = 'commits' | 'pipelines'
@@ -123,7 +123,7 @@ export function Review({ first, onLeave, onMissing }: {
     return { path: first.progress.unchanged || snapshot.files.some((f) => pathOf(f) === first.progress.path) ? first.progress.path : undefined }
   }, [])
   const [page, setPage] = useState<Open>({ ...start, visit: 0 })
-  /** The pages the user came from by following a path. */
+  /** The pages the user came from, by a path or by Search anything. */
   const [trail, setTrail] = useState<Visit[]>([])
   const order = useMemo(() => readingOrder(snapshot.description, snapshot.files), [snapshot.description, snapshot.files])
   const files = useMemo(() => order.files.map((f) => f.file), [order])
@@ -218,19 +218,21 @@ export function Review({ first, onLeave, onMissing }: {
   const pageNow = useRef(page)
   pageNow.current = page
   const follow = (path: string, to: Pick<Open, 'heading' | 'target'>) => {
-    const from = pageNow.current.path
+    const { path: from, part } = pageNow.current
     const scroller = main.current!.querySelector('.page, .reader')
     // High above the code, no line is on the screen. Then the last line that was, says nothing about where the user is.
     const above = scroller?.querySelector('.code-top')
     const noLine = above && above.getBoundingClientRect().bottom >= scroller!.getBoundingClientRect().bottom
-    setTrail((now) => [...now, { path: from, place: from && !noLine ? progress.current.places[from] : undefined, scroll: scroller?.scrollTop ?? 0, ...(!from && scroller?.scrollTop && { talk: talkPlace(scroller) }) }])
+    setTrail((now) => [...now, { path: from, part, place: from && !noLine ? progress.current.places[from] : undefined, scroll: scroller?.scrollTop ?? 0, ...(!from && scroller?.scrollTop && { talk: talkPlace(scroller) }) }])
     showNow.current({ path, ...to })
   }
   const goBack = () => {
     const back = trail[trail.length - 1]
     if (!back) return
+    // The line of a text result can still be on its way. Its words belong to the page that the user leaves.
+    forgetLine()
     setTrail(trail.slice(0, -1))
-    show({ path: back.path, back })
+    show({ path: back.path, part: back.part, back })
   }
   useLayoutEffect(() => {
     // A page of text goes back to its sentence. The other pages only have this.
@@ -698,14 +700,15 @@ export function Review({ first, onLeave, onMissing }: {
       head,
       files: files.map((f) => ({ path: pathOf(f), viewed: viewed(pathOf(f)), deleted: f.kind === 'deleted' })),
       incomplete: snapshot.filesMissing,
-      openFile: (path) => openPage(path),
+      // The file on the screen is no step to go back from.
+      openFile: (path) => (path === page.path ? show({ path }) : follow(path, {})),
       aim(path) {
         if (aimed.current === path) return
         aimed.current = path
         if (path) readSoon()
       },
       openLine(path, line, deleted, words) {
-        openPage(path, { line, ...(deleted && { side: 'old' as const }) })
+        follow(path, { target: { line, ...(deleted && { side: 'old' as const }) } })
         findFromLine(words)
       },
     },
@@ -770,7 +773,7 @@ export function Review({ first, onLeave, onMissing }: {
   const bar = file && (
     <div className="bar-line">
       {showFiles}
-      {before && <button className="btn-small" title="Back (b)" aria-keyshortcuts="b" onClick={goBack}>‹ Back to {before.path ? shortName(before.path).name : 'the conversation'}</button>}
+      {before && <button className="btn-small" title="Back (b)" aria-keyshortcuts="b" onClick={goBack}>‹ Back to {before.path ? shortName(before.path).name : `the ${before.part ?? 'conversation'}`}</button>}
       {entry?.level && <LevelLabel level={entry.level} />}
       <span className="path-line">
         <code className="path" title={pathOf(file)}>

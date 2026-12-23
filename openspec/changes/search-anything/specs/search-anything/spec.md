@@ -134,6 +134,22 @@ The system SHALL find lines of text in all changed files of the version on the s
 - **WHEN** a new commit arrives while the window is open
 - **THEN** the results stay those of the version on the screen
 
+### Requirement: Back after a result
+The system SHALL offer Back after the user chose a file or a line of text, as after a link.
+
+#### Scenario: Back to the file
+- **WHEN** the user reads a file, chooses another file or a line of text in any file, and chooses Back
+- **THEN** the file they came from is on the screen, at the same place
+
+#### Scenario: Back more than once
+- **WHEN** the user chose one result after another
+- **THEN** each Back goes one step back, up to the page where the user started, also when that was the conversation, the commits or the pipelines
+- **AND** choosing the file that is already on the screen is not a step
+
+#### Scenario: Back before the line is there
+- **WHEN** the user chooses Back while the file of a line of text is still loading
+- **THEN** the Cmd+F bar does not open later on the page they went back to
+
 ### Requirement: Honest about the result
 The system SHALL say "No matches" only when it searched every changed file, and SHALL say which files it did not search.
 
