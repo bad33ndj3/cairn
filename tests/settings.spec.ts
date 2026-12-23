@@ -140,12 +140,14 @@ test.describe('Account and skill', () => {
     await expect(account.getByRole('status')).not.toContainText('The connection works')
 
     await app.evaluate(({ clipboard }) => clipboard.writeText(''))
-    await part(page, 'Reading order from your agent').getByRole('button', { name: 'Copy skill' }).click()
-    await expect(part(page, 'Reading order from your agent').getByRole('button', { name: 'Copied' })).toBeVisible()
+    const copy = part(page, 'Reading order from your agent').getByRole('button', { name: 'Copy skill' })
+    await copy.click()
+    await expect(copy).toHaveClass(/copied/)
+    await expect(part(page, 'Reading order from your agent').getByRole('status')).toHaveText('The skill is on the clipboard.')
     const copied = await app.evaluate(({ clipboard }) => clipboard.readText())
     expect(copied).toMatch(/^---\nname: reading-order\n/)
     expect(copied).toContain('# Reading order')
-    await expect(part(page, 'Reading order from your agent').getByRole('button', { name: 'Copy skill' })).toBeVisible({ timeout: 3000 })
+    await expect(copy).not.toHaveClass(/copied/, { timeout: 3000 })
   })
 })
 

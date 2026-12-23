@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-The top of a merge request: the title with its number (two lines at most, full title in the tooltip), Finish review top right with "· N pending", the state word with "Sam wants to merge `branch` into `main` · opened …", a button that copies the source branch, one sentence that says whose turn it is, and the tabs Conversation and Files with counts. Right of the tabs the added and removed lines. The sentence rule is `turnOf()` in `src/shared/header.ts`.
+The top of a merge request: the title with its number (two lines at most, full title in the tooltip), Finish review top right with "· N pending", the state word with "Sam wants to merge `branch` into `main` · opened …", a button that copies the source branch, "Copy link" (see [Copy links](copy-links.md)), one sentence that says whose turn it is, and the tabs Conversation and Files with counts. Right of the tabs the added and removed lines. The sentence rule is `turnOf()` in `src/shared/header.ts`.
 
 ## How to get to it (user POV)
 

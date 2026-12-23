@@ -31,6 +31,8 @@ export function parseLink(text: string): (MrRef & { note?: number }) | undefined
 }
 
 export const linkOf = (ref: MrRef) => `https://${ref.host}/${ref.project}/-/merge_requests/${ref.iid}`
+/** The link to one comment. Undefined when the number is not one of a comment in GitLab. */
+export const noteLinkOf = (ref: MrRef, note: number) => (Number.isSafeInteger(note) && note > 0 && note < 1e15 ? `${linkOf(ref)}#note_${note}` : undefined)
 export const keyOf = (ref: MrRef) => `${ref.host}/${ref.project}!${ref.iid}`
 
 export type Target = { kind: 'website'; url: string } | { kind: 'file'; path: string; heading?: string } | { kind: 'heading'; heading: string }

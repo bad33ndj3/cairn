@@ -6,7 +6,7 @@ import { withoutCairnBlock } from '../shared/reading-order'
 import { isOpen, type threadsByFile } from '../shared/threads'
 import type { ChangedFile, Snapshot } from '../shared/types'
 import { Text } from './render'
-import { lineName, selectorOf, useReview, when, type Target } from './review-context'
+import { lineName, selectorOf, spotIn, useReview, when, type Target } from './review-context'
 import { ChecksCard, NotSentCard } from './Checks'
 import { placeOf } from './Finish'
 import { drawNow, many, NearContext, useNear } from './near'
@@ -57,7 +57,7 @@ export function Conversation({ checks, homes, files, target, back, children }: {
     if (!card) return
     card.querySelector<HTMLElement>('.one-line[aria-expanded="false"]')?.click()
     card.focus({ preventScroll: true })
-    card.scrollIntoView({ block: 'center' })
+    spotIn(card, target).scrollIntoView({ block: 'center' })
   }, [target])
   // Until the user moves, the thread stays where it was. The cards around it are still being drawn.
   useLayoutEffect(() => {
