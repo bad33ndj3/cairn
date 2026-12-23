@@ -111,7 +111,7 @@ textarea { display: block; max-height: 50vh; resize: vertical; }
 .pending-list .text { max-height: 12em; overflow: auto; }
 .pipeline-failed { display: inline-flex; align-items: center; gap: var(--space-6); color: var(--danger); font-weight: var(--weight-strong); text-decoration: none; }
 .pipeline-failed svg { width: var(--size-icon); height: var(--size-icon); }
-.pipeline-failed circle { fill: none; stroke: currentColor; stroke-width: 1.4; }
+.pipeline-failed circle { fill: none; stroke: currentColor; }
 .panel h2 { margin-bottom: var(--space-12); font-size: var(--text-title-4); }
 .panel h3 { margin: var(--space-16) 0 var(--space-8); font-size: var(--text-ui); }
 .keys { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--space-8) var(--space-16); }
@@ -157,7 +157,7 @@ kbd { display: inline-block; min-width: var(--size-key); padding: var(--space-2)
 .copy-tick { stroke: var(--success); stroke-width: calc(var(--size-icon-stroke) * 1.5); stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
 .copied .copy-shape { opacity: 0; }
 .copied .copy-tick { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset 0.18s ease-out; }
-.copy-button svg, .turn svg { width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.copy-button svg, .turn svg { width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .turn { display: inline-flex; align-items: center; gap: var(--space-6); font-weight: var(--weight-strong); }
 .turn.attention { color: var(--attention); }
 .turn.success { color: var(--success); }
