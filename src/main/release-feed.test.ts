@@ -56,3 +56,14 @@ test('No certificate: the release workflow names no secret, and only its publish
   expect(release).toContain('Tag and version differ')
   expect(release).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main')
 })
+
+test('No release without the tests on a Mac: the build waits for them, and publishing waits for the build', () => {
+  const release = readFileSync('.github/workflows/release.yml', 'utf8')
+  const job = (name: string) => release.slice(release.indexOf(`\n  ${name}:\n`) + 1).split(/\n(?=  \S)/)[0]
+  expect(job('mac')).toContain('uses: ./.github/workflows/mac.yml')
+  expect(job('mac')).toContain('needs: tag')
+  expect(job('build')).toContain('needs: mac')
+  expect(job('publish')).toContain('needs: build')
+  expect(release).not.toMatch(/always\(\)|continue-on-error/)
+  expect(readFileSync('.github/workflows/mac.yml', 'utf8')).toMatch(/runs-on: macos-latest[^]*- run: \.\/check\n/)
+})

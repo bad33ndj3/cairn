@@ -27,13 +27,15 @@ jobs:
       - run: ./setup
       - run: ./check --quick
 
-  full:
-    name: Full (macOS)
-    # Drafts skip the desktop run. A ready pull request must pass it before merge.
-    if: ${{ !github.event.pull_request.draft }}
-    runs-on: macos-latest
-    # The full app test run takes about 15-20 minutes on a Mac, one window at a time.
-    timeout-minutes: 45
+  # The window tests, on four computers at once. The speed tests measure time, so they run in mac.yml.
+  windows:
+    name: Window tests (${{ matrix.part }} of 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -43,12 +45,28 @@ jobs:
           node-version: '22.22.0'
           cache: npm
       - run: ./setup
-      - run: ./check
+      # Ubuntu blocks the sandbox of Chromium. The tests keep that sandbox on, as in the real app.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: npm run test:app -- --shard=${{ matrix.part }}/4
+        env:
+          CAIRN_SPEED: 'off'
       - if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: desktop-evidence
+          name: desktop-evidence-${{ matrix.part }}
           path: .verify/evidence/
           include-hidden-files: true
           retention-days: 5
           if-no-files-found: ignore
+
+  # One name for the rule on main, however many parts there are.
+  linux:
+    name: Window tests (Linux)
+    needs: windows
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.windows.result }}

@@ -29,9 +29,10 @@ the temporary parent. Resolve scenarios by capability and name so archiving
 does not break the map. Only dark is available in the app. Check token values
 for all themes and use the normal text color on highlighted code words.
 
-Run one job per update. Drafts get Linux quick checks. Ready changes and
-manual runs get macOS, where the full command runs quick checks first.
+Every update of a pull request gets the quick checks and the window tests on
+Linux, in four parts at once. The speed tests are not in there: on a shared
+computer the times differ too much. The full command runs on a Mac every
+night, before a release, and by hand from Actions for a branch.
 Use [concurrency](https://docs.github.com/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
-to cancel old runs. To check a draft in full, run Check on its branch from
-Actions after the workflow is on the default branch. The repository owner
-can require the full job before merge.
+to cancel old runs. The repository owner requires `Quick` and
+`Window tests (Linux)` before merge.
