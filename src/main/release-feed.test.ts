@@ -57,6 +57,26 @@ test('No certificate: the release workflow names no secret, and only its publish
   expect(release).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main')
 })
 
+test('New versions come once a week and wait first, the diff viewer moves by hand, and no package runs a script at install', () => {
+  const [npm, actions, ...more] = readFileSync('.github/dependabot.yml', 'utf8').split('  - package-ecosystem: ').slice(1)
+  expect(more).toEqual([])
+  expect(npm).toMatch(/^npm\n/)
+  expect(actions).toMatch(/^github-actions\n/)
+  for (const part of [npm, actions]) {
+    expect(part).toContain('interval: weekly')
+    expect(part).toMatch(/cooldown:\n\s+default-days: 7\n/)
+  }
+  // Electron alone, and without the week of waiting: it brings the security fixes of Chrome.
+  expect(npm).toMatch(/exclude:\n\s+- electron\n/)
+  expect(npm).toMatch(/groups:[^]*\n      electron:\n\s+patterns:\n\s+- electron\n/)
+  expect(npm).toMatch(/ignore:[^]*dependency-name: '@pierre\/diffs'\n[^]*dependency-name: shiki\n/)
+  // An exact version changes only in a pull request, never at an install.
+  const { devDependencies, dependencies } = JSON.parse(readFileSync('package.json', 'utf8'))
+  expect(dependencies).toBeUndefined()
+  for (const version of Object.values(devDependencies)) expect(version).toMatch(/^\d+\.\d+\.\d+$/)
+  expect(readFileSync('.npmrc', 'utf8')).toBe('ignore-scripts=true\n')
+})
+
 test('No release without the tests on a Mac: the build waits for them, and publishing waits for the build', () => {
   const release = readFileSync('.github/workflows/release.yml', 'utf8')
   const job = (name: string) => release.slice(release.indexOf(`\n  ${name}:\n`) + 1).split(/\n(?=  \S)/)[0]

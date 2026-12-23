@@ -22,6 +22,33 @@ files so there is room to compensate for the offline banner. The app now
 supports writing. The offline review permits only GET. Separate tests check
 writes requested through the window against the fake.
 
+## Staying up to date
+
+[Dependabot](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference)
+of GitHub opens the pull requests. It needs no other service and no token.
+`.github/dependabot.yml` holds the rules:
+
+```text
+Monday 06:00 ─▶ packages: small updates, at least 7 days old ─▶ one pull request
+              ─▶ a big version, at least 30 days old           ─▶ one pull request each
+              ─▶ Electron, no waiting                           ─▶ its own pull request
+              ─▶ actions of GitHub, at least 7 days old        ─▶ one pull request
+never         ─▶ @pierre/diffs and Shiki: by hand
+```
+
+- A week of waiting: a stolen package is mostly found and removed within days.
+- Electron does not wait. It brings the security fixes of Chrome.
+- cairn has code around `@pierre/diffs`, and the viewer picks the Shiki it works
+  with. The speed tests run only on a Mac at night, so a pull request cannot
+  show that a new viewer is as fast. A person moves these two.
+- `@types/node` follows the Node.js inside Electron, so its big versions are skipped.
+- `.npmrc` turns off the scripts that a package may run at install. No package
+  needs one today: Electron downloads its program at first use, which `./setup` does.
+
+The window tests on Linux cover the screens and so most packages. They do not
+cover the packaged app, the Intel build, the speed, or what only macOS does.
+The Mac run at night shows the last two a day later.
+
 ## Proof and cost
 
 Keep [Playwright](https://playwright.dev/docs/test-reporters) evidence outside

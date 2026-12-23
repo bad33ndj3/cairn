@@ -1,0 +1,61 @@
+# How new versions come in: one calm round a week, as pull requests that the checks must pass.
+# The reasons are in openspec/changes/agent-ready-repo/design.md, under "Staying up to date".
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Amsterdam
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+      include: scope
+    # A fresh version waits: a stolen package is mostly found and removed within days.
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+      # Electron brings the security fixes of Chrome. It does not wait the week.
+      exclude:
+        - electron
+    groups:
+      # Electron alone, so its fixes do not wait for another package.
+      electron:
+        patterns:
+          - electron
+      # Everything small in one pull request. A big version comes alone.
+      small:
+        patterns:
+          - '*'
+        exclude-patterns:
+          - electron
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # cairn has code around the diff viewer, and the viewer picks the Shiki it works with. These two move by hand, with the speed tests.
+      - dependency-name: '@pierre/diffs'
+      - dependency-name: shiki
+      # The types follow the Node.js inside Electron, not the newest Node.js.
+      - dependency-name: '@types/node'
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Amsterdam
+    commit-message:
+      prefix: ci
+      include: scope
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - '*'
