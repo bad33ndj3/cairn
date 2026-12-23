@@ -168,6 +168,8 @@ function readStep(line, heading) {
 		text: text.length > most.text ? `${text.slice(0, most.text)}…` : text
 	};
 }
+/** The lines that fold the block on GitLab. They say nothing about the order. */
+var isFold = (line) => /^ {0,3}(?:<details>|<\/details>|(?:<details>)?<summary>[^<>]*<\/summary>)$/i.test(line);
 /** A v2 heading applies up to the next heading. Only an explicit reason can replace a file reason. */
 function* entries(block) {
 	let heading;
@@ -175,7 +177,7 @@ function* entries(block) {
 	let section = 0;
 	for (const raw of block.lines) {
 		const line = raw.trimEnd();
-		if (!line) continue;
+		if (!line || isFold(line)) continue;
 		if (/^ {0,3}#{1,6} /.test(line)) {
 			if (block.version !== 2) continue;
 			heading = void 0;
