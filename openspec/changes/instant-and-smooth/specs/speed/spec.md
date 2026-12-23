@@ -87,6 +87,15 @@ The system SHALL send at most 6 requests at once, SHALL follow the limits that G
 - **THEN** cairn asks smaller, and then one by one
 - **AND** it never shows a part as the whole list
 
+#### Scenario: Files of a text search
+- **WHEN** a text search needs the text of many changed files
+- **THEN** cairn asks GitLab for up to 100 files with one question
+- **AND** a file that is not in the answer, or whose text is not the file byte for byte, is asked alone
+
+#### Scenario: Question for files refused
+- **WHEN** GitLab does not answer the question for many files
+- **THEN** cairn asks file by file, and does not ask that question again
+
 ### Requirement: Long pages stay complete
 The system SHALL let the user reach every comment on a page of hundreds of threads, also one that is not drawn yet.
 
