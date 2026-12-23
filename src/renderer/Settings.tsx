@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import skill from '../../skills/reading-order/SKILL.md?raw'
 import { textSizes, themes, type ProjectChoice } from '../shared/settings'
 import type { Login, Person, Problem } from '../shared/types'
+import { CopyButton } from './CopyButton'
 import { tellLogin } from './facts'
 import { chooseTextSize, chooseTheme, useLook } from './look'
 import { SignIn } from './Start'
 
 const check = 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7'
 const dash = 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 12h8'
-const copyIcon = 'M9 9h11v11H9zM5 15H4V4h11v1'
 
 /** One choice of the review, kept in local storage where the review reads it. */
 function useStored<T extends string>(key: string, values: readonly T[], fallback: T) {
@@ -163,22 +163,19 @@ function Projects() {
 
 /** The skill is text for the agent of the author. cairn only reads what it writes. */
 function Skill() {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(false), 1500)
-    return () => clearTimeout(timer)
-  }, [copied])
-  const copy = async () => {
-    const r = await window.cairn.copy(skill)
-    if (r.ok) setCopied(true)
+  const [said, setSaid] = useState('')
+  const copy = async (text: string, words: string) => {
+    setSaid('')
+    const { ok } = await window.cairn.copy(text)
+    setSaid(ok ? words : 'cairn could not copy it.')
+    return ok
   }
   return (
     <>
       <p className="settings-read">cairn does not use AI itself. This skill teaches your coding agent to add a reading order to the merge request description. Reviewers then see where to start and what is risky.</p>
-      <button className="btn" onClick={copy}><Icon d={copyIcon} />{copied ? 'Copied' : 'Copy skill'}</button>
+      <CopyButton className="btn" name="Copy skill" label="Copy skill" text={skill} said="The skill is on the clipboard." copy={copy} />
       <p className="muted">An optional local checker is available in <code>skills/reading-order</code> of the cairn repository.</p>
-      <p className="unseen" role="status">{copied ? 'The skill is on the clipboard.' : ''}</p>
+      <p className="unseen" role="status">{said}</p>
     </>
   )
 }
