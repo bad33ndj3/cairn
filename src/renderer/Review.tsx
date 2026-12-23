@@ -15,6 +15,7 @@ import type { ChangedFile, Commit, Draft, HowToMerge, Mark, Finished, Problem, P
 import { keyLines, treeKeyLines, useOffer, type KeyLine } from './actions'
 import { Commits } from './Commits'
 import { Conversation, talkPlace, type TalkPlace } from './Conversation'
+import { FileIcon } from './FileIcon'
 import { FileList } from './FileList'
 import { Count, FileTree, Tick } from './FileTree'
 import { Finish } from './Finish'
@@ -802,6 +803,7 @@ export function Review({ first, onLeave, onMissing }: {
           {seen === 'viewed' ? <><Tick /><span className="unseen">Viewed, </span></> : <span className="unseen">Not viewed, </span>}
           {number}
         </span>
+        <FileIcon path={path} />
         <span className="file-name">
           <span className="name cut">{path.split('/').pop()}</span>
           {about && (

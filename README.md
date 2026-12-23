@@ -33,3 +33,7 @@ On macOS, install Git 2+ and Node.js 22.20+ with npm. From the repository root, 
 ## Development
 
 See [AGENTS.md](AGENTS.md), the [feature map](.agents/skills/verify-cairn/features/README.md) and [verify-cairn](.agents/skills/verify-cairn/SKILL.md). Run `./check --quick` while editing and `./check` for the full suite.
+
+## Credits
+
+The Go gopher was designed by Renee French and is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The file icons come from Material Icon Theme (MIT). See the [notice](src/renderer/file-icons/NOTICE.md).

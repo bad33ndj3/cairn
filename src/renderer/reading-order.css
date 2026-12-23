@@ -53,4 +53,8 @@
 .folder-count svg { color: var(--accent); }
 .tree-folder[aria-expanded='true'] > .folder-row .chevron { transform: rotate(90deg); }
 .tree .file:focus-visible { outline-offset: -2px; }
+/* The icon of the file type has its own column, so every name starts at the same place. */
+.tree .file { grid-template-columns: 34px var(--size-icon) minmax(0, 1fr) auto; }
+.tree .file-name > :not(.name) { grid-column: 3 / -1; }
+.tree .file > .level { grid-area: 1 / 4; }
 .not-explained { font-size: var(--text-small); font-weight: var(--weight-regular); color: var(--text-muted); }
