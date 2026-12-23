@@ -359,7 +359,7 @@ function Sheet({ file, reviewed, place, scroll, target, bar, onPlace, source }: 
     if (!target) return
     if ('line' in target) return line ? diff.current?.go({ side: lineSide, line }) : undefined
     const key = [...at].find(([, n]) => ('thread' in target ? n.threads.some((p) => p.thread.id === target.thread) : n.drafts.some((d) => d.id === target.draft)))?.[0].split(':')
-    diff.current?.show(selectorOf(target), key && { side: key[0] as Side, line: Number(key[1]) })
+    diff.current?.show(selectorOf(target), key && { side: key[0] as Side, line: Number(key[1]) }, target)
   }, [target])
 
   // The search knows every line and every comment, also the ones that are not drawn.

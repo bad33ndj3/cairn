@@ -715,6 +715,8 @@ test.describe('place and keys', () => {
     await page.keyboard.press('n')
     await expect(row(page, 'at most 8 times')).toBeFocused()
     await page.keyboard.press('Tab')
+    await expect(page.getByRole('button', { name: 'Copy link to this comment' })).toBeFocused()
+    await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     await expect(page.getByRole('button', { name: 'Resolve', exact: true })).toBeFocused()
     await page.keyboard.press('Escape')

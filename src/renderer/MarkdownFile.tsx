@@ -14,7 +14,7 @@ import { many, NearContext, useNear } from './near'
 import { holds, lineShown } from './page-search'
 import { BlockText, Check, type TextContext } from './render'
 import { ReasonCard, TopReasons } from './ReadingOrder'
-import { lineName, selectorOf, useReview, type Target as PageTarget } from './review-context'
+import { lineName, selectorOf, spotIn, useReview, type Target as PageTarget } from './review-context'
 import { boxAt, offsetIn, quoteAt } from './text'
 import { Composer, ThreadCard } from './Threads'
 
@@ -510,7 +510,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     const row = card.closest<HTMLElement>('[data-index]')
     if (row) activate(row)
     card.focus({ preventScroll: true })
-    card.scrollIntoView({ block: 'center' })
+    spotIn(card, target).scrollIntoView({ block: 'center' })
     keeper.current?.keep(card)
   }, [target])
 

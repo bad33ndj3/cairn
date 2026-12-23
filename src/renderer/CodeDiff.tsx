@@ -15,6 +15,7 @@ import { PlaceKeeper } from './keeper'
 import { currentTheme } from './look'
 import { lineShown, wordsMoved } from './page-search'
 import { readDiff, type DiffInput } from './read-diff'
+import { spotIn, type Target } from './review-context'
 import { boxAt, offsetIn, quoteAt } from './text'
 
 /** One line as the user sees it: in the side-by-side layout, an unchanged line stands in both columns. */
@@ -29,8 +30,8 @@ export type DiffHandle = {
   userMoves(): void
   /** This line does not move on the screen, whatever comes above it. It also takes the focus. */
   keep(spot: Spot): void
-  /** Goes to something that stands below a line, such as a thread. */
-  show(selector: string, spot?: Spot): void
+  /** Goes to something that stands below a line, such as a thread. With `at`, to the comment in it that a link names. */
+  show(selector: string, spot?: Spot, at?: Target): void
   /** Brings a line on the screen. The focus stays where it is. */
   reveal(spot: Spot): void
   /** The lines that are drawn now. */
@@ -422,7 +423,7 @@ function Diff(props: Props & { first?: { hunks: Hunk[]; diff: FileDiffMetadata }
     if (!focusWanted()) bring(spot, align)
   }
 
-  const target = useRef<{ selector: string; spot?: Spot; tries: number }>(undefined)
+  const target = useRef<{ selector: string; spot?: Spot; at?: Target; tries: number }>(undefined)
   const showTarget = () => {
     const t = target.current
     if (!t) return
@@ -440,7 +441,7 @@ function Diff(props: Props & { first?: { hunks: Hunk[]; diff: FileDiffMetadata }
     if (found instanceof HTMLTextAreaElement) found.setSelectionRange(found.value.length, found.value.length)
     // The buttons below a field must be on screen too.
     const field = found.matches('textarea') && found.closest<HTMLElement>('.composer')
-    const whole = field || found
+    const whole = field || spotIn(found, t.at)
     whole.scrollIntoView({ block: field ? 'nearest' : 'center' })
     // The library can still think that the page is shorter. Then it did not come on screen yet.
     const box = whole.getBoundingClientRect()
@@ -476,8 +477,8 @@ function Diff(props: Props & { first?: { hunks: Hunk[]; diff: FileDiffMetadata }
       element.focus({ preventScroll: true })
     },
     go: (spot) => (keeper.current?.userMoves(), goTo(spot, 'center', false, true)),
-    show: (selector, spot) => {
-      target.current = { selector, spot, tries: 0 }
+    show: (selector, spot, at) => {
+      target.current = { selector, spot, at, tries: 0 }
       showTarget()
     },
     reveal: (spot) => (keeper.current?.userMoves(), goTo(spot, 'center', true)),

@@ -1,4 +1,5 @@
 import { memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { noteLinkOf } from '../shared/link'
 import { patchLines, threadDiff } from '../shared/thread-diff'
 import { readMarker } from '../shared/body'
 import { plainText, parseTree } from '../shared/blocks'
@@ -7,7 +8,8 @@ import type { ChangedFile, Draft, Happened as What, Note, Person, Problem, Threa
 import { commentWords, holds } from './page-search'
 import { NearContext } from './near'
 import { Text } from './render'
-import { useLive, useLivePart, useReview, when } from './review-context'
+import { CopyButton } from './CopyButton'
+import { NoteContext, useLive, useLivePart, useReview, when } from './review-context'
 import { Happened } from './Since'
 
 const colors = ['purple', 'green', 'blue', 'pink', 'brown', 'grey']
@@ -100,10 +102,12 @@ function Card({ thread, where, onPoint, lines }: CardProps) {
   const text = useLivePart((r) => r.text)
   const head = useLivePart((r) => r.snapshot.refs.head)
   const me = useLivePart((r) => r.snapshot.me)
+  const ref = useLivePart((r) => r.snapshot.ref)
   const { place } = thread
   const excerpt = useMemo(() => lines && place && threadDiff(patchOf(lines), place, head), [lines, place, head])
   const begin = () => live.now().begin({ kind: 'reply', threadId: thread.id })
-  const [open, setOpen] = useState(false)
+  const wanted = useContext(NoteContext)
+  const [open, setOpen] = useState(() => thread.notes.some((n) => n.id === wanted))
   const [problem, setProblem] = useState<Problem>()
   const [busy, setBusy] = useState(false)
   // Somebody else can resolve it while the user reads it. Then it does not close by itself.
@@ -158,11 +162,12 @@ function Card({ thread, where, onPoint, lines }: CardProps) {
           {ask && what && <Happened what={what} path={place.newPath} />}
           {same && thread.notes.some((n) => n.author.id !== first.author.id) && <p className="muted small">The lines did not change.</p>}
           {thread.notes.map((note) => (
-            <article key={note.id} className="comment" aria-label={`Comment of ${note.author.name}`}>
+            <article key={note.id} data-note={note.id} className="comment" aria-label={`Comment of ${note.author.name}`}>
               <header>
                 <Avatar person={note.author} />
                 <strong>{note.author.id === me.id ? 'You' : note.author.name}</strong>
                 <time className="muted small" dateTime={note.created}>{when(note.created)}</time>
+                <CopyLink link={noteLinkOf(ref, note.id)} />
               </header>
               <Text text={ownWords(note.body)} c={text} />
             </article>
@@ -186,6 +191,9 @@ function Card({ thread, where, onPoint, lines }: CardProps) {
     </section>
   )
 }
+
+/** Only for a comment that is in GitLab. A pending one has no link. */
+const CopyLink = ({ link }: { link?: string }) => link && <CopyButton name="Copy link to this comment" text={link} said="The link to this comment is copied." />
 
 type ComposerProps = {
   draft: Draft

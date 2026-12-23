@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -109,12 +109,23 @@ test('50 to review and 20 of your own: at most 6 requests at once, and within 2 
     ...Array.from({ length: 50 }, (_, i) => other(100 + i, { reviewers: [{ user: people.robin, state: 'unreviewed' }] })),
     ...Array.from({ length: 20 }, (_, i) => other(200 + i, { author: people.robin })),
   ]))
-  const from = performance.now()
-  expect((await overview()).items).toHaveLength(70)
-  const took = performance.now() - from
-  console.log(`overview of 70 merge requests: ${Math.round(took)} ms`)
-  expect(most()).toBeLessThanOrEqual(6)
-  expect(took).toBeLessThan(2000)
+  // The clock of the test, not of the computer. Only the waits for GitLab count: 100 ms for each round of requests.
+  // So a slow computer gives the same number, and more rounds or one request at a time still fail.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  try {
+    const from = Date.now()
+    let ended = false
+    const list = overview().finally(() => (ended = true))
+    list.catch(() => {})
+    while (!ended) await vi.advanceTimersToNextTimerAsync()
+    const took = Date.now() - from
+    expect((await list).items).toHaveLength(70)
+    console.log(`overview of 70 merge requests: ${took} ms of waiting for GitLab`)
+    expect(most()).toBeLessThanOrEqual(6)
+    expect(took).toBeLessThan(2000)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 describe('One status per row', () => {
