@@ -435,7 +435,7 @@ function work(folder: string, state: State, method: string, path: string, body: 
     // As in GitLab, a list often has not checked whether a merge request can be merged, and it never has the pipeline.
     return list(all.filter((x) => (!reviewer || x.reviewers.some((r) => String(r.user.id) === reviewer)) && (!mine || x.mr.author.id === state.me.id)).map(({ mr: { head_pipeline, ...mr } }) => ({ ...mr, detailed_merge_status: 'unchecked' })))
   }
-  if (path.startsWith('graphql?') && method === 'GET') return state.graphql ? graphql(state, all, url) : json({ message: '404 Not Found' }, 404)
+  if (path.startsWith('graphql?') && method === 'GET') return state.graphql ? graphql(state, all, url, project.path) : json({ message: '404 Not Found' }, 404)
   const another = state.others?.find((x) => String(x.mr.project_id) === parts[1] && String(x.mr.iid) === parts[3])
   if (another && parts[2] === 'merge_requests' && parts[4] === 'reviewers' && method === 'GET') return list(another.reviewers)
   if (another && parts[2] === 'merge_requests' && parts.length === 4 && method === 'GET') return json(another.mr)
@@ -589,11 +589,12 @@ const pointsOf = (fields: Field[]): number => fields.reduce((sum, f) => {
 const knownFields = new Set(['query', 'queryComplexity', 'score', 'limit', 'currentUser', ...connections, 'pageInfo', 'hasNextPage', 'endCursor', 'nodes', 'iid', 'projectId', 'title', 'description', 'draft', 'updatedAt', 'diffHeadSha', 'reference', 'author', 'id', 'name', 'username', 'mergeRequestInteraction', 'reviewState', 'detailedMergeStatus', 'conflicts', 'mergeableDiscussionsState', 'headPipeline', 'status'])
 
 /** The lists of the overview, with what GitLab knows about each merge request. It has the limits and the errors of the real one: https://docs.gitlab.com/api/graphql/ */
-function graphql(state: State, all: Other[], url: URL): Answer {
+function graphql(state: State, all: Other[], url: URL, project: string): Answer {
   const query = url.searchParams.get('query') ?? ''
   // An error of the question itself also comes with HTTP 200.
   const refuse = (message: string, data?: unknown) => json({ ...(data !== undefined && { data }), errors: [{ message, locations: [{ line: 1, column: 1 }], path: ['query'] }] })
   if (query.length > 10_000) return refuse('Query too large')
+  if (query.startsWith('query { project(')) return blobs(state, query, project, refuse)
   const fields = fieldsOf(query)
   const names = (list: Field[]): string[] => list.flatMap((f) => [f.name, ...names(f.fields)])
   const wrong = names(fields).find((name) => !knownFields.has(name))
@@ -621,6 +622,27 @@ function graphql(state: State, all: Other[], url: URL): Answer {
   })
   const data = { queryComplexity: { score, limit }, currentUser: { ...person(state.me), ...Object.fromEntries(pages) } }
   return late ? refuse('Timeout on MergeRequest.reviewers', data) : json({ data })
+}
+
+/**
+ * The texts of many files of one commit, as gitlab.com answered on 2026-12-23. A question for 100 files costs 225 points: 2 for each path,
+ * and a part for the size of the page. A path that is not there is left out. A file that is not text comes without its text.
+ */
+function blobs(state: State, query: string, project: string, refuse: (message: string) => Answer): Answer {
+  const [, asked, ref, list, size] = /^query \{ project\(fullPath: ("[^"]*")\) \{ repository \{ blobs\(ref: "(\w+)", paths: (\[.*\]), first: (\d+)\) \{ nodes \{ path size rawTextBlob \} \} \} \} \}$/s.exec(query) ?? []
+  if (!asked) return refuse('The fake GitLab does not know this question')
+  const paths: string[] = JSON.parse(list)
+  const [score, limit] = [2 * paths.length + Math.round(Number(size) / 4), state.points ?? 250]
+  if (score > limit) return refuse(`Query has complexity of ${score}, which exceeds max complexity of ${limit}`)
+  if (JSON.parse(asked) !== project) return json({ data: { project: null } })
+  const nodes = paths.slice(0, Math.min(Number(size), 100)).flatMap((path) => {
+    const text = state.texts[ref]?.[path]
+    if (text === undefined) return []
+    const bytes = text.startsWith('base64:') ? Buffer.from(text.slice(7), 'base64') : Buffer.from(text)
+    const readable = !bytes.includes(0) && Buffer.from(bytes.toString()).equals(bytes)
+    return [{ path, size: bytes.length, rawTextBlob: readable ? bytes.toString() : null }]
+  })
+  return json({ data: { project: { repository: { blobs: { nodes } } } } })
 }
 
 const approvals = ({ approvals: { rules, can, by, required = 0 }, me }: State) => {

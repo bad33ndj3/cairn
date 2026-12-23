@@ -155,6 +155,14 @@ export function createReviews(gitlab: GitLab, store: Store) {
     },
     // A click goes first.
     read: (ref, path, commit) => gitlab.details(() => readable(ref, path, commit)),
+    // GitLab answers this kind of question, or cairn found out at the list that it does not.
+    readMany: (ref, commit, paths) => (store.onlyListsUntil() > Date.now() ? Promise.resolve(undefined) : gitlab.details(async () => {
+      const many = await gitlab.texts(ref, commit, paths)
+      if (!many) return
+      const found = new Map([...many.found].map(([path, file]): [string, Readable] => [path, file.size > textLimit ? { skip: tooLarge } : fits(file.text)]))
+      store.putFiles(keyOf(ref), commit, [...found].flatMap(([path, text]) => (typeof text === 'string' ? [[path, text]] : [])))
+      return { found, later: many.later }
+    })),
   })
 
   /** The current spec, for a spec file of an OpenSpec change. No answer is something else than no spec. */

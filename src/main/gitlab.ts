@@ -372,6 +372,64 @@ export function createGitLab(sendNow: SendRequest) {
   }
   const raw = async (ref: MrRef, path: string, commit: string): Promise<Buffer> => (await get(ref.host, inRepository(ref, path, commit, '/raw'))).body
 
+  /** GitLab gives at most 100 items for one question, and allows 250 points. A file costs 2, and a question for 100 files costs 225. */
+  let textsAtOnce = 100
+  /** After an answer that cairn cannot use, files are only asked one by one. */
+  let textsOne = false
+  let textsFirst: Promise<unknown> | undefined
+  type Texts = { found: Map<string, { size: number; text: string }>; later: string[] }
+  /** The address of a question holds its paths, and GitLab reads addresses of this length. */
+  const questionLength = 6000
+  /**
+   * The texts of many files of one commit, with one question: https://docs.gitlab.com/api/graphql/reference/#repositoryblobs
+   * Tried on gitlab.com on 2026-12-23: see design.md of instant-and-smooth. A GET, so this only reads.
+   * `found` has only texts that are the same as the file itself, byte for byte. `later` did not fit in this question.
+   * A path in neither is asked alone, as before: GitLab does not have it, calls it binary, or changed its bytes into readable text.
+   * Undefined when GitLab does not answer such a question.
+   */
+  async function texts(ref: MrRef, commit: string, paths: string[]): Promise<Texts | undefined> {
+    // The others wait for the first answer. So a GitLab that does not know this question gets it once.
+    const now = textsFirst ? textsFirst.catch(() => {}).then(() => askTexts(ref, commit, paths)) : askTexts(ref, commit, paths)
+    textsFirst ??= now
+    return now
+  }
+  async function askTexts(ref: MrRef, commit: string, paths: string[]): Promise<Texts | undefined> {
+    if (textsOne || !isCommit(commit)) return
+    const usable = paths.filter((path) => path && !path.split('/').some((p) => p === '' || p === '.' || p === '..'))
+    const address = (count: number) => {
+      const query = `query { project(fullPath: ${JSON.stringify(ref.project)}) { repository { blobs(ref: "${commit}", paths: ${JSON.stringify(usable.slice(0, count))}, first: ${count}) { nodes { path size rawTextBlob } } } } }`
+      return `graphql?query=${encodeURIComponent(query)}`
+    }
+    let count = Math.min(usable.length, textsAtOnce)
+    while (count > 1 && address(count).length > questionLength) count--
+    const asked = new Set(usable.slice(0, count))
+    const later = usable.slice(count)
+    if (!count) return { found: new Map(), later }
+    let answer: any
+    try {
+      answer = json(await get(ref.host, address(count)))
+    } catch (error) {
+      // Without a connection or a login, asking one by one says the same. Any other refusal is about this kind of question.
+      if (error instanceof ProblemError && !['offline', 'too-many', 'sign-in'].includes(error.problem.kind)) return void (textsOne = true)
+      throw error
+    }
+    const nodes = answer?.data?.project?.repository?.blobs?.nodes
+    if (answer?.errors !== undefined || !Array.isArray(nodes)) {
+      // Too heavy for GitLab: the same files again, in smaller questions.
+      if (count > 1 && JSON.stringify(answer?.errors ?? '').includes('complexity')) return (textsAtOnce = Math.ceil(count / 2)), { found: new Map(), later: usable }
+      return void (textsOne = true)
+    }
+    const found = new Map<string, { size: number; text: string }>()
+    for (const node of nodes) {
+      const [path, size, text] = [node?.path, Number(node?.size), node?.rawTextBlob]
+      // Bytes that are not UTF-8 come as other characters, and then the length differs or the mark for an unknown character is there.
+      if (typeof path !== 'string' || !asked.has(path) || typeof text !== 'string' || Buffer.byteLength(text) !== size || text.includes('\ufffd')) continue
+      // As `TextDecoder` does with the file itself.
+      found.set(path, { size, text: text.startsWith('\ufeff') ? text.slice(1) : text })
+    }
+    return { found, later }
+  }
+
   /** The number of bytes, without reading the file. */
   async function size(ref: MrRef, path: string, commit: string): Promise<number> {
     const answer = await get(ref.host, inRepository(ref, path, commit), 'HEAD')
@@ -453,6 +511,7 @@ export function createGitLab(sendNow: SendRequest) {
     versionOf,
     folder,
     raw,
+    texts,
     size,
     text: async (ref: MrRef, path: string, commit: string) => new TextDecoder().decode(await raw(ref, path, commit)),
     async createThread(s: Snapshot, body: string, position: object): Promise<Thread | undefined> {

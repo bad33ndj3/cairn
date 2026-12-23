@@ -29,7 +29,8 @@ app.on('browser-window-created', (_, window) => {
         if (first) found.screen = performance.timeOrigin + first.startTime
         end()
       }).observe({ type: 'paint', buffered: true })
-      new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true })
+      // The sign of the bar is an attribute, and on a small list nothing else changes after it.
+      new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-check'] })
       look()
       setTimeout(() => done(found), 60_000)
     })`)
