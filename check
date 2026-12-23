@@ -24,6 +24,7 @@ else
 fi
 step node scripts/links.mjs
 step node scripts/design.mjs
+step node scripts/look.mjs
 step ./node_modules/.bin/openspec validate --all --strict
 step npm run types
 step npm run test:rules

@@ -81,6 +81,18 @@ The checks SHALL apply the `appearance` requirements to the app using one token 
 - **THEN** the quick check fails with the theme and token names
 - **AND** for contrast it reports the measured ratio, including for highlighted words in code
 
+#### Scenario: A look that tokens allow and the design does not
+- **WHEN** a style sheet uses only tokens, and gives a third weight, an icon its own line, a lone word an underline or a card on the page a shadow
+- **THEN** the quick check fails with the file, the line and what to use instead
+
+#### Scenario: Out of reach for the keyboard or hard to read
+- **WHEN** a style sheet takes the sign of focus from a control, dims text with opacity, or shows something only under the pointer
+- **THEN** the quick check fails with the file, the line and what to use instead
+
+#### Scenario: The app as it is
+- **WHEN** the quick check runs on the app without a change
+- **THEN** the rules of the look report nothing
+
 ### Requirement: Spend CI time on the latest change
 CI SHALL run the quick checks and the window tests on Linux on every pull request update, including drafts. It SHALL run the full check on a Mac every night on main and before every release.
 

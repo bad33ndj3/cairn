@@ -23,7 +23,7 @@
 .picker { position: relative; margin-left: auto; }
 .picker .btn { color: var(--text-muted); }
 .picker .btn > strong { color: var(--text); font-weight: inherit; }
-.picker svg { width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-width: 2; }
+.picker svg { width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; }
 .picker-menu { position: absolute; right: 0; top: calc(100% + var(--space-4)); z-index: 5; display: grid; width: var(--size-picker); max-height: 380px; overflow: auto; padding: var(--space-8); border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg-bar); box-shadow: var(--shadow-panel); }
 .picker-menu input { margin-bottom: var(--space-8); }
 .picker-menu button { display: flex; align-items: center; gap: var(--space-12); min-height: var(--size-control); padding: 0 var(--space-12); border: 0; border-radius: var(--radius-medium); background: transparent; text-align: left; }
@@ -64,7 +64,7 @@ details:not([open]) > .mr-head::before { transform: rotate(-45deg); margin-botto
 .track .bar { display: block; height: 100%; background: var(--accent); }
 .mr-risk { color: var(--attention); font-variant-numeric: tabular-nums; }
 .mr-status { display: flex; align-items: center; gap: var(--space-6); overflow: hidden; color: var(--text-muted); }
-.mr-status svg { flex: none; width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mr-status svg { flex: none; width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .mr-status.is-ready { color: var(--success); }
 .mr-status.is-pipeline-failed, .mr-status.is-conflict { color: var(--danger); }
 .mr-status.is-threads { color: var(--attention); }
