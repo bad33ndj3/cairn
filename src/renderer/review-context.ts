@@ -6,10 +6,14 @@ import type { TextContext } from './render'
 export type NewDraft = Pick<Draft, 'kind'> & Partial<Omit<Draft, 'id' | 'text' | 'state' | 'sent'>>
 
 /** A card on a page to go to. */
-export type Card = { thread: string } | { draft: string }
+export type Card = { thread: string; /** This comment in the thread. */ note?: number } | { draft: string }
 /** Where to go on a page: a card, or a line of the new text. A line of a deleted file is old text. */
 export type Target = Card | { line: number; side?: 'old' }
 export const selectorOf = (at: Card) => ('thread' in at ? `[data-thread="${CSS.escape(at.thread)}"]` : `[data-draft="${CSS.escape(at.draft)}"]`)
+/** What to bring on the screen: the card, or the one comment in it that a link names. */
+export const spotIn = (card: HTMLElement, at?: Target) => (at && 'thread' in at && at.note && card.querySelector<HTMLElement>(`[data-note="${at.note}"]`)) || card
+/** The comment that a link names. A resolved thread with it starts open. */
+export const NoteContext = createContext<number | undefined>(undefined)
 export type Editing = { id: string; inList: boolean }
 
 /** What every part of the review can use. */
@@ -40,6 +44,8 @@ export type ReviewActions = {
   openPage(path: string | undefined, at?: Card): void
   /** Goes to a line of the new text. The user can go back. */
   goToLine(path: string, line: number): void
+  /** Puts it on the clipboard, and says `said` when that worked. It asks GitLab nothing. */
+  copy(text: string, said: string): Promise<boolean>
   text: Omit<TextContext, 'definitions'>
 }
 

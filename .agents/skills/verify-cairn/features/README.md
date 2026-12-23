@@ -11,6 +11,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Themes](themes.md) | design-tokens | Open the app | [Styles](../../../../src/renderer/style.css) | `npm run test:app -- tests/app.spec.ts -g 'Open the app:'` |
 | [Merge request list](merge-request-list.md) | merge-request-list | Fifty rows | [List](../../../../src/renderer/Overview.tsx) | `npm run test:app -- tests/merge-request-list.spec.ts -g '50 rows scroll'` |
 | [Merge request header](merge-request-header.md) | merge-request-header | Your turn | [Header](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/merge-request-header.spec.ts -g 'Your turn, then You approved'` |
+| [Copy links](copy-links.md) | copy-links | Copy the link of a comment | [Button](../../../../src/renderer/CopyButton.tsx) | `npm run test:app -- tests/copy-links.spec.ts -g 'Copy the link of a comment:'` |
 | [Overview](overview.md) | overview | Your review is needed | [Overview](../../../../src/renderer/Overview.tsx) | `npm run test:app -- tests/overview.spec.ts -g 'your review first'` |
 | [Recent progress](list.md) | start-and-connection | Reading progress | [Recent](../../../../src/main/reviews.ts) | `npm run test:app -- tests/app.spec.ts -g 'Reading progress:'` |
 | [Failed pipeline](finish-review.md) | merge-request-conversation | Failed pipeline in the status bar | [Bar](../../../../src/renderer/Frame.tsx) | `npm run test:app -- tests/review.spec.ts -g 'Failed pipeline in the status bar:'` |
