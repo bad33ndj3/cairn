@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import { newFolder, picture, start, test } from './app'
 import { createFake, link, type Fake } from './fake-gitlab'
 import { description, sample } from './sample'
+import { round, tile } from '../src/shared/height-map'
 
 // The band on top and the status bar at the bottom are the same on every screen.
 const band = (page: Page) => page.locator('header.band')
@@ -334,29 +335,116 @@ test.describe('the frame of every screen', () => {
     await expect(band(page).getByRole('searchbox', { name: 'Search files and words' })).toHaveValue('')
   })
 
-  test('Reduced motion, Hidden window, Narrow window: the contour lines stand still or leave', async () => {
+  test('A strip of a hiking map, Reduced motion, Hidden window, Narrow window: the map slides, stands still or leaves', async () => {
     const { page, app } = await start(newFolder(), createFake(sample, description))
-    const animation = () => css(page, '.wave', 'animation-name')
-    const state = () => css(page, '.wave', 'animation-play-state')
-    expect(await animation()).toBe('flow')
-    expect(await state()).toBe('running')
-    await expect(page.locator('.ridge')).toBeVisible()
-    await page.evaluate(() => {
-      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    const map = page.locator('.ridge .map')
+    const animation = () => css(page, '.ridge .map', 'animation-name')
+    const state = () => css(page, '.ridge .map', 'animation-play-state')
+    /** How far the map has slid, in px. */
+    const slid = () => map.evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).m41)
+    const see = (visibility: 'hidden' | 'visible') => page.evaluate((v) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v })
       document.dispatchEvent(new Event('visibilitychange'))
+    }, visibility)
+
+    await test.step('A strip of a hiking map', async () => {
+      await expect(page.locator('.ridge')).toBeVisible()
+      await expect(page.locator('.ridge')).toHaveAttribute('aria-hidden', 'true')
+      // Height lines, stronger index lines, a dashed trail with cairns on it, and tops with their height.
+      for (const part of ['#map-lines', '#map-index', '.map-trail', '.map-cairns', '.map-peaks']) {
+        expect(await page.locator(part).first().evaluate((e) => (e as SVGGeometryElement).getTotalLength()), part).toBeGreaterThan(20)
+      }
+      expect(Number(await css(page, '.map-index', 'opacity'))).toBeGreaterThan(Number(await css(page, '.map-lines', 'opacity')))
+      expect(await css(page, '.map-lines', 'stroke')).toBe(await color(page, 'on-brand'))
+      await expect(page.locator('.map-heights text').first()).toHaveText(/^1[5-9]\d\d$/)
+      // The map stays between the title and the field, and fades out at both ends.
+      const zone = (await page.locator('.ridge').boundingBox())!
+      const title = (await band(page).locator('.band-places').boundingBox())!
+      const field = (await band(page).getByRole('searchbox').boundingBox())!
+      expect(zone.x).toBeGreaterThanOrEqual(title.x + title.width)
+      expect(zone.x + zone.width).toBeLessThanOrEqual(field.x)
+      expect(await css(page, '.ridge', 'mask-image')).toContain('linear-gradient')
+      expect(await css(page, '.ridge', 'overflow-x')).toBe('hidden')
     })
-    await expect.poll(state).toBe('paused')
-    await page.evaluate(() => {
-      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
-      document.dispatchEvent(new Event('visibilitychange'))
+    await test.step('It slides one tile per round, and only a transform moves', async () => {
+      expect(await animation()).toBe('drift')
+      expect(await state()).toBe('running')
+      const moving = await page.evaluate(() => document.querySelector('header.band')!.getAnimations({ subtree: true }).map((a) => {
+        const effect = a.effect as KeyframeEffect
+        const names = new Set(effect.getKeyframes().flatMap((k) => Object.keys(k)))
+        for (const known of ['offset', 'computedOffset', 'easing', 'composite']) names.delete(known)
+        return { names: [...names], seconds: Number(effect.getTiming().duration) / 1000, easing: effect.getTiming().easing, times: effect.getTiming().iterations }
+      }))
+      // linear is the timing of the keyframes, not of the effect.
+      expect(moving).toEqual([{ names: ['transform'], seconds: round, easing: 'linear', times: Infinity }])
+      expect(await css(page, '.ridge .map', 'animation-timing-function')).toBe('linear')
+      // One round is one tile: a third of the picture. Then the same land is there again.
+      const slide = await map.evaluate((e, round) => {
+        // Only the time is set. A call to pause() or play() here would switch off the pause of the hidden window below.
+        const [a] = e.getAnimations()
+        a.currentTime = round * 500
+        const half = new DOMMatrix(getComputedStyle(e).transform).m41
+        a.currentTime = round * 1000 - 1
+        const end = new DOMMatrix(getComputedStyle(e).transform).m41
+        a.currentTime = 0
+        return { half, end, width: e.getBoundingClientRect().width }
+      }, round)
+      expect(slide.width).toBe(3 * tile)
+      expect(Math.abs(slide.half + tile / 2)).toBeLessThan(1)
+      expect(Math.abs(slide.end + tile)).toBeLessThan(1)
+      const first = await slid()
+      await expect.poll(slid).toBeLessThan(first)
     })
-    await expect.poll(state).toBe('running')
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await expect.poll(animation).toBe('none')
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1000, 800))
-    await expect(page.locator('.ridge')).toBeHidden()
-    // The field and the mark keep their room.
-    await expect(band(page).getByRole('searchbox', { name: 'Search, or paste a GitLab link' })).toBeVisible()
+    await test.step('Hidden window', async () => {
+      await see('hidden')
+      await expect.poll(state).toBe('paused')
+      // The style says paused at once. The map itself stops one frame later.
+      await expect.poll(() => map.evaluate((e) => e.getAnimations().map((a) => (a.pending ? 'pending' : a.playState)))).toEqual(['paused'])
+      const at = await slid()
+      await page.waitForTimeout(400)
+      expect(await slid()).toBe(at)
+      await see('visible')
+      await expect.poll(state).toBe('running')
+      await expect.poll(slid).toBeLessThan(at)
+    })
+    await test.step('Reduced motion', async () => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await expect.poll(animation).toBe('none')
+      // A still picture: the map is there, at its start, and nothing in the band moves.
+      expect(await slid()).toBe(0)
+      expect(await page.evaluate(() => document.querySelector('header.band')!.getAnimations({ subtree: true }).length)).toBe(0)
+      await expect(page.locator('.ridge')).toBeVisible()
+      expect(await page.locator('#map-lines').evaluate((e) => (e as SVGGeometryElement).getTotalLength())).toBeGreaterThan(1000)
+      await picture(page, 'frame-map-still')
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await expect.poll(animation).toBe('drift')
+    })
+    await test.step('Narrow window', async () => {
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1000, 800))
+      await expect(page.locator('.ridge')).toBeHidden()
+      // The field and the mark keep their room.
+      await expect(band(page).getByRole('searchbox', { name: 'Search, or paste a GitLab link' })).toBeVisible()
+    })
   })
+
+  for (const theme of ['Black', 'Light', 'Lavender']) {
+    test(`A strip of a hiking map in ${theme}: the lines take the colour of the band's text`, async () => {
+      const { page } = await start(newFolder(), createFake(sample, description))
+      if (theme !== 'Black') {
+        await band(page).getByRole('button', { name: 'Settings', exact: true }).click()
+        await page.getByRole('region', { name: 'Theme', exact: true }).getByRole('button', { name: new RegExp(`^${theme}`) }).click()
+        await band(page).getByRole('button', { name: 'Merge requests', exact: true }).click()
+      }
+      await open(page)
+      // The same place on the map in every picture.
+      await page.locator('.ridge .map').evaluate((e) => {
+        const [a] = e.getAnimations()
+        a.pause()
+        a.currentTime = 5000
+      })
+      expect(await css(page, '.map-lines', 'stroke')).toBe(await color(page, 'on-brand'))
+      expect(await css(page, '.map-cairns', 'fill')).toBe(await color(page, 'bg-brand'))
+      await picture(page, `frame-map-${theme === 'Black' ? 'oled' : theme.toLowerCase()}`)
+    })
+  }
 })

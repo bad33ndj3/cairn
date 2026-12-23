@@ -23,16 +23,24 @@
 .band-line { padding: 0 var(--space-12); border-color: color-mix(in srgb, var(--on-brand) 60%, transparent); }
 .band-path { flex: 0 1 auto; max-width: 30vw; opacity: 0.8; }
 
-/* The contour lines have their own zone. They fade out at both ends, so they never run behind text. */
+/* The map has its own zone. It fades out at both ends, so it never runs behind text. */
 .ridge { flex: 1; align-self: stretch; min-width: 0; overflow: hidden; mask-image: linear-gradient(90deg, transparent, black 30%, black 70%, transparent); }
-.ridge svg { display: block; }
-.ridge path { fill: none; stroke: var(--on-brand); stroke-width: 1; opacity: 0.4; transform-box: fill-box; transform-origin: center; animation: breathe 10s ease-in-out infinite alternate; }
-.wave { animation: flow 30s linear infinite; }
-@keyframes flow { to { transform: translateX(-130px); } }
-@keyframes breathe { from { transform: scaleY(0.4); } to { transform: scaleY(1.6); } }
-.band.still .wave, .band.still .ridge path { animation-play-state: paused; }
+/* A strip of a hiking map, three tiles long. It slides one tile to the left, as one picture: only a transform moves. The band sets how long that takes. */
+.map { display: block; will-change: transform; animation: drift linear infinite; }
+@keyframes drift { to { transform: translateX(calc(-100% / 3)); } }
+.map-lines, .map-index, .map-trail, .map-cairns { fill: none; stroke: var(--on-brand); stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
+.map-lines { opacity: 0.24; }
+/* Every fifth height line is an index line. */
+.map-index { opacity: 0.5; }
+.map-trail { stroke-dasharray: 3 3; opacity: 0.6; }
+/* The stones are filled with the band, so no line shows through a cairn. */
+.map-cairns { fill: var(--bg-brand); opacity: 0.85; }
+.map-peaks { fill: var(--on-brand); opacity: 0.6; }
+/* The height of a top. The outline in the colour of the band keeps the lines away from the digits. */
+.map-heights { fill: var(--on-brand); stroke: var(--bg-brand); stroke-width: 3; stroke-linejoin: round; paint-order: stroke; opacity: 0.62; font-size: calc(var(--text-small) * 0.7); font-variant-numeric: tabular-nums; }
+.band.still .map { animation-play-state: paused; }
 @media (max-width: 1099px) { .ridge { display: none; } }
-@media (prefers-reduced-motion: reduce) { .wave, .ridge path { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .map { animation: none; } }
 
 /* The search field opens Search anything. */
 .band-search { flex: 0 1 320px; display: flex; align-items: center; gap: var(--space-8); min-width: var(--size-column); height: var(--size-control); margin-left: auto; padding: 0 var(--space-8) 0 var(--space-12); border: 1px solid color-mix(in srgb, var(--on-brand) 60%, transparent); border-radius: var(--radius-medium); background: var(--bg); color: var(--text-muted); cursor: text; }

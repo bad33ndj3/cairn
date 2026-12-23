@@ -105,9 +105,31 @@ The list is a panel over the right side of the page, so the page below stays whe
 
 `Cmd+Enter` adds to the review and `Cmd+Shift+Enter` sends now. The safe choice has the easy key.
 
+### 8. A part of a diagram is a button of the page, over the image
+
+A sandboxed frame draws a diagram, and the page shows the result as one image. So nothing in a diagram can run, and that stays. The frame now also sends a list beside the image: for every part its name, and its place as four numbers between 0 and 1.
+
+```text
+frame (sandbox, own origin)                 page
+Mermaid draws ──▶ SVG text ───────────────▶ <img>, as before
+      └─ measures the parts ─▶ name, x, y, ─▶ check ─▶ one <button> per part,
+                               width, height            placed over the image in percent
+click or Enter on a button ─▶ a new comment on the lines of the diagram, with the name as quote
+```
+
+- **Why not show the SVG in the page.** Then a diagram of a stranger is part of the page, and every rule about untrusted text must hold for SVG too. Names and numbers cannot run.
+- **Why not find the part from the place of the click.** The page would need the same list, and the keyboard and a screen reader would have nothing to stand on.
+- **What a part is.** Mermaid marks in its drawing what belongs to a part of the source (`data-ast`), and the words on a line (`.edgeLabel`). The frame takes those that have words. This works for flowcharts and for sequence, class, state, entity and mind map diagrams. Other kinds, such as a pie chart or a Gantt chart, give no list, because their marks are axes and legends. A diagram without a list behaves as before.
+- **The frame is not trusted.** `partsOf` in `src/shared/diagram.ts` keeps only a name of one line of at most 200 signs, and finite numbers inside the image. A list of more than 200 parts gives none. The name is only ever text: the label of the button, and the quote. The quote goes through `quoteLine` like selected words, so it stays one `>` line and cannot start a command.
+- **Places are shares of the image.** So a narrow window or a resize needs no new measuring, and the image keeps its size, so the text does not move.
+- **Keyboard.** The parts of one diagram are one Tab stop. The arrow keys, Home and End go from part to part, and Enter or Space starts the comment. Escape in the field brings the focus back to the part. `c` and the button in the margin still comment on the whole diagram.
+- **Cost.** The frame measures once after it draws, and the result is kept with the image.
+
 ## Risks / Trade-offs
 
 - **A line such as `/close` in a comment runs as a command when it is published.** cairn puts a `\` before it, as it did before. A draft made in GitLab itself is not touched.
 - **GitLab gives no reason for a refused comment.** cairn says exactly that.
 - **Not tried for real:** GitLab Premium, a GitLab older than 19.7, a project that does not let the author approve, and a decision on a merge request of somebody else. The tests use the answers from the documentation.
-- **A part of a diagram is not built.** A diagram is one image, so a part of it cannot be clicked. See task 1.5.
+- **The marks of Mermaid are not a promise.** Another version can name them differently. Then a diagram has no parts and behaves as before, and `tests/diagram-parts.spec.ts` fails. The version of Mermaid is fixed in `package.json`.
+- **A line without words has no name**, so it is not a part. Two parts with the same name give the same quote.
+- **A comment on a part that GitLab cannot place** goes on the whole file, like any other. cairn finds its lines again by the words of the quote. A name that Mermaid wrote on two lines with `<br/>` is not in the source in that form, so that comment then stands above the page.

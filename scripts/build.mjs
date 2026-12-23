@@ -1,7 +1,7 @@
 // Makes the colors and sizes, then three builds: main (ES module), preload (CommonJS, because the sandbox needs that), renderer.
 import { build } from 'vite'
 import react from '@vitejs/plugin-react'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { builtinModules } from 'node:module'
 import { resolve } from 'node:path'
 import source from './source.mjs'
@@ -58,6 +58,9 @@ await build({
     rollupOptions: { input: ['src/renderer/index.html', 'src/renderer/diagram.html'] },
   },
 })
+
+// The licenses of the file icons go with the app.
+cpSync('src/renderer/file-icons/NOTICE.md', 'dist/renderer/file-icons-NOTICE.md')
 
 // The fake GitLab of the tests, as one file that plain Node can start quickly.
 await build({

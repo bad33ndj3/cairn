@@ -1,0 +1,30 @@
+/* The icon of a file type (src/shared/file-type.ts). Sources and licenses: file-icons/NOTICE.md.
+   The build puts each small drawing in this CSS, so no icon loads later. One picture for all rows is also faster than an image per row. */
+.file-icon { width: var(--size-icon); height: var(--size-icon); background: center / contain no-repeat; }
+/* The drawings keep their own colors. A little darker or lighter makes each reach 3:1 on a row, also a hovered one (tests/file-type-icons.spec.ts). */
+[data-theme='light'] .file-icon { filter: brightness(0.6); }
+[data-theme='lavender'] .file-icon { filter: brightness(1.2); }
+.file-icon[data-type='go'] { background-image: url('./file-icons/go_gopher.svg'); }
+.file-icon[data-type='typescript'] { background-image: url('./file-icons/typescript.svg'); }
+.file-icon[data-type='react-typescript'] { background-image: url('./file-icons/react_ts.svg'); }
+.file-icon[data-type='javascript'] { background-image: url('./file-icons/javascript.svg'); }
+.file-icon[data-type='react'] { background-image: url('./file-icons/react.svg'); }
+.file-icon[data-type='test-typescript'] { background-image: url('./file-icons/test-ts.svg'); }
+.file-icon[data-type='test-react'] { background-image: url('./file-icons/test-jsx.svg'); }
+.file-icon[data-type='test-javascript'] { background-image: url('./file-icons/test-js.svg'); }
+.file-icon[data-type='json'] { background-image: url('./file-icons/json.svg'); }
+.file-icon[data-type='yaml'] { background-image: url('./file-icons/yaml.svg'); }
+.file-icon[data-type='toml'] { background-image: url('./file-icons/toml.svg'); }
+.file-icon[data-type='markdown'] { background-image: url('./file-icons/markdown.svg'); }
+.file-icon[data-type='css'] { background-image: url('./file-icons/css.svg'); }
+.file-icon[data-type='html'] { background-image: url('./file-icons/html.svg'); }
+.file-icon[data-type='sql'] { background-image: url('./file-icons/database.svg'); }
+.file-icon[data-type='shell'] { background-image: url('./file-icons/console.svg'); }
+.file-icon[data-type='python'] { background-image: url('./file-icons/python.svg'); }
+.file-icon[data-type='rust'] { background-image: url('./file-icons/rust.svg'); }
+.file-icon[data-type='java'] { background-image: url('./file-icons/java.svg'); }
+.file-icon[data-type='docker'] { background-image: url('./file-icons/docker.svg'); }
+.file-icon[data-type='protobuf'] { background-image: url('./file-icons/proto.svg'); }
+.file-icon[data-type='image'] { background-image: url('./file-icons/image.svg'); }
+.file-icon[data-type='lock'] { background-image: url('./file-icons/lock.svg'); }
+.file-icon[data-type='file'] { background-image: url('./file-icons/file.svg'); }
