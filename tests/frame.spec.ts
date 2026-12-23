@@ -37,8 +37,11 @@ const quiet = async (page: Page) => {
  * After the test let time pass, this puts the window's clock back on the real one, as on a real computer.
  */
 const sameClock = (page: Page) => page.clock.setSystemTime(Date.now())
-/** New words fade in. Under the clock of a test that takes for ever, so a picture needs them at their end. */
-const arrived = (page: Page) => page.evaluate(() => document.getAnimations().filter((a) => (a as CSSAnimation).animationName === 'arrive').forEach((a) => a.finish()))
+/** New words fade in. The clock of a test holds that fade, so a picture needs the words at their end. */
+const arrived = async (page: Page) => {
+  await page.evaluate(() => document.getAnimations().filter((a) => (a as CSSAnimation).animationName === 'arrive').forEach((a) => a.finish()))
+  await page.clock.runFor(100)
+}
 const open = async (page: Page) => {
   await page.getByLabel('Link to a merge request').fill(link)
   await page.getByRole('button', { name: 'Open', exact: true }).click()
