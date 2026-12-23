@@ -276,9 +276,9 @@ test.describe('threads', () => {
   }
   test('every thread has a place', async () => {
     const { page } = await launch(full())
-    await toFiles(page)
     await open(page)
     await expect(page.getByTestId('conversation').locator('.thread')).toContainText(['File is gone'])
+    await toFiles(page)
     await expect(page.locator('.file', { hasText: 'spec.md' }).locator('.count')).toContainText('7')
     await file(page, 'spec.md')
     await expect(row(page, 'at most 8 times').locator('.thread')).toContainText(['First', 'Second', 'On old text'])
