@@ -77,15 +77,22 @@ test('New versions come once a week and wait first, the diff viewer moves by han
   expect(readFileSync('.npmrc', 'utf8')).toBe('ignore-scripts=true\n')
 })
 
-test('No release without the tests on a Mac: the build waits for them, and publishing waits for the build', () => {
+test('No release without the tests that need a Mac: each Mac runs them on the app it built, and publishing waits for both', () => {
   const release = readFileSync('.github/workflows/release.yml', 'utf8')
   const job = (name: string) => release.slice(release.indexOf(`\n  ${name}:\n`) + 1).split(/\n(?=  \S)/)[0]
-  expect(job('mac')).toContain('uses: ./.github/workflows/mac.yml')
-  expect(job('mac')).toContain('needs: tag')
-  expect(job('build')).toContain('needs: mac')
+  expect(job('build')).toContain('needs: tag')
   expect(job('publish')).toContain('needs: build')
   expect(release).not.toMatch(/always\(\)|continue-on-error/)
-  expect(readFileSync('.github/workflows/mac.yml', 'utf8')).toMatch(/runs-on: macos-latest[^]*- run: \.\/check\n/)
+  // The disk image of a branch is the rehearsal of a release: the same tests, before the same packing.
+  for (const text of [job('build'), readFileSync('.github/workflows/dmg.yml', 'utf8')]) {
+    expect(text).toMatch(/arch: arm64, runner: macos-latest[^]*arch: x64, runner: macos-15-intel[^]*- run: npm run test:release\n[^]*- run: node scripts\/release-feed\.mjs/)
+  }
+  const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'))
+  expect(scripts['test:release']).toMatch(/test:rules && npm run mac && CAIRN_PACKAGED=1 /)
+  // Every window test that is skipped away from a Mac, or without the packaged app, is in there.
+  const needsMac = readdirSync('tests').filter((name) => name.endsWith('.spec.ts') && /test\.skip\((process\.platform !== 'darwin'|!process\.env\.CAIRN_PACKAGED)/.test(readFileSync(join('tests', name), 'utf8')))
+  expect(needsMac.length).toBeGreaterThan(2)
+  for (const name of needsMac) expect(scripts['test:release']).toContain(`tests/${name}`)
 })
 
 const workflows = readdirSync('.github/workflows').map((name) => ({ name, text: readFileSync(join('.github/workflows', name), 'utf8') }))
@@ -101,7 +108,7 @@ test('Every action is one of GitHub itself, at a full commit hash with its versi
 })
 
 test('Every workflow starts with read rights, and none runs for a pull request with the rights of main', () => {
-  expect(workflows.map((workflow) => workflow.name).sort()).toEqual(['check.yml', 'dmg.yml', 'mac.yml', 'release.yml'])
+  expect(workflows.map((workflow) => workflow.name).sort()).toEqual(['check.yml', 'dmg.yml', 'release.yml'])
   for (const { name, text } of workflows) {
     expect(text, name).toContain('\npermissions:\n  contents: read\n\n')
     expect(text, name).not.toMatch(/pull_request_target|workflow_run|issue_comment|write-all/)

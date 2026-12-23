@@ -29,7 +29,7 @@ jobs:
 
   # The window tests, on twelve computers at once. More parts make one run faster, but GitHub runs 20 jobs of one account
   # at the same time, and several pull requests share them: see design.md of agent-ready-repo. Each part runs one window
-  # at a time: two at a time made the tests that measure time almost too slow. The speed tests run in mac.yml.
+  # at a time: two at a time made the tests that measure time almost too slow. The speed tests run in ./check on your own computer.
   windows:
     name: Window tests (${{ matrix.part }} of 12)
     runs-on: ubuntu-latest

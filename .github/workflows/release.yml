@@ -24,14 +24,9 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')" || { echo "Tag and version differ: $GITHUB_REF_NAME does not match the version in package.json. Bump the version in a pull request first."; exit 1; }
       - run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "The tag $GITHUB_REF_NAME is not on main. Release only from main."; exit 1; }
 
-  # Pull requests are tested on Linux only. No release without all tests on a Mac.
-  mac:
-    name: Mac
-    needs: tag
-    uses: ./.github/workflows/mac.yml
-
+  # Pull requests are tested on Linux only. Each Mac first tests what only a Mac has: the updater, the keychain and the built app itself.
   build:
-    needs: mac
+    needs: tag
     name: Build (macOS ${{ matrix.arch }})
     strategy:
       matrix:
@@ -55,9 +50,17 @@ jobs:
       - run: test "$(node -p process.arch)" = "$ARCH" || { echo "This Mac is not $ARCH."; exit 1; }
         env:
           ARCH: ${{ matrix.arch }}
-      - run: npm run mac
+      - run: npm run test:release
         env:
           CAIRN_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/latest/download/cairn-darwin-${{ matrix.arch }}.json
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-evidence-${{ matrix.arch }}
+          path: .verify/evidence/
+          include-hidden-files: true
+          retention-days: 5
+          if-no-files-found: ignore
       - run: node scripts/release-feed.mjs out/cairn.app out/release "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
