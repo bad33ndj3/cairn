@@ -43,6 +43,16 @@ The Checks card SHALL show "Merge" when it is ready to merge, and "Merge when re
 - **THEN** GitLab gets the merge with `auto_merge` and the head commit on screen
 - **AND** the card says it merges when the pipeline passes, and has no Merge button
 
+#### Scenario: Quiet Merge until every file is viewed
+- **WHEN** the merge request can be merged and the user has not viewed every file
+- **THEN** "Merge" has only its edge, stands on the same place, and its tooltip says how many files are not viewed yet, such as "2 files not viewed yet"
+- **AND** it opens the Merge dialog as always
+- **AND** after the last file is viewed "Merge" is the green button and has no tooltip
+
+#### Scenario: Merge request without files
+- **WHEN** the merge request can be merged and has no files to view
+- **THEN** "Merge" is the green button and says nothing about files
+
 #### Scenario: Not allowed to merge
 - **WHEN** GitLab says the user may not merge
 - **THEN** the card has no Merge button

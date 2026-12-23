@@ -22,7 +22,12 @@ const looks: Record<Blocker, readonly [CheckIcon | 'warn', CheckTone]> = {
 let foldedNow = false
 
 /** Can it be merged? One reason when not, and the checks under it. Under the card: Merge or Merge when ready, which only open the Merge dialog. */
-export function ChecksCard({ snapshot, mine }: { snapshot: Snapshot; mine: boolean }) {
+export function ChecksCard({ snapshot, mine, unread = 0 }: {
+  snapshot: Snapshot
+  mine: boolean
+  /** Files the user has not viewed yet. Until it is 0, Merge is the quiet one of the two buttons in this column. */
+  unread?: number
+}) {
   const [folded, setFolded] = useState(foldedNow)
   const { merge, pipeline, draft, standing, targetBranch: target } = snapshot
   if (!merge || snapshot.state !== 'opened') return
@@ -38,7 +43,7 @@ export function ChecksCard({ snapshot, mine }: { snapshot: Snapshot; mine: boole
   const inGitLab = (name: string) => <button key={name} className="btn" onClick={() => window.cairn.openLink(linkOf(snapshot.ref))}>{name} in GitLab</button>
   const actions = [
     merge.autoMerge && <p key="auto" className="merge-auto"><StateIcon icon="run" tone="muted" />GitLab merges it when the pipeline passes.</p>,
-    action === 'merge' && <button key="merge" className="btn-merge" popoverTarget="merge">Merge</button>,
+    action === 'merge' && <button key="merge" className={unread ? 'btn-merge waits' : 'btn-merge'} title={unread ? `${unread} ${unread === 1 ? 'file' : 'files'} not viewed yet` : undefined} popoverTarget="merge">Merge</button>,
     action === 'when-ready' && <button key="when-ready" className="btn" popoverTarget="merge">Merge when ready</button>,
     reason1 === 'behind' && inGitLab('Rebase'),
     reason1 === 'draft' && mine && inGitLab('Mark as ready'),

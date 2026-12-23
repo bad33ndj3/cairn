@@ -35,7 +35,7 @@
 .icon-button svg { width: var(--size-icon); height: var(--size-icon); }
 .commit-files { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); }
 .commit-files:empty { display: none; }
-.file-pill { display: inline-flex; gap: var(--space-4); padding: 0 var(--space-8); border: 0; border-radius: var(--radius-medium); background: var(--bg-hover); color: var(--text); font: var(--text-small)/var(--leading-code) var(--font-mono); white-space: nowrap; }
+.file-pill { display: inline-flex; align-items: center; min-height: var(--size-target); gap: var(--space-4); padding: 0 var(--space-8); border: 0; border-radius: var(--radius-medium); background: var(--bg-hover); color: var(--text); font: var(--text-small)/var(--leading-code) var(--font-mono); white-space: nowrap; }
 button.file-pill:hover { color: var(--accent); }
 
 /* Pipelines */
