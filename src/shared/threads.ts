@@ -55,19 +55,27 @@ export function threadsByFile(threads: Thread[], files: ChangedFile[]) {
   /** On a file that is no longer in the merge request. */
   const elsewhere: Thread[] = []
   const byFile = new Map<string, Thread[]>()
+  // The first file with a path, as a search through the list finds it. A review can have hundreds of files and threads.
+  const [byNew, byOld] = [new Map<string, ChangedFile>(), new Map<string, ChangedFile>()]
+  for (const file of files) {
+    if (!byNew.has(file.newPath)) byNew.set(file.newPath, file)
+    if (!byOld.has(file.oldPath)) byOld.set(file.oldPath, file)
+  }
   for (const thread of threads) {
     const p = thread.place
     if (!p) {
       general.push(thread)
       continue
     }
-    const file = files.find((f) => f.newPath === p.newPath) ?? files.find((f) => f.oldPath === p.oldPath)
+    const file = byNew.get(p.newPath) ?? byOld.get(p.oldPath)
     if (!file) {
       elsewhere.push(thread)
       continue
     }
     const path = pathOf(file)
-    byFile.set(path, [...(byFile.get(path) ?? []), thread])
+    const own = byFile.get(path)
+    if (own) own.push(thread)
+    else byFile.set(path, [thread])
   }
   return { general, elsewhere, byFile }
 }
