@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { test, close, newFolder, start } from './app'
+import { test, close, newFolder, start, openFile, toFiles } from './app'
 import { createFake, discussion, link, people, sha, type Fake, type Files } from './fake-gitlab'
 
 // The user reviewed the first version. Then the author went on.
@@ -23,7 +23,7 @@ const launch = async (fake: Fake, at = newFolder()) => {
   await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 900))
   await run.page.getByLabel('Link to a merge request').fill(link)
   await run.page.getByRole('button', { name: 'Open', exact: true }).click()
-  await run.page.locator('.file').first().waitFor()
+  await run.page.locator('.top').waitFor()
   return { ...run, at }
 }
 const reviewed = (files = first) => {
@@ -38,7 +38,7 @@ const choose = async (page: Page, name: 'Since your review' | 'All changes') => 
   await expect(button(page, name)).toHaveAttribute('aria-pressed', 'true')
 }
 const names = (page: Page) => page.locator('.rail .file .name').allTextContents()
-const file = (page: Page, name: string) => page.locator('.file', { hasText: name }).click()
+const file = (page: Page, name: string) => openFile(page, name)
 const number = (page: Page, n: number) => page.locator(`[data-additions] [data-column-number="${n}"], [data-unified] [data-column-number="${n}"]:not([data-line-type="change-deletion"])`)
 const changedLines = (page: Page) => page.locator('[data-line][data-line-type^="change"]').allTextContents().then((all) => all.map((t) => t.trim()).sort())
 const marks = (page: Page, kind: string) => page.locator(`.row.${kind} > .block`)
@@ -78,6 +78,7 @@ test.describe('new since your review', () => {
     const { page } = await launch(fake)
     await page.waitForTimeout(500)
     await expect(bar(page)).toHaveCount(0)
+    await toFiles(page)
     expect(await names(page)).toHaveLength(4)
     expect(fake.log().filter((l) => l.path.includes('/versions'))).toEqual([])
   })
@@ -116,6 +117,7 @@ test.describe('new since your review', () => {
     fake.change((s) => s.faults.push({ match: '/versions', times: 1, act: 500 }))
     const { page } = await launch(fake)
     await expect(bar(page)).toContainText('cairn cannot tell what is new since your review.')
+    await toFiles(page)
     expect(await names(page)).toHaveLength(4)
     await button(page, 'Try again').click()
     await expect(bar(page)).toContainText('1 new commit since your review')
@@ -129,6 +131,7 @@ test.describe('two views of the changes', () => {
     fake.decide('requested changes')
     fake.push('second', { ...second, 'docs/guide.md': { old: old.guide, new: guide('A parcel is sent 8 times.', 'Then a person looks at it.') }, [spec]: { new: delta('8 times', '10 minutes') } })
     const { page } = await launch(fake)
+    await toFiles(page)
     expect(await names(page)).toEqual(['worker.ts', 'limits.ts', 'guide.md', expect.stringContaining('spec.md')])
     await choose(page, 'Since your review')
     expect(await names(page)).toEqual(['worker.ts', 'guide.md', expect.stringContaining('spec.md')])
@@ -148,6 +151,7 @@ test.describe('two views of the changes', () => {
     await page.getByRole('button', { name: 'Show the old text' }).click()
     await expect(marks(page, 'changed').locator('ins')).toHaveText('10')
     await choose(page, 'All changes')
+    await toFiles(page)
     expect(await names(page)).toHaveLength(4)
     await file(page, 'worker.ts')
     await expect.poll(() => changedLines(page)).toContain('retry(20)')
@@ -236,6 +240,7 @@ test.describe('two views of the changes', () => {
     const { page } = await launch(fake)
     await expect(bar(page)).toContainText('GitLab no longer has the version')
     await expect(button(page, 'Since your review')).toHaveCount(0)
+    await toFiles(page)
     expect(await names(page)).toHaveLength(4)
   })
   test('a comment in the new changes lands at its line in GitLab and in both views', async () => {
@@ -296,6 +301,14 @@ test.describe('two views of the changes', () => {
     await page.keyboard.press('b')
     await expect(page.locator('.file[aria-current]')).toContainText('guide.md')
     await expect(page.locator('main .doc a', { hasText: 'limits' }).last()).toBeInViewport()
+  })
+  test('only files that are gone: there is no file to open, so their names stand beside the conversation', async () => {
+    const fake = reviewed({ ...first, 'src/extra.ts': { new: 'x\n' } })
+    fake.push('second', first)
+    const { page } = await launch(fake)
+    await choose(page, 'Since your review')
+    await expect(page.locator('.files-tab')).toBeDisabled()
+    await expect(page.locator('.talk-side').getByRole('region', { name: 'No longer in this merge request' })).toContainText('extra.ts')
   })
   test('a file that is no longer in the merge request has its name in the list', async () => {
     const fake = reviewed({ ...first, 'src/extra.ts': { new: 'x\n' } })

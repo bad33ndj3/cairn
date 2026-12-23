@@ -1,7 +1,7 @@
 import { expect, type ElectronApplication, type Page } from '@playwright/test'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, close, newFolder, outside, picture, start } from './app'
+import { test, close, newFolder, outside, picture, start, openFile } from './app'
 import { createFake, discussion, link, people } from './fake-gitlab'
 import { testClient, type FakeOAuth } from './fake-oauth'
 import { description, folder, sample } from './sample'
@@ -62,7 +62,7 @@ test('sign in from the start screen, restart, and sign out. No token is readable
   oauth.expire()
   await page.getByRole('button', { name: 'Refresh' }).click()
   await expect.poll(() => oauth.refreshes).toBe(1)
-  await page.locator('.file', { hasText: 'design.md' }).click()
+  await openFile(page, 'design.md')
   await page.locator('.doc .row').first().waitFor()
 
   // Everything a screen can ask for, and everything on screen.
@@ -125,7 +125,7 @@ test('when the login ends while writing, the text stays and is sent after signin
   await visit(app)
   await expect(page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
   await open(page)
-  await page.locator('.file', { hasText: 'design.md' }).click()
+  await openFile(page, 'design.md')
   await page.locator('.row .block').nth(2).click()
   await page.keyboard.press('c')
   const field = page.getByRole('textbox', { name: /Comment on/ })

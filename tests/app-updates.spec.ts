@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { releasePage } from '../src/shared/updates'
-import { checkNetwork, close, newFolder, picture, start, test, updateRequests } from './app'
+import { checkNetwork, close, newFolder, picture, start, test, updateRequests, openFile } from './app'
 import { createFake, link, type Files } from './fake-gitlab'
 import { createFakeFeed, higher, lower, running, type FakeFeed } from './fake-feed'
 import { makeApp } from './update-app'
@@ -244,7 +244,7 @@ test.describe('Own updater replaces the app when cairn quits', () => {
     const { app, page } = await launch(at, { feed, target, first: 0, gitlab })
     await page.getByLabel('Link to a merge request').fill(link)
     await page.getByRole('button', { name: 'Open', exact: true }).click()
-    await page.locator('.file', { hasText: 'worker.ts' }).click()
+    await openFile(page, 'worker.ts')
     await page.locator('[data-additions] [data-column-number="1"], [data-unified] [data-column-number="1"]:not([data-line-type="change-deletion"])').click()
     await page.keyboard.type('Half a sen')
     const field = page.getByRole('textbox')

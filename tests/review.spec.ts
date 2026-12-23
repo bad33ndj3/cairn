@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { test, close, newFolder, picture, start } from './app'
+import { test, close, newFolder, picture, start, openFile } from './app'
 import { createFake, discussion, link, people, sha, type Fake, type Files } from './fake-gitlab'
 
 const before = Array.from({ length: 60 }, (_, i) => `  step(${i + 1})`)
@@ -23,7 +23,7 @@ const open = async (page: Page) => {
   await page.getByRole('button', { name: 'Open', exact: true }).click()
   await page.getByTestId('conversation').waitFor()
 }
-const file = (page: Page, name: string) => page.locator('.file', { hasText: name }).click()
+const file = (page: Page, name: string) => openFile(page, name)
 const number = (page: Page, n: number) => page.locator(`[data-additions] [data-column-number="${n}"], [data-unified] [data-column-number="${n}"]:not([data-line-type="change-deletion"])`)
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 /** Writes a pending comment on one line of the code file, or with Shift on more lines. */

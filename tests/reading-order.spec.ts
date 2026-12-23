@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { test, close, holdDiffLibrary, newFolder, outside, picture, start } from './app'
+import { test, close, holdDiffLibrary, newFolder, outside, picture, start, openFile, toFiles } from './app'
 import { createFake, discussion, link, people, sha, type Fake, type Files } from './fake-gitlab'
 import { folder, sample } from './sample'
 import { change, delta, deltaSpec, repository, specChange } from './spec-sample'
@@ -41,13 +41,16 @@ test.describe('Order from the description', () => {
     const { page } = await launch(createFake(sample, block()))
     await open(page)
     await expect(card(page)).toContainText('from the description · 0 of 8 viewed · 2 high · 2 skipped')
-    await expect(page.getByTestId('conversation').locator('.talk-main')).not.toContainText('A parcel could be sent twice')
-    await expect(page.locator('.talk-side .trail').first()).toContainText('A parcel could be sent twice')
+    // The files and their reasons have one place: the list of the Files tab.
+    await expect(page.getByTestId('conversation')).not.toContainText('A parcel could be sent twice')
+    await toFiles(page)
+    await expect(page.locator('.rail .trail').first()).toContainText('A parcel could be sent twice')
     // The order of the block goes before our own groups.
     expect((await names(page)).slice(0, 4)).toEqual(['delivery/spec.md', 'retry.ts', 'proposal.md', 'couriers.md'])
     // The row says only high and skip. The level of the open file stands above the page.
     expect(await page.locator('.file .risk').allTextContents()).toEqual(['high', 'high', 'skip'])
 
+    await page.getByRole('button', { name: /^Conversation/ }).click()
     await page.getByRole('button', { name: 'Start with 1. delivery/spec.md' }).click()
     const top = page.getByRole('region', { name: 'Why to read this file' })
     await expect(top.getByRole('note')).toHaveText(/high.*from the description.*Read this first\./s)
@@ -64,12 +67,13 @@ test.describe('Order from the description', () => {
   test('a file that is not Markdown shows its reasons and lines too', async () => {
     const { page } = await launch(createFake(sample, block()))
     await open(page)
-    await file(page, 'retry.ts').click()
+    await openFile(page, 'retry.ts')
     await expect(page.getByRole('note')).toHaveText(/high.*Line 1.*from the description.*A parcel could be sent twice/s)
   })
   test('File that is not in the block', async () => {
     const { page } = await launch(createFake(sample, block()))
     await open(page)
+    await toFiles(page)
     const rest = page.getByRole('region', { name: 'Not in the reading order, not explained' })
     expect(await rest.locator('.name').allTextContents()).toEqual(['design.md', 'tasks.md', 'by-hand.md', 'queue.png'])
     await rest.locator('.file', { hasText: 'tasks.md' }).click()
@@ -85,7 +89,7 @@ test.describe('Order from the description', () => {
   test('Lines that do not exist', async () => {
     const { page } = await launch(createFake(sample, block()))
     await open(page)
-    await file(page, 'proposal.md').click()
+    await openFile(page, 'proposal.md')
     await expect(page.locator('.reasons').getByRole('note')).toHaveText(/low.*Line 9999.*Why we do this/s)
     await expect(page.locator('.row.pointed')).toHaveCount(0)
   })
@@ -104,13 +108,14 @@ test.describe('Order from the description', () => {
     await look(block(sha('head'), ['1. nothing']), 'no step that cairn can read', 'made by cairn')
     await look(block().replace('<!-- /cairn -->', ''), 'no end line', 'made by cairn')
     await look(block().replace('cairn:v1', 'cairn:v3'), 'another version', 'made by cairn')
+    await toFiles(page)
     expect((await names(page))[0]).toBe('proposal.md')
   })
   test('a hostile reason is only text', async () => {
     const reason = '<img src=x onerror="document.title=1"> [a](javascript:alert(1)) ![b](https://example.com/b.png) <script>document.title=2</script>'
     const { page, app } = await launch(createFake(sample, block(sha('head'), [`1. **high** \`${spec}:${limit}\`: ${reason}`])))
     await open(page)
-    await file(page, 'spec.md').click()
+    await openFile(page, 'spec.md')
     await expect(page.getByRole('note')).toContainText('onerror')
     expect(await page.title()).toBe('cairn')
     expect(await outside(app)).toEqual([])
@@ -124,7 +129,7 @@ test.describe('Outdated order', () => {
     fake.push('third', sample)
     const { page } = await launch(fake)
     await open(page)
-    await file(page, 'retry.ts').click()
+    await openFile(page, 'retry.ts')
     await expect(page.getByRole('status', { name: 'Outdated reading order' })).toContainText(`This order was written for ${sha('head').slice(0, 8)}There are 2 newer commits`)
     expect((await names(page))[0]).toBe('delivery/spec.md')
   })
@@ -141,10 +146,11 @@ test.describe('Viewed files', () => {
     fake.change((s) => s.discussions.push(discussion(people.sam, 'Why?', fake.position(spec, { new_line: limit }))))
     const { page } = await launch(fake)
     await open(page)
+    await toFiles(page)
     const order = await names(page)
     // Looking at a file does not mark it.
-    await file(page, 'spec.md').click()
-    await file(page, 'retry.ts').click()
+    await openFile(page, 'spec.md')
+    await openFile(page, 'retry.ts')
     expect(await viewed(page)).toEqual([])
     for (const name of order.slice(1)) {
       await expect(here(page)).toHaveText(name)
@@ -162,11 +168,11 @@ test.describe('Viewed files', () => {
     await page.getByRole('button', { name: 'Write a comment' }).click()
     await page.keyboard.type('very')
     await expect(page.getByRole('textbox', { name: 'General comment' })).toHaveValue('very')
-    await file(page, 'spec.md').click()
+    await openFile(page, 'spec.md')
     await page.keyboard.press('v')
     await expect(here(page)).toHaveText('retry.ts')
     expect(await viewed(page)).toEqual(['delivery/spec.md'])
-    await file(page, 'spec.md').click()
+    await openFile(page, 'spec.md')
     await page.getByRole('button', { name: 'Mark as not viewed' }).click()
     expect(await viewed(page)).toEqual([])
     await expect(page.getByRole('button', { name: 'Viewed, next' })).toBeVisible()
@@ -176,7 +182,7 @@ test.describe('Viewed files', () => {
     fake.change((s) => (s.mr.changes_count = '1000+'))
     const { page } = await launch(fake)
     await open(page)
-    await file(page, 'a.md').click()
+    await openFile(page, 'a.md')
     await page.getByRole('button', { name: 'Viewed', exact: true }).click()
     await expect(card(page)).toContainText('The list is not complete')
     await expect(page.getByText(/viewed all/)).toHaveCount(0)
@@ -185,7 +191,7 @@ test.describe('Viewed files', () => {
     const fake = createFake(sample, block())
     const first = await launch(fake)
     await open(first.page)
-    await file(first.page, 'spec.md').click()
+    await openFile(first.page, 'spec.md')
     await next(first.page)
     await next(first.page)
     await expect(here(first.page)).toHaveText('proposal.md')
@@ -193,15 +199,15 @@ test.describe('Viewed files', () => {
     await close(first.app)
     const { page } = await launch(fake, first.at)
     await page.getByRole('button', { name: /Send failed parcels again/ }).click()
-    await expect(page.locator('.file.viewed .name')).toHaveText(['delivery/spec.md', 'retry.ts'])
     await page.getByRole('button', { name: 'Continue at 3. proposal.md' }).click()
     await expect(here(page)).toHaveText('proposal.md')
+    await expect(page.locator('.file.viewed .name')).toHaveText(['delivery/spec.md', 'retry.ts'])
   })
   test('File changed after viewing, Rebase without changes, and File is gone', async () => {
     const fake = createFake(sample, block())
     const { page } = await launch(fake)
     await open(page)
-    await file(page, 'spec.md').click()
+    await openFile(page, 'spec.md')
     await next(page)
     await next(page)
     await expect(here(page)).toHaveText('proposal.md')
@@ -210,9 +216,10 @@ test.describe('Viewed files', () => {
     await page.getByRole('button', { name: 'Refresh' }).click()
     await page.getByRole('button', { name: 'Show the newer version' }).click()
     await expect(page.getByTestId('conversation')).toBeVisible()
-    expect(await viewed(page)).toEqual(['delivery/spec.md'])
     await expect(page.getByRole('button', { name: 'Continue at 2. retry.ts' })).toBeVisible()
-    await file(page, 'retry.ts').click()
+    await toFiles(page)
+    expect(await viewed(page)).toEqual(['delivery/spec.md'])
+    await openFile(page, 'retry.ts')
     await expect(page.locator('.sheet-head')).toContainText('Changed since you viewed it')
     await expect(file(page, 'retry.ts')).toContainText('Changed since you viewed it')
   })
@@ -238,7 +245,7 @@ test.describe('Together with the current spec and with paths', () => {
   test('reasons stay at their own lines when the current text opens, and no card covers another', async () => {
     const { page, app } = await launch(setup(), undefined, width)
     await open(page)
-    await file(page, 'pickup-points/spec.md').click()
+    await openFile(page, 'pickup-points/spec.md')
     await expect(page.locator('.legend')).toContainText('Compared with')
     const pointed = page.locator('.row.pointed')
     const look = async () => {
@@ -271,7 +278,7 @@ test.describe('Together with the current spec and with paths', () => {
     const first = await launch(fake, undefined, width)
     const { page } = first
     await open(page)
-    await file(page, 'pickup-points/spec.md').click()
+    await openFile(page, 'pickup-points/spec.md')
     await page.locator('.notes').first().getByRole('link', { name: 'docs/RULES.md' }).click()
     await expect(path(page)).toHaveText('docs/RULES.md')
     await expect(page.locator('.sheet-head')).toContainText('Not changed')
@@ -281,6 +288,9 @@ test.describe('Together with the current spec and with paths', () => {
     await expect(path(page)).toHaveText('docs/RULES.md')
     await expect(page.getByRole('alert')).toHaveCount(0)
     await expect(page.locator('.rail')).toContainText('0 of 6 viewed')
+    // No file of the list is open, so Tab goes to the first row of the tree.
+    await page.getByRole('button', { name: 'File tree', exact: true }).click()
+    await expect(page.getByRole('treeitem').first()).toHaveAttribute('tabindex', '0')
 
     // Looking something up does not change where the user goes on, also after a restart.
     await close(first.app)
@@ -294,7 +304,7 @@ test.describe('Together with the current spec and with paths', () => {
   test('a path, back with the key, and then viewed', async () => {
     const { page } = await launch(setup(), undefined, width)
     await open(page)
-    await file(page, 'proposal.md').click()
+    await openFile(page, 'proposal.md')
     await page.locator('.block').getByRole('link', { name: 'specs/pickup-points/spec.md' }).last().click()
     // A file of the merge request can be viewed, also when a path led to it. Only looking does not mark it.
     await expect(path(page)).toHaveText(delta)
@@ -314,7 +324,7 @@ test.describe('Together with the current spec and with paths', () => {
     fake.change((s) => (s.mr.description = block(sha('head'), [...steps.slice(0, 2), ...many])))
     const { page } = await launch(fake, undefined, width)
     await open(page)
-    await file(page, 'lockers.ts').click()
+    await openFile(page, 'lockers.ts')
     const reason = page.getByRole('note').filter({ hasText: 'Reason 17,' })
     await reason.getByRole('link', { name: 'docs/HELP.md' }).scrollIntoViewIfNeeded()
     const top = () => page.locator('.reader').evaluate((e) => e.scrollTop)
@@ -367,7 +377,7 @@ test.describe('Attention lines in code', () => {
     test(`Step with lines, and Lines outside the diff, ${layout}`, async () => {
       const { page } = await launch(setup(), undefined, wide)
       await open(page)
-      await file(page, 'send.ts').click()
+      await openFile(page, 'send.ts')
       await page.getByRole('button', { name: layout }).click()
 
       // What has no lines in this file stands above the code, with links to the others.
@@ -406,9 +416,9 @@ test.describe('Attention lines in code', () => {
   test('a deleted and a closed file show their reasons above, and an open one at the lines', async () => {
     const { page } = await launch(setup(), undefined, wide)
     await open(page)
-    await file(page, 'gone.ts').click()
+    await openFile(page, 'gone.ts')
     await expect(page.locator('.code-top').getByRole('note')).toHaveText(/Lines 1 to 2.*Nothing uses this/s)
-    await file(page, 'api.ts').click()
+    await openFile(page, 'api.ts')
     await expect(page.getByText('This file is made by a program.')).toBeVisible()
     await expect(page.locator('.reasons').getByRole('note')).toHaveText(/Line 60.*Look at this one/s)
     await page.getByRole('button', { name: 'Show the changes' }).click()
@@ -420,11 +430,11 @@ test.describe('Attention lines in code', () => {
   test('v marks a code file and goes on, with one button, and letters in a comment do nothing else', async () => {
     const { page } = await launch(setup(), undefined, wide)
     await open(page)
-    await file(page, 'send.ts').click()
+    await openFile(page, 'send.ts')
     await expect(page.getByRole('button', { name: /^Viewed, next$/ })).toHaveCount(1)
     await expect(page.getByRole('button', { name: /^Next: / })).toHaveCount(0)
     // After a path, b also has a meaning.
-    await file(page, 'plan.md').click()
+    await openFile(page, 'plan.md')
     await page.getByRole('link', { name: path }).click()
     await expect(page.getByRole('button', { name: 'Back to plan.md' })).toBeVisible()
     await row(page, 34).click()
@@ -438,7 +448,7 @@ test.describe('Attention lines in code', () => {
     await page.keyboard.press('v')
     await expect(bar(page)).toHaveText('src/gone.ts')
     expect(await viewed(page)).toEqual(['send.ts'])
-    await file(page, 'send.ts').click()
+    await openFile(page, 'send.ts')
     await expect(page.getByRole('button', { name: /^Next: / })).toHaveCount(1)
     await expect(page.getByRole('button', { name: /^Viewed, next$/ })).toHaveCount(0)
   })
@@ -448,14 +458,14 @@ test.describe('Attention lines in code', () => {
     const library = await holdDiffLibrary(app)
     await open(page)
     // A text, and a code file that is only there to read, never wait for the diff library.
-    await file(page, 'plan.md').click()
+    await openFile(page, 'plan.md')
     await page.getByRole('link', { name: 'lib/help.ts' }).click()
     await expect(page.locator('.block')).toContainText('help(80)')
     await expect(page.locator('.sheet-head')).toContainText('Not changed')
     await expect.poll(library.asked).toBe(true)
     await library.release()
 
-    await file(page, 'send.ts').click()
+    await openFile(page, 'send.ts')
     await page.locator('.reader').hover()
     await page.mouse.wheel(0, 420)
     await page.waitForTimeout(800)
@@ -479,6 +489,7 @@ test.describe('File tree', () => {
   const row = (page: Page, path: string) => tree(page).locator(`[data-path="${path}"]`)
   const folderRow = (page: Page, path: string) => row(page, path).locator('> .folder-row')
   const toTree = async (page: Page) => {
+    await toFiles(page)
     await page.getByRole('button', { name: 'File tree', exact: true }).click()
     await expect(page.getByRole('button', { name: 'File tree', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(tree(page)).toBeVisible()
@@ -551,22 +562,23 @@ test.describe('File tree', () => {
     const { page } = await launch(fake)
     await open(page)
     await toTree(page)
-    // Tab from the controls above goes to the first row when no file is open, and the next Tab leaves the tree.
+    // Tab from the controls above goes to the open file, and the next Tab leaves the tree.
     await page.keyboard.press('Tab')
     await expect(page.getByRole('button', { name: 'Hide', exact: true })).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(page.getByText('2 steps of the reading order were skipped')).toBeFocused()
     await page.keyboard.press('Tab')
-    expect(await focused(page)).toBe('docs')
+    expect(await focused(page)).toBe(`${folder}/specs/delivery/spec.md`)
     await page.keyboard.press('Tab')
     await expect(tree(page).locator(':focus')).toHaveCount(0)
     await page.keyboard.press('Shift+Tab')
-    expect(await focused(page)).toBe('docs')
+    expect(await focused(page)).toBe(`${folder}/specs/delivery/spec.md`)
 
     const press = async (key: string, to: string) => {
       await page.keyboard.press(key)
       expect(await focused(page), key).toBe(to)
     }
+    await press('Home', 'docs')
     await press('ArrowDown', 'docs/by-hand.md')
     await press('ArrowDown', 'docs/couriers.md')
     await press('End', retry)
@@ -664,12 +676,13 @@ test.describe('File tree', () => {
     const first = await launch(fake)
     const { page } = first
     await open(page)
+    await toFiles(page)
     await expect(page.getByRole('button', { name: 'Reading order', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(tree(page)).toHaveCount(0)
     const numbers = () => page.locator('.rail .file').evaluateAll((all) => Object.fromEntries(all.map((e) => [e.getAttribute('data-path'), e.querySelector('.file-number')!.textContent])))
     const inOrder = await numbers()
     expect(Object.keys(inOrder)).toHaveLength(8)
-    await file(page, 'retry.ts').click()
+    await openFile(page, 'retry.ts')
     await toTree(page)
     expect(await numbers()).toEqual(inOrder)
     await expect(bar(page)).toHaveText(retry)
@@ -686,6 +699,7 @@ test.describe('File tree', () => {
     await again.page.getByLabel('Link to a merge request').fill(link.replace(/12$/, '13'))
     await again.page.getByRole('button', { name: 'Open', exact: true }).click()
     await expect(again.page.locator('h1')).toContainText('Print labels for parcels')
+    await toFiles(again.page)
     await expect(tree(again.page)).toBeVisible()
     await expect(again.page.getByRole('button', { name: 'File tree', exact: true })).toHaveAttribute('aria-pressed', 'true')
   })
@@ -712,6 +726,7 @@ test.describe('File tree', () => {
     await toTree(page)
     await folderRow(page, 'src').click()
     await expect(row(page, 'src')).toHaveAttribute('aria-expanded', 'false')
+    await page.getByRole('button', { name: /^Conversation/ }).click()
     await page.getByRole('button', { name: 'Start with 1. delivery/spec.md' }).click()
     await expect(bar(page)).toHaveText(`${folder}/specs/delivery/spec.md`)
     // The reading order goes on to retry.ts, not to design.md below it in the tree.
@@ -721,8 +736,8 @@ test.describe('File tree', () => {
     await expect(row(page, retry)).toHaveAttribute('aria-current', 'page')
     await expect(row(page, retry)).toBeInViewport()
 
-    await page.getByRole('button', { name: /^Conversation/ }).click()
     await folderRow(page, 'src').click()
+    await page.getByRole('button', { name: /^Conversation/ }).click()
     await page.getByRole('button', { name: 'Continue at 2. retry.ts' }).click()
     await expect(bar(page)).toHaveText(retry)
     await expect(row(page, 'src')).toHaveAttribute('aria-expanded', 'true')
@@ -745,10 +760,6 @@ test.describe('File tree', () => {
       const { page } = await launch(createFake(sample, block()), undefined, { CAIRN_WIDTH: width })
       const files = page.getByRole('button', { name: 'Files, 0 of 8 viewed' })
       await open(page)
-      if (width === '900') {
-        await expect(page.locator('.rail')).toHaveCount(0)
-        await files.click()
-      }
       await toTree(page)
       await row(page, retry).click()
       await expect(bar(page)).toHaveText(retry)
@@ -989,13 +1000,16 @@ test.describe('File tree in the running app', () => {
     await page.keyboard.type(link)
     await page.keyboard.press('Enter')
     await expect(page.getByTestId('conversation')).toBeVisible()
-    for (let i = 0; i < 40 && (await page.evaluate(() => document.activeElement?.textContent)) !== 'File tree'; i++) await page.keyboard.press('Tab')
-    await page.keyboard.press('Enter')
+    for (const button of ['Files 8', 'File tree']) {
+      for (let i = 0; i < 40 && (await page.evaluate(() => document.activeElement?.textContent)) !== button; i++) await page.keyboard.press('Tab')
+      await page.keyboard.press('Enter')
+    }
     await expect(tree(page)).toBeVisible()
     // Hide, then the line of the folded card "No reading order", then the tree. "Get the skill" is not in between while the card is folded.
     await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
+    await page.keyboard.press('Home')
     expect(await focused(page)).toBe('docs')
     await picture(page, 'focus-on-folder')
     const opened: string[] = []
@@ -1019,8 +1033,8 @@ test.describe('File tree in the running app', () => {
       test(`both views of ${name} at ${width} pixels, ${width === '1440' ? 'with the head of the list on one line' : 'with every button on one line of text'}`, async () => {
         const { page } = await launch(createFake(files, description), undefined, { CAIRN_WIDTH: width })
         await open(page)
-        if (width === '900') await page.getByRole('button', { name: /^Files, 0 of \d+ viewed$/ }).click()
         await page.getByRole('button', { name: /^Start with 1\./ }).click()
+        if (width === '900') await page.getByRole('button', { name: /^Files, 0 of \d+ viewed$/ }).click()
         await expect(page.locator('.rail [aria-current="page"]')).toBeVisible()
         for (const view of ['Reading order', 'File tree']) {
           await page.getByRole('button', { name: view, exact: true }).click()
@@ -1036,6 +1050,7 @@ test.describe('File tree in the running app', () => {
     const fake = createFake(large)
     const first = await launch(fake)
     await open(first.page)
+    await toFiles(first.page)
     await first.page.getByRole('button', { name: 'File tree', exact: true }).click()
     await first.page.getByRole('treeitem', { name: /^src,/ }).locator('> .folder-row').click()
     await first.page.getByRole('treeitem', { name: /^delivery,/ }).locator('> .folder-row').click()

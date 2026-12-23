@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { holdDiffLibrary, newFolder, picture, start, test } from './app'
+import { holdDiffLibrary, newFolder, picture, start, test, openFile, toFiles } from './app'
 import { createFake, discussion, link, people, sha, type Fake, type Files } from './fake-gitlab'
 import { folder, sample } from './sample'
 
@@ -18,7 +18,7 @@ const open = async (page: Page, name?: string) => {
   await page.getByLabel('Link to a merge request').fill(link)
   await page.getByRole('button', { name: 'Open', exact: true }).click()
   if (!name) return page.getByTestId('conversation').waitFor()
-  await page.locator('.file', { hasText: name }).first().click()
+  await openFile(page, name)
   await page.getByTestId('page').waitFor()
 }
 const field = (page: Page) => page.getByRole('combobox', { name: 'Search anything' })
@@ -286,7 +286,7 @@ test.describe('Actions', () => {
     await expect(group(page, 'Actions').first()).toBeVisible()
     await expect(group(page, 'Actions').filter({ hasText: 'Viewed, next' })).toHaveCount(0)
     await page.keyboard.press('Escape')
-    await page.locator('.file', { hasText: 'proposal.md' }).first().click()
+    await openFile(page, 'proposal.md')
     await search(page, 'viewed')
     await expect(group(page, 'Actions').filter({ hasText: 'Viewed, next' })).toHaveCount(1)
   })
@@ -385,11 +385,13 @@ test.describe('Files and groups', () => {
   test('Groups: the empty field shows actions, merge requests and the files in reading order', async () => {
     const { page } = await launch(createFake(sample))
     await open(page)
+    await toFiles(page)
+    await expect(page.locator('.rail .file .name')).toHaveCount(8)
+    const rail = (await page.locator('.rail .file .name').allTextContents()).map((n) => n.trim())
+    await page.getByRole('button', { name: /^Conversation/ }).click()
     // The merge request is in the recent list after it was opened once.
     await search(page, '')
     await expect.poll(() => groupNames(page)).toEqual(['Actions', 'Merge requests', 'Files'])
-    await expect(page.locator('.rail .file .name')).toHaveCount(8)
-    const rail = (await page.locator('.rail .file .name').allTextContents()).map((n) => n.trim())
     await expect(group(page, 'Files').locator('.sa-name')).toHaveText(rail)
   })
 
@@ -765,7 +767,7 @@ test.describe('Back after Search anything', () => {
       await expect(page.getByTestId(part)).toBeVisible()
     }
     await toFile(page, 'send ts')
-    await page.locator('.file', { hasText: 'pack.ts' }).click()
+    await openFile(page, 'pack.ts')
     await expect(path(page)).toHaveText('src/pack.ts')
     await expect(back(page)).toHaveCount(0)
   })

@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { newFolder, outside, picture, runs, start, test } from './app'
+import { newFolder, outside, picture, runs, start, test, openFile } from './app'
 import { createFake, link, type Fake } from './fake-gitlab'
 
 const fence = (source: string) => `\`\`\`mermaid\n${source}\n\`\`\``
@@ -13,7 +13,7 @@ const openPage = async (fake: Fake, env: Record<string, string> = {}) => {
   const run = await start(newFolder(), fake, env)
   await run.page.getByLabel('Link to a merge request').fill(link)
   await run.page.getByRole('button', { name: 'Open', exact: true }).click()
-  await run.page.locator('.file', { hasText: 'a.md' }).click()
+  await openFile(run.page, 'a.md')
   await expect(run.page.getByAltText(/^Diagram/).first()).toBeVisible()
   return run
 }
@@ -174,7 +174,7 @@ test.describe('Part of a diagram', () => {
       await page.locator('.band').getByRole('button', { name: 'Merge requests' }).click()
       await page.getByLabel('Link to a merge request').fill(link)
       await page.getByRole('button', { name: 'Open', exact: true }).click()
-      await page.locator('.file', { hasText: 'a.md' }).click()
+      await openFile(page, 'a.md')
       sameBox(await place(page, 'Depot'), await drawn(page, 'depot'))
       await part(page, 'Depot').hover()
       const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())

@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
-import { close, newFolder, oauthOf, start, test } from './app'
+import { close, newFolder, oauthOf, start, test, openFile } from './app'
 import { createFake, link } from './fake-gitlab'
 import { testClient, type FakeOAuth } from './fake-oauth'
 import { testKeychain } from './keychain'
@@ -109,7 +109,7 @@ test('starts with the environment of Finder and opens a merge request', async ()
   await open(app.page)
   await expect(app.page.getByTestId('conversation')).toContainText('Please read the spec first')
   const opened = performance.now() - app.started
-  await app.page.locator('.file', { hasText: 'proposal.md' }).click()
+  await openFile(app.page, 'proposal.md')
   await app.page.locator('.doc .row').first().waitFor()
   await shot(app.page, 'merge-request.png')
   expect(fake.writes()).toEqual([])
@@ -129,7 +129,7 @@ test('keeps what `npm start` stored: the merge request, and a comment that was n
   const before = await start(folder, fake)
   await open(before.page)
   await before.page.getByTestId('conversation').waitFor()
-  await before.page.locator('.file', { hasText: 'retry.ts' }).click()
+  await openFile(before.page, 'retry.ts')
   await before.page.locator('[data-column-number="1"]').first().click()
   await before.page.keyboard.type('Why 8, and not 5?')
   await before.page.getByRole('button', { name: 'Add to review', exact: true }).click()
@@ -142,7 +142,7 @@ test('keeps what `npm start` stored: the merge request, and a comment that was n
   await app.page.getByRole('button', { name: /Send failed parcels again/ }).click()
   await expect(app.page.getByRole('alert')).toContainText('You read the version of')
   await expect(app.page.getByRole('button', { name: /Finish review · 1/ })).toBeVisible()
-  await app.page.locator('.file', { hasText: 'retry.ts' }).click()
+  await openFile(app.page, 'retry.ts')
   await expect(app.page.locator('main .pending', { hasText: 'Why 8, and not 5?' })).toBeVisible()
   await shot(app.page, 'data-kept.png')
 })
