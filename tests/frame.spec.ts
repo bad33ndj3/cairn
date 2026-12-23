@@ -37,6 +37,8 @@ const quiet = async (page: Page) => {
  * After the test let time pass, this puts the window's clock back on the real one, as on a real computer.
  */
 const sameClock = (page: Page) => page.clock.setSystemTime(Date.now())
+/** New words fade in. Under the clock of a test that takes for ever, so a picture needs them at their end. */
+const arrived = (page: Page) => page.evaluate(() => document.getAnimations().filter((a) => (a as CSSAnimation).animationName === 'arrive').forEach((a) => a.finish()))
 const open = async (page: Page) => {
   await page.getByLabel('Link to a merge request').fill(link)
   await page.getByRole('button', { name: 'Open', exact: true }).click()
@@ -150,8 +152,7 @@ test.describe('the frame of every screen', () => {
       // The time is never in the part that a screen reader says by itself.
       await expect(bar(page).getByRole('status')).toHaveText('GitLab does not answer. cairn keeps trying.')
       await same()
-      // Let the new words finish coming in.
-      await page.clock.runFor(500)
+      await arrived(page)
       await picture(page, 'frame-behind')
       await page.clock.runFor(50_000)
       await expect(words).toHaveText('2 min behind')
@@ -292,7 +293,7 @@ test.describe('the frame of every screen', () => {
       // Colour is never the only sign: an icon and words.
       expect(await css(page, '.status-bar .warn', 'color')).toBe(await color(page, 'attention'))
       await expect(bar(page).locator('.warn svg')).toBeVisible()
-      await page.clock.runFor(500)
+      await arrived(page)
       await picture(page, `bar-behind-${name}`)
     })
   }
