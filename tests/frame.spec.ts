@@ -99,6 +99,55 @@ test.describe('the frame of every screen', () => {
     })
   })
 
+  test('Places and tabs keep their place, One stroke for icons, and Lines on whole pixels', async () => {
+    const { page } = await start(newFolder(), createFake(sample, description))
+    const at = (selector: string) => page.locator(selector).evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return [box.x, box.y, box.width, box.height] }))
+    /** Top and height on whole pixels. The width of a word is what the font makes it. */
+    const whole = (boxes: number[][]) => boxes.every(([, y, , height]) => Number.isInteger(y) && Number.isInteger(height))
+    /** The same place, to a tenth of a pixel: the layout rounds a word to 1/64 pixel. */
+    const still = (now: number[][], then: number[][]) => now.length === then.length && now.flat().every((n, i) => Math.abs(n - then.flat()[i]) < 0.1)
+    await test.step('Places', async () => {
+      const places = await at('.band-places > button')
+      expect(await css(page, '.band-places > [aria-current="page"]', 'font-weight')).toBe('600')
+      await band(page).getByRole('button', { name: 'Settings', exact: true }).click()
+      await expect(band(page).getByRole('button', { name: 'Settings', exact: true })).toHaveAttribute('aria-current', 'page')
+      // The bold word of the current place takes no more room than the plain word did.
+      expect(still(await at('.band-places > button'), places)).toBe(true)
+      expect(whole(places)).toBe(true)
+      await band(page).getByRole('button', { name: 'Merge requests', exact: true }).click()
+    })
+    await test.step('Tabs', async () => {
+      await open(page)
+      const tabs = page.getByRole('navigation', { name: 'Parts of this merge request' })
+      // Commits and Pipelines get their number on the first visit. After that no tab moves.
+      for (const name of ['Commits', 'Pipelines']) {
+        await tabs.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+        await expect(tabs.getByRole('button', { name: new RegExp(`^${name} \\d+$`) })).toHaveAttribute('aria-current', 'page')
+      }
+      const first = await at('.tabs > .tab')
+      for (const name of ['Conversation', 'Files', 'Commits', 'Pipelines']) {
+        await tabs.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+        await expect(tabs.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveAttribute('aria-current', 'page')
+        expect(still(await at('.tabs > .tab'), first), name).toBe(true)
+      }
+      // The room for the bold word is not read aloud: every tab keeps its name.
+      await expect(tabs.getByRole('button')).toHaveText([/^Conversation \d+ open$/, /^Files \d+$/, /^Commits \d+$/, /^Pipelines \d+$/])
+      for (const [i, name] of [/^Conversation \d+ open$/, /^Files \d+$/, /^Commits \d+$/, /^Pipelines \d+$/].entries()) await expect(tabs.getByRole('button').nth(i)).toHaveAccessibleName(name)
+      expect(await css(page, '.tab-count', 'font-variant-numeric')).toContain('tabular-nums')
+    })
+    await test.step('Icons and lines', async () => {
+      for (const icon of ['header.band .band-button svg path', 'footer.status-bar svg path', '.tabs ~ * svg path, main svg path']) {
+        expect(await css(page, icon, 'stroke-width'), icon).toBe('1.5px')
+        expect(await css(page, icon, 'vector-effect'), icon).toBe('non-scaling-stroke')
+      }
+      // The hairlines of the band and the bar are drawn inside them, so what stands in them is on whole pixels.
+      expect(whole(await at('header.band > *:not(.map)'))).toBe(true)
+      expect(whole(await at('footer.status-bar > *'))).toBe(true)
+      expect((await band(page).boundingBox())!.height).toBe(44)
+      expect((await bar(page).boundingBox())!.height).toBe(32)
+    })
+  })
+
   test('Network off: the bar says so within one check, keeps the time of the last data, and clears when GitLab is back', async () => {
     const fake = createFake(sample, description)
     const { page } = await start(newFolder(), fake)

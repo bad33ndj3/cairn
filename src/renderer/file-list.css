@@ -71,6 +71,6 @@
 .rail .file-step .trail { margin: 0 0 var(--space-4) var(--space-20); }
 .rail .file-step .file.stone-row { grid-template-columns: var(--size-stone) minmax(0, 1fr) auto; min-height: var(--size-control); }
 .more-files { margin: 0 0 var(--space-8) var(--space-48); min-height: var(--size-control); }
-.step-arrow { flex: none; width: var(--size-icon-small); height: var(--size-icon-small); align-self: flex-start; margin-top: var(--space-4); stroke: var(--text-muted); stroke-width: 2; fill: none; }
+.step-arrow { flex: none; width: var(--size-icon); height: var(--size-icon); align-self: flex-start; margin-top: var(--space-4); stroke: var(--text-muted); fill: none; }
 .step-head[aria-expanded='true'] .step-arrow { transform: rotate(90deg); }
 .file-step .stone-row::before { display: none; }

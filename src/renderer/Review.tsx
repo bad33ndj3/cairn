@@ -1018,10 +1018,10 @@ export function Review({ first, onLeave, onMissing }: {
             {standing?.approved && <button className="btn-small" disabled={takingBack} onClick={takeBack}>Take back approval</button>}
           </div>
           <nav className="tabs" aria-label="Parts of this merge request">
-            <button className="tab" aria-current={!file && !page.part ? 'page' : undefined} onClick={() => openPage(undefined)}>Conversation <span className="tab-count">{open} open</span></button>
-            <button className="tab files-tab" aria-current={file ? 'page' : undefined} disabled={!inView.length} onClick={() => !file && openStop(stops[0])}>Files <span className="tab-count">{inView.length}</span></button>
-            <button className="tab commits-tab" aria-current={page.part === 'commits' ? 'page' : undefined} onClick={() => openPart('commits')}>Commits{commitList?.list && <> <span className="tab-count">{commitList.list.length}</span></>}</button>
-            <button className="tab pipelines-tab" aria-current={page.part === 'pipelines' ? 'page' : undefined} onClick={() => openPart('pipelines')}>Pipelines{pipes?.list && <> <span className="tab-count">{pipes.list.length}</span></>}</button>
+            <button className="tab" data-word={`Conversation ${open} open`} aria-current={!file && !page.part ? 'page' : undefined} onClick={() => openPage(undefined)}>Conversation <span className="tab-count">{open} open</span></button>
+            <button className="tab files-tab" data-word={`Files ${inView.length}`} aria-current={file ? 'page' : undefined} disabled={!inView.length} onClick={() => !file && openStop(stops[0])}>Files <span className="tab-count">{inView.length}</span></button>
+            <button className="tab commits-tab" data-word={`Commits ${commitList?.list?.length ?? ''}`} aria-current={page.part === 'commits' ? 'page' : undefined} onClick={() => openPart('commits')}>Commits{commitList?.list && <> <span className="tab-count">{commitList.list.length}</span></>}</button>
+            <button className="tab pipelines-tab" data-word={`Pipelines ${pipes?.list?.length ?? ''}`} aria-current={page.part === 'pipelines' ? 'page' : undefined} onClick={() => openPart('pipelines')}>Pipelines{pipes?.list && <> <span className="tab-count">{pipes.list.length}</span></>}</button>
             {lines && <span className="line-counts" title={`${lines.added} lines added, ${lines.removed} removed`}><span className="added">+{lines.added}</span> <span className="removed">−{lines.removed}</span></span>}
           </nav>
         </header>

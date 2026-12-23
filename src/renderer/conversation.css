@@ -2,9 +2,11 @@
 
 /* Two columns: the description and the talk, and beside it the reading order and the Checks card. */
 .columns > main:has(> .conversation) { background: var(--bg); }
-.conversation > .talk { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-32); max-width: 990px; }
+/* Two columns on whole pixels. */
+.conversation > .talk { display: grid; grid-template-columns: minmax(0, 1fr) var(--size-note); align-items: start; gap: var(--space-32); max-width: 992px; }
+@media (max-width: 919px) { .conversation > .talk { grid-template-columns: minmax(0, 1fr); } }
 .talk-main { flex: 999 1 520px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-32); }
-.talk-side { flex: 1 1 var(--size-note); max-width: 340px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-24); }
+.talk-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-24); }
 .talk-main section:not(.card) { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-12); }
 .talk-main section > .card { width: 100%; }
 /* `justify-items: start` makes a part as wide as its widest code or table. Without this limit it runs under the side column. */
@@ -70,7 +72,7 @@
 .thread-patch { overflow: auto; font-size: var(--text-ui); line-height: var(--leading-code); }
 .thread-patch > span { display: grid; grid-template-columns: 4ch 4ch minmax(0, 1fr); gap: var(--space-8); }
 .thread-patch > span > span { color: var(--text-muted); text-align: right; }
-.thread-patch code { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0; background: transparent; }
+.thread-patch code { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0; background: transparent; line-height: inherit; }
 .thread-patch .addition { background: var(--diff-added-bg); }
 .thread-patch .deletion { background: var(--diff-removed-bg); }
 .reply-start { flex: 1; min-width: 0; resize: none; }
