@@ -95,8 +95,7 @@ textarea { display: block; max-height: 50vh; resize: vertical; }
 .finish { position-anchor: --finish; position-area: bottom span-left; inset: auto; width: var(--size-finish); max-height: calc(100% - var(--space-24)); margin: var(--space-8) 0 0; overflow: auto; }
 .finish-button { anchor-name: --finish; }
 /* Below its button, so that it covers no other button. A long list scrolls. */
-.keys-panel { position-anchor: --keys; position-area: bottom span-left; inset: auto; max-height: calc(100% - var(--space-24)); margin: var(--space-8) 0 0; overflow: auto; }
-.keys-button { anchor-name: --keys; }
+.keys-panel { position-anchor: --bar-end; position-area: bottom span-left; inset: auto; max-height: calc(100% - var(--space-24)); margin: var(--space-8) 0 0; overflow: auto; }
 .finish h2 { margin-bottom: var(--space-4); }
 .finish > * + * { margin-top: var(--space-12); }
 .finish > h2 + p { margin-top: 0; }
@@ -196,13 +195,37 @@ svg:not(.map, .connectors) :is(path, circle, rect, line, polyline, ellipse):not(
 /* A page that scrolls */
 .page { position: absolute; inset: 0; overflow: auto; overflow-anchor: none; padding: var(--space-24); scroll-padding: 96px 0 var(--space-24); }
 .page > * { max-width: 1160px; margin-inline: auto; }
-.sheet-head { position: sticky; top: calc(-1 * var(--space-24)); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); padding: var(--space-12) 0; background: var(--bg); box-shadow: var(--shadow-divider); }
-.sheet-head > .bar-line { flex: 1 1 auto; }
+/* The bar above a file stands on the same place for every kind of file. Its last group is the same on every file and stands at the right
+   edge of the first row, so "Viewed, next" never moves. What only some files have stands to the left of it. The path starts at the left and may wrap. */
+.sheet-head { position: sticky; top: calc(-1 * var(--space-24)); z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: var(--space-8); min-height: calc(var(--size-control) + 2 * var(--space-12) + var(--size-rule)); padding: var(--space-12) var(--space-24); border-bottom: 1px solid var(--border); background: var(--bg); }
+.page > .sheet-head { max-width: none; margin: calc(-1 * var(--space-24)) calc(-1 * var(--space-24)) 0; }
+.page > .sheet-head + * { margin-top: var(--space-16); }
+.sheet-head > .bar-line { grid-column: 1; min-height: var(--size-control); gap: var(--space-4) var(--space-8); }
+.bar-extra, .bar-fixed { display: flex; gap: var(--space-8); }
+.bar-extra { grid-column: 2; }
+.bar-extra:empty { display: none; }
+/* The Keys panel hangs below the end of the bar, which stands on a whole pixel. */
+.bar-fixed { grid-column: 3; anchor-name: --bar-end; }
+.sheet-head > .pin { grid-column: 1 / -1; }
+.sheet-head .path-line { flex: 0 1 auto; }
+/* Less room: the buttons take the first row, what only some files have to the left of the group, and the path gets a row of its own. */
+@media (max-width: 899px) {
+  .columns.no-list .bar-extra { grid-area: 1 / 1 / auto / 3; justify-content: flex-end; flex-wrap: wrap; }
+  .columns.no-list .sheet-head > .bar-line { grid-area: 2 / 1 / auto / -1; }
+}
+@media (max-width: 1199px) {
+  .columns:not(.no-list) .bar-extra { grid-area: 1 / 1 / auto / 3; justify-content: flex-end; flex-wrap: wrap; }
+  .columns:not(.no-list) .sheet-head > .bar-line { grid-area: 2 / 1 / auto / -1; }
+}
+/* With the list open in a narrow window there is no room beside the group. */
+@media (max-width: 899px) {
+  .columns:not(.no-list) .bar-extra { grid-area: 2 / 1 / auto / -1; }
+  .columns:not(.no-list) .sheet-head > .bar-line { grid-row: 3; }
+}
 .path { min-width: 0; background: none; padding: 0; color: var(--text-muted); line-height: var(--leading-code); overflow-wrap: anywhere; }
 .path > span:last-child { color: var(--text); font-weight: var(--weight-strong); }
 .path-line { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
 .path-divider { margin-inline: var(--space-6); color: var(--text-muted); font-weight: var(--weight-regular); }
-.tools { display: flex; gap: var(--space-8); margin-left: auto; }
 .above { display: grid; gap: var(--space-12); padding: var(--space-16); border: 1px solid var(--border); border-bottom: 0; background: var(--bg-bar); }
 .above h2 { font-size: var(--text-title-4); }
 .doc + .above { margin-top: var(--space-16); border-bottom: 1px solid var(--border); border-radius: var(--radius-large); }
@@ -328,7 +351,7 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 
 /* Code files */
 .code-page { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
-.code-page > .sheet-head { position: static; padding-inline: var(--space-24); border-bottom: 1px solid var(--border); box-shadow: none; }
+.code-page > .sheet-head { position: static; }
 /* The pinned text is a line of its own in the bar, below the name and the buttons. The code starts below it. */
 .pin { order: 1; flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 var(--space-12); min-width: 0; padding-top: var(--space-8); border-top: 1px solid var(--border); }
 .pin > svg { flex: none; width: var(--size-icon); height: 1lh; color: var(--text-muted); }
