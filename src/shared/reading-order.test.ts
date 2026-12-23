@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { pathOf } from './order'
 import { findBlocks, outdated, stepLevels, readingOrder, reasonsFor, withoutCairnBlock, type ReadingOrder } from './reading-order'
 import type { ChangedFile } from './types'
+import { hostileDescriptions } from '../../tests/rule-load'
 
 const head = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
 const file = (path: string, more: Partial<ChangedFile> = {}): ChangedFile => ({ oldPath: path, newPath: path, kind: 'changed', tooLarge: false, noLines: false, diff: '@@ -1 +1 @@\n-a\n+b\n', ...more })
@@ -137,33 +138,12 @@ test('the block is left out of the description, and nothing else', () => {
   expect(text.slice(found.from, found.to)).toBe(text.slice(text.indexOf('<!--')))
 })
 
-describe('a huge or hostile description stays fast', () => {
-  const size = 1_000_000 // The most that GitLab accepts.
-  const fill = (part: string) => part.repeat(Math.ceil(size / part.length))
-  const inBlock = (text: string) => `<!-- cairn:v1 head=${head} -->\n${text}\n<!-- /cairn -->`
-  test.each([
-    ['many starts without an end', fill('<!-- cairn:v1 -->\n')],
-    ['one start with a very long name', `<!-- cairn:v1 head=${fill('a')} -->`],
-    ['one start with many spaces', `<!-- cairn:v1${fill(' ')}`],
-    ['many fences that never close', fill('```js\n')],
-    ['many fences of another length', Array.from({ length: 1400 }, (_, i) => '`'.repeat(1400 - i)).join('a\n')],
-    ['only spaces', fill(' ')],
-    ['many ends', fill('<!-- /cairn -->\n')],
-    ['a step that is one long line of stars', inBlock(`1. ${fill('*')}`)],
-    ['a step that is one long line of backticks', inBlock(`1. **high** ${fill('`')}`)],
-    ['a step with spaces where the colon should be', inBlock(`1. **high** \`go.sum\`${fill(' \t')}x`)],
-    ['a step with very many lines', inBlock(`1. **high** \`go.sum:${fill('1,')}1\`: A.`)],
-    ['a step with a very long number', inBlock(`1. **high** \`go.sum:${fill('1')}\`: A.`)],
-    ['a path of only colons', inBlock(`1. **high** \`${fill(':')}\`: A.`)],
-    ['a very long reason', inBlock(`1. **high** \`go.sum\`: ${fill('a')}`)],
-    ['very many steps on one file', inBlock(fill('1. **high** `go.sum:1,2,3`: A.\n'))],
-    ['very many steps that cannot be read', inBlock(fill('1.\n'))],
-  ])('%s', (_, text) => {
-    const from = performance.now()
+// How long it takes: "the rules" in tests/speed.spec.ts.
+describe('a huge or hostile description stays small', () => {
+  test.each(hostileDescriptions())('%s', (_, text) => {
     const order = readingOrder(text, files)
     withoutCairnBlock(text)
     reasonsFor(order, 'go.sum', 10)
-    expect(performance.now() - from).toBeLessThan(1000)
     expect(order.files).toHaveLength(3)
     expect(order.files.every((f) => f.reasons.length <= 20 && f.reasons.every((r) => r.text.length <= 1001 && r.lines.length <= 20))).toBe(true)
   })
