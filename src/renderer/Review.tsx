@@ -1070,7 +1070,7 @@ export function Review({ first, onLeave, onMissing }: {
             ) : page.part === 'pipelines' ? (
               <Pipelines mr={ref} rows={pipes?.list} problem={pipes?.problem ?? (pipes ? undefined : stale)} commits={commitList?.list} onAgain={againPart} />
             ) : !file ? (
-              <Conversation checks={newer ?? snapshot} key={snapshot.refs.head} homes={homes} files={files} target={page.target} back={page.back?.talk}>
+              <Conversation checks={newer ?? snapshot} key={snapshot.refs.head} homes={homes} files={files} unread={files.length - numberOfViewed} target={page.target} back={page.back?.talk}>
                 <OrderCard order={order} viewed={numberOfViewed} next={goOn} together={goOn && edits.of(goOn) && wordsOf(goOn)} onNext={() => openStop(goOn)} openThreads={open} pending={pending} complete={!snapshot.filesMissing} />
                 {orderState}
                 {/* With no file left to show, the Files tab is off. */}

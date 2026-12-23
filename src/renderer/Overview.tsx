@@ -252,7 +252,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
           remember('project', '', setProject)
         }}>Show all</button></p>
       )}
-      {answer && !answer.items.length && !words.trim() && <p className="muted">Nothing waits for you.</p>}
+      {answer && !answer.items.length && !words.trim() && <div className="list-empty"><h1>Nothing waits for you</h1><p className="muted">A merge request that needs you shows up here.</p></div>}
       {!!visible.length && (
         <div className="mr-labels" aria-hidden="true"><span>Merge request</span><span>Next step</span><span>Viewed</span><span>Risk</span><span>Status</span><span>Updated</span></div>
       )}
@@ -310,7 +310,7 @@ function Item({ item, status, waits, now, busy, onOpen }: { item: OverviewItem; 
     <li className={item.next === 'Merge' ? 'ready' : undefined}>
       <button className="mr-row" data-row disabled={!!busy} onClick={() => onOpen(address)}>
         {/* A long title is cut, so the next step always stays on the row. The full title is in the tooltip. */}
-        <span className="mr-main" title={item.title}><span className="mr-title">{item.title}</span><span className="mr-meta muted">{shortRef(item.ref)} · {item.author.name}</span></span>
+        <span className="mr-main" title={item.title}><span className="mr-title">{item.title}</span><span className="mr-meta muted" title={`${shortRef(item.ref)} · ${item.author.name}`}><span className="mr-ref">{shortRef(item.ref)}</span><span className="mr-by"> · {item.author.name}</span></span></span>
         <span className="mr-next">{busy === address ? 'Opening' : item.next}</span>
         <span className="mr-viewed muted">
           {files !== undefined && viewed !== undefined && (

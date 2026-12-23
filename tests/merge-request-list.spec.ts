@@ -87,6 +87,26 @@ test.describe('Rows on one line', () => {
     await expect(first).toContainText('api!100 · Sam')
     await picture(page, 'list-long-title')
   })
+
+  test('Narrow window: at 700 pixels the title keeps its room, the number stays whole and the name of the author gives way', async () => {
+    const { page } = await start(newFolder(), fiftyAnd12(), { CAIRN_WIDTH: '700', CAIRN_HEIGHT: '900' })
+    const first = rows(page).first()
+    await expect(first.locator('.mr-title')).toHaveText(/^.{120}$/)
+    const [row, title, ref, next, status] = await Promise.all([first, first.locator('.mr-title'), first.locator('.mr-ref'), first.locator('.mr-next'), first.locator('.mr-status')].map(async (l) => (await l.boundingBox())!))
+    expect(row.height).toBe(40)
+    expect(title.width).toBeGreaterThanOrEqual(100)
+    // The number of the merge request is whole. The author is cut, and the tooltip has both.
+    expect(await first.locator('.mr-ref').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(ref.x).toBeGreaterThanOrEqual(title.x + title.width)
+    await expect(first.locator('.mr-meta')).toHaveAttribute('title', 'api!100 · Sam')
+    await expect(first).toContainText('api!100 · Sam')
+    // Next step and status stay on the row.
+    expect(next.x).toBeGreaterThanOrEqual(ref.x + ref.width)
+    expect(status.x + status.width).toBeLessThanOrEqual(row.x + row.width)
+    await expect(first.locator('.mr-next')).toHaveText('Start reading')
+    await expect(first.locator('.mr-status')).toHaveText('Pipeline failed')
+    await picture(page, 'list-narrow')
+  })
 })
 
 test.describe('Scope and status filters', () => {

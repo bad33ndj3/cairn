@@ -56,7 +56,9 @@ test.describe('Groups by who has to act', () => {
 
   test('Nothing waits: it says so, with the time of the check', async () => {
     const { page } = await start(newFolder(), createFake(sample))
-    await expect(overview(page)).toContainText('Nothing waits for you.')
+    // The empty list has a title where the title of a full list stands, and one line that says what will come here.
+    await expect(overview(page).getByRole('heading', { level: 1, name: 'Nothing waits for you' })).toBeVisible()
+    await expect(overview(page)).toContainText('A merge request that needs you shows up here.')
     await expect(page.locator('.status-bar .sb-check')).toHaveAttribute('data-check', 'confirmed')
     await expect(page.locator('.status-bar .sb-check')).toHaveAttribute('title', /^Checked at \d\d:\d\d:\d\d\.$/)
     await picture(page, 'overview-nothing')
