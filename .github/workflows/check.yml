@@ -30,13 +30,13 @@ jobs:
   # The window tests, on six computers at once, each with four windows at a time: a computer of GitHub has four processors.
   # Every test has its own data folder, fake GitLab and sign-in server. The speed tests measure time, so they run in mac.yml.
   windows:
-    name: Window tests (${{ matrix.part }} of 8)
+    name: Window tests (${{ matrix.part }} of 12)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -49,7 +49,7 @@ jobs:
       # Ubuntu blocks the sandbox of Chromium. The tests keep that sandbox on, as in the real app.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # `--fully-parallel` deals out single tests, not whole files, so the parts take about as long.
-      - run: npm run test:app -- --shard=${{ matrix.part }}/8 --workers=2 --fully-parallel
+      - run: npm run test:app -- --shard=${{ matrix.part }}/12 --workers=2 --fully-parallel
         env:
           CAIRN_SPEED: 'off'
       - if: failure()
