@@ -200,6 +200,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
         return answer.value
       },
       go: (t: Target) => (t.kind === 'heading' ? goToHeading(t.heading) : text.go(t)),
+      parts: !unchanged,
     })
     return { old: make('old'), new: make('new'), current: make('new', source.current?.path, page.definitions.current) }
   }, [page.definitions, text])
@@ -306,11 +307,15 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     }
   }
 
-  const comment = (index?: number) => {
+  /** The part of a diagram that the user commented on. The focus goes back there when the field closes. */
+  const chosenPart = useRef<HTMLElement>(null)
+  /** `part`: the name of a part of a diagram in this block. It is the quote, and the comment is on the whole diagram. */
+  const comment = (index?: number, part?: string) => {
     if (unchanged) return setSaid('You cannot comment here. GitLab takes no comments on the lines of a file that is not changed.')
-    const picked = selection()
+    const picked = part === undefined ? selection() : undefined
+    if (part === undefined) chosenPart.current = null
     const at = index ?? Number((current() ?? inView(element(Number(adder.current!.dataset.for ?? -1))) ?? firstSeen())?.dataset.index ?? -1)
-    const range = picked ?? (chosen && at >= chosen.from && at <= chosen.to ? chosen : { from: at, to: at })
+    const range = picked ?? (part === undefined && chosen && at >= chosen.from && at <= chosen.to ? chosen : { from: at, to: at })
     const list = rows.slice(range.from, range.to + 1).filter((r) => !r.block.hidden)
     if (!list.length) return
     // Lines of the new text go first. Only removed text has old lines.
@@ -321,7 +326,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     const whole = { start: Math.min(...homes.map((b) => b.start)), end: Math.max(...homes.map((b) => b.end)) }
     // Text of the current spec has no lines in this file. The comment goes to its requirement, and the quote has the words.
     const elsewhere = own.every((r) => r.spec?.elsewhere)
-    const quote = picked?.quote ?? (elsewhere ? own.map((r) => r.block.text).join('\n') : undefined)
+    const quote = part ?? picked?.quote ?? (elsewhere ? own.map((r) => r.block.text).join('\n') : undefined)
     const exact = picked && !rows[picked.from].spec?.elsewhere && !rows[picked.to].spec?.elsewhere && sideOf(rows[picked.from]) === side && sideOf(rows[picked.to]) === side && picked.start <= picked.end ? { start: picked.start, end: picked.end } : whole
     keeper.current?.userMoves()
     begin({ kind: 'thread', path, side, ...exact, head, ...(quote && { quote }) })
@@ -517,6 +522,11 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
   const click = (event: MouseEvent) => {
     const on = event.target as HTMLElement
     const row = on.closest<HTMLElement>('[data-index]')
+    const part = on.closest<HTMLElement>('.block [data-part]')
+    if (row && part) {
+      chosenPart.current = part
+      return comment(Number(row.dataset.index), part.dataset.part)
+    }
     if (!row || on.closest('button, a, .notes, input') || (!event.shiftKey && !getSelection()?.isCollapsed)) return
     const index = Number(row.dataset.index)
     const anchor = active()
@@ -613,6 +623,10 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
         onFocus={(event) => {
           const row = (event.target as HTMLElement).closest<HTMLElement>('[data-index]')
           if (row) activate(row)
+          const part = chosenPart.current
+          if (!part || !(event.relatedTarget as Element | null)?.closest('.notes')) return
+          chosenPart.current = null
+          if (event.target === row && row.contains(part)) part.focus({ preventScroll: true })
         }}
       >
         <svg className="connectors" aria-hidden><path ref={lines} /></svg>

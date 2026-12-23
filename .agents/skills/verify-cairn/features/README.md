@@ -8,6 +8,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | --- | --- | --- | --- | --- |
 | [List](list.md) | start-and-connection | Valid link | [Start](../../../../src/renderer/Start.tsx) | `npm run test:app -- tests/app.spec.ts -g 'a wrong link'` |
 | [App frame](frame.md) | app-frame | Network off | [Frame](../../../../src/renderer/Frame.tsx) | `npm run test:app -- tests/frame.spec.ts -g 'Network off:'` |
+| [Map in the band](frame.md) | app-frame | A strip of a hiking map | [Map](../../../../src/shared/height-map.ts) | `npm run test:app -- tests/frame.spec.ts -g 'A strip of a hiking map, Reduced motion'` |
 | [Themes](themes.md) | design-tokens | Open the app | [Styles](../../../../src/renderer/style.css) | `npm run test:app -- tests/app.spec.ts -g 'Open the app:'` |
 | [Merge request list](merge-request-list.md) | merge-request-list | Fifty rows | [List](../../../../src/renderer/Overview.tsx) | `npm run test:app -- tests/merge-request-list.spec.ts -g '50 rows scroll'` |
 | [Merge request header](merge-request-header.md) | merge-request-header | Your turn | [Header](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/merge-request-header.spec.ts -g 'Your turn, then You approved'` |
@@ -25,6 +26,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Code diff](code-diff.md) | code-diff | Switch layout | [Diff](../../../../src/renderer/CodeDiff.tsx) | `npm run test:app -- tests/code.spec.ts -g 'Switch layout:'` |
 | [Hidden lines](code-diff.md) | code-diff | Hidden lines | [Row](../../../../src/renderer/CodeFile.tsx) | `npm run test:app -- tests/code.spec.ts -g 'Hidden lines, Inline'` |
 | [Comments](comments.md) | writing-comments | Start a thread | [Threads](../../../../src/renderer/Threads.tsx) | `npm run test:app -- tests/app.spec.ts -g 'on a block, with the button'` |
+| [Part of a diagram](comments.md) | writing-comments | Part of a diagram | [Diagram](../../../../src/renderer/render.tsx) | `npm run test:app -- tests/diagram-parts.spec.ts -g 'a click on a box'` |
 | [Pending comments](finish-review.md) | writing-comments | Add to review | [Pending](../../../../src/shared/pending.ts) | `npm run test:app -- tests/review.spec.ts -g 'Start a thread, and Add'` |
 | [Finish review](finish-review.md) | finishing-a-review | Everything is sent | [Finish](../../../../src/renderer/Finish.tsx) | `npm run test:app -- tests/review.spec.ts -g 'Everything is sent:'` |
 | [Finish review button](finish-review.md) | finishing-a-review | Reading comes first | [Header](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/review.spec.ts -g 'Reading comes first:'` |
