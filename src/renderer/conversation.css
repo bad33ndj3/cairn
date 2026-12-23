@@ -29,12 +29,12 @@
 /* The Checks card folds. Folded, the head and its one reason still show. */
 .checks-card { padding-top: var(--space-16); border-top: 1px solid var(--border); }
 .checks-card > summary { display: flex; align-items: flex-start; gap: var(--space-8); min-height: var(--size-control-large); padding: var(--space-4) var(--space-8) var(--space-8) 0; cursor: pointer; list-style: none; border-radius: var(--radius-medium); }
-.checks-card > summary::-webkit-details-marker { display: none; }
-.checks-card > summary:hover { background: var(--bg-hover); }
+:is(.checks-card, .no-order) > summary::-webkit-details-marker { display: none; }
+:is(.checks-card, .no-order) > summary:hover { background: var(--bg-hover); }
 .checks-head { display: block; color: var(--text); font-size: var(--text-title-4); line-height: var(--leading-tight); }
 .checks-reason { display: block; margin-top: var(--space-4); }
-.checks-card .chevron { flex: none; width: var(--size-icon); height: var(--size-icon); margin: var(--space-4) 0 0 auto; fill: none; stroke: var(--text-muted); stroke-width: 2; transition: rotate 0.15s; }
-.checks-card[open] .chevron { rotate: 90deg; }
+:is(.checks-card, .no-order) .chevron { flex: none; width: var(--size-icon); height: var(--size-icon); margin: var(--space-4) 0 0 auto; fill: none; stroke: var(--text-muted); stroke-width: 2; transition: rotate 0.15s; }
+:is(.checks-card, .no-order)[open] .chevron { rotate: 90deg; }
 .checks { list-style: none; padding: 0; }
 .check { display: flex; gap: var(--space-8); padding: var(--space-8) 0; }
 .check strong, .check .muted { display: block; }

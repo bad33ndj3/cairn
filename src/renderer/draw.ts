@@ -1,6 +1,7 @@
+import { partsOf, type Part } from '../shared/diagram'
 import { currentTheme } from './look'
 
-export type Drawing = { svg: string; width?: number; height?: number } | { error: string }
+export type Drawing = { svg: string; width?: number; height?: number; parts: Part[] } | { error: string }
 
 const known = new Map<string, Promise<Drawing>>()
 let last: Promise<unknown> = Promise.resolve()
@@ -60,10 +61,10 @@ async function drawNow(source: string): Promise<Drawing> {
     const id = ++turn
     const result = answer((data) => (data?.id === id ? data : undefined), 15)
     frame!.contentWindow!.postMessage({ id, source, colors: colors(), dark: currentTheme() !== 'light' }, '*')
-    const { svg, error } = await result
+    const { svg, error, parts } = await result
     if (typeof svg !== 'string') return { error: String(error) }
     const box = /viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/.exec(svg)
-    return { svg, ...(box && { width: Math.ceil(Number(box[1])), height: Math.ceil(Number(box[2])) }) }
+    return { svg, parts: partsOf(parts), ...(box && { width: Math.ceil(Number(box[1])), height: Math.ceil(Number(box[2])) }) }
   } catch (error) {
     // A frame that hangs is thrown away. The next diagram gets a new one.
     frame?.remove()
@@ -72,7 +73,7 @@ async function drawNow(source: string): Promise<Drawing> {
   }
 }
 
-/** Draws in a sandboxed frame without network, one at a time. The result is an image, so nothing in it can run. */
+/** Draws in a sandboxed frame without network, one at a time. The result is an image, so nothing in it can run. Its parts are names and places. */
 export function draw(source: string): Promise<Drawing> {
   // A diagram is drawn in the colours of the theme, so another theme draws it again.
   const key = `${currentTheme()}\n${source}`

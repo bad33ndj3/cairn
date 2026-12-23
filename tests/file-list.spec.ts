@@ -55,9 +55,14 @@ const long: Files = {
   [longPaths.sum]: nine['go.sum'],
 }
 
-const launch = async (fake: Fake, width = 1440) => {
+const launch = async (fake: Fake, width = 1440, theme = 'Black') => {
   const run = await start(newFolder(), fake, { CAIRN_WIDTH: String(width) })
   await run.app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setContentSize(width, 900), width)
+  if (theme !== 'Black') {
+    await run.page.locator('.band').getByRole('button', { name: 'Settings' }).click()
+    await run.page.getByRole('region', { name: 'Theme', exact: true }).getByRole('button', { name: new RegExp(`^${theme}`) }).click()
+    await run.page.locator('.band').getByRole('button', { name: 'Merge requests' }).click()
+  }
   await run.page.getByLabel('Link to a merge request').fill(link)
   await run.page.getByRole('button', { name: 'Open', exact: true }).click()
   await run.page.getByTestId('conversation').waitFor()
@@ -137,19 +142,75 @@ test.describe('the file list', () => {
     await expect(tip(page)).toHaveCount(0)
   })
 
-  test('No reading order: cairn order with folders, and a card that leads to the skill', async () => {
+  test('No reading order: cairn order with folders, and a folded card that leads to the skill', async () => {
     const { page, app } = await launch(createFake(nine, 'Webhooks are sent again.'))
     await expect(rows(page)).toHaveCount(9)
     await expect(rail(page).locator('.second.why')).toHaveCount(0)
     expect(await rail(page).locator('.second.folder').allTextContents()).toEqual([change, '…spec/changes/retry-webhooks/specs', change, change, 'repository root', 'internal/delivery', 'internal/delivery', 'internal/delivery', 'migrations'])
     await expect(rail(page).locator('.rail-high')).toHaveCount(0)
-    const card = rail(page).getByRole('status', { name: 'No reading order' })
-    await expect(card).toContainText('No reading order in the description')
+    const card = rail(page).locator('.no-order')
+    const line = card.locator('summary')
+    const skill = page.getByRole('button', { name: 'Get the skill' })
+    await expect(line).toHaveAccessibleName('No reading order')
+    // Not a live region: opening the card would read all of it aloud.
+    expect(await card.evaluate((e) => e.closest('[role="status"], [role="alert"], [aria-live]'))).toBeNull()
+    // Folded: one line, as high as a control, and Tab goes past the button to the first file.
+    await expect(skill).toBeHidden()
+    expect((await card.boundingBox())!.height).toBe(32)
     await picture(page, 'file-list-no-order')
+    await line.focus()
+    await page.keyboard.press('Tab')
+    await expect(rows(page).first()).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(line).toBeFocused()
+    // Enter, Space and a click on the line open it and fold it again.
+    for (const press of [() => page.keyboard.press('Enter'), () => page.keyboard.press('Space'), () => line.click()]) {
+      await press()
+      await expect(skill).toBeVisible()
+      await press()
+      await expect(skill).toBeHidden()
+    }
+    await page.keyboard.press('Enter')
+    await expect(card).toContainText("There is no reading order in the description. Files are in cairn's order: OpenSpec first, then by path. Your coding agent can add a reading order.")
+    await page.keyboard.press('Tab')
+    await expect(skill).toBeFocused()
+    await picture(page, 'file-list-no-order-open')
     await app.evaluate(({ shell }) => ((shell as any).openExternal = async (url: string) => ((globalThis as any).opened = url)))
-    await card.getByRole('button', { name: 'Get the skill' }).click()
+    await skill.click()
     await expect.poll(() => app.evaluate(() => (globalThis as any).opened)).toBe('https://github.com/bad33ndj3/cairn/tree/main/skills/reading-order')
+    // The choice is not kept: beside a file the card starts folded.
+    await rows(page).first().click()
+    await expect(page.locator('.sheet-head .path')).toBeVisible()
+    await expect(line).toBeVisible()
+    await expect(skill).toBeHidden()
   })
+
+  for (const theme of ['Black', 'Light', 'Lavender'])
+    test(`No reading order in ${theme}: the card fits beside the conversation and beside a file, wide and narrow`, async () => {
+      const { page, app } = await launch(createFake(nine, 'Webhooks are sent again.'), 1440, theme)
+      const card = rail(page).locator('.no-order')
+      const check = async (name: string) => {
+        await expect(card).not.toHaveAttribute('open')
+        expect((await card.boundingBox())!.height).toBe(32)
+        await picture(page, `no-order-${theme.toLowerCase()}-${name}-folded`)
+        await card.locator('summary').click()
+        await expect(card.getByRole('button', { name: 'Get the skill' })).toBeVisible()
+        expect(await rail(page).evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0)
+        await expect(card.locator('.chevron')).toHaveCSS('rotate', '90deg')
+        await picture(page, `no-order-${theme.toLowerCase()}-${name}-open`)
+      }
+      for (const width of [1440, 1000]) {
+        await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setContentSize(width, 900), width)
+        await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
+        await page.locator('.tabs').getByRole('button', { name: /^Conversation/ }).click()
+        await expect(page.getByTestId('conversation')).toBeVisible()
+        if (!(await card.isVisible())) await page.getByRole('button', { name: /^Files, 0 of 9 viewed$/ }).click()
+        await check(`conversation-${width}`)
+        await rows(page).first().click()
+        await expect(page.locator('.sheet-head .path')).toBeVisible()
+        await check(`file-${width}`)
+      }
+    })
 
   test('Order written for an older commit: a card above the list, and the order still shows', async () => {
     const fake = createFake(nine, block(ninePaths))

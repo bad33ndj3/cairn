@@ -3,6 +3,7 @@ import { cutMiddle } from '../shared/header'
 import { ago } from '../shared/overview'
 import { dayOf } from '../shared/pipelines'
 import type { Commit, CommitChanges, MrRef, Problem } from '../shared/types'
+import { CopyButton } from './CopyButton'
 import { Failed } from './Pipelines'
 
 /** cairn asks for the changes of this many commits. A merge request with more is rare, and its first commits are the newest. */
@@ -11,7 +12,7 @@ const withChanges = 100
 type Changes = CommitChanges | { problem: Problem }
 
 /** The commits of a merge request by day, newest first, with the files each one changed. Read only. */
-export function Commits({ mr, commits, problem, lines, files, numbers, onAgain, onFile, onCopy }: {
+export function Commits({ mr, commits, problem, lines, files, numbers, onAgain, onFile }: {
   mr: MrRef
   commits?: Commit[]
   problem?: Problem
@@ -22,7 +23,6 @@ export function Commits({ mr, commits, problem, lines, files, numbers, onAgain, 
   numbers: Map<string, number>
   onAgain(): void
   onFile(path: string): void
-  onCopy(sha: string): void
 }) {
   const [changes, setChanges] = useState(new Map<string, Changes>())
   const key = commits?.map((c) => c.id).join()
@@ -55,7 +55,7 @@ export function Commits({ mr, commits, problem, lines, files, numbers, onAgain, 
         <section key={day} className="commit-day" aria-label={day}>
           <h2 className="commit-group">{day}</h2>
           <ol className="commit-list">
-            {list.map((c) => <CommitRow key={c.id} mr={mr} commit={c} changes={changes.get(c.id)} numbers={numbers} onFile={onFile} onCopy={onCopy} />)}
+            {list.map((c) => <CommitRow key={c.id} mr={mr} commit={c} changes={changes.get(c.id)} numbers={numbers} onFile={onFile} />)}
           </ol>
         </section>
       ))}
@@ -63,7 +63,7 @@ export function Commits({ mr, commits, problem, lines, files, numbers, onAgain, 
   )
 }
 
-function CommitRow({ mr, commit, changes, numbers, onFile, onCopy }: { mr: MrRef; commit: Commit; changes?: Changes; numbers: Map<string, number>; onFile(path: string): void; onCopy(sha: string): void }) {
+function CommitRow({ mr, commit, changes, numbers, onFile }: { mr: MrRef; commit: Commit; changes?: Changes; numbers: Map<string, number>; onFile(path: string): void }) {
   const who = commit.author || 'Someone'
   const known = changes && 'files' in changes ? changes : undefined
   // Files in the reading order first, in its order.
@@ -78,9 +78,7 @@ function CommitRow({ mr, commit, changes, numbers, onFile, onCopy }: { mr: MrRef
       <span className="commit-end">
         {known?.added !== undefined && <span><span className="count-added">+{known.added}</span> <span className="count-removed">−{known.removed}</span></span>}
         <code title={commit.id}>{commit.id.slice(0, 8)}</code>
-        <button className="btn-small icon-button" aria-label="Copy commit id" title="Copy commit id" onClick={() => onCopy(commit.id)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1" /></svg>
-        </button>
+        <CopyButton className="btn-small icon-button" name="Copy commit id" text={commit.id} said={`${commit.id.slice(0, 8)} is copied.`} />
         <button className="btn-small" onClick={() => window.cairn.openLink(`https://${mr.host}/${mr.project}/-/commit/${commit.id}`)}>Open in GitLab</button>
       </span>
       <span className="commit-files">

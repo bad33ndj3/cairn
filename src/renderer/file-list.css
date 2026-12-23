@@ -36,6 +36,14 @@
 .file-tip { position: fixed; z-index: var(--layer-panel); max-width: 360px; padding: var(--space-6) var(--space-8); border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg); color: var(--text); box-shadow: var(--shadow-panel); font-size: var(--text-small); line-height: var(--leading-ui); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
 .rail .state-card { margin: 0 0 var(--space-16); }
+/* "No reading order" folds like the Checks card, but its line is as quiet and as high as a small control. */
+.no-order { margin-bottom: var(--space-12); color: var(--text-muted); }
+.no-order > summary { display: flex; align-items: center; gap: var(--space-8); min-height: var(--size-control); padding: 0 var(--space-8); cursor: pointer; list-style: none; border-radius: var(--radius-medium); }
+.no-order > summary:focus-visible { outline-offset: -2px; }
+.no-order .state-icon, .no-order .chevron { margin-block: 0; }
+.no-order-body { display: grid; justify-items: start; gap: var(--space-8); padding: var(--space-4) var(--space-8) var(--space-8) calc(var(--space-8) + var(--size-icon) + var(--space-8)); }
+.no-order-body > button { color: var(--text); }
+.talk-side .no-order { margin: 0; }
 .review-state { margin: var(--space-12) var(--space-24) 0; }
 .review-state:empty { display: none; }
 

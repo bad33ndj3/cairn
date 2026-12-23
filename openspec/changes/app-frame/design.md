@@ -33,9 +33,17 @@ The design draws one button "Checked 4 s ago". Here the time is text and Refresh
 
 The field is an input with no value of its own. A click, Enter or the first typed or pasted letter opens Search anything with those letters. Search anything takes the focus, and gives it back to the field when it closes. `openSearchAnything()` is exported next to the window.
 
-### 5. Contour lines
+### 5. A strip of a hiking map
 
-Eight paths of one wave each, drawn once. CSS moves them sideways (`flow`) and lets them breathe (`breathe`). The band gets the class `still` while `document.visibilityState` is hidden, which pauses both animations. `prefers-reduced-motion: reduce` turns them off. The zone hides below 1100 px. A mask fades both ends, and the zone is a flex item between the title and the field, so no text stands on it.
+The first band had eight sine waves that slid and grew. They read as a stock pattern, they crossed each other, and the loop showed. The band now shows a strip of a hiking map, which fits the name: a cairn marks a path in the mountains.
+
+`heightMap()` in `src/shared/height-map.ts` makes the picture, with rule tests. The app does not run it: finding the lines takes 50 to 170 ms, and the land never changes. `scripts/height-map.mjs` writes the finished path data to `src/shared/height-map.made.ts`, the band reads that file, and a rule test fails while the file is not the newest. It is an invented landscape of 1040 px that repeats: a few hills and hollows, each with a steep and a gentle side. One height line stands for 20 m, and every fifth line is an index line, drawn stronger. The lines are found on a grid, so they are real lines of equal height and cannot cross. A dashed trail goes around the tops, with two cairns on the low places between them. The two highest tops get a small triangle and their height. There are no place names.
+
+The band draws three tiles side by side in one SVG. CSS slides that SVG one tile to the left in 180 seconds (`drift`), which is about 5.8 px per second, and then starts again. The 180 stands in one place: `round` in `src/shared/height-map.ts`. Only `transform` moves, so Chromium paints the picture once and only shifts it after that. Each line goes on 12 px past the edge of its tile, where it is the same curve as in the next tile. So the end of a round joins its start without a bend. The lines of all tiles share one opacity, so the overlap is not drawn twice as strong.
+
+The band gets the class `still` while `document.visibilityState` is hidden, which pauses the animation. `prefers-reduced-motion: reduce` turns it off, and the map stays as a still picture. The zone hides below 1100 px. A mask fades both ends, and the zone is a flex item between the title and the field, so no text stands on it. The whole zone is `aria-hidden`: a screen reader does not read the heights.
+
+The digits use `text-small` times 0.7. That is smaller than any text of the app, on purpose: they are part of a picture, not something to read.
 
 ### 6. Focus ring on the band
 

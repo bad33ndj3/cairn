@@ -16,6 +16,8 @@ export type TextContext = {
   go(target: Target): void
   /** Not there inside a link, because a link cannot stand in a link. */
   find?: Find
+  /** The reader can comment on a part of a diagram here. The screen listens for a click on `[data-part]`. */
+  parts?: boolean
 }
 
 const lines = (node: Node) => ({ 'data-start': node.position?.start.line, 'data-end': node.position?.end.line })
@@ -47,7 +49,7 @@ export function render(node: Node, key: number, c: TextContext): ReactNode {
         </div>
       )
     case 'code':
-      return node.lang?.toLowerCase() === 'mermaid' ? <Diagram {...at} source={node.value!} /> : <Code {...at} code={node.value!} language={node.lang ?? ''} />
+      return node.lang?.toLowerCase() === 'mermaid' ? <Diagram {...at} source={node.value!} parts={c.parts} /> : <Code {...at} code={node.value!} language={node.lang ?? ''} />
     case 'front':
       return <FrontMatter {...at} value={node.value!} />
     case 'inlineCode':
@@ -211,19 +213,51 @@ function FrontMatter({ value, ...at }: { value: string } & Lines) {
   )
 }
 
-function Diagram({ source, ...at }: { source: string } & Lines) {
+const steps: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: -Infinity, End: Infinity }
+
+function Diagram({ source, parts: wanted, ...at }: { source: string; parts?: boolean } & Lines) {
   const [result, setResult] = useState<Drawing>()
+  /** One part takes part in the Tab order. The others are reached with the arrow keys. */
+  const [active, setActive] = useState(0)
   useEffect(() => {
     let open = true
     void draw(source).then((r) => open && setResult(r))
     return () => void (open = false)
   }, [source])
-  if (result && 'svg' in result)
+  if (result && 'svg' in result) {
+    const parts = wanted ? result.parts : []
+    const percent = (share: number) => `${share * 100}%`
     return (
       <div {...at} className="diagram" ref={holds(() => source)}>
-        <img alt={`Diagram: ${source.replace(/\s+/g, ' ').slice(0, 300)}`} width={result.width} height={result.height} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(result.svg)}`} />
+        <div
+          className="parts"
+          {...(parts.length > 0 && { role: 'group', 'aria-label': 'Parts of the diagram. Use the arrow keys.' })}
+          onKeyDown={(event) => {
+            const list = [...event.currentTarget.querySelectorAll('button')]
+            const step = steps[event.key]
+            if (!step || event.target === event.currentTarget || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+            event.preventDefault()
+            list[Math.min(Math.max(list.indexOf(event.target as HTMLButtonElement) + step, 0), list.length - 1)].focus()
+          }}
+        >
+          <img alt={`Diagram: ${source.replace(/\s+/g, ' ').slice(0, 300)}`} width={result.width} height={result.height} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(result.svg)}`} />
+          {/* The image stays an image. These are the page's own buttons, with only a name and a place from the drawing. */}
+          {parts.map((part, i) => (
+            <button
+              key={i}
+              className="part"
+              tabIndex={i === Math.min(active, parts.length - 1) ? 0 : -1}
+              data-part={part.name}
+              aria-label={`Comment on ${part.name}`}
+              title={`Comment on ${part.name}`}
+              style={{ left: percent(part.x), top: percent(part.y), width: percent(part.width), height: percent(part.height) }}
+              onFocus={() => setActive(i)}
+            />
+          ))}
+        </div>
       </div>
     )
+  }
   return (
     <div {...at} className="diagram-text">
       {result ? (

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { linkOf, parseLink, pathsOf, slugOf, targetOf } from './link'
+import { linkOf, noteLinkOf, parseLink, pathsOf, slugOf, targetOf } from './link'
 
 const mr = { host: 'gitlab.example.com', project: 'parcels/api', iid: 12 }
 const base = 'https://gitlab.example.com/parcels/api/-/merge_requests/12'
@@ -22,6 +22,11 @@ test.each([
   'javascript:alert(1)',
 ])('refuses %j', (link) => expect(parseLink(link)).toBeUndefined())
 test('writes the link back', () => expect(linkOf(mr)).toBe(base))
+
+test('writes the link to a comment, and reads it back', () => {
+  for (const note of [345, 999_999_999_999_999]) expect(parseLink(noteLinkOf(mr, note)!)).toEqual({ ...mr, note })
+})
+test.each([0, -1, 1.5, NaN, Infinity, 1e15, '345', '1#x', undefined])('no link to a comment with the number %j', (note) => expect(noteLinkOf(mr, note as number)).toBeUndefined())
 
 test('links in a text', () => {
   const at = (url: string) => targetOf(url, 'docs/change/proposal.md')
