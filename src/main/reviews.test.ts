@@ -299,11 +299,11 @@ describe('Viewed files', () => {
   test('Continue later: the marks survive a restart, and can be taken away', async () => {
     const { reviews, fake, folder } = setup()
     await reviews.open(link)
-    await reviews.mark(ref, sha('head'), 'docs/plan.md', true)
+    await reviews.mark(ref, sha('head'), ['docs/plan.md'], true)
     const again = setup(fake, folder).reviews
     expect(await state(again, 'docs/plan.md')).toBe('viewed')
     expect(await state(again, 'src/a.ts')).toBeUndefined()
-    expect(await again.mark(ref, sha('head'), 'docs/plan.md', false)).toBeNull()
+    expect(await again.mark(ref, sha('head'), ['docs/plan.md'], false)).toEqual({})
     expect(await state(again, 'docs/plan.md')).toBeUndefined()
     expect(fake.writes()).toEqual([])
   })
@@ -312,7 +312,7 @@ describe('Viewed files', () => {
     const { reviews, fake } = setup(createFake(more))
     await reviews.open(link)
     const all = Object.keys(more)
-    for (const path of all) await reviews.mark(ref, sha('head'), path, true)
+    for (const path of all) await reviews.mark(ref, sha('head'), [path], true)
     // Text above the change moves it. The change itself is the same.
     fake.push('rebased', { ...more, 'docs/plan.md': { old: `First.\n\n${before.join('')}`, new: `First.\n\n${after.join('')}` } })
     for (const path of all) expect([path, await state(reviews, path)]).toEqual([path, 'viewed'])
@@ -323,16 +323,40 @@ describe('Viewed files', () => {
     const { reviews, fake } = setup()
     await reviews.open(link)
     fake.change((s) => (s.faults = [{ match: 'repository', times: 2, act: 'drop' }]))
-    expect(await reviews.mark(ref, sha('head'), 'docs/large.md', true)).toEqual({ head: sha('head'), base: sha('base') })
+    expect(await reviews.mark(ref, sha('head'), ['docs/large.md'], true)).toEqual({ 'docs/large.md': { head: sha('head'), base: sha('base') } })
     expect(await state(reviews, 'docs/large.md')).toBe('viewed')
     fake.push('newer', files)
     expect(await state(reviews, 'docs/large.md')).toBe('changed')
   })
+  test('After a push: only the file with other changed lines loses the mark that it got from its group', async () => {
+    const run = { old: 'send\n', new: 'offer\n' }
+    const was = { old: 'Same.\n', new: 'Same.\n' }
+    const group: Files = { 'a.ts': run, 'b.ts': run, 'c.ts': run, 'x/d.ts': { ...was, from: 'd.ts' }, 'x/e.ts': { ...was, from: 'e.ts' }, 'x/f.ts': { ...was, from: 'f.ts' } }
+    const { reviews, fake, folder } = setup(createFake(group))
+    await reviews.open(link)
+    const marks = await reviews.mark(ref, sha('head'), Object.keys(group), true, 'a.ts')
+    expect(Object.values(marks).map((m) => [m.as, !!m.print])).toEqual(Object.keys(group).map(() => ['a.ts', true]))
+    fake.push('second', { ...group, 'b.ts': { ...run, new: 'offer \n' }, 'c.ts': { old: `more\n${run.old}`, new: `more\n${run.new}` }, 'x/e.ts': { from: 'e.ts', old: 'Same.\n', new: 'Other.\n' } })
+    const again = setup(fake, folder).reviews
+    for (const path of Object.keys(group)) expect([path, await state(again, path)]).toEqual([path, ['b.ts', 'x/e.ts'].includes(path) ? 'changed' : 'viewed'])
+    // Undo for one file, and then for the rest.
+    await again.mark(ref, sha('second'), ['a.ts'], false)
+    expect([await state(again, 'a.ts'), await state(again, 'c.ts')]).toEqual([undefined, 'viewed'])
+    await again.mark(ref, sha('second'), Object.keys(group), false)
+    expect((await again.open(link)).marks).toEqual({})
+    expect(fake.writes()).toEqual([])
+  })
+  test('one wrong path marks nothing', async () => {
+    const { reviews } = setup()
+    await reviews.open(link)
+    expect(await kind(reviews.mark(ref, sha('head'), ['src/a.ts', 'other.md'], true))).not.toBe('fine')
+    expect(await state(reviews, 'src/a.ts')).toBeUndefined()
+  })
   test('only files of this merge request, in a version that was opened', async () => {
     const { reviews } = setup()
     await reviews.open(link)
-    expect(await kind(reviews.mark(ref, sha('head'), 'other.md', true))).not.toBe('fine')
-    expect(await kind(reviews.mark(ref, sha('other'), 'src/a.ts', true))).not.toBe('fine')
+    expect(await kind(reviews.mark(ref, sha('head'), ['other.md'], true))).not.toBe('fine')
+    expect(await kind(reviews.mark(ref, sha('other'), ['src/a.ts'], true))).not.toBe('fine')
   })
   test('a database of an older cairn gets the new table', () => {
     const { store, folder } = setup()
@@ -492,7 +516,7 @@ test('the target branch, the commits and the fingerprints survive a comment, a r
   const all: Files = { ...changed, 'docs/moved.md': { old: 'Same.\n', new: 'Same.\n', from: 'docs/was.md' } }
   const { reviews, fake, folder } = setup(createFake(all, `<!-- cairn:v1 head=${sha('head')} -->\n1. **high** \`docs/plan.md\`: Look.\n<!-- /cairn -->`, repository))
   await reviews.open(link)
-  await reviews.mark(ref, sha('head'), 'docs/moved.md', true)
+  await reviews.mark(ref, sha('head'), ['docs/moved.md'], true)
   fake.push('second', all)
   const { snapshot, marks } = await reviews.open(link)
   const { target, commits, files: list } = snapshot

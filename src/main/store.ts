@@ -55,6 +55,16 @@ export function openStore(folder: string) {
     dropSetting: db.prepare('DELETE FROM setting WHERE name = ?'),
     putSetting: db.prepare('INSERT OR REPLACE INTO setting VALUES (?, ?)'),
   }
+  const together = (work: () => void) => {
+    db.exec('BEGIN')
+    try {
+      work()
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
   return {
     snapshot: (mr: string) => read<Snapshot>(sql.getContent.get(mr, 'snapshot')),
     putSnapshot(mr: string, s: Snapshot) {
@@ -88,8 +98,9 @@ export function openStore(folder: string) {
     putProgress: (mr: string, progress: Progress) => void sql.putProgress.run(mr, JSON.stringify(progress)),
     /** The files that the user viewed. A refresh never removes them. */
     marks: (mr: string): Marks => Object.fromEntries((sql.marks.all(mr) as { path: string; value: string }[]).map((row) => [row.path, JSON.parse(row.value) as Mark])),
-    putMark: (mr: string, path: string, mark: Mark) => void sql.putMark.run(mr, path, JSON.stringify(mark)),
-    dropMark: (mr: string, path: string) => void sql.dropMark.run(mr, path),
+    /** All of them or none, and one write to the disk. */
+    putMarks: (mr: string, marks: Marks) => together(() => Object.entries(marks).forEach(([path, mark]) => sql.putMark.run(mr, path, JSON.stringify(mark)))),
+    dropMarks: (mr: string, paths: string[]) => together(() => paths.forEach((path) => sql.dropMark.run(mr, path))),
     recent: () => (sql.recent.all() as unknown[]).map((row) => read<Recent>(row)!),
     putRecent: (mr: string, recent: Recent) => void sql.putRecent.run(mr, JSON.stringify(recent), Date.parse(recent.opened)),
     /** The projects of the last list and the ones that are off. A broken value counts as nothing stored. */

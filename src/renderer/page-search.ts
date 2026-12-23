@@ -47,7 +47,7 @@ const draftParts = ':scope > .text, :scope > textarea, :scope > .one-line'
 export function drawnUnits(root: Element): Drawn[] {
   const units: Drawn[] = []
   let other = 0
-  for (const element of root.querySelectorAll<HTMLElement>('.row, [data-thread], [data-draft], .text, .card-head > strong, .talk .btn-link[title], .recent button, .outdated > pre')) {
+  for (const element of root.querySelectorAll<HTMLElement>('.row, [data-thread], [data-draft], .text, .card-head > strong, .talk .btn-link[title], .recent button, .outdated > pre, .same-text, .same-name, .edit-line')) {
     const { row, thread, draft } = element.dataset
     if (row) {
       const bar = element.querySelector(':scope > .bar')

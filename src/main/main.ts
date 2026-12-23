@@ -171,7 +171,7 @@ function listen(updater: Updater) {
   // The screens have no right to use the clipboard themselves.
   on('copy', (text) => (clipboard.writeText(check.text(text, 1_000_000)), null))
   on('resolve', (ref, thread, resolved) => reviews.resolve(check.ref(ref), check.id(thread), check.yes(resolved)))
-  on('mark', (ref, head, path, viewed) => reviews.mark(check.ref(ref), check.id(head), check.text(path), check.yes(viewed)))
+  on('mark', (ref, head, paths, viewed, as) => reviews.mark(check.ref(ref), check.id(head), check.files(paths), check.yes(viewed), as === undefined ? undefined : check.text(as)))
   on('searchText', (ref, head, words) => reviews.searchText(check.ref(ref), check.id(head), check.words(words)))
   tell('stopSearch', (ref) => reviews.stopSearch(check.ref(ref)))
   tell('saveProgress', (ref, progress) => reviews.saveProgress(check.ref(ref), check.progress(progress)))

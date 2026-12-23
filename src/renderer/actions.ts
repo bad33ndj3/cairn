@@ -14,7 +14,7 @@ export const keyLines: KeyLine[] = [
   { keys: ['Shift', 'j', 'k'], about: 'Choose more blocks or lines (also Shift and click)' },
   { keys: ['←', '→'], about: 'Old or new version, side by side' },
   { keys: ['n'], about: 'Next change', action: { id: 'next-change', name: 'Next change' } },
-  { keys: ['v'], about: 'This file is viewed. Go to the next one.', action: { id: 'viewed-next', name: 'Viewed, next' } },
+  { keys: ['v'], about: 'This file, or every file with the same edit, is viewed. Go to the next one.', action: { id: 'viewed-next', name: 'Viewed, next' } },
   { keys: ['t'], about: 'Next thread of yours with an answer or changed lines', action: { id: 'next-thread', name: 'Next thread' } },
   { keys: ['c'], about: 'Comment on the block or line, the chosen ones or the selected text', action: { id: 'comment', name: 'Comment' } },
   { keys: ['b'], about: 'Back to the page you came from', action: { id: 'back', name: 'Back' } },

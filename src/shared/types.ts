@@ -31,8 +31,11 @@ export type ChangedFile = {
   generated?: boolean
 }
 
-/** The user viewed a file in this version. `print` is missing when GitLab did not answer. */
-export type Mark = { head: string; base: string; print?: string }
+/**
+ * The user viewed a file in this version. `print` is missing when GitLab did not answer.
+ * `as`: the user did not open this file, but read the same edit on the page of this path.
+ */
+export type Mark = { head: string; base: string; print?: string; as?: string }
 /** One mark for each path. */
 export type Marks = Record<string, Mark>
 
@@ -234,6 +237,8 @@ export type Progress = {
   path?: string
   /** The open file is not a part of the merge request. */
   unchanged?: boolean
+  /** Not only this file was open, but the page of all files with the same edit. */
+  together?: boolean
   /** The last file of the merge request that was open, also when another page is open now. */
   last?: string
   places: Record<string, ReadingPlace>
@@ -397,8 +402,8 @@ export type CairnApi = {
   copy(text: string): Promise<Result<null>>
   resolve(ref: MrRef, threadId: string, resolved: boolean): Promise<Result<Snapshot>>
   saveProgress(ref: MrRef, progress: Progress): void
-  /** Marks a file as viewed in the version `head`, or takes the mark away. */
-  mark(ref: MrRef, head: string, path: string, viewed: boolean): Promise<Result<Mark | null>>
+  /** Marks files as viewed in the version `head`, or takes the marks away. `as`: the page with the same edit that the user read instead of these files. It gives the marks that count. */
+  mark(ref: MrRef, head: string, paths: string[], viewed: boolean, as?: string): Promise<Result<Marks>>
   /** Lines with these words in all changed files of the version `head`. It reads the files that it does not have yet, in the background. */
   searchText(ref: MrRef, head: string, words: string): Promise<Result<TextSearch>>
   /** Reads no more files for a text search. */

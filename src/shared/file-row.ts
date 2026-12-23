@@ -7,8 +7,8 @@ export const nameLength = 30
 /** A folder longer than this is cut at the start, so the part next to the file shows. */
 export const folderLength = 34
 
-/** One state per stone: the open file wins, then viewed, then skip, then high. */
-export type Stone = 'current' | 'viewed' | 'skip' | 'high' | 'plain'
+/** One state per stone: the open file wins, then viewed, then skip, then high. `same`: viewed on the page of its group, not opened. */
+export type Stone = 'current' | 'viewed' | 'same' | 'skip' | 'high' | 'plain'
 
 export type FileRow = {
   name: string
@@ -27,16 +27,17 @@ export function cutStart(text: string, max = folderLength): string {
   return `…${text.slice(text.length - (max - 1))}`
 }
 
-export function fileRow({ path, level, reasons, viewed, current }: {
+export function fileRow({ path, level, reasons, viewed, same, current }: {
   path: string
   level?: Level
   reasons: Reason[]
   viewed: boolean
+  same?: boolean
   current: boolean
 }): FileRow {
   const { name, folder } = shortName(path)
   const reason = reasons[0]?.text
-  const stone: Stone = current ? 'current' : viewed ? 'viewed' : level === 'skip' ? 'skip' : level === 'high' ? 'high' : 'plain'
+  const stone: Stone = current ? 'current' : viewed ? (same ? 'same' : 'viewed') : level === 'skip' ? 'skip' : level === 'high' ? 'high' : 'plain'
   return {
     name: cutMiddle(name, nameLength),
     second: reason ? { kind: 'why', text: reason } : { kind: 'folder', text: cutStart(folder || 'repository root') },

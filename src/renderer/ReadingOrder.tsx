@@ -127,18 +127,20 @@ export function OrderProblems({ order }: { order: ReadingOrder }) {
 }
 
 /** In the conversation: what there is to read, how far the user is, and where to go on. */
-export function OrderCard({ order, viewed, next, openThreads, pending, complete }: {
+export function OrderCard({ order, viewed, next, together, onNext, openThreads, pending, complete }: {
   order: ReadingOrder
   viewed: number
   /** The path to go on with. */
   next?: string
+  /** It is the page of a group, with these words. */
+  together?: string
+  onNext(): void
   openThreads: number
   /** Comments that wait for the rest of the review. */
   pending: number
   /** GitLab gave every file. */
   complete: boolean
 }) {
-  const { openPage } = useReview()
   const total = order.files.length
   if (!total) return
   const high = order.files.filter((f) => f.level === 'high').length
@@ -156,7 +158,7 @@ export function OrderCard({ order, viewed, next, openThreads, pending, complete 
         <p className="muted small">{parts.join(' · ')}</p>
       </div>
       {file ? (
-        <button className="btn-primary" title={next} onClick={() => openPage(next)}>{viewed || file.number > 1 ? 'Continue at' : 'Start with'} {file.number}. {shortName(next!).name}</button>
+        <button className="btn-primary" title={next} onClick={onNext}>{viewed || file.number > 1 ? 'Continue at' : 'Start with'} {file.number}. {together ?? shortName(next!).name}</button>
       ) : (
         <>
           <p role="status">
