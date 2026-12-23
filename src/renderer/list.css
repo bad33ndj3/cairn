@@ -10,21 +10,23 @@
 .list-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); margin-top: var(--space-8); }
 .start .list-head h1 { margin: 0; font-size: var(--text-title-2); line-height: var(--leading-tight); font-weight: var(--weight-strong); }
 .list-filters { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-16); margin: var(--space-16) 0 var(--space-12); }
-.seg { display: flex; flex-wrap: wrap; width: fit-content; border: 1px solid var(--outline); border-radius: var(--radius-medium); overflow: hidden; }
-.seg button { display: inline-flex; align-items: center; gap: var(--space-6); min-height: var(--size-control); padding: 0 var(--space-12); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-muted); white-space: nowrap; }
-.seg button + button { border-left: 1px solid var(--border); }
-.seg button:hover { background: var(--bg-hover); color: var(--text); }
-.seg button[aria-pressed='true'] { background: var(--bg-hover); color: var(--text); font-weight: var(--weight-strong); border-bottom-color: var(--accent); }
-.seg button:focus-visible { outline-offset: -2px; }
+/* Pick one of a few: the same control everywhere. It is as high as a button, edge included. */
+.seg, .choice { display: flex; flex-wrap: wrap; width: fit-content; border: 1px solid var(--outline); border-radius: var(--radius-medium); overflow: hidden; }
+.seg button, .choice > .btn-small { display: inline-flex; align-items: center; gap: var(--space-6); min-height: calc(var(--size-control) - 2 * var(--size-rule)); padding: 0 var(--space-12); border: 0; border-radius: 0; background: transparent; color: var(--text-muted); font-size: var(--text-small); font-weight: var(--weight-regular); white-space: nowrap; }
+.seg button + button, .choice > .btn-small + .btn-small { border-left: 1px solid var(--border); }
+.seg button:hover, .choice > .btn-small:hover:enabled { background: var(--bg-hover); color: var(--text); }
+.seg button[aria-pressed='true'], .choice > .btn-small[aria-pressed='true'] { background: var(--bg-hover); color: var(--text); box-shadow: inset 0 calc(-1 * var(--space-2)) 0 var(--accent); }
+.seg button:focus-visible, .choice > .btn-small:focus-visible { outline-offset: calc(-1 * var(--space-2)); }
 .count { font-variant-numeric: tabular-nums; color: var(--text-muted); font-weight: var(--weight-regular); }
 .list-line { margin: 0 0 var(--space-12); color: var(--attention); }
 
 /* The project picker: a button and a menu that can search. */
 .picker { position: relative; margin-left: auto; }
-.picker .btn { gap: var(--space-6); min-height: var(--size-control); font-weight: var(--weight-regular); }
+.picker .btn { color: var(--text-muted); }
+.picker .btn > strong { color: var(--text); font-weight: inherit; }
 .picker svg { width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-width: 2; }
 .picker-menu { position: absolute; right: 0; top: calc(100% + var(--space-4)); z-index: 5; display: grid; width: var(--size-picker); max-height: 380px; overflow: auto; padding: var(--space-8); border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg-bar); box-shadow: var(--shadow-panel); }
-.picker-menu input { min-height: var(--size-control); margin-bottom: var(--space-8); padding: 0 var(--space-8); border: 1px solid var(--outline); border-radius: var(--radius-medium); background: var(--bg); }
+.picker-menu input { margin-bottom: var(--space-8); }
 .picker-menu button { display: flex; align-items: center; gap: var(--space-12); min-height: var(--size-control); padding: 0 var(--space-12); border: 0; border-radius: var(--radius-medium); background: transparent; text-align: left; }
 .picker-menu button:hover, .picker-menu button[aria-pressed='true'] { background: var(--bg-hover); }
 .picker-menu button[aria-pressed='true'] { font-weight: var(--weight-strong); }

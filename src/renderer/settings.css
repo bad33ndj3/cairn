@@ -33,7 +33,7 @@
 .account-words { flex: 1; display: grid; justify-items: start; gap: var(--space-4); }
 .account-words strong { font-weight: var(--weight-strong); }
 .account-words p:empty { display: none; }
-.account .btn { flex: none; min-height: var(--size-control); }
+.account .btn { flex: none; }
 
 /* Projects: one row per project with a switch. */
 .projects { justify-self: stretch; padding: 0; list-style: none; }
@@ -51,4 +51,4 @@
 .first-run-login .settings-icon { margin-top: var(--space-2); color: var(--accent); }
 .first-run-login strong { display: block; }
 .first-run .sign-in .btn { border-color: var(--action); background: var(--action); color: var(--on-action); }
-.first-run .sign-in .btn:hover:enabled { background: var(--action); filter: brightness(1.15); }
+.first-run .sign-in .btn:hover:enabled { background: color-mix(in srgb, var(--action) 86%, var(--text)); }

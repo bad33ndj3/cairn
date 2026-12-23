@@ -3,7 +3,7 @@
 .search-anything[open] { display: flex; }
 .search-anything::backdrop { background: color-mix(in srgb, var(--bg) 50%, transparent); }
 .sa-box { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: var(--space-12); gap: var(--space-8); }
-.sa-box > input[type='text'] { min-height: var(--size-control-large); font-size: var(--text-ui); }
+.sa-box > input[type='text'] { font-size: var(--text-ui); }
 .sa-results { min-height: 0; overflow: auto; }
 .sa-results:empty { display: none; }
 .sa-group { padding: var(--space-8) var(--space-8) var(--space-4); color: var(--text-muted); font-size: var(--text-small); font-weight: var(--weight-strong); }

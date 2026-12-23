@@ -30,7 +30,6 @@
 .reason-links { display: flex; flex-wrap: wrap; gap: var(--space-6) var(--space-16); }
 .viewed-label { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--accent); font-size: var(--text-small); }
 .viewed-label svg { width: var(--size-icon); height: var(--size-icon); }
-.bar-line .btn-primary { min-height: var(--size-control); padding: 0 var(--space-12); border-radius: var(--radius-small); font-size: var(--text-small); }
 
 /* Beside its lines */
 .pointed::after { content: ''; position: absolute; right: calc(-1 * var(--space-12)); top: 0; bottom: 0; width: var(--size-marker); border-radius: var(--radius-small); background: var(--text-muted); }

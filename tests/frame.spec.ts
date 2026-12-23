@@ -148,6 +148,76 @@ test.describe('the frame of every screen', () => {
     })
   })
 
+  test('One family of buttons, Fields like buttons, and One control to pick one of a few', async () => {
+    const { page } = await start(newFolder(), createFake(sample, description))
+    /** Every button, field and choice on the screen that does not follow the family. */
+    const strangers = () => page.evaluate(() => {
+      const probe = document.createElement('i')
+      probe.style.color = 'var(--outline)'
+      document.body.append(probe)
+      const outline = getComputedStyle(probe).color
+      probe.remove()
+      const out: string[] = []
+      const seen = (one: Element) => one.getBoundingClientRect().height > 0
+      for (const button of document.querySelectorAll<HTMLElement>('.btn-primary, .btn, .btn-small, .btn-merge')) {
+        if (!seen(button)) continue
+        const look = getComputedStyle(button), height = button.getBoundingClientRect().height
+        const name = button.textContent!.trim() || button.getAttribute('aria-label')
+        if (button.parentElement!.matches('.seg, .choice')) {
+          // Inside a choice the edge is around the group, so a button is 2 px lower and has no corners.
+          if (height !== 30 || look.borderRadius !== '0px' || look.fontWeight !== '400') out.push(`choice ${name}: ${height} px, ${look.borderRadius}, ${look.fontWeight}`)
+          continue
+        }
+        const loud = !button.classList.contains('btn-small')
+        if (height !== 32 && height !== 28) out.push(`${name}: ${height} px high`)
+        if (look.borderRadius !== '6px') out.push(`${name}: corners of ${look.borderRadius}`)
+        if (look.fontWeight !== (loud ? '600' : '400')) out.push(`${name}: weight ${look.fontWeight}`)
+        if (look.fontSize !== '13px') out.push(`${name}: text of ${look.fontSize}`)
+      }
+      for (const field of document.querySelectorAll<HTMLInputElement>('main input[type="text"]')) {
+        if (!seen(field)) continue
+        const look = getComputedStyle(field), height = field.getBoundingClientRect().height
+        if (height !== 32 || look.borderRadius !== '6px' || (look.borderTopColor !== outline && !field.matches(':focus'))) out.push(`field ${field.getAttribute('aria-label') ?? field.placeholder}: ${height} px, ${look.borderRadius}, ${look.borderTopColor}`)
+      }
+      for (const group of document.querySelectorAll<HTMLElement>('.seg, .choice')) {
+        if (!seen(group)) continue
+        const look = getComputedStyle(group), height = group.getBoundingClientRect().height
+        if (height !== 32 || look.borderRadius !== '6px' || look.borderTopColor !== outline) out.push(`choice ${group.getAttribute('aria-label')}: ${height} px, ${look.borderRadius}`)
+      }
+      return out
+    })
+    await test.step('The list', async () => {
+      await expect(page.getByLabel('Link to a merge request')).toBeVisible()
+      expect(await strangers()).toEqual([])
+    })
+    await test.step('The conversation', async () => {
+      await open(page)
+      expect(await strangers()).toEqual([])
+      // A loud button has the edge of a control or a fill.
+      const loud = page.getByRole('button', { name: 'Copy link' })
+      expect(await loud.evaluate((b) => getComputedStyle(b).borderTopColor)).toBe(await color(page, 'outline'))
+    })
+    await test.step('A file', async () => {
+      await page.locator('.tabs .files-tab').click()
+      await expect(page.locator('.rail .file').first()).toBeVisible()
+      expect(await strangers()).toEqual([])
+      // A quiet button has a soft fill and a soft edge.
+      const quiet = page.getByRole('button', { name: 'Keys', exact: true })
+      expect(await quiet.evaluate((b) => getComputedStyle(b).backgroundColor)).toBe(await color(page, 'bg-hover'))
+      expect(await quiet.evaluate((b) => getComputedStyle(b).borderTopColor)).toBe(await color(page, 'border'))
+      // The focus ring stands free of the button.
+      await page.keyboard.press('Shift')
+      await page.getByRole('button', { name: 'Viewed, next' }).focus()
+      expect(await css(page, '.btn-primary:focus', 'outline-offset')).toBe('2px')
+    })
+    await test.step('Settings', async () => {
+      await band(page).getByRole('button', { name: 'Merge requests', exact: true }).click()
+      await band(page).getByRole('button', { name: 'Settings', exact: true }).click()
+      await expect(page.getByRole('region', { name: 'Theme', exact: true })).toBeVisible()
+      expect(await strangers()).toEqual([])
+    })
+  })
+
   test('Network off: the bar says so within one check, keeps the time of the last data, and clears when GitLab is back', async () => {
     const fake = createFake(sample, description)
     const { page } = await start(newFolder(), fake)

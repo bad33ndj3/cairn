@@ -285,9 +285,11 @@ test.describe('the file list', () => {
       await page.getByRole('button', { name: /^Start with 1\./ }).click()
       if (width < 1200) await page.getByRole('button', { name: /^Files, 0 of 9 viewed$/ }).click()
       expect(Math.round((await rail(page).boundingBox())!.width)).toBe(list)
-      // The switch and Hide stay on one line.
-      const tops = await rail(page).locator('.rail-head button').evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top))
-      expect(new Set(tops).size).toBe(1)
+      // The switch and Hide stay on one line. The switch has its edge around both buttons, so the middles are compared, not the tops.
+      const middles = await rail(page).locator('.rail-head button').evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top + b.getBoundingClientRect().height / 2))
+      expect(new Set(middles).size).toBe(1)
+      // And the switch is as high as Hide, edge included.
+      expect(await rail(page).locator('.rail-head :is(.seg, .hide-files)').evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))).toEqual([32, 32])
       const reason = row(page, ninePaths.worker).locator('.second')
       const height = await reason.evaluate((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))
       expect(Math.round(height)).toBe(most)

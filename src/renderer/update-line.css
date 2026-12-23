@@ -2,5 +2,4 @@
 /* Fixed in the lower left corner above the status bar, over the list of files: the review does not move, and it covers no comment field. */
 .update-line { position: fixed; inset: auto auto calc(var(--size-status-bar) + var(--space-16)) var(--space-16); z-index: 4; display: flex; align-items: center; gap: var(--space-8); max-width: calc(100% - var(--space-32)); padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg); color: var(--text); font-size: var(--text-small); box-shadow: var(--shadow-panel); }
 .update-line[hidden] { display: none; }
-.update-line .close { display: grid; place-items: center; width: var(--size-control); padding: 0; }
 .update-line svg { width: var(--size-icon); height: var(--size-icon); }

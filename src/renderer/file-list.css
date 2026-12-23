@@ -1,5 +1,5 @@
 /* The file list: a trail of stones, rows on two lines, the tooltip and the state cards. Only names from design/tokens.json. */
-.rail .seg button { min-height: var(--size-control); padding: 0 var(--space-8); }
+.rail .seg button { padding: 0 var(--space-8); }
 .rail-count .progress { flex-basis: auto; }
 .rail-count { flex-basis: 100%; display: flex; justify-content: space-between; gap: var(--space-8); font-variant-numeric: tabular-nums; }
 .rail-high { color: var(--attention); font-size: var(--text-small); }
