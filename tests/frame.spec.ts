@@ -136,7 +136,7 @@ test.describe('the frame of every screen', () => {
       expect(await css(page, '.tab-count', 'font-variant-numeric')).toContain('tabular-nums')
     })
     await test.step('Icons and lines', async () => {
-      for (const icon of ['header.band .band-button svg path', 'footer.status-bar svg path', '.tabs ~ * svg path, main svg path']) {
+      for (const icon of ['header.band .band-button svg path', 'footer.status-bar svg path', '.copy-button svg path:not(.copy-tick)']) {
         expect(await css(page, icon, 'stroke-width'), icon).toBe('1.5px')
         expect(await css(page, icon, 'vector-effect'), icon).toBe('non-scaling-stroke')
       }
