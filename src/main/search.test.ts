@@ -328,3 +328,100 @@ describe('Large merge request', () => {
     expect(asked(again.fake)).toHaveLength(before)
   })
 })
+
+describe('Many files with one question', () => {
+  const questions = (fake: Fake) => fake.log().filter((l) => l.path.startsWith('graphql?')).length
+  /** A GitLab that also answers the question for many texts. */
+  const withQuestions = (files: Files, more: (s: Parameters<Parameters<Fake['change']>[0]>[0]) => void = () => {}) => {
+    const fake = createFake(files)
+    fake.change((s) => (more(s), void (s.graphql = true)))
+    return setup(fake)
+  }
+  const numbered = (count: number): Files => Object.fromEntries(Array.from({ length: count }, (_, i) => [`src/f${String(i).padStart(3, '0')}.ts`, { new: `courier ${i}\n` }]))
+
+  test('250 files: three questions, and no request for a file', async () => {
+    const run = withQuestions(numbered(250))
+    await run.reviews.open(link)
+    const answer = await done(run, 'courier')
+    expect(answer).toMatchObject({ total: 250, searched: 250, files: 250, skipped: [], offline: 0 })
+    expect(answer.lines.slice(0, 2).map((l) => l.path)).toEqual(['src/f000.ts', 'src/f001.ts'])
+    expect(questions(run.fake)).toBe(3)
+    expect(asked(run.fake)).toEqual([])
+  })
+  test('the answer is the same as one by one, also for files that are not text, too large, deleted or not there', async () => {
+    const all = { ...files, 'data/large.txt': { new: 'courier\n'.repeat(260_000) }, 'data/mark.txt': { new: '\ufeffcourier with a mark\n' } }
+    const answers: TextSearch[] = []
+    const bulk = withQuestions(all)
+    for (const run of [setup(createFake(all)), bulk]) {
+      await run.reviews.open(link)
+      run.fake.change((s) => delete s.texts[head]['src/send.ts'])
+      answers.push(await done(run, 'courier'))
+      // What is stored is the same too: the next session searches it without a request.
+      const next = setup(run.fake, run.folder)
+      await next.reviews.open(link)
+      answers.push(await done(next, 'courier'))
+      if (run !== bulk) continue
+      // The deleted file is the only one of its commit. The large file is not asked alone anymore: its size came with the question.
+      expect([questions(run.fake), [...new Set(asked(run.fake))].sort()]).toEqual([2, ['src/old.ts', 'src/send.ts']])
+    }
+    expect(answers[1]).toEqual(answers[0])
+    expect(answers[2]).toEqual(answers[0])
+    expect(answers[3]).toEqual(answers[0])
+    expect(answers[0].skipped.map((s) => s.path)).toEqual(['data/large.txt', 'logo.png', 'src/send.ts'])
+  })
+  test('one file to read: asked as before', async () => {
+    const run = withQuestions({ 'a.txt': { new: 'courier\n' } })
+    await run.reviews.open(link)
+    await done(run, 'courier')
+    expect([questions(run.fake), asked(run.fake)]).toEqual([0, ['a.txt']])
+  })
+  test('Question too heavy for GitLab: the same files in smaller questions', async () => {
+    const run = withQuestions(numbered(60), (s) => (s.points = 100))
+    await run.reviews.open(link)
+    expect(await done(run, 'courier')).toMatchObject({ total: 60, searched: 60 })
+    expect([questions(run.fake), asked(run.fake)]).toEqual([3, []])
+  })
+  test('GitLab does not answer such a question: one by one, and cairn asks it once', async () => {
+    const run = setup(createFake(numbered(250)))
+    await run.reviews.open(link)
+    expect(await done(run, 'courier')).toMatchObject({ total: 250, searched: 250 })
+    expect([questions(run.fake), asked(run.fake).length]).toEqual([1, 250])
+  })
+  test('the list already found that GitLab answers no questions: no question', async () => {
+    const run = setup(createFake(numbered(10)))
+    run.store.putOnlyListsUntil(Date.now() + 60_000)
+    await run.reviews.open(link)
+    await done(run, 'courier')
+    expect([questions(run.fake), asked(run.fake).length]).toEqual([0, 10])
+  })
+  test('Too many requests: the question waits as long as GitLab says, and then all files are there', async () => {
+    const run = withQuestions(numbered(20), (s) => (s.faults = [{ match: 'graphql', times: 1, act: 429, wait: 1 }]))
+    await run.reviews.open(link)
+    run.reviews.searchText(ref, head, 'courier')
+    await vi.waitFor(() => expect(run.reviews.searchText(ref, head, 'courier')).toMatchObject({ total: 20, searched: 20, reading: false }), { timeout: 5000 })
+    expect([questions(run.fake), asked(run.fake)]).toEqual([2, []])
+  })
+  test('a text that is not the file byte for byte is not used', async () => {
+    const answer = (nodes: object[]) => ({ status: 200, headers: new Map<string, string>(), body: Buffer.from(JSON.stringify({ data: { project: { repository: { blobs: { nodes } } } } })) })
+    const send: SendRequest = async () => answer([
+      { path: 'same.txt', size: 8, rawTextBlob: 'courier\n' },
+      { path: 'mark.txt', size: 11, rawTextBlob: '\ufeffcourier\n' },
+      // GitLab made readable text of bytes that are not UTF-8: one byte became two.
+      { path: 'latin.txt', size: 5, rawTextBlob: 'café\n' },
+      { path: 'broken.txt', size: 4, rawTextBlob: '\ufffd\n' },
+      { path: 'binary.png', size: 4, rawTextBlob: null },
+      { path: 'other.txt', size: 2, rawTextBlob: 'x\n' },
+    ])
+    const found = await createGitLab(send).texts(ref, head, ['same.txt', 'mark.txt', 'latin.txt', 'broken.txt', 'binary.png', 'gone.txt', '../up.txt'])
+    expect([...found!.found]).toEqual([['same.txt', { size: 8, text: 'courier\n' }], ['mark.txt', { size: 11, text: 'courier\n' }]])
+    expect(found!.later).toEqual([])
+  })
+  test('paths that do not fit in one address: the rest later, and all are read', async () => {
+    const long = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`src/${'folder/'.repeat(40)}f${i}.ts`, { new: `courier ${i}\n` }]))
+    const run = withQuestions(long)
+    await run.reviews.open(link)
+    expect(await done(run, 'courier')).toMatchObject({ total: 40, searched: 40 })
+    expect(asked(run.fake)).toEqual([])
+    expect(run.fake.log().filter((l) => l.path.startsWith('graphql?')).every((l) => l.path.length <= 6000)).toBe(true)
+  })
+})

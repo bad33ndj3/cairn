@@ -71,6 +71,17 @@ export function openStore(folder: string) {
     },
     file: (mr: string, commit: string, path: string) => read<string>(sql.getContent.get(mr, `file:${commit}:${path}`)),
     putFile: (mr: string, commit: string, path: string, text: string) => void sql.putContent.run(mr, `file:${commit}:${path}`, JSON.stringify(text)),
+    /** Many files of one commit, written to the disk together. */
+    putFiles(mr: string, commit: string, files: [path: string, text: string][]) {
+      db.exec('BEGIN')
+      try {
+        for (const [path, text] of files) sql.putContent.run(mr, `file:${commit}:${path}`, JSON.stringify(text))
+        db.exec('COMMIT')
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+    },
     review: (mr: string) => read<StoredReview>(sql.getContent.get(mr, 'review')),
     putReview: (mr: string, review: StoredReview) => void sql.putContent.run(mr, 'review', JSON.stringify(review)),
     /** Removes files of versions that nobody compares with, and the content of all but the last merge requests. */
