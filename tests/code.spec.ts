@@ -255,7 +255,7 @@ test.describe('read code', () => {
       for (const words of ['12291 unchanged lines', '26 unchanged lines', '5 unchanged lines']) {
         const here = row(words).first().locator('.gap-all span')
         await here.scrollIntoViewIfNeeded()
-        expect(Math.abs((await textLeft(here)) - code)).toBeLessThan(1.5)
+        expect(Math.abs((await textLeft(here)) - code)).toBeLessThan(1)
       }
 
       // At rest it is only a text. Under the pointer and with the keyboard it is a button.

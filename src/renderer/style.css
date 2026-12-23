@@ -340,9 +340,8 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 .gap svg { margin-left: calc(1ch); }
 .gap .gap-all { grid-area: 1 / 2 / span 2; place-self: center start; margin-left: calc(2ch - var(--space-8) - var(--size-rule)); padding: 0 var(--space-8); }
 /* Fewer lines than one step: one button, also under the line numbers. */
-.gap .gap-all:only-child { grid-area: 1 / 1 / auto / span 2; display: grid; grid-template-columns: calc((var(--digits) + 3) * 1ch - var(--size-rule)) auto; margin-left: 0; padding: 0 var(--space-8) 0 0; }
+.gap .gap-all:only-child { grid-area: 1 / 1 / auto / span 2; display: grid; grid-template-columns: calc((var(--digits) + 3) * 1ch - var(--size-rule)) auto; column-gap: calc(2ch); margin-left: 0; padding: 0 var(--space-8) 0 0; }
 .gap-all:only-child svg { justify-self: center; }
-.gap-all:only-child span { margin-left: calc(2ch); }
 .gap-all span { font: var(--text-small)/var(--leading-tight) var(--font-sans); }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-8) var(--space-16); }
 .facts dt { color: var(--text-muted); }
