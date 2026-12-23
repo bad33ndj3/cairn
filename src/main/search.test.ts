@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { createFake, handle, link, sha, type Fake, type Files } from '../../tests/fake-gitlab'
+import { manyFiles } from '../../tests/rule-load'
 import type { TextSearch } from '../shared/types'
 import { ref as checkRef, id as checkId, words as checkWords } from './check'
 import { createGitLab, type SendRequest } from './gitlab'
@@ -149,9 +150,11 @@ describe('Reading files only when needed', () => {
     expect(run.reviews.searchText(ref, head, 'courier')).toMatchObject({ searched: 0, files: 11, reading: true })
     await vi.waitFor(() => expect(gate.now).toBe(4))
     expect(asked(run.fake)).toEqual([])
-    while (gate.held.length) {
+    // No fixed wait: on a slow computer the next four are not there yet after 10 ms.
+    for (;;) {
+      await vi.waitFor(() => expect(gate.held.length > 0 || asked(run.fake).length === 11).toBe(true))
+      if (!gate.held.length) break
       gate.held.splice(0).forEach((go) => go())
-      await new Promise((go) => setTimeout(go, 10))
     }
     expect(gate.most).toBe(4)
     expect(asked(run.fake)).toEqual(['openspec/changes/send/proposal.md', ...Object.keys(many)])
@@ -190,15 +193,18 @@ describe('Never more than GitLab allows', () => {
     const run = setup(createFake(many))
     await run.reviews.open(link)
     run.fake.change((s) => (s.faults = [{ match: '/raw', times: 1, act: 429, wait: 1 }]))
+    // The clock of the test: the second of Retry-After is over when the test says so, however slow the computer is.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     run.reviews.searchText(ref, head, 'courier')
-    await vi.waitFor(() => expect(asked(run.fake).length).toBeGreaterThan(0))
-    await new Promise((go) => setTimeout(go, 100))
+    await vi.advanceTimersByTimeAsync(900)
     const before = asked(run.fake).length
     // Four at once were on their way.
+    expect(before).toBeGreaterThan(0)
     expect(before).toBeLessThanOrEqual(4)
-    await new Promise((go) => setTimeout(go, 500))
     run.reviews.searchText(ref, head, 'courier')
+    await vi.advanceTimersByTimeAsync(90)
     expect(asked(run.fake)).toHaveLength(before)
+    await vi.advanceTimersByTimeAsync(1000)
     await vi.waitFor(() => expect(run.reviews.searchText(ref, head, 'courier')).toMatchObject({ searched: 12, total: 12, reading: false }), 5000)
   }, 10_000)
   test('a click goes before the files of a search', async () => {
@@ -308,33 +314,17 @@ describe('The same words again', () => {
   })
 })
 
-describe('Speed', () => {
-  test('Large merge request: 200 stored files of 50,000 lines in all', { timeout: 60_000 }, async () => {
-    const big: Files = Object.fromEntries(Array.from({ length: 200 }, (_, f) => [
-      `src/part${f}/parcel${f}.ts`,
-      { new: Array.from({ length: 250 }, (_, i) => `  const parcel${i} = await courier.send({ id: ${f * 1000 + i}, retry: true })\n`).join('') },
-    ]))
-    const first = setup(createFake(big))
+// How long it takes: "the rules" in tests/speed.spec.ts.
+describe('Large merge request', () => {
+  test('200 stored files of 50,000 lines in all: every line is found, without a question to GitLab', { timeout: 60_000 }, async () => {
+    const first = setup(createFake(manyFiles()))
     await first.reviews.open(link)
     await done(first, 'parcel')
-    const median = (work: () => unknown) => {
-      const times = Array.from({ length: 9 }, () => {
-        const start = performance.now()
-        work()
-        return performance.now() - start
-      })
-      return times.sort((a, b) => a - b)[4]
-    }
     const again = setup(first.fake, first.folder)
     await again.reviews.open(link)
-    const start = performance.now()
+    const before = asked(again.fake).length
     expect(again.reviews.searchText(ref, head, 'await courier.send')).toMatchObject({ total: 50_000, searched: 200, reading: false })
-    const fromStore = performance.now() - start
-    const word = median(() => again.reviews.searchText(ref, head, 'retry: true'))
-    const rare = median(() => again.reviews.searchText(ref, head, 'id: 199249'))
-    const letter = median(() => again.reviews.searchText(ref, head, 'e'))
-    console.log(`search of 50,000 lines: first from the store ${fromStore.toFixed(0)} ms, a word ${word.toFixed(0)} ms, a rare word ${rare.toFixed(0)} ms, one letter ${letter.toFixed(0)} ms`)
-    // The window can wait 100 ms before it asks, so the search has 200 ms of the 300 ms.
-    for (const ms of [fromStore, word, rare, letter]) expect(ms).toBeLessThan(200)
+    expect(again.reviews.searchText(ref, head, 'id: 199249')).toMatchObject({ total: 1, searched: 200, reading: false })
+    expect(asked(again.fake)).toHaveLength(before)
   })
 })

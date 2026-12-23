@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { readDocument } from './blocks'
 import { compareBlocks, compareWords } from './compare'
+import { manyBlocks } from '../../tests/rule-load'
 
 const compare = (a: string, b: string) =>
   compareBlocks(readDocument(a, 'o').blocks, readDocument(b).blocks)
@@ -28,12 +29,11 @@ describe('compare two versions', () => {
     const rows = compareBlocks(readDocument('a b x\n\nq r s\n\ng h i\n', 'o').blocks, after)
     expect(rows.filter((r) => r.change !== 'removed').map((r) => r.block)).toEqual(after)
   })
-  test('a whole new text of thousands of blocks stays quick', () => {
-    const doc = (word: string) => Array.from({ length: 6000 }, (_, i) => `${word} ${i} ${word} ${i * 7}`).join('\n\n')
-    const start = performance.now()
-    const rows = compareBlocks(readDocument(doc('apple'), 'o').blocks, readDocument(doc('pear')).blocks)
+  // How long it takes: "the rules" in tests/speed.spec.ts, which holds the 15 seconds. Here it may take as long as a busy computer needs:
+  // it takes 3 to 4 seconds, and the 5 seconds that a test gets by default are not a promise of cairn.
+  test('a whole new text of thousands of blocks: every new block is there', { timeout: 60_000 }, () => {
+    const rows = compareBlocks(readDocument(manyBlocks('apple'), 'o').blocks, readDocument(manyBlocks('pear')).blocks)
     expect(rows.filter((r) => r.change !== 'removed')).toHaveLength(6000)
-    expect(performance.now() - start).toBeLessThan(15_000)
   })
 })
 

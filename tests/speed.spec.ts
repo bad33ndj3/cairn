@@ -10,9 +10,16 @@ import { DatabaseSync } from 'node:sqlite'
 import { cpus } from 'node:os'
 import { join } from 'node:path'
 import { close, launchOptions, newFolder, oauthOf, start, test } from './app'
-import { discussion, link, people, type Fake } from './fake-gitlab'
+import { createFake, discussion, link, people, sha, type Fake } from './fake-gitlab'
 import { heavy, small } from './load'
 import { frameRate, load as computerLoad, measuring, memory, numbers, runs, scroll, tools } from './speed'
+import { setup } from './main-setup'
+import { hostileDescriptions, largeTexts, manyBlocks, manyFiles, orderFiles, typing } from './rule-load'
+import { readDocument } from '../src/shared/blocks'
+import { compareBlocks } from '../src/shared/compare'
+import { changesFromTexts } from '../src/shared/lines'
+import { rank } from '../src/shared/rank'
+import { readingOrder, reasonsFor, withoutCairnBlock } from '../src/shared/reading-order'
 
 const title = /Send failed parcels again/
 type Row = { what: string; load: string; limit: number; guard: number; unit: string; computer: number; fps: number } & ReturnType<typeof numbers>
@@ -675,3 +682,40 @@ for (const [load, make] of loads) {
     })
   })
 }
+
+/**
+ * Work without a window that has a promise about time. The rule tests check what comes out of the same inputs, and `./check --quick`
+ * runs those on any computer, also a slow or busy one. So the clock is here, where the computer does nothing else.
+ */
+test('the rules: work on the heaviest inputs stays within its time', async () => {
+  test.setTimeout(measuring ? 1_800_000 : 240_000)
+  const times = (work: () => unknown, count = runs) => Array.from({ length: count }, () => {
+    const from = performance.now()
+    work()
+    return performance.now() - from
+  })
+  const [old, now] = [readDocument(manyBlocks('apple'), 'o').blocks, readDocument(manyBlocks('pear')).blocks]
+  hold('rules', 'compare two texts of 6,000 blocks with nothing in common', times(() => compareBlocks(old, now)), 15_000)
+  const { before, after } = largeTexts()
+  hold('rules', 'the changes between two texts of 30,000 lines', times(() => changesFromTexts(before, after)), 1000)
+  const keys = Array.from(typing.typed, (_, n) => typing.typed.slice(0, n + 1))
+  hold('rules', 'rank 200 files and 50 merge requests, for each key', keys.flatMap((typed) => times(() => (rank(typing.files, typed, (f) => f), rank(typing.recent, typed, (r) => r)), 1)), 10, 'ms', 10)
+  for (const [name, text] of hostileDescriptions()) {
+    hold('rules', `reading order of a description of a megabyte: ${name}`, times(() => {
+      const order = readingOrder(text, orderFiles)
+      withoutCairnBlock(text)
+      reasonsFor(order, 'go.sum', 10)
+    }), 1000)
+  }
+  const [ref, head] = [{ host: 'gitlab.com', project: 'parcels/api', iid: 12 }, sha('head')]
+  const first = setup({}, 0, createFake(manyFiles()))
+  await first.reviews.open(link)
+  await expect.poll(() => first.reviews.searchText(ref, head, 'parcel').reading, { timeout: 60_000 }).toBe(false)
+  const again = setup({}, 0, first.fake, first.folder)
+  await again.reviews.open(link)
+  // The window can wait 100 ms before it asks, so the search has 200 ms of the 300 ms.
+  hold('rules', 'search 50,000 stored lines: the first time, from the store', times(() => again.reviews.searchText(ref, head, 'await courier.send'), 1), 200)
+  for (const [what, words] of [['a word', 'retry: true'], ['a rare word', 'id: 199249'], ['one letter', 'e']]) {
+    hold('rules', `search 50,000 stored lines: ${what}`, times(() => again.reviews.searchText(ref, head, words), 9), 200)
+  }
+})
