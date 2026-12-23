@@ -69,7 +69,7 @@ The system SHALL show a strip of a hiking map in the band, in its own zone betwe
 - **WHEN** the window is 1100 px wide or wider
 - **THEN** the band shows height lines that never cross, with every fifth line drawn stronger
 - **AND** a dashed trail with cairns on it, and the height of a top in metres
-- **AND** the map slides to the left at 8 px per second, and the end of a round joins its start
+- **AND** the map slides to the left at about 5.8 px per second, one round of 1040 px in 180 seconds, and the end of a round joins its start
 
 #### Scenario: Reduced motion
 - **WHEN** the system asks for reduced motion

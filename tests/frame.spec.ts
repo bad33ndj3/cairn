@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import { newFolder, picture, start, test } from './app'
 import { createFake, link, type Fake } from './fake-gitlab'
 import { description, sample } from './sample'
+import { round, tile } from '../src/shared/height-map'
 
 // The band on top and the status bar at the bottom are the same on every screen.
 const band = (page: Page) => page.locator('header.band')
@@ -160,7 +161,7 @@ test.describe('the frame of every screen', () => {
       expect(await css(page, '.ridge', 'mask-image')).toContain('linear-gradient')
       expect(await css(page, '.ridge', 'overflow-x')).toBe('hidden')
     })
-    await test.step('It slides at 8 px per second, and only a transform moves', async () => {
+    await test.step('It slides one tile per round, and only a transform moves', async () => {
       expect(await animation()).toBe('drift')
       expect(await state()).toBe('running')
       const moving = await page.evaluate(() => document.querySelector('header.band')!.getAnimations({ subtree: true }).map((a) => {
@@ -170,28 +171,30 @@ test.describe('the frame of every screen', () => {
         return { names: [...names], seconds: Number(effect.getTiming().duration) / 1000, easing: effect.getTiming().easing, times: effect.getTiming().iterations }
       }))
       // linear is the timing of the keyframes, not of the effect.
-      expect(moving).toEqual([{ names: ['transform'], seconds: 130, easing: 'linear', times: Infinity }])
+      expect(moving).toEqual([{ names: ['transform'], seconds: round, easing: 'linear', times: Infinity }])
       expect(await css(page, '.ridge .map', 'animation-timing-function')).toBe('linear')
       // One round is one tile: a third of the picture. Then the same land is there again.
-      const round = await map.evaluate((e) => {
+      const slide = await map.evaluate((e, round) => {
         // Only the time is set. A call to pause() or play() here would switch off the pause of the hidden window below.
         const [a] = e.getAnimations()
-        a.currentTime = 65_000
+        a.currentTime = round * 500
         const half = new DOMMatrix(getComputedStyle(e).transform).m41
-        a.currentTime = 130_000 - 1
+        a.currentTime = round * 1000 - 1
         const end = new DOMMatrix(getComputedStyle(e).transform).m41
         a.currentTime = 0
         return { half, end, width: e.getBoundingClientRect().width }
-      })
-      expect(round.width).toBe(3 * 1040)
-      expect(Math.abs(round.half + 520)).toBeLessThan(1)
-      expect(Math.abs(round.end + 1040)).toBeLessThan(1)
+      }, round)
+      expect(slide.width).toBe(3 * tile)
+      expect(Math.abs(slide.half + tile / 2)).toBeLessThan(1)
+      expect(Math.abs(slide.end + tile)).toBeLessThan(1)
       const first = await slid()
       await expect.poll(slid).toBeLessThan(first)
     })
     await test.step('Hidden window', async () => {
       await see('hidden')
       await expect.poll(state).toBe('paused')
+      // The style says paused at once. The map itself stops one frame later.
+      await expect.poll(() => map.evaluate((e) => e.getAnimations().map((a) => (a.pending ? 'pending' : a.playState)))).toEqual(['paused'])
       const at = await slid()
       await page.waitForTimeout(400)
       expect(await slid()).toBe(at)

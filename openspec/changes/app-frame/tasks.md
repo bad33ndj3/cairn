@@ -13,6 +13,7 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 - [x] 2.2 Let the search field open Search anything. Verify "Search from the band".
 - [x] 2.3 Move the contour lines with CSS. Verify "Calm contour lines".
 - [x] 2.4 Replace the eight waves with a strip of a hiking map from `src/shared/height-map.ts`, with rule tests for the lines and the join. Verify "A strip of a hiking map", "Reduced motion", "Hidden window" and "Narrow window" in `tests/frame.spec.ts`, and look at the band in all three themes.
+- [x] 2.5 Make the picture before the build, in `src/shared/height-map.made.ts`, so the app computes nothing at start. Verify with the rule test that compares the file with `heightMap()`, and with the start test in `tests/speed.spec.ts` against main.
 
 ## 3. Check in the running app
 

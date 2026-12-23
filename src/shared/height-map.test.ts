@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { contours, heightMap, tile, trailAt, type Line } from './height-map'
+import { contours, heightMap, round, tile, trailAt, type Line } from './height-map'
+import * as made from './height-map.made'
 
 const lines = contours()
 /** The heights of the lines that cross the upright line at `x`, from top to bottom. */
@@ -49,9 +50,18 @@ describe('The height map in the band', () => {
     }
   })
 
+  test('calm: the map slides between 5 and 7 px per second', () => {
+    expect(tile / round).toBeGreaterThan(5)
+    expect(tile / round).toBeLessThan(7)
+  })
+
   test('one landscape with closed rings around the tops', () => {
     const rings = (line: Line) => line.closed && line.points.every(([, y]) => y > 0 && y < 44)
     expect(lines.filter(rings).length).toBeGreaterThanOrEqual(6)
+  })
+
+  test('the picture that the app draws is the newest one: after a change to the land, run node scripts/height-map.mjs', () => {
+    expect({ ...made }).toEqual({ tile, round, ...heightMap() })
   })
 
   test('the picture is the same every time, with a trail, two cairns on it and the two highest tops', () => {

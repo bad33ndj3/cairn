@@ -1,7 +1,12 @@
-/** The picture in the band: a strip of an invented hiking map. It is made once; CSS slides it sideways. */
+/**
+ * The picture in the band: a strip of an invented hiking map. CSS slides it sideways.
+ * The app does not run this file. `scripts/height-map.mjs` writes the picture to `height-map.made.ts`, and the app reads that.
+ */
 
 /** The land repeats after this many px, so the end of a round joins its start. */
 export const tile = 1040
+/** One round: the map slides one tile in this many seconds. This is the only place that says how fast it goes. */
+export const round = 180
 /** The strip is as high as the band. The land goes on a little above and below it. */
 const strip = 44
 const top = -6

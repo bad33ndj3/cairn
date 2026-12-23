@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { connection, pendingWords } from '../shared/connection'
-import { heightMap, tile } from '../shared/height-map'
+import * as map from '../shared/height-map.made'
 import { ago } from '../shared/overview'
 import { useFrame } from './facts'
 import { openSearchAnything } from './SearchAnything'
 
 const mac = navigator.platform.startsWith('Mac')
 
-/** The map in the band is made once; CSS slides it. Three tiles side by side, so the zone is full while one tile slides out. */
-const map = heightMap()
+/** The map in the band was made before the build: the app only draws it, and CSS slides it. Three tiles side by side, so the zone is full while one tile slides out. */
+const { tile } = map
 const tiles = [0, tile, 2 * tile]
 const everyTile = (id: string) => tiles.map((x) => <use key={x} href={`#${id}`} x={x} />)
 
@@ -56,7 +56,7 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
         </>
       )}
       <div className="ridge" aria-hidden>
-        <svg className="map" width={3 * tile} height="44" viewBox={`0 0 ${3 * tile} 44`}>
+        <svg className="map" width={3 * tile} height="44" viewBox={`0 0 ${3 * tile} 44`} style={{ animationDuration: `${map.round}s` }}>
           <defs>
             <path id="map-lines" d={map.lines} />
             <path id="map-index" d={map.index} />
