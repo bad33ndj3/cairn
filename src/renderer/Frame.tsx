@@ -1,19 +1,16 @@
 import { useEffect, useState } from 'react'
 import { connection, pendingWords } from '../shared/connection'
+import { heightMap, tile } from '../shared/height-map'
 import { ago } from '../shared/overview'
 import { useFrame } from './facts'
 import { openSearchAnything } from './SearchAnything'
 
 const mac = navigator.platform.startsWith('Mac')
 
-/** Eight contour lines. They are drawn once; CSS moves them. */
-const waves = Array.from({ length: 8 }, (_, j) => {
-  const y = 4 + j * 5
-  const a = (3 + 2 * Math.sin(j * 0.9)).toFixed(1)
-  let d = `M0 ${y} q32.5 ${-a} 65 0`
-  for (let x = 65; x < 2080; x += 65) d += ' t65 0'
-  return { d, flow: `${26 + j * 5}s`, reverse: j % 2 === 1, breath: `${8 + (j % 3) * 2}s`, delay: `${-j * 1.7}s` }
-})
+/** The map in the band is made once; CSS slides it. Three tiles side by side, so the zone is full while one tile slides out. */
+const map = heightMap()
+const tiles = [0, tile, 2 * tile]
+const everyTile = (id: string) => tiles.map((x) => <use key={x} href={`#${id}`} x={x} />)
 
 /** The stones mark. One colour: the colour of the text around it. */
 export const StonesMark = ({ size = 22 }: { size?: number }) => (
@@ -25,10 +22,10 @@ export const StonesMark = ({ size = 22 }: { size?: number }) => (
 /** Where the user is outside a merge request. */
 export type Place = 'start' | 'settings'
 
-/** The band on top of every screen: the mark, the way back or the places, the moving contour lines and the search field. */
+/** The band on top of every screen: the mark, the way back or the places, a strip of a hiking map that slides slowly, and the search field. */
 export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement | null): void; place?: Place; onPlace(place: Place): void }) {
   const { review } = useFrame()
-  // The lines stand still while nobody can see them.
+  // The map stands still while nobody can see it.
   const [hidden, setHidden] = useState(document.visibilityState === 'hidden')
   useEffect(() => {
     const change = () => setHidden(document.visibilityState === 'hidden')
@@ -59,12 +56,21 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
         </>
       )}
       <div className="ridge" aria-hidden>
-        <svg width="2080" height="44" viewBox="0 0 2080 44">
-          {waves.map((w) => (
-            <g key={w.d} className="wave" style={{ animationDuration: w.flow, animationDirection: w.reverse ? 'reverse' : 'normal' }}>
-              <path d={w.d} style={{ animationDuration: w.breath, animationDelay: w.delay }} />
+        <svg className="map" width={3 * tile} height="44" viewBox={`0 0 ${3 * tile} 44`}>
+          <defs>
+            <path id="map-lines" d={map.lines} />
+            <path id="map-index" d={map.index} />
+            <g id="map-marks">
+              <path className="map-trail" d={map.trail} />
+              <path className="map-cairns" d={map.stones} />
+              <path className="map-peaks" d={map.peaks} />
+              <g className="map-heights">{map.summits.map(({ at: [x, y], metres }) => <text key={x} x={x + 6} y={y + 3}>{metres}</text>)}</g>
             </g>
-          ))}
+          </defs>
+          {/* One opacity for all tiles of a kind: where two tiles overlap, a line is not drawn twice as strong. */}
+          <g className="map-lines">{everyTile('map-lines')}</g>
+          <g className="map-index">{everyTile('map-index')}</g>
+          {everyTile('map-marks')}
         </svg>
       </div>
       {/* The field opens Search anything. What the user types or pastes goes there. */}
