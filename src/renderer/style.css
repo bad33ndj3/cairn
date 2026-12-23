@@ -307,6 +307,9 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 @media (max-width: 900px) { .pin-text { max-height: 3lh; } }
 .pin-text.cut { overflow: hidden; }
 .pin-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-12); font-size: var(--text-small); }
+/* Quiet, like the row for hidden lines: words that become a button when the user points at them. */
+.pin-tools .btn-link { padding: 0 var(--space-6); border-radius: var(--radius-small); color: var(--text-muted); text-decoration: none; }
+.pin-tools .btn-link:hover, .pin-tools .btn-link:focus-visible { background: var(--bg-hover); color: var(--text); }
 .pin-fold { display: flex; align-items: center; width: var(--size-icon); height: 1lh; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--text-muted); }
 .pin-fold:hover { color: var(--text); }
 .pinned::before { content: ''; position: absolute; left: calc(var(--space-margin) + var(--indent, 0) * var(--space-24)); top: 0; bottom: 0; z-index: 1; width: var(--size-marker); border-radius: var(--radius-small); background: var(--accent); }

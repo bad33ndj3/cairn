@@ -307,8 +307,9 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
 
   /** The part of a diagram that the user commented on. The focus goes back there when the field closes. */
   const chosenPart = useRef<HTMLElement>(null)
-  /** `part`: the name of a part of a diagram in this block. It is the quote, and the comment is on the whole diagram. */
+  /** The block that a key or a button without a block is about. */
   const here = () => Number((current() ?? inView(element(Number(adder.current!.dataset.for ?? -1))) ?? firstSeen())?.dataset.index ?? -1)
+  /** `part`: the name of a part of a diagram in this block. It is the quote, and the comment is on the whole diagram. */
   const comment = (index?: number, part?: string) => {
     if (unchanged) return setSaid('You cannot comment here. GitLab takes no comments on the lines of a file that is not changed.')
     const picked = part === undefined ? selection() : undefined
