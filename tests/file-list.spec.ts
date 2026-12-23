@@ -279,6 +279,47 @@ test.describe('the file list', () => {
     await expect(page.getByRole('status', { name: 'Outdated reading order' })).toBeVisible()
   })
 
+  for (const width of [1440, 1000, 700])
+    test(`Viewed, next in one place at ${width} pixels: the same for every kind of file, with the list open and hidden`, async () => {
+      const { page, app } = await launch(createFake(nine, block(ninePaths)), width)
+      await page.getByRole('button', { name: /^Start with 1\./ }).click()
+      if (width < 1200) await page.getByRole('button', { name: /^Files, 0 of 9 viewed$/ }).click()
+      const head = page.locator('.sheet-head')
+      const at = async (name: string) => {
+        const button = head.getByRole('button', { name, exact: true })
+        const box = await button.count() ? await button.boundingBox() : null
+        return box && [box.x, box.y]
+      }
+      const places: Record<string, (number[] | null)[]> = { 'Viewed, next': [], Keys: [], 'Open in GitLab': [] }
+      // A document, a new file of code, a changed file of code and a file that is skipped.
+      for (const path of [ninePaths.proposal, ninePaths.sql, ninePaths.worker, ninePaths.sum]) {
+        await row(page, path).click()
+        await expect(row(page, path)).toHaveAttribute('aria-current', 'page')
+        await expect(head.getByRole('button', { name: 'Viewed, next', exact: true })).toBeVisible()
+        if (path !== ninePaths.sum) await expect(head.getByRole('button', { name: 'Keys', exact: true })).toBeVisible()
+        for (const name in places) places[name].push(await at(name))
+      }
+      // A file that is folded, like go.sum, has no Keys. Nothing else moves for that.
+      expect(places.Keys.map((box) => !!box)).toEqual([true, true, true, false])
+      for (const name in places) expect(new Set(places[name].filter(Boolean).map(String)).size, `${name}: ${places[name].join(' | ')}`).toBe(1)
+      // The group stands at the right end of the first row of the bar, in this order.
+      const bar = (await head.boundingBox())!, last = (await head.getByRole('button', { name: 'Viewed, next', exact: true }).boundingBox())!
+      expect(Math.round(last.x + last.width)).toBe(Math.round(bar.x + bar.width) - 24)
+      expect(last.y).toBe(bar.y + 12)
+      await row(page, ninePaths.worker).click()
+      await expect(head.getByRole('button', { name: 'Keys', exact: true })).toBeVisible()
+      expect(await head.locator('.bar-fixed button').allTextContents()).toEqual(['Keys', 'Open in GitLab', 'Viewed, next'])
+      // What only code has stands before the group, and the keyboard reaches it first.
+      expect(await head.locator('.bar-extra button').allTextContents()).toEqual(['Side by side', 'Inline', 'Next change'])
+      await picture(page, `file-bar-${width}`)
+      // Hiding the list moves the page, not the group.
+      const open = await at('Viewed, next')
+      await rail(page).getByRole('button', { name: 'Hide', exact: true }).click()
+      await expect(rail(page)).toBeHidden()
+      expect(await at('Viewed, next')).toEqual(open)
+      await close(app)
+    })
+
   test('Wide window and Narrow window: 360 pixels and two lines, 280 pixels and one line', async () => {
     for (const [width, list, most] of [[1440, 360, 2], [1000, 280, 1]] as const) {
       const { page, app } = await launch(createFake(nine, block(ninePaths)), width)

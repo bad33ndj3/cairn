@@ -3,7 +3,7 @@
 ## Sub-features
 
 The reading order beside an open file, in the Files tab only, as a trail of stones. Each row has a stone (filled viewed, a ring around it for the open file, amber edge for high, dotted for skip), the number, the name cut in the middle at 30 characters, and on line two the first reason or else the folder cut at the start. "high" and "skip" stand on the right. The open file has a bold name and no fill; only the row under the pointer has a fill. A tooltip with the full path and the reasons shows on hover and on keyboard focus; Escape closes it. The head has the Reading order / File tree switch, Hide, "N of M viewed" and "N high". Above the rows a card warns when the order was written for an older commit. Without a reading order there is one folded line, "No reading order"; it opens to a text and a button to the skill, and always starts folded. The row rule is `fileRow()` in `src/shared/file-row.ts`; the list is `src/renderer/FileList.tsx`.
-
+ The bar above a file (`.sheet-head`) is a grid: the path in `.bar-line`, what only some files have in `.bar-extra`, and the fixed group `.bar-fixed` (Keys, Open in GitLab, Viewed, next) at the right end. A kind of file hands its own buttons to the bar through `BarTools`.
 ## How to get to it (user POV)
 
 Open a merge request at 1440 px and click Files, or start reading: the list is 360 px wide. Under 1200 px it is hidden until "Files, 0 of 9 viewed" shows it, and under 1100 px it is 280 px with one line of reason. Tab through the rows to see the tooltip.
