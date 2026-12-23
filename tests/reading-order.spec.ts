@@ -907,6 +907,9 @@ test.describe('File tree', () => {
     await toTree(page)
     await row(page, 'docs/a.md').click()
     await page.getByRole('button', { name: 'Viewed', exact: true }).click()
+    // After the last file the conversation is there.
+    await expect(card(page)).toBeVisible()
+    await toFiles(page)
     await expect(folderRow(page, 'docs')).toContainText('1 of 1 viewed')
     await expect(folderRow(page, 'docs').locator('.folder-count svg')).toHaveCount(0)
     await expect(page.locator('.rail')).toContainText('This list is not complete.')
@@ -942,9 +945,9 @@ test.describe('File tree', () => {
     const first = await launch(fake)
     let { page } = first
     await open(page)
-    await toTree(page)
-    // In the conversation: the folders of the first file that is not viewed.
     await expect(page.getByRole('button', { name: 'Start with 1. proposal.md' })).toBeVisible()
+    await toTree(page)
+    // The folders of the file that opens, which is also the first one that is not viewed.
     expect(await expanded(page)).toEqual(['openspec/changes/retry-parcels'])
     await expect(tree(page).locator('[aria-expanded]')).toHaveCount(7)
     await folderRow(page, 'src').click()
