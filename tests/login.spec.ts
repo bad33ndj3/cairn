@@ -56,7 +56,7 @@ test('sign in from the start screen, restart, and sign out. No token is readable
   await app.evaluate(() => void ((globalThis as any).__browser = []))
   await signIn(page).click()
   expect(await visit(app)).toContain('You are signed in')
-  await expect(page.getByText('Signed in to gitlab.com')).toBeVisible()
+  await expect(page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
   await open(page)
   await expect(page.getByTestId('conversation')).toContainText('Good idea.')
   oauth.expire()
@@ -90,7 +90,7 @@ test('sign in from the start screen, restart, and sign out. No token is readable
 
   ;({ app, page } = await launch(fake, at))
   await keyring(app)
-  await expect(page.getByText('Signed in to gitlab.com')).toBeVisible()
+  await expect(page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
   await page.getByRole('button', { name: /Send failed parcels again/ }).click()
   await expect(page.locator('.doc .row').first()).toBeVisible()
   await page.getByRole('button', { name: 'Merge requests' }).click()
@@ -123,7 +123,7 @@ test('when the login ends while writing, the text stays and is sent after signin
   const { app, page } = await launch(fake)
   await signIn(page).click()
   await visit(app)
-  await expect(page.getByText('Signed in to gitlab.com')).toBeVisible()
+  await expect(page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
   await open(page)
   await page.locator('.file', { hasText: 'design.md' }).click()
   await page.locator('.row .block').nth(2).click()
@@ -153,7 +153,7 @@ test('No command line tool: a glab with a login on the PATH changes nothing, and
   const bin = newFolder()
   writeFileSync(join(bin, 'glab'), '#!/bin/sh\necho "$@" >> "$0.calls"\necho "Logged in to gitlab.com as sam"\n', { mode: 0o755 })
   const { page } = await start(newFolder(), createFake(sample, description), { PATH: `${bin}:${process.env.PATH}` })
-  await expect(page.getByText('Signed in to gitlab.com')).toBeVisible()
+  await expect(page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
   await open(page)
   await expect(page.getByTestId('conversation')).toBeVisible()
   await expect(page.locator('body')).not.toContainText(/glab|command line/i)
@@ -192,7 +192,7 @@ test.describe('Migration from safeStorage', () => {
     const at = newFolder()
     await oldLogin(fake, at)
     const { app, page } = await launch(fake, at)
-    await expect(page.getByText('Signed in to gitlab.com')).toBeVisible()
+    await expect(page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
     await expect.poll(() => readdirSync(at).filter((f) => f.startsWith('login'))).toEqual(['login-sealed'])
     await open(page)
     await expect(page.getByTestId('conversation')).toBeVisible()
@@ -200,7 +200,7 @@ test.describe('Migration from safeStorage', () => {
     await close(app)
     // The next start reads only the new file.
     const again = await launch(fake, at)
-    await expect(again.page.getByText('Signed in to gitlab.com')).toBeVisible()
+    await expect(again.page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
   })
 
   test('Old login cannot be read: it goes, and the user signs in again', async () => {

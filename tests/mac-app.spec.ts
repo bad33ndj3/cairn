@@ -104,7 +104,7 @@ test('starts with the environment of Finder and opens a merge request', async ()
   const oauth = await oauthOf(fake)
   const asked = oauth.api.length
   const app = await launch(folder, oauth)
-  await expect(app.page.getByText('Signed in to gitlab.com')).toBeVisible()
+  await expect(app.page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
   await shot(app.page, 'start.png')
   await open(app.page)
   await expect(app.page.getByTestId('conversation')).toContainText('Please read the spec first')

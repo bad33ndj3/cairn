@@ -7,6 +7,8 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 - [x] 1.1 Write the rule of the connection in `src/shared/connection.ts` with unit tests. Verify "Network off" and "Too many requests" with `npm run test:rules`.
 - [x] 1.2 Let the review and the overview tell their facts to the frame. Move the time of the check, Refresh, the failed pipeline and the pending comments to the bar. Verify "Network off", "Failed pipeline" and "Same frame on every screen" in `tests/frame.spec.ts`, and that "Offline" and "Nothing new" in `tests/watch.spec.ts` still pass.
 
+- [x] 1.3 Make the bar quiet until the screen is behind. Write the rule in `src/shared/behind.ts` with unit tests, and take the name of the service from one place in `src/shared/connection.ts`. Verify "Behind in a review", "Back after a hidden window", "The list" and "Reduced motion in the bar" in `tests/frame.spec.ts`, and that `tests/speed.spec.ts` still sees when GitLab confirmed the list.
+
 ## 2. The band
 
 - [x] 2.1 Draw the band with the mark, the wordmark, the way back, the path and Open in GitLab. Add the tokens `weight-wordmark` and `space-wordmark`. Verify "Same frame on every screen".

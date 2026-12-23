@@ -6,7 +6,7 @@ Look for news every 30 seconds while the window can be seen. Show new comments, 
 
 ## How to get to it (user POV)
 
-Open a merge request and leave it open. Let someone comment in GitLab. Within 30 seconds the comment is there. "Checked … ago" in the status bar shows the time of the last look.
+Open a merge request and leave it open. Let someone comment in GitLab. Within 30 seconds the comment is there. The tooltip of Refresh in the status bar has the time of the last look (`.status-bar .sb-check[data-checked]`).
 
 ## Driving it with Playwright
 

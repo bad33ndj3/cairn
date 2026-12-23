@@ -64,6 +64,9 @@ export function fits(item: { title: string; ref: { project: string; iid: number 
 }
 
 /** A short time since then, such as "12 s ago" or "7 h ago". Older than a week gives the date. */
+/** Between two checks of the list by itself. */
+export const listEvery = 5 * 60_000
+
 export function ago(iso: string, now = Date.now()): string {
   const then = Date.parse(iso)
   if (Number.isNaN(then)) return ''

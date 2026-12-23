@@ -12,17 +12,17 @@ The system SHALL show the same band of 44 px on top and the same status bar of 3
 #### Scenario: Start screen
 - **WHEN** the user is on the start screen
 - **THEN** the band shows the stones mark, the wordmark "cairn" and a search field "Search, or paste a GitLab link"
-- **AND** the bar shows "gitlab.com · you", the time of the last check of the list, and Refresh
+- **AND** the bar shows Refresh and "gitlab.com · you", and no word about the check
 
 #### Scenario: In a merge request
 - **WHEN** the user opens a merge request
 - **THEN** the band also shows "Merge requests", which goes back to the start screen, the project and number of the merge request, and Open in GitLab
 - **AND** the search field says "Search files and words"
-- **AND** the bar shows the time of the last check of the merge request, and Refresh
+- **AND** the bar shows Refresh and "gitlab.com · you", and no word about the check
 
 #### Scenario: Pending comments
 - **WHEN** the user has pending comments in the open merge request
-- **THEN** the bar says how many, such as "1 pending comment, kept on this computer"
+- **THEN** the bar says how many at its right end, such as "1 pending comment", and its tooltip says "1 pending comment, kept on this computer"
 - **AND** after going back to the start screen the bar no longer says it
 
 #### Scenario: Failed pipeline
@@ -49,6 +49,33 @@ The system SHALL say in the status bar when the last check of the screen did not
 #### Scenario: Not signed in
 - **WHEN** there is no login, or GitLab ended it
 - **THEN** the bar says "gitlab.com · not signed in", without saying it out loud
+
+### Requirement: Quiet until behind
+The system SHALL say nothing about the check in the status bar while the screen is up to date, and SHALL keep the time of the last check in the tooltip of Refresh. It SHALL say how far the screen is behind, in whole minutes, hours or days, when the last check that GitLab answered is older than 2 minutes in a merge request or 10 minutes in the list. Refresh SHALL keep its name, its place and its width, and SHALL stay usable during a check that cairn started by itself.
+
+#### Scenario: Behind in a review
+- **WHEN** GitLab misses one check of an open merge request
+- **THEN** the bar says "GitLab does not answer. cairn keeps trying." at once, and nothing about the age
+- **WHEN** GitLab misses the next check too, and the last answer is 2 minutes old
+- **THEN** the bar also says "2 min behind", and Refresh and "Pipeline failed" have not moved
+- **AND** after the next check that reaches GitLab the words are gone
+
+#### Scenario: Back after a hidden window
+- **WHEN** the window was hidden for hours and comes back
+- **THEN** cairn checks first, and the bar says nothing while that check takes less than 10 seconds
+- **AND** when the check takes longer, the bar says how far behind the screen is, such as "3 h behind", until GitLab answers
+
+#### Scenario: The list
+- **WHEN** the list waits 5 minutes for its next check
+- **THEN** the bar says nothing about the check
+- **WHEN** cairn checks the list by itself
+- **THEN** the icon of Refresh turns, Refresh keeps its place and width, and a press on it shows "Checking GitLab…"
+- **WHEN** GitLab has not answered the list for 10 minutes
+- **THEN** the bar says "10 min behind"
+
+#### Scenario: Reduced motion in the bar
+- **WHEN** the system asks for reduced motion
+- **THEN** the icon of Refresh does not turn and new words do not move
 
 ### Requirement: Search from the band
 The system SHALL open Search anything from the search field in the band. There SHALL be no second search.

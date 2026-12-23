@@ -21,6 +21,21 @@ const nextLook = async (page: Page, fake: Fake, seconds = 30) => {
   await page.clock.runFor(seconds * 1000)
   await expect.poll(() => looks(fake)).toBe(before + 1)
 }
+/** Refresh with the sign of the last check around it: its state, its time, and the tooltip. */
+const check = (page: Page) => bar(page).locator('.sb-check')
+const refresh = (page: Page) => bar(page).getByRole('button', { name: 'Refresh', exact: true })
+/** Up to date: the bar has no word about the check. GitLab confirmed the screen, and the tooltip of Refresh has the time. */
+const quiet = async (page: Page) => {
+  await expect(check(page)).toHaveAttribute('data-check', 'confirmed')
+  await expect(check(page)).toHaveAttribute('title', /^Checked at \d\d:\d\d:\d\d\.$/)
+  await expect(bar(page)).not.toContainText(/Check|ago|behind/)
+  await expect(bar(page).locator('time')).toHaveCount(0)
+}
+/**
+ * The main process stamps a check with the real clock, and the window measures its age with the clock of the test.
+ * After the test let time pass, this puts the window's clock back on the real one, as on a real computer.
+ */
+const sameClock = (page: Page) => page.clock.setSystemTime(Date.now())
 const open = async (page: Page) => {
   await page.getByLabel('Link to a merge request').fill(link)
   await page.getByRole('button', { name: 'Open', exact: true }).click()
@@ -33,9 +48,10 @@ test.describe('the frame of every screen', () => {
     await test.step('Start screen', async () => {
       await expect(band(page)).toContainText('cairn')
       await expect(band(page).getByRole('searchbox', { name: 'Search, or paste a GitLab link' })).toBeVisible()
-      await expect(bar(page)).toContainText('gitlab.com · you')
-      await expect(bar(page)).toContainText(/Checked \d+ s ago/)
-      await expect(bar(page).getByRole('button', { name: 'Refresh', exact: true })).toBeVisible()
+      // Refresh stands first, then the account. Nothing else while all is well.
+      await quiet(page)
+      await expect(bar(page)).toHaveText('Refreshgitlab.com · you')
+      await expect(refresh(page)).toBeVisible()
       expect((await band(page).boundingBox())!.height).toBe(44)
       expect((await bar(page).boundingBox())!.height).toBe(32)
       expect(await css(page, 'header.band', 'background-color')).toBe(await color(page, 'bg-brand'))
@@ -48,8 +64,8 @@ test.describe('the frame of every screen', () => {
       await expect(band(page)).toContainText('parcels/api!12')
       await expect(band(page).getByRole('button', { name: 'Open in GitLab' })).toBeVisible()
       await expect(band(page).getByRole('searchbox', { name: 'Search files and words' })).toBeVisible()
-      await expect(bar(page)).toContainText('gitlab.com · you')
-      await expect(bar(page)).toContainText(/Checked \d+ s ago/)
+      await quiet(page)
+      await expect(bar(page)).toHaveText('Refreshgitlab.com · you')
       expect((await band(page).boundingBox())!.height).toBe(44)
       expect((await bar(page).boundingBox())!.height).toBe(32)
       // The bar sits at the bottom of the window.
@@ -60,7 +76,11 @@ test.describe('the frame of every screen', () => {
       await page.keyboard.type('Mine')
       await page.keyboard.press('Meta+Enter')
       await expect(page.locator('main .pending')).toBeVisible()
-      await expect(bar(page)).toContainText('1 pending comment, kept on this computer')
+      // At the right end, in short. The tooltip says where the comment is.
+      const pending = bar(page).getByText('1 pending comment', { exact: true })
+      await expect(pending).toHaveAttribute('title', '1 pending comment, kept on this computer')
+      const box = (await pending.boundingBox())!
+      expect(Math.round(box.x + box.width)).toBe((await page.evaluate(() => innerWidth)) - 12)
       await picture(page, 'frame-review')
     })
     await test.step('Back on the start screen: the same frame', async () => {
@@ -76,7 +96,7 @@ test.describe('the frame of every screen', () => {
     const { page } = await start(newFolder(), fake)
     await page.clock.install()
     await open(page)
-    const time = () => bar(page).locator('time').getAttribute('datetime')
+    const time = () => check(page).getAttribute('data-checked')
     const before = await time()
     fake.change((s) => (s.cut = true))
     await nextLook(page, fake)
@@ -89,7 +109,192 @@ test.describe('the frame of every screen', () => {
     await nextLook(page, fake, 61)
     await expect(bar(page)).toContainText('gitlab.com · you')
     await expect(bar(page).getByRole('status')).toHaveText('')
+    await quiet(page)
   })
+
+  test('Behind in a review: one missed check stays quiet, after two the bar says how far behind, and Refresh never moves', async () => {
+    const fake = createFake(sample, description)
+    fake.change((s) => (s.mr.head_pipeline = { status: 'failed' }))
+    const { page } = await start(newFolder(), fake)
+    await page.clock.install()
+    await open(page)
+    await quiet(page)
+    const place = async () => JSON.stringify(await refresh(page).boundingBox())
+    const failed = bar(page).getByRole('button', { name: 'Pipeline failed' })
+    const [button, pipeline] = [await place(), JSON.stringify(await failed.boundingBox())]
+    const same = async () => {
+      expect(await place()).toBe(button)
+      expect(JSON.stringify(await failed.boundingBox())).toBe(pipeline)
+    }
+    fake.change((s) => (s.cut = true))
+    await test.step('One missed check: the problem at once, no word about the age', async () => {
+      await nextLook(page, fake)
+      await expect(bar(page).getByRole('status')).toHaveText('GitLab does not answer. cairn keeps trying.')
+      await expect(bar(page)).toContainText('Refreshgitlab.com · youGitLab does not answer. cairn keeps trying.')
+      await expect(bar(page)).not.toContainText('behind')
+      await expect(check(page)).toHaveAttribute('data-check', 'failed')
+      await expect(check(page)).toHaveAttribute('title', /^Last checked at \d\d:\d\d:\d\d\.$/)
+      await same()
+      // Until the next try, 60 s later, and while that try is on its way.
+      await page.clock.runFor(55_000)
+      await expect(bar(page)).not.toContainText('behind')
+    })
+    await test.step('Two missed checks: 2 min behind, in whole minutes', async () => {
+      await nextLook(page, fake, 6)
+      await expect(bar(page)).not.toContainText('behind')
+      await page.clock.runFor(30_000)
+      const words = bar(page).locator('time')
+      await expect(words).toHaveText('2 min behind')
+      expect(await words.getAttribute('datetime')).toBe(await check(page).getAttribute('data-checked'))
+      // The time is never in the part that a screen reader says by itself.
+      await expect(bar(page).getByRole('status')).toHaveText('GitLab does not answer. cairn keeps trying.')
+      await same()
+      // Let the new words finish coming in.
+      await page.clock.runFor(500)
+      await picture(page, 'frame-behind')
+      await page.clock.runFor(50_000)
+      await expect(words).toHaveText('2 min behind')
+      await page.clock.runFor(10_000)
+      await expect(words).toHaveText('3 min behind')
+    })
+    await test.step('GitLab is back: the words go away', async () => {
+      fake.change((s) => (s.cut = false))
+      await sameClock(page)
+      await refresh(page).click()
+      await quiet(page)
+      await expect(bar(page).getByRole('status')).toHaveText('')
+      await same()
+    })
+  })
+
+  test('Back after a hidden window: cairn checks first, and says behind only when that check takes more than 10 seconds', async () => {
+    const fake = createFake(sample, description)
+    const { page } = await start(newFolder(), fake)
+    await page.clock.install()
+    await open(page)
+    const see = (visibility: 'hidden' | 'visible') => page.evaluate((v) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, visibility)
+    await test.step('GitLab answers at once: never a word', async () => {
+      await see('hidden')
+      await page.clock.runFor(3 * 3600_000)
+      const before = looks(fake)
+      await see('visible')
+      // Before the check has answered the screen is 3 hours old, and the bar waits for it.
+      await expect(bar(page)).not.toContainText('behind')
+      await sameClock(page)
+      await page.clock.runFor(1)
+      await expect.poll(() => looks(fake)).toBe(before + 1)
+      await quiet(page)
+      await page.clock.runFor(15_000)
+      await quiet(page)
+    })
+    await test.step('GitLab is slow: after 10 seconds the bar says how far behind, until the answer is there', async () => {
+      await see('hidden')
+      await page.clock.runFor(3 * 3600_000)
+      fake.change((s) => void (s.hold = 'merge_requests/12'))
+      await see('visible')
+      await page.clock.runFor(9_000)
+      await expect(bar(page)).not.toContainText('behind')
+      await page.clock.runFor(1_500)
+      await expect(bar(page).locator('time')).toHaveText('3 h behind')
+      await expect(bar(page)).toHaveText('Refreshgitlab.com · you3 h behind')
+      await sameClock(page)
+      fake.change((s) => void (s.hold = undefined))
+      await quiet(page)
+    })
+  })
+
+  test('The list: quiet between two checks, usable during a check by itself, and behind after 10 minutes without an answer', async () => {
+    const fake = createFake(sample, description)
+    const { page } = await start(newFolder(), fake)
+    await quiet(page)
+    await page.clock.install()
+    await test.step('Between two normal checks, 5 minutes apart: no word', async () => {
+      await page.clock.runFor(4 * 60_000 + 50_000)
+      await quiet(page)
+    })
+    await test.step('A check by itself: the icon turns, Refresh stays as it is and can be pressed', async () => {
+      const box = JSON.stringify(await refresh(page).boundingBox())
+      fake.change((s) => void (s.hold = 'merge_requests?'))
+      // The list also checks when the window gets the focus.
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(refresh(page)).toHaveClass(/turning/)
+      await expect(check(page)).toHaveAttribute('data-check', 'checking')
+      await expect(refresh(page)).toBeEnabled()
+      expect(JSON.stringify(await refresh(page).boundingBox())).toBe(box)
+      await expect(bar(page)).toHaveText('Refreshgitlab.com · you')
+      // The user presses it: now the bar says in words that cairn is on it.
+      await refresh(page).focus()
+      await page.keyboard.press('Enter')
+      await expect(bar(page)).toHaveText('Refreshgitlab.com · youChecking GitLab…')
+      await expect(refresh(page)).toBeFocused()
+      expect(JSON.stringify(await refresh(page).boundingBox())).toBe(box)
+      fake.change((s) => void (s.hold = undefined))
+      await quiet(page)
+      await expect(refresh(page)).not.toHaveClass(/turning/)
+    })
+    await test.step('GitLab stops answering: the problem at once, behind after 10 minutes', async () => {
+      const last = Date.parse((await check(page).getAttribute('data-checked'))!)
+      fake.change((s) => (s.cut = true))
+      await page.clock.runFor(5 * 60_000)
+      await expect(bar(page).getByRole('status')).toHaveText('GitLab does not answer. cairn keeps trying.')
+      await expect(bar(page)).not.toContainText('behind')
+      const left = last + 10 * 60_000 - await page.evaluate(() => Date.now())
+      await page.clock.runFor(left - 5_000)
+      await expect(bar(page)).not.toContainText('behind')
+      await page.clock.runFor(6_000)
+      await expect(bar(page).locator('time')).toHaveText('10 min behind')
+    })
+  })
+
+  test('Reduced motion in the bar: the icon does not turn and the words do not move', async () => {
+    const fake = createFake(sample, description)
+    const { page } = await start(newFolder(), fake)
+    const moving = () => page.evaluate(() => document.querySelector('footer.status-bar')!.getAnimations({ subtree: true }).map((a) => (a as CSSAnimation).animationName))
+    fake.change((s) => void (s.hold = 'merge_requests?'))
+    await refresh(page).click()
+    await expect(bar(page)).toContainText('Checking GitLab…')
+    // Only a transform and the opacity move.
+    expect(await moving()).toContain('turn')
+    expect(await css(page, '.sb-arrive', 'animation-name')).toBe('arrive')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect.poll(moving).toEqual([])
+    expect(await css(page, '.sb-button.turning svg', 'animation-name')).toBe('none')
+    expect(await css(page, '.sb-arrive', 'animation-name')).toBe('none')
+    await expect(bar(page)).toContainText('Checking GitLab…')
+    fake.change((s) => void (s.hold = undefined))
+    await quiet(page)
+  })
+
+  for (const theme of ['Black', 'Light', 'Lavender']) {
+    test(`The quiet bar in ${theme}: up to date, and behind with a problem`, async () => {
+      const fake = createFake(sample, description)
+      fake.change((s) => (s.mr.head_pipeline = { status: 'failed' }))
+      const { page } = await start(newFolder(), fake)
+      if (theme !== 'Black') {
+        await band(page).getByRole('button', { name: 'Settings', exact: true }).click()
+        await page.getByRole('region', { name: 'Theme', exact: true }).getByRole('button', { name: new RegExp(`^${theme}`) }).click()
+        await band(page).getByRole('button', { name: 'Merge requests', exact: true }).click()
+      }
+      const name = theme === 'Black' ? 'oled' : theme.toLowerCase()
+      await page.clock.install()
+      await open(page)
+      await quiet(page)
+      await picture(page, `bar-quiet-${name}`)
+      fake.change((s) => (s.cut = true))
+      await nextLook(page, fake)
+      await nextLook(page, fake, 61)
+      await page.clock.runFor(40_000)
+      await expect(bar(page).locator('time')).toHaveText('2 min behind')
+      // Colour is never the only sign: an icon and words.
+      expect(await css(page, '.status-bar .warn', 'color')).toBe(await color(page, 'attention'))
+      await expect(bar(page).locator('.warn svg')).toBeVisible()
+      await page.clock.runFor(500)
+      await picture(page, `bar-behind-${name}`)
+    })
+  }
 
   test('Too many requests in the bar: GitLab asks cairn to wait', async () => {
     const fake = createFake(sample, description)

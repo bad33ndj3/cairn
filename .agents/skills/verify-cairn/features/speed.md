@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-What this computer has shows before GitLab answers: the last list, a stored merge request, the next files. Until GitLab confirms it, cairn says “Stored”. Long pages draw only the threads near the screen, and the lines on the screen get their colors first. `./check` holds every wait to a limit.
+What this computer has shows before GitLab answers: the last list, a stored merge request, the next files. Until GitLab confirms it, the status bar says “Stored version”. After that `.status-bar .sb-check` has `data-check="confirmed"`, which is what the start probe waits for. Long pages draw only the threads near the screen, and the lines on the screen get their colors first. `./check` holds every wait to a limit.
 
 ## How to get to it (user POV)
 

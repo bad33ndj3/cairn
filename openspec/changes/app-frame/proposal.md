@@ -12,9 +12,9 @@ The new design puts one frame around every screen: a band on top and a status ba
 - In a merge request the band also has "Merge requests" (the way back), the project and number, and Open in GitLab. These leave the review header.
 - The contour lines move with CSS only. They stop when the system asks for reduced motion and while the window is hidden. They have their own zone between the title and the search field, fade out at both ends, and hide below 1100 px.
 - The search field opens Search anything (Cmd+K). What the user types or pastes in it goes to that window. There is no second search.
-- A status bar of 32 px (`size-status-bar`) at the bottom of every screen. It shows the connection and account, the time of the last check with Refresh, a failed pipeline, and pending comments.
+- A status bar of 32 px (`size-status-bar`) at the bottom of every screen. It shows Refresh and the account, and at the right end a failed pipeline and pending comments. It says nothing about the check while the screen is up to date. It says how far the screen is behind when the last answer of GitLab is older than 2 minutes in a merge request or 10 minutes in the list.
 - With the network off, the bar says so after the next check, in a few words, said once. The page keeps the last data with its time. cairn already waits longer after each failure and goes on by itself (`src/shared/watch.ts`); that does not change.
-- "Checked 12 s ago" and Refresh of the overview move to the bar. "Read from GitLab at" in the review becomes "Checked … ago" in the bar.
+- Refresh of the overview moves to the bar. "Checked 12 s ago" of the overview and "Read from GitLab at" of the review become the tooltip of Refresh.
 - "Pipeline failed" moves from the review header to the bar.
 - Two tokens: `weight-wordmark` (850) and `space-wordmark` (0.085em, the room before the final n).
 

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { connection, pendingWords } from '../shared/connection'
-import { ago } from '../shared/overview'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { behind, behindAfter, nextChange, slept, type Age } from '../shared/behind'
+import { checkingWords, connection, pendingShort, pendingWords } from '../shared/connection'
 import { useFrame } from './facts'
 import { openSearchAnything } from './SearchAnything'
 
@@ -97,52 +97,137 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
   )
 }
 
-/** The bar at the bottom of every screen: the connection, the last check, a failed pipeline and pending comments. */
+/** The time of a check on the clock, for the tooltip of Refresh: 14:02:10. */
+const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+
+/** Words that come in from just below, and fade out when they leave. The words next to them do not move. */
+function Words({ id, children }: { id: string; children: ReactNode }) {
+  const last = useRef<ReactNode>(undefined)
+  const [leaving, setLeaving] = useState<ReactNode>()
+  if (id) last.current = children
+  // A layout effect: the old words are back in the page before it is painted without them.
+  useLayoutEffect(() => {
+    if (id || last.current === undefined) return setLeaving(undefined)
+    setLeaving(last.current)
+    last.current = undefined
+    const timer = setTimeout(() => setLeaving(undefined), 150)
+    return () => clearTimeout(timer)
+  }, [id])
+  if (id) return <span key={id} className="sb-item sb-arrive">{children}</span>
+  // A screen reader does not need words that are on their way out.
+  return leaving === undefined ? null : <span className="sb-item sb-leave" aria-hidden>{leaving}</span>
+}
+
+/**
+ * The bar at the bottom of every screen. While the screen is up to date it says nothing about the check: Refresh and the account.
+ * Words come only when the screen is behind or has a problem. A failed pipeline and pending comments stand at the right end.
+ */
 export function StatusBar() {
-  const { login, checked, checking, stored, problem, background, refresh, pending = 0, pipelineFailed } = useFrame()
+  const { login, checked, checking, stored, problem, background, refresh, review, pending = 0, pipelineFailed } = useFrame()
   const [online, setOnline] = useState(navigator.onLine)
   const [now, setNow] = useState(Date.now())
+  /** When the window came back, or the computer woke up. */
+  const [back, setBack] = useState<number>()
+  /** The user pressed Refresh, and that check still runs. */
+  const [asked, setAsked] = useState(false)
   useEffect(() => {
     const change = () => setOnline(navigator.onLine)
+    const seen = () => {
+      if (document.visibilityState !== 'visible') return
+      setBack(Date.now())
+      setNow(Date.now())
+    }
     addEventListener('online', change)
     addEventListener('offline', change)
-    // "Checked 12 s ago" stays true.
-    const clock = setInterval(() => setNow(Date.now()), 10_000)
+    document.addEventListener('visibilitychange', seen)
     return () => {
       removeEventListener('online', change)
       removeEventListener('offline', change)
-      clearInterval(clock)
+      document.removeEventListener('visibilitychange', seen)
     }
   }, [])
-  // A new check is newer than the last tick of the clock.
-  useEffect(() => setNow(Date.now()), [checked])
-  const { tone, text, announce } = connection({ online, login, problem, background })
+  // A new check, or its end, is newer than the last look at the clock.
+  useEffect(() => setNow(Date.now()), [checked, checking, problem])
+  const running = useRef(checking)
+  running.current = checking
+  useEffect(() => {
+    if (!checking) setAsked(false)
+  }, [checking])
+  const press = () => {
+    setAsked(true)
+    // During a check the press only shows that cairn is on it: the answer of that check is the newest there is.
+    if (!checking) refresh?.()
+    // Nothing started: nothing to say.
+    setTimeout(() => running.current || setAsked(false), 500)
+  }
+  const { tone, text, account, announce } = connection({ online, login, problem, background })
+  const warn = tone === 'warn'
+  const age: Age = { checked, now, limit: behindAfter[review ? 'review' : 'list'], back, failed: warn || stored }
+  const late = behind(age)
+  // No clock that ticks: one timer for the moment that the words can change.
+  const wait = nextChange(age)
+  useEffect(() => {
+    if (wait === undefined) return
+    const due = now + wait
+    const timer = setTimeout(() => {
+      const at = Date.now()
+      // Far too late: the computer slept. The check after it gets the same patience as after a hidden window.
+      if (at - due > slept) setBack(at)
+      setNow(at)
+    }, Math.max(0, due - Date.now()))
+    return () => clearTimeout(timer)
+  }, [now, wait])
+  const check = stored ? 'stored' : checking ? 'checking' : problem ? 'failed' : checked ? 'confirmed' : 'none'
+  const tip = stored ? `Stored version. ${checkingWords()}` : checking ? checkingWords() : checked ? `${problem ? 'Last checked' : 'Checked'} at ${clock(checked)}.` : undefined
+  const time = late && checked && <time dateTime={checked}>{late}</time>
+  // Which words there are next to a problem. The minutes are not part of it: a new number is not a new entrance.
+  const words = warn ? (late ? 'age' : '') : stored && checked ? 'stored' : late ? 'behind' : asked && checking ? 'asked' : ''
   return (
     <footer className="status-bar" aria-label="Status">
-      <span className={`sb-item sb-connection ${tone}`}>
-        {tone === 'ok' ? <svg viewBox="0 0 24 24" aria-hidden><path d="M5 12l5 5 9-10" /></svg> : <svg viewBox="0 0 24 24" aria-hidden><path d="M12 3 2 21h20ZM12 10v4m0 3v.2" /></svg>}
-        {/* Only problems that nothing else on the screen says are said out loud, once. */}
-        <span><span role="status">{announce ? text : ''}</span>{!announce && <>{tone === 'ok' && login && 'Signed in to '}{text}</>}</span>
-      </span>
-      {tone === 'warn' && login && login !== 'out' && <span className="sb-text">Signed in to gitlab.com</span>}
-      {!online && !pending && <span className="sb-text">Pending comments stay on this computer.</span>}
       {refresh && (
-        <>
-          {/* Not a status: a screen reader would say the time again and again. */}
-          <span className="sb-text">{stored && checked ? <>Stored, checked <time dateTime={checked}>{ago(checked, now)}</time>.{checking && ' Checking GitLab…'}</> : checking ? 'Checking GitLab…' : checked && <>Checked <time dateTime={checked}>{ago(checked, now)}</time></>}</span>
-          <button className="sb-button" disabled={checking} onClick={refresh}>
+        // The time of the check is a tooltip around the button, not on it: Refresh itself never changes, and a screen reader does not read the time.
+        <span className="sb-check" data-check={check} data-checked={checked} title={tip}>
+          <button className={`sb-button${checking ? ' turning' : ''}`} onClick={press}>
             <svg viewBox="0 0 24 24" aria-hidden><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6" /></svg>
             Refresh
           </button>
-        </>
+        </span>
       )}
-      {pipelineFailed && (
-        <button className="sb-button pipeline-failed" title="Show the pipelines" onClick={pipelineFailed}>
-          <svg viewBox="0 0 24 24" aria-hidden><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9l6 6m0-6-6 6" /></svg>
-          Pipeline failed
-        </button>
-      )}
-      {pending > 0 && <span className="sb-text">{pendingWords(pending)}</span>}
+      <span className={`sb-item sb-account${tone === 'out' ? ' warn' : ''}`}>
+        {tone === 'out' && <svg viewBox="0 0 24 24" aria-hidden><path d="M12 3 2 21h20ZM12 10v4m0 3v.2" /></svg>}
+        {account}
+      </span>
+      <span className="sb-words">
+        {/* Always in the page, and empty while nothing is wrong. Only problems that nothing else on the screen says are said out loud, once. The time is never in here. */}
+        <span className={`sb-item sb-problem${warn ? ' warn sb-arrive' : ''}`}>
+          {warn && <svg viewBox="0 0 24 24" aria-hidden><path d="M12 3 2 21h20ZM12 10v4m0 3v.2" /></svg>}
+          <span role="status">{warn && announce ? text : ''}</span>
+          {warn && !announce && text}
+        </span>
+        <Words id={words}>
+          {warn ? time : stored && checked ? (
+            <>
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2" /></svg>
+              <span>Stored version{time && <>, {time}</>}.{checking && ` ${checkingWords()}`}</span>
+            </>
+          ) : time ? (
+            <>
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2" /></svg>
+              {time}
+            </>
+          ) : checkingWords()}
+        </Words>
+      </span>
+      <span className="sb-right">
+        {pipelineFailed && (
+          <button className="sb-button pipeline-failed" title="Show the pipelines" onClick={pipelineFailed}>
+            <svg viewBox="0 0 24 24" aria-hidden><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9l6 6m0-6-6 6" /></svg>
+            Pipeline failed
+          </button>
+        )}
+        {!online && !pending && <span className="sb-text">Pending comments stay on this computer.</span>}
+        {pending > 0 && <span className="sb-text" title={pendingWords(pending)}>{online ? pendingShort(pending) : pendingWords(pending)}</span>}
+      </span>
     </footer>
   )
 }

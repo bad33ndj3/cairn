@@ -545,8 +545,12 @@ test.describe('write only when asked', () => {
     await page.locator('.order-card').getByRole('button', { name: 'Finish review' }).click()
     await expect(item(page, 'From GitLab')).toBeVisible()
     await page.keyboard.press('Escape')
+    const check = page.locator('.status-bar .sb-check')
+    const before = await check.getAttribute('data-checked')
     await button(page, 'Refresh').click()
-    await expect(page.locator('.status-bar')).toContainText(/Checked \d+ s ago/)
+    // A newer check that GitLab answered.
+    await expect.poll(() => check.getAttribute('data-checked')).not.toBe(before)
+    await expect(check).toHaveAttribute('data-check', 'confirmed')
     expect(fake.writes()).toEqual([])
   })
 

@@ -57,7 +57,8 @@ test.describe('Groups by who has to act', () => {
   test('Nothing waits: it says so, with the time of the check', async () => {
     const { page } = await start(newFolder(), createFake(sample))
     await expect(overview(page)).toContainText('Nothing waits for you.')
-    await expect(page.locator('.status-bar')).toContainText(/Checked \d+ s ago/)
+    await expect(page.locator('.status-bar .sb-check')).toHaveAttribute('data-check', 'confirmed')
+    await expect(page.locator('.status-bar .sb-check')).toHaveAttribute('title', /^Checked at \d\d:\d\d:\d\d\.$/)
     await picture(page, 'overview-nothing')
   })
 
@@ -200,7 +201,13 @@ test('Come back: the last list is there at once, while cairn checks again', asyn
   fake.change((s) => void (s.hold = 'merge_requests?'))
   await page.getByRole('button', { name: 'Merge requests', exact: true }).click()
   await expect(rows(page, 'Your merge requests')).toContainText('Show the courier')
-  await expect(page.locator('.status-bar')).toContainText('Checking GitLab')
+  // A check by itself: the bar says it in the tooltip of Refresh and with the turning icon, not in words.
+  const check = page.locator('.status-bar .sb-check')
+  await expect(check).not.toHaveAttribute('data-check', 'confirmed')
+  await expect(check).toHaveAttribute('title', /Checking GitLab…$/)
+  await expect(check.getByRole('button', { name: 'Refresh', exact: true })).toHaveClass(/turning/)
+  await expect(page.locator('.status-bar')).not.toContainText('Checking GitLab')
   fake.change((s) => void (s.hold = undefined))
-  await expect(page.locator('.status-bar')).toContainText(/Checked \d+ s ago/)
+  await expect(check).toHaveAttribute('data-check', 'confirmed')
+  await expect(check.getByRole('button', { name: 'Refresh', exact: true })).not.toHaveClass(/turning/)
 })
