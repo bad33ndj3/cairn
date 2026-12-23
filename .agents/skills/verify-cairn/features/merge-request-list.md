@@ -3,6 +3,7 @@
 ## Sub-features
 
 The start screen shows the merge requests as rows of 40 px on one line: title with `project!number · author`, the next step in bold, viewed files, risk, one status and the age. A heading says how many need you. A scope switch (All, To review, Mine) and four status filters with counts sit above the list. A project picker shows only with more than one project. Group heads stay in place while their rows scroll, and fold. Up and down move through the rows, Enter opens. The place in the list stays while a merge request is open. When GitLab does not answer, a line above the list says how old the list is.
+ The list is at most 1200 px wide, with any number of rows.
  Under 860 px the title gets the room: the number (`.mr-ref`) stays whole and the author (`.mr-by`) is cut first. An empty list has the title "Nothing waits for you" (`.list-empty`).
 ## How to get to it (user POV)
 
