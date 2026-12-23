@@ -28,7 +28,7 @@ The repository SHALL provide one command, `./check`, for both local use and cont
 
 #### Scenario: Clean CI machine
 - **WHEN** GitHub starts a job with only the documented prerequisites
-- **THEN** it runs `./setup` and the same check command a developer runs, without a second list of test steps
+- **THEN** it runs `./setup` and the same check or test command a developer runs, without a second list of tests
 
 #### Scenario: Quick feedback
 - **WHEN** an agent runs `./check --quick` during an edit
@@ -60,17 +60,25 @@ The checks SHALL apply the `appearance` requirements to the app using one token 
 - **AND** for contrast it reports the measured ratio, including for highlighted words in code
 
 ### Requirement: Spend CI time on the latest change
-CI SHALL run quick checks on every pull request update, including drafts. It SHALL run the full check on each supported desktop system before merge.
+CI SHALL run the quick checks and the window tests on Linux on every pull request update, including drafts. It SHALL run the full check on a Mac every night on main and before every release.
 
-#### Scenario: Another push to a draft
-- **WHEN** a new commit arrives on a draft
-- **THEN** CI cancels older runs for that pull request and starts the quick check
-- **AND** the developer can request the full check for that commit
+#### Scenario: Another push
+- **WHEN** a new commit arrives on a pull request
+- **THEN** CI cancels older runs for that pull request and starts the quick checks and the window tests, in four parts at once
+- **AND** a result from an earlier commit cannot count for the new one
 
-#### Scenario: Ready for review
-- **WHEN** a pull request becomes ready or receives another commit while ready
-- **THEN** CI runs the full check after the quick check passes
-- **AND** a quick result or a full result from an earlier commit cannot count as a full pass
+#### Scenario: Merge
+- **WHEN** the quick checks or one part of the window tests fails, stops or does not run
+- **THEN** the pull request cannot merge
+
+#### Scenario: Every night
+- **WHEN** the night comes
+- **THEN** CI runs the full check on a Mac on main, with the speed tests
+- **AND** a developer can ask for the same check of a branch
+
+#### Scenario: Release
+- **WHEN** someone pushes a version tag
+- **THEN** CI runs the full check on a Mac first, and makes no release when it fails
 
 #### Scenario: A pull request changes the checks themselves
 - **WHEN** CI runs code from a pull request
