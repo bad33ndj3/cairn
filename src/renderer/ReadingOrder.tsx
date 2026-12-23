@@ -1,4 +1,4 @@
-import { StateCard } from './StateCard'
+import { StateCard, StateIcon } from './StateCard'
 import type { ReactNode } from 'react'
 import { pathOf, shortName } from '../shared/order'
 import { outdated, type Level, type Lines, type OrderWarning, type ReadingOrder, type Reason, type SkippedStep } from '../shared/reading-order'
@@ -61,18 +61,21 @@ export function OutdatedOrder({ order, snapshot }: { order: ReadingOrder; snapsh
 /** Where the reading-order skill lives until Settings shows it. */
 export const skillPage = 'https://github.com/bad33ndj3/cairn/tree/main/skills/reading-order'
 
-/** Above the file list when the description has no reading order at all. */
+/** Above the file list when the description has no reading order at all. Nothing is wrong, so it is one line until the user opens it. */
 export function NoOrder({ order }: { order: ReadingOrder }) {
   if (order.from !== 'cairn' || order.warnings.length || order.skipped.length) return
   return (
-    <StateCard
-      icon="info" tone="muted"
-      label="No reading order"
-      head="No reading order in the description"
-      actions={<button className="btn-small" onClick={() => window.cairn.openLink(skillPage)}>Get the skill</button>}
-    >
-      Files are in cairn's order: OpenSpec first, then by path. Your coding agent can add a reading order.
-    </StateCard>
+    <details className="no-order">
+      <summary>
+        <StateIcon icon="info" tone="muted" />
+        No reading order
+        <svg className="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+      </summary>
+      <div className="no-order-body">
+        <p>There is no reading order in the description. Files are in cairn's order: OpenSpec first, then by path. Your coding agent can add a reading order.</p>
+        <button className="btn-small" onClick={() => window.cairn.openLink(skillPage)}>Get the skill</button>
+      </div>
+    </details>
   )
 }
 

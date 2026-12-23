@@ -74,7 +74,7 @@ The system SHALL show the list 360 pixels wide. Under 1100 pixels it SHALL be 28
 - **THEN** the list is 280 pixels wide and each reason takes one line
 
 ### Requirement: States above the list
-The system SHALL show a card above the rows when the reading order has a problem the user should know about: an icon, what happened, and what the user can do.
+The system SHALL show a card above the rows when the reading order has a problem the user should know about: an icon, what happened, and what the user can do. No reading order is not a problem, so for that one folded line SHALL be enough.
 
 #### Scenario: Order written for an older commit
 - **WHEN** the reading order names a commit and 1 newer commit exists
@@ -84,5 +84,7 @@ The system SHALL show a card above the rows when the reading order has a problem
 
 #### Scenario: No reading order in the description
 - **WHEN** the description has no reading order block
-- **THEN** a card above the rows says "No reading order in the description" and that the files are in cairn's order
+- **THEN** one quiet line above the rows says "No reading order", as high as a small control, and "Get the skill" is not in the Tab order
+- **AND** a click, Enter or Space on the line opens it: it says that there is no reading order in the description and that the files are in cairn's order
 - **AND** its button "Get the skill" opens the page of the reading-order skill in the browser
+- **AND** the same line folds it again, and it always starts folded
