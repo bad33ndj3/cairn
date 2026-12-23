@@ -10,7 +10,28 @@ permissions:
   contents: read
 
 jobs:
+  # First what takes seconds.
+  tag:
+    name: Tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')" || { echo "Tag and version differ: $GITHUB_REF_NAME does not match the version in package.json. Bump the version in a pull request first."; exit 1; }
+      - run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "The tag $GITHUB_REF_NAME is not on main. Release only from main."; exit 1; }
+
+  # Pull requests are tested on Linux only. No release without all tests on a Mac.
+  mac:
+    name: Mac
+    needs: tag
+    uses: ./.github/workflows/mac.yml
+
   build:
+    needs: mac
     name: Build (macOS ${{ matrix.arch }})
     strategy:
       matrix:
@@ -29,10 +50,6 @@ jobs:
         with:
           node-version: '22.22.0'
           cache: npm
-      - run: |
-          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')" || { echo "Tag and version differ: $GITHUB_REF_NAME does not match the version in package.json. Bump the version in a pull request first."; exit 1; }
-      - run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "The tag $GITHUB_REF_NAME is not on main. Release only from main."; exit 1; }
-      # The full check already ran on main, and the tag must be on main.
       - run: ./setup
       - run: test "$(node -p process.arch)" = "${{ matrix.arch }}" || { echo "This Mac is not ${{ matrix.arch }}."; exit 1; }
       - run: npm run mac

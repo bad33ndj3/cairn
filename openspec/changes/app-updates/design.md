@@ -214,7 +214,7 @@ A new workflow, `.github/workflows/release.yml`, starts on a tag `v*`:
 tag v0.2.1
 build (read-only)
   ├─ check: tag equals the version in package.json, and the commit is on main, else stop
-  ├─ ./setup                     (no ./check: it already ran on main)
+  ├─ ./setup                     (after the full check on a Mac, in `mac.yml`)
   ├─ npm run mac  with CAIRN_UPDATE_FEED   (ad hoc, as today)
   ├─ codesign --verify --deep --strict, ditto -c -k --keepParent  ─▶ zip;  write the feed
   └─ upload zip + feed as an artifact
