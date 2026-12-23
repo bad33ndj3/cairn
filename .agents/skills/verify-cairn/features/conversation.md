@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-The conversation tab: the description as a page ("Sam opened this …", reading size, at most 76 characters wide), threads and comments on cards, and a side column with the reading order card and the Checks card. The Checks card says "Ready to merge" or "Not ready to merge" with one reason, in the order of RULES.md (rule: `verdictOf()` in `src/shared/checks.ts`), and folds. Finish review is a dialog in the middle with Close and "N files not viewed yet". Comments that GitLab refused show as a card in the dialog ("1 of 3 comments was not sent", Try again) and in the conversation ("1 comment was not sent", Open Finish review).
+The conversation tab: the description as a page ("Sam opened this …", reading size, at most 76 characters wide), threads and comments on cards, and a side column with the reading order card ("0 of 8 viewed", "Start with 1. …"), warnings about that order, and the Checks card. There is no list of files here: that is only in the Files tab. The Checks card says "Ready to merge" or "Not ready to merge" with one reason, in the order of RULES.md (rule: `verdictOf()` in `src/shared/checks.ts`), and folds. Finish review is a dialog in the middle with Close and "N files not viewed yet". Comments that GitLab refused show as a card in the dialog ("1 of 3 comments was not sent", Try again) and in the conversation ("1 comment was not sent", Open Finish review).
 
 ## How to get to it (user POV)
 
@@ -18,4 +18,4 @@ Without `detailed_merge_status` the fake says nothing, so the card says "Checkin
 
 For “Checks after a push”, switch the fake from failed to passing and refresh. Check the verdict and pipeline before showing the newer files.
 
-For “Thread with a diff” run `tests/conversation.spec.ts`. Check the two centred columns, the trail in the right column, the old and new lines in the thread and the reply draft. Only an explicit send may write.
+For “Thread with a diff” run `tests/conversation.spec.ts`. Check the two centred columns, the reading order card in the right column, no file list, the old and new lines in the thread and the reply draft. Only an explicit send may write.

@@ -77,7 +77,7 @@ The system SHALL let the user open and close each folder. The folders of the ope
 
 #### Scenario: Large merge request in the tree
 - **WHEN** the tree is shown for a merge request with 87 files
-- **THEN** only the folders of the open file are open, or in the conversation the folders of the first file that is not viewed
+- **THEN** only the folders of the open file are open, and after the conversation also those of the first file that is not viewed
 
 #### Scenario: Open file in a closed folder
 - **WHEN** a file in a closed folder opens, by `v`, "Continue at", a link or Back

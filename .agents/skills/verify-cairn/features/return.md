@@ -14,4 +14,4 @@ Make the fake with `createFake(files)` and `fake.decide('requested changes')`, t
 
 ## Gotchas
 
-A file that did not change since the review says so and offers the next file. When the old version is gone in GitLab, only all changes are shown, with the reason. Changes from the target branch after a rebase are not new. Scroll with the mouse wheel: cairn only keeps a place that the user chose.
+A file that did not change since the review says so and offers the next file. Names of files that left the merge request stand under the list in Files, and beside the conversation when no other file changed. When the old version is gone in GitLab, only all changes are shown, with the reason. Changes from the target branch after a rebase are not new. Scroll with the mouse wheel: cairn only keeps a place that the user chose.
