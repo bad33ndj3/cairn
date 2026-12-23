@@ -35,6 +35,10 @@ const launch = async (fake: Fake, { at = newFolder(), width = 1440 } = {}) => {
   return { ...run, at }
 }
 const file = async (page: Page, name: string) => {
+  // The list is only in the Files tab.
+  const tab = page.locator('.files-tab')
+  if (!(await tab.getAttribute('aria-current'))) await tab.click()
+  await page.getByTestId('page').waitFor()
   const list = page.locator('.show-files')
   if (await list.isVisible()) await list.click()
   await page.locator('.rail .file', { hasText: name }).click()
