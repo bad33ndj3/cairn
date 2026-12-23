@@ -98,7 +98,7 @@ The system SHALL keep an open merge request up to date by itself. It SHALL look 
 
 #### Scenario: Nothing new
 - **WHEN** a look finds nothing new
-- **THEN** the time after "Checked" in the status bar is the time of that look
+- **THEN** the time of the last check in the status bar, in the tooltip of Refresh, is the time of that look
 - **AND** nothing is announced, and the Refresh button does not change
 
 #### Scenario: Hidden window

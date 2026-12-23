@@ -36,7 +36,7 @@ The system SHALL show open merge requests in the groups "Waiting for your review
 
 #### Scenario: Check again
 - **WHEN** the user looks at the list
-- **THEN** the system says how long ago it checked GitLab, such as "Checked 12 s ago", and offers Refresh
+- **THEN** the system offers Refresh, with the time of the last check in its tooltip, and says how far the list is behind when GitLab has not answered for 10 minutes
 
 ### Requirement: Next step in words
 The system SHALL say for each merge request what the user can do next.

@@ -109,6 +109,7 @@ test.describe('states and failures', () => {
       await page.keyboard.type('Read while offline')
       await page.keyboard.press('ControlOrMeta+Enter')
       await expect(page.locator('main .pending')).toContainText('Read while offline')
+      // Offline the bar says where the comment is. With a connection that is in the tooltip.
       await expect(bar(page)).toContainText('1 pending comment, kept on this computer')
       await expect(bar(page).getByRole('status')).toHaveText('You are offline. You can read on.')
       await expect(page.locator('.banner')).toHaveCount(0)
