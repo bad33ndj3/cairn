@@ -1,0 +1,22 @@
+/* The window of Cmd+K. Only names from design/tokens.json. */
+.search-anything { width: min(var(--size-search), calc(100% - var(--space-48))); max-height: calc(100% - var(--space-48) * 2); margin: var(--space-48) auto auto; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg); color: var(--text); box-shadow: var(--shadow-panel); overflow: hidden; }
+.search-anything[open] { display: flex; }
+.search-anything::backdrop { background: color-mix(in srgb, var(--bg) 50%, transparent); }
+.sa-box { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: var(--space-12); gap: var(--space-8); }
+.sa-box > input[type='text'] { min-height: var(--size-control-large); font-size: var(--text-ui); }
+.sa-results { min-height: 0; overflow: auto; }
+.sa-results:empty { display: none; }
+.sa-group { padding: var(--space-8) var(--space-8) var(--space-4); color: var(--text-muted); font-size: var(--text-small); font-weight: var(--weight-strong); }
+.sa-option { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-8); padding: var(--space-6) var(--space-8); border-radius: var(--radius-small); cursor: default; }
+.sa-option:hover { background: var(--bg-hover); }
+/* The chosen result. The focus stays in the field, so it gets the same outline as the focus. */
+.sa-option[aria-selected='true'] { background: var(--bg-hover); outline: 2px solid var(--accent); outline-offset: -2px; }
+.sa-name { min-width: 0; overflow-wrap: anywhere; }
+.sa-more, .sa-where { min-width: 0; font-size: var(--text-small); overflow-wrap: anywhere; }
+.sa-keys { display: inline-flex; gap: var(--space-4); margin-left: auto; }
+.sa-line { flex-basis: 100%; min-width: 0; font: var(--text-small)/var(--leading-code) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sa-line mark { background: var(--action); color: var(--on-action); border-radius: var(--radius-small); }
+.sa-progress { display: grid; gap: var(--space-4); padding: var(--space-8) var(--space-8) 0; border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--text-small); }
+.sa-progress ul { margin: var(--space-4) 0 0; padding-left: var(--space-16); }
+.sa-none { color: var(--danger); }
+.sa-message { padding: 0 var(--space-8); color: var(--danger); }

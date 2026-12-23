@@ -1,0 +1,54 @@
+/* The settings page and the first run card. Only names from design/tokens.json. */
+.settings { height: 100%; overflow: auto; padding: var(--space-24) var(--space-24) var(--space-48); }
+.settings > * { max-width: 872px; margin-inline: auto; }
+.settings h1 { margin-bottom: var(--space-16); font-size: var(--text-title-2); }
+.settings h1:focus { outline: none; }
+.settings h2 { font-size: var(--text-title-4); }
+.settings-part { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--space-8) var(--space-32); padding: var(--space-24) 0; border-top: 1px solid var(--border); }
+.settings-part > div > p { margin-top: var(--space-4); }
+.settings-choice { display: grid; justify-items: start; align-content: start; gap: var(--space-12); }
+.settings-box { padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg-bar); }
+.text-example, .settings-read { font-size: var(--text-read); line-height: var(--leading-read); }
+.text-example { justify-self: stretch; }
+.settings-icon { flex: none; width: var(--size-icon-large); height: var(--size-icon-large); fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.settings-icon.ok { color: var(--success); }
+.settings .btn { gap: var(--space-8); }
+@media (max-width: 799px) { .settings-part { grid-template-columns: minmax(0, 1fr); } }
+
+/* Three theme cards, each with a small diff in the colours of its own theme. */
+.theme-cards { justify-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-12); }
+.theme-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-8); padding: var(--space-12); border: 1px solid var(--outline); border-radius: var(--radius-medium); background: transparent; text-align: left; }
+.theme-card:hover { background: var(--bg-hover); }
+.theme-card[aria-pressed='true'], .settings .seg button[aria-pressed='true'] { color: var(--accent); }
+.theme-card[aria-pressed='true'] { border-color: var(--accent); box-shadow: var(--shadow-focus); }
+.theme-preview { display: block; width: 100%; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--bg); color: var(--text); font: var(--text-small)/var(--leading-code) var(--font-mono); white-space: nowrap; }
+.theme-preview > span { display: block; padding: 0 var(--space-8); }
+.theme-preview .theme-band { background: var(--bg-brand); color: var(--on-brand); }
+.theme-preview .theme-removed { background: var(--diff-removed-bg); }
+.theme-preview .theme-added { background: var(--diff-added-bg); }
+
+/* Accounts */
+.account { justify-self: stretch; display: flex; align-items: flex-start; gap: var(--space-12); }
+.account .settings-icon { margin-top: var(--space-2); }
+.account-words { flex: 1; display: grid; justify-items: start; gap: var(--space-4); }
+.account-words strong { font-weight: var(--weight-strong); }
+.account-words p:empty { display: none; }
+.account .btn { flex: none; min-height: var(--size-control); }
+
+/* Projects: one row per project with a switch. */
+.projects { justify-self: stretch; padding: 0; list-style: none; }
+.projects li + li { border-top: 1px solid var(--border); }
+.projects label { display: flex; align-items: center; gap: var(--space-12); min-height: var(--size-list-row); padding: var(--space-8) var(--space-16); cursor: pointer; }
+.projects input { width: var(--size-icon); height: var(--size-icon); margin: 0; accent-color: var(--action); }
+.project-name { font: var(--text-ui)/var(--leading-ui) var(--font-mono); }
+.projects .count { margin-left: auto; }
+
+/* First run: the card that connects cairn to GitLab. */
+.first-run { display: grid; gap: var(--space-20); padding: var(--space-32); border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg-bar); }
+.start .first-run h1 { font-size: var(--text-title-2); }
+.first-run > p:first-of-type { font-size: var(--text-read); line-height: var(--leading-read); }
+.first-run-login { display: flex; align-items: flex-start; gap: var(--space-12); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg); }
+.first-run-login .settings-icon { margin-top: var(--space-2); color: var(--accent); }
+.first-run-login strong { display: block; }
+.first-run .sign-in .btn { border-color: var(--action); background: var(--action); color: var(--on-action); }
+.first-run .sign-in .btn:hover:enabled { background: var(--action); filter: brightness(1.15); }

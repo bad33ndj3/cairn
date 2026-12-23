@@ -1,0 +1,35 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --quick ) ]]; then
+  echo 'Usage: ./check [--quick]' >&2
+  exit 2
+fi
+step() {
+  local start=$SECONDS
+  echo "→ $*"
+  if "$@"; then echo "Passed ($((SECONDS-start))s)  $*"
+  else echo "Failed ($((SECONDS-start))s)  Repeat with: $*" >&2; exit 1; fi
+}
+export OPENSPEC_TELEMETRY=0
+[[ -x node_modules/.bin/openspec ]] || { echo 'Run ./setup first.' >&2; exit 1; }
+if [[ -n ${CAIRN_SKIP_RULE+x} ]]; then
+  if [[ -n ${CI:-} || $CAIRN_SKIP_RULE != whitespace ]]; then
+    echo 'Only CAIRN_SKIP_RULE=whitespace is allowed, and only outside CI.' >&2
+    exit 2
+  fi
+  echo 'Incomplete check. Skipping whitespace.'
+else
+  step node scripts/whitespace.mjs
+fi
+step node scripts/links.mjs
+step node scripts/design.mjs
+step ./node_modules/.bin/openspec validate --all --strict
+step npm run types
+step npm run test:rules
+if [[ $# -eq 0 ]]; then
+  step npm run test:app
+else
+  echo 'Still to run: ./check for the desktop build, offline review and other window tests.'
+fi
+if [[ -n ${CAIRN_SKIP_RULE+x} ]]; then echo 'Incomplete check. Skipped whitespace.'; fi

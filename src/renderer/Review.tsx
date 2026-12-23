@@ -1,0 +1,1072 @@
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from 'react'
+import { viewOf } from '../shared/code'
+import { linkOf } from '../shared/link'
+import { isMarkdown, pathOf, shortName } from '../shared/order'
+import { readingOrder, type OrderedFile } from '../shared/reading-order'
+import { cutMiddle, lineCounts, turnOf, unanswered, type Tone, type TurnKind } from '../shared/header'
+import { verdictOf } from '../shared/checks'
+import { ago } from '../shared/overview'
+import { goThrough, needsYou } from '../shared/since'
+import { isOpen, keepPlaces, threadsByFile } from '../shared/threads'
+import { foldersOf } from '../shared/tree'
+import { nextUnread, viewState } from '../shared/viewed'
+import { carry, createWatch } from '../shared/watch'
+import type { ChangedFile, Commit, Draft, HowToMerge, Mark, Finished, Problem, PipelineRow, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Since, Snapshot } from '../shared/types'
+import { keyLines, treeKeyLines, useOffer, type KeyLine } from './actions'
+import { Commits } from './Commits'
+import { Conversation, talkPlace, type TalkPlace } from './Conversation'
+import { FileList } from './FileList'
+import { Count, FileTree, Tick } from './FileTree'
+import { Finish } from './Finish'
+import { MergeDialog } from './Merge'
+import { useScreenFacts } from './facts'
+import { MarkdownFile } from './MarkdownFile'
+import { Pipelines } from './Pipelines'
+import { findFromLine, forgetLine } from './page-search'
+import { createFind } from './paths'
+import { LevelLabel, NoOrder, OrderCard, OrderProblems, OutdatedOrder } from './ReadingOrder'
+import { LiveContext, ReviewContext, when, type Editing, type LiveReview, type ReviewActions, type Target } from './review-context'
+import { anythingNew, NotNew, SinceBar, type View } from './Since'
+import { Help } from './Start'
+
+// The diff library is large. It loads after the first page is there, so a page of text never waits for it.
+type Code = typeof import('./CodeFile')
+let code: Code | undefined
+const loadCode = () => import('./CodeFile').then(async (found) => {
+  await found.linesReady()
+  return (code = found)
+})
+/** Not with `lazy`: React keeps the fallback of a `Suspense` for 300 ms, also when the part is there sooner. */
+function CodeFile({ loading, ...props }: ComponentProps<Code['default']> & { loading: ReactNode }) {
+  const [Part, setPart] = useState(() => code?.default)
+  useEffect(() => {
+    if (!Part) loadCode().then((found) => setPart(() => found.default), (error) => setPart(() => { throw error }))
+  }, [])
+  return Part ? <Part {...props} /> : loading
+}
+const WarmColors = lazy(() => loadCode().then((code) => ({ default: code.WarmColors })))
+
+/** A page the user came from, and where they were on it. */
+type Visit = { path?: string; place?: ReadingPlace; scroll: number; talk?: TalkPlace }
+/** `part`: the Commits or Pipelines tab, instead of the conversation. */
+type Open = { path?: string; target?: Target; heading?: string; back?: Visit; part?: Part; visit: number }
+type Part = 'commits' | 'pipelines'
+
+const noDrafts: Draft[] = []
+
+/** The user has to do something about these. The others go away by themselves. */
+const needsUser = (problem: Problem) => problem.kind === 'sign-in'
+
+const wideWindow = matchMedia('(min-width: 1201px)')
+/** A wide window shows the file list. A narrow one gives the text the room. A choice counts only for the width it was made in. */
+function useFileList() {
+  const [wide, setWide] = useState(wideWindow.matches)
+  const [choice, setChoice] = useState<{ wide: boolean; shown: boolean }>()
+  useEffect(() => {
+    const change = () => setWide(wideWindow.matches)
+    wideWindow.addEventListener('change', change)
+    return () => wideWindow.removeEventListener('change', change)
+  }, [])
+  // Focus goes to the button that brings it back, never to a part that is gone.
+  const focus = useRef<string>(undefined)
+  useEffect(() => {
+    if (!focus.current) return
+    const to = focus.current.split(' | ').map((s) => document.querySelector<HTMLElement>(s)).find(Boolean)
+    focus.current = undefined
+    to?.focus()
+  })
+  const show = (shown: boolean) => {
+    // The current file in either view of the list.
+    focus.current = shown ? '.rail [aria-current="page"] | .rail .hide-files' : '.show-files | .files-tab'
+    setChoice({ wide, shown })
+  }
+  return [choice?.wide === wide ? choice.shown : wide, show] as const
+}
+
+const statusNames: Record<string, string> = { opened: 'Open', merged: 'Merged', closed: 'Closed', locked: 'Locked' }
+
+export function Review({ first, onLeave, onMissing }: {
+  first: ReviewData & { note?: number }
+  onLeave(): void
+  /** GitLab does not give this merge request anymore. */
+  onMissing(): void
+}) {
+  const { ref } = first.snapshot
+  /** The version on screen. A newer one waits until the user asks for it. */
+  const [snapshot, setSnapshot] = useState(first.snapshot)
+  const [newer, setNewer] = useState<Snapshot>()
+  const [stale, setStale] = useState(first.stale)
+  /** GitLab did not confirm yet that this is the newest version. Until then, cairn asks nothing else about a stored one. */
+  const [unsure, setUnsure] = useState(first.unsure)
+  const sure = unsure !== 'stored' && !stale
+  /** Looking in the background does not work now. That is only a few words, because the user did not ask for it. */
+  const [quiet, setQuiet] = useState<Problem>()
+  /** The last time that GitLab answered, also when nothing was new. */
+  const [fetched, setFetched] = useState(first.snapshot.fetched)
+  const [busy, setBusy] = useState(false)
+  const [drafts, setDrafts] = useState(() => first.drafts.filter((d) => d.text.trim()))
+  const [said, setSaid] = useState('')
+  const texts = useRef(new Map(first.drafts.map((d) => [d.id, d.text])))
+  const saves = useRef(new Map<string, Promise<Problem | undefined>>())
+  const focus = useRef<string>(undefined)
+  const [editing, setEditing] = useState<Editing>()
+  /** The last review is sent. */
+  const [done, setDone] = useState(false)
+
+  const start = useMemo(() => {
+    const thread = snapshot.threads.find((t) => t.notes.some((n) => n.id === first.note))
+    const of = thread && [...threadsByFile([thread], snapshot.files).byFile.keys()][0]
+    if (thread) return { path: of, target: { thread: thread.id } }
+    return { path: first.progress.unchanged || snapshot.files.some((f) => pathOf(f) === first.progress.path) ? first.progress.path : undefined }
+  }, [])
+  const [page, setPage] = useState<Open>({ ...start, visit: 0 })
+  /** The pages the user came from by following a path. */
+  const [trail, setTrail] = useState<Visit[]>([])
+  const order = useMemo(() => readingOrder(snapshot.description, snapshot.files), [snapshot.description, snapshot.files])
+  const files = useMemo(() => order.files.map((f) => f.file), [order])
+  const [marks, setMarks] = useState(first.marks)
+  const [markProblem, setMarkProblem] = useState<string>()
+  const homes = useMemo(() => threadsByFile(snapshot.threads, snapshot.files), [snapshot.threads, snapshot.files])
+
+  /** What is new since the last review. It comes after the page, so that opening never waits for it. */
+  const [look, setLook] = useState<{ head: string; since?: Since | null; problem?: Problem }>()
+  /** Goes up when the user sends a review here, or wants cairn to look again. */
+  const [looks, setLooks] = useState(0)
+  const { head, base } = snapshot.refs
+  useEffect(() => {
+    let here = true
+    // Without GitLab there is no answer. After the next refresh there is.
+    if (sure) void window.cairn.since(ref, head).then((a) => here && setLook({ head, ...(a.ok ? { since: a.value } : { problem: a.problem }) }))
+    return () => void (here = false)
+  }, [head, base, snapshot.reviewed?.note, looks, sure])
+  /** The commits and pipelines, for the counts of their tabs. They come after the page, and only read. */
+  const [commits, setCommitList] = useState<{ head: string; list?: Commit[]; problem?: Problem }>()
+  const commitList = commits?.head === head ? commits : undefined
+  const [pipes, setPipes] = useState<{ list?: PipelineRow[]; problem?: Problem }>()
+  const [pipelineRefresh, setPipelineRefresh] = useState(0)
+  const [partAgain, setPartAgain] = useState(0)
+  useEffect(() => {
+    let here = true
+    if (sure) void window.cairn.commitList(ref).then((a) => here && setCommitList({ head, ...(a.ok ? { list: a.value } : { problem: a.problem }) }))
+    return () => void (here = false)
+  }, [head, partAgain, sure])
+  useEffect(() => {
+    let here = true
+    // A new state of the latest pipeline comes with a look. Then the list has news too.
+    if (sure) void window.cairn.pipelines(ref).then((a) => here && setPipes((now) => (a.ok ? { list: a.value } : { problem: a.problem, list: now?.list })))
+    return () => void (here = false)
+  }, [head, snapshot.pipeline, pipelineRefresh, partAgain, sure])
+  // Without GitLab, the review as a whole tries again.
+  const againPart = () => (stale ? void refresh() : setPartAgain((n) => n + 1))
+  const news = look?.head === head && anythingNew(look.since) ? look.since : undefined
+  const [wanted, setWanted] = useState<View>('all')
+  const view: View = news ? wanted : 'all'
+  /** The files in the list. */
+  const inView = useMemo(() => (view === 'since' ? files.filter((f) => news!.files.includes(pathOf(f))) : files), [files, news, view])
+  const listed = files.find((f) => pathOf(f) === page.path)
+  // A path can also open a file that the merge request does not change.
+  const file: ChangedFile | undefined = listed ?? (page.path ? { oldPath: page.path, newPath: page.path, kind: 'changed', tooLarge: false, noLines: true, diff: '' } : undefined)
+
+  // The place in every file, also after a restart.
+  const progress = useRef<Progress>({ ...first.progress, path: start.path, last: listed ? start.path : first.progress.last ?? first.progress.path })
+  const timer = useRef(0)
+  const save = useCallback(() => {
+    clearTimeout(timer.current)
+    timer.current = 0
+    window.cairn.saveProgress(ref, progress.current)
+  }, [])
+  const saveSoon = (place: ReadingPlace) => {
+    progress.current = { ...progress.current, places: { ...progress.current.places, [place.path]: place } }
+    timer.current ||= window.setTimeout(save, 150)
+  }
+  useEffect(() => {
+    const now = () => timer.current && save()
+    addEventListener('pagehide', now)
+    return () => {
+      removeEventListener('pagehide', now)
+      now()
+    }
+  }, [])
+
+  const show = (next: Omit<Open, 'visit'>) => {
+    const { path } = next
+    // A file without new changes only has something to show in the other view.
+    if (news && !news.files.includes(path!) && files.some((f) => pathOf(f) === path)) setWanted('all')
+    const { places, last } = progress.current
+    const inList = shown.current.files.some((f) => pathOf(f) === path)
+    // A file outside the list has no place in the reading order, so the user goes on where they left it.
+    progress.current = { places, path, last: inList ? path : last, ...(path && !inList && { unchanged: true }) }
+    save()
+    setPage((now) => ({ ...next, visit: now.visit + 1 }))
+  }
+  // These stay the same function, and always use the latest view.
+  const showNow = useRef(show)
+  showNow.current = show
+  const openPage = useCallback((path: string | undefined, target?: Target) => {
+    setTrail([])
+    showNow.current({ path, target })
+  }, [])
+  const openPart = (part: Part) => {
+    setTrail([])
+    show({ part })
+  }
+  const main = useRef<HTMLElement>(null)
+  const [listShown, showList] = useFileList()
+  const pageNow = useRef(page)
+  pageNow.current = page
+  const follow = (path: string, to: Pick<Open, 'heading' | 'target'>) => {
+    const from = pageNow.current.path
+    const scroller = main.current!.querySelector('.page, .reader')
+    // High above the code, no line is on the screen. Then the last line that was, says nothing about where the user is.
+    const above = scroller?.querySelector('.code-top')
+    const noLine = above && above.getBoundingClientRect().bottom >= scroller!.getBoundingClientRect().bottom
+    setTrail((now) => [...now, { path: from, place: from && !noLine ? progress.current.places[from] : undefined, scroll: scroller?.scrollTop ?? 0, ...(!from && scroller?.scrollTop && { talk: talkPlace(scroller) }) }])
+    showNow.current({ path, ...to })
+  }
+  const goBack = () => {
+    const back = trail[trail.length - 1]
+    if (!back) return
+    setTrail(trail.slice(0, -1))
+    show({ path: back.path, back })
+  }
+  useLayoutEffect(() => {
+    // A page of text goes back to its sentence. The other pages only have this.
+    if (page.back && !page.back.place && !page.back.talk) main.current!.querySelector('.page')!.scrollTop = page.back.scroll
+  }, [page])
+
+  const shown = useRef(snapshot)
+  shown.current = snapshot
+  /** Takes over what GitLab has now, without changing the text the user reads. */
+  const take = (latest: Snapshot) => {
+    const now = shown.current
+    const same = latest.refs.head === now.refs.head && latest.refs.base === now.refs.base
+    // Keep the files on screen. Checks always reads the complete latest snapshot.
+    const { state, draft, title, standing, reviewed, threads } = latest
+    shown.current = carry(now, same ? latest : { ...now, state, draft, title, standing, reviewed, threads: keepPlaces(now.threads, threads) })
+    setSnapshot(shown.current)
+    setNewer(same ? undefined : latest)
+    readAt(latest.fetched)
+  }
+  const readAt = (at: string) => setFetched((now) => (at > now ? at : now))
+  const removed = useRef(new Set<string>())
+  const editingNow = useRef(editing)
+  editingNow.current = editing
+  /**
+   * The main process knows which texts arrived, and what is pending now, also in GitLab.
+   * The words in a field can be newer, so they stay.
+   */
+  const takeDrafts = (all: Draft[], sent?: string) => {
+    const stored = all.filter((d) => !removed.current.has(d.id))
+    for (const s of stored) if (s.pending && s.id !== editingNow.current?.id) texts.current.set(s.id, s.text)
+    setDrafts((now) => [
+      ...now.flatMap((d) => {
+        const s = stored.find((x) => x.id === d.id)
+        if (s) return [s.pending || d.pending ? s : { ...d, state: s.state }]
+        return d.id === sent || d.state === 'sending' || d.pending ? [] : [d]
+      }),
+      ...stored.filter((s) => s.pending && !now.some((d) => d.id === s.id)),
+    ])
+  }
+
+  const watch = useRef<ReturnType<typeof createWatch>>(undefined)
+  /** GitLab answers again. */
+  const works = () => {
+    setStale(undefined)
+    setQuiet(undefined)
+    // What is new since the review can have failed for the same reason.
+    if (quiet) setLooks((n) => n + 1)
+  }
+  const refresh = async () => {
+    if (busy) return
+    setBusy(true)
+    setSaid('')
+    const answer = await window.cairn.refresh(ref)
+    setBusy(false)
+    watch.current?.done(answer.ok ? undefined : answer.problem)
+    if (!answer.ok) return setStale(answer.problem)
+    works()
+    setPipelineRefresh((n) => n + 1)
+    setSaid('You have the latest news.')
+    take(answer.value.snapshot)
+    takeDrafts(answer.value.drafts)
+  }
+  /** The user did something here since the page opened. */
+  const touched = useRef(false)
+  /** What this computer had is on the screen. Now what GitLab has. */
+  const confirm = async () => {
+    const answer = await window.cairn.confirm(ref)
+    // The user can have left while GitLab answered.
+    if (left.current) return
+    setUnsure(undefined)
+    watch.current?.done(answer.ok ? undefined : answer.problem)
+    if (!answer.ok) return answer.problem.kind === 'no-access' ? onMissing() : setStale(answer.problem)
+    const { snapshot: latest, drafts } = answer.value
+    const now = shown.current
+    const { path, part, target } = pageNow.current
+    const other = latest.refs.head !== now.refs.head || latest.refs.base !== now.refs.base
+    // The text on the screen is the same in both versions, and the user did not touch it. In every other case, the user chooses when the newer version comes.
+    if (other && !touched.current && !path && !part && !target && latest.description === now.description) {
+      setSnapshot((shown.current = latest))
+      readAt(latest.fetched)
+    } else take(latest)
+    takeDrafts(drafts)
+  }
+  const left = useRef(false)
+  const confirmNow = useRef(confirm)
+  confirmNow.current = confirm
+  useEffect(() => {
+    left.current = false
+    if (!first.unsure) return
+    const stop = new AbortController()
+    for (const name of ['pointerdown', 'keydown', 'wheel']) addEventListener(name, () => (touched.current = true), { capture: true, passive: true, signal: stop.signal })
+    // The page goes first.
+    const timer = setTimeout(() => void confirmNow.current().finally(() => stop.abort()))
+    return () => {
+      left.current = true
+      clearTimeout(timer)
+      stop.abort()
+    }
+  }, [])
+  /** In the background. The user sees the news, and not that cairn looks. */
+  const glance = async () => {
+    const answer = await window.cairn.look(ref)
+    if (!answer.ok) {
+      if (needsUser(answer.problem)) setStale((now) => (now?.kind === answer.problem.kind ? now : answer.problem))
+      else setQuiet(answer.problem)
+      return answer.problem
+    }
+    const { fetched, snapshot, drafts } = answer.value
+    if (!fetched) return
+    works()
+    readAt(fetched)
+    // A running job can add lines without changing the merge request.
+    if (page.part === 'pipelines' && pipes?.list?.some((row) => row.status === 'running')) setPipelineRefresh((n) => n + 1)
+    if (snapshot) take(snapshot)
+    if (drafts) takeDrafts(drafts)
+  }
+  const glanceNow = useRef(glance)
+  glanceNow.current = glance
+  useEffect(() => {
+    const own = (watch.current = createWatch(() => glanceNow.current(), () => document.visibilityState === 'visible'))
+    const { wake, stop } = own
+    document.addEventListener('visibilitychange', wake)
+    addEventListener('focus', wake)
+    addEventListener('online', wake)
+    return () => {
+      document.removeEventListener('visibilitychange', wake)
+      removeEventListener('focus', wake)
+      removeEventListener('online', wake)
+      stop()
+    }
+  }, [])
+
+  const remove = (id: string) => {
+    removed.current.add(id)
+    setDrafts((now) => now.filter((d) => d.id !== id))
+    texts.current.delete(id)
+    const before = saves.current.get(id)
+    saves.current.delete(id)
+    if (before) void before.then(() => window.cairn.deleteDraft(ref, id))
+    else void window.cairn.deleteDraft(ref, id)
+  }
+  const list = useRef(drafts)
+  list.current = drafts
+
+  const inGitLab = (path: string, kind: 'blob' | 'tree') => `https://${ref.host}/${ref.project}/-/${kind}/${shown.current.refs.head}/${path.split('/').map(encodeURIComponent).join('/')}`
+  const find = useMemo(() => createFind(ref, () => shown.current.refs.head), [])
+  const text = useMemo<ReviewActions['text']>(() => ({
+    path: '',
+    image: async (url) => {
+      const { refs } = shown.current
+      const answer: Result<string> = await (/^https?:/i.test(url) ? window.cairn.outsideImage(url) : window.cairn.image(ref, refs.head, '', 'new', url))
+      if (!answer.ok) throw new Error(answer.problem.message)
+      return answer.value
+    },
+    go: (target) => {
+      if (target.kind === 'website') return window.cairn.openLink(target.url)
+      if (target.kind === 'heading') return
+      void find([target.path]).catch(() => undefined).then((found) => {
+        // cairn has no page for a folder. GitLab has one.
+        if (found?.kind === 'folder') window.cairn.openLink(inGitLab(target.path, 'tree'))
+        else follow(target.path, { heading: target.heading })
+      })
+    },
+    find,
+  }), [])
+
+  const answers = useRef(new Map<string, Draft[]>())
+  answers.current = useMemo(() => {
+    const next = new Map<string, Draft[]>()
+    for (const d of drafts) if (d.threadId) next.set(d.threadId, [...(next.get(d.threadId) ?? []), d])
+    for (const [id, own] of next) next.set(id, carry(answers.current.get(id) ?? own, own))
+    return next
+  }, [drafts])
+  const actions: ReviewActions = {
+    snapshot,
+    order,
+    drafts,
+    answersIn: (thread) => answers.current.get(thread) ?? noDrafts,
+    text,
+    openPage,
+    goToLine: (path, line) => follow(path, { target: { line } }),
+    words: (id) => texts.current.get(id) ?? '',
+    begin(next) {
+      const same = list.current.find((d) => !d.pending && d.kind === next.kind && d.threadId === next.threadId && d.path === next.path && d.side === next.side && d.start === next.start && d.end === next.end && d.head === next.head && (next.quote ?? '') === (d.quote ?? ''))
+      const id = same?.id ?? crypto.randomUUID()
+      focus.current = id
+      // A field without words goes away when the user starts somewhere else.
+      const empty = list.current.filter((d) => d.id !== id && !d.pending && d.kind === 'thread' && !texts.current.get(d.id)?.trim())
+      empty.forEach((d) => remove(d.id))
+      if (!same) texts.current.set(id, '')
+      setDrafts((now) => (same ? [...now] : [...now, { ...next, id, text: '', state: 'draft' }]))
+    },
+    write(id, words, more) {
+      texts.current.set(id, words)
+      const draft: Draft = { ...(list.current.find((d) => d.id === id) ?? { id, kind: 'summary', state: 'draft' }), ...more, text: words }
+      // A draft that waits for an answer stays as it is. The main process decides.
+      const result = window.cairn.saveDraft(ref, draft).then((a) => (a.ok ? undefined : a.problem), () => ({ kind: 'other' as const, message: 'cairn could not save it.' }))
+      saves.current.set(id, result)
+      if (more) setDrafts((now) => now.map((d) => (d.id === id ? { ...d, ...more } : d)))
+      return result
+    },
+    remove,
+    async send(id, asFile) {
+      const notSaved = await saves.current.get(id)
+      if (notSaved) return notSaved
+      const answer: Result<Sent> = await window.cairn.send(ref, id, asFile)
+      if (answer.ok) {
+        setSaid('Your comment is sent.')
+        take(answer.value.snapshot)
+        takeDrafts(answer.value.drafts, id)
+        return
+      }
+      if (answer.problem.kind === 'sign-in') setStale(answer.problem)
+      if (answer.problem.kind === 'unknown-result') setDrafts((now) => now.map((d) => (d.id === id ? { ...d, state: 'sending' } : d)))
+      return answer.problem
+    },
+    async add(id, asFile) {
+      const notSaved = await saves.current.get(id)
+      if (notSaved) return notSaved
+      const answer = await window.cairn.add(ref, id, asFile)
+      if (!answer.ok) return answer.problem
+      const { snapshot, drafts, problem } = answer.value
+      const added = drafts.find((d) => d.id === id)
+      setSaid(added?.here ? 'Your comment is pending. It is only on this computer.' : 'Your comment is pending.')
+      if (editingNow.current?.id === id) {
+        focus.current = `${editingNow.current.inList ? 'list' : 'page'} card ${id}`
+        setEditing((editingNow.current = undefined))
+      }
+      take(snapshot)
+      takeDrafts(drafts)
+      // The card itself says what is wrong with this comment. The rest is about the connection.
+      // Offline, the status bar already says it: reading and writing go on without a banner.
+      if (problem && added?.here && !added.refused) (navigator.onLine ? setStale : setQuiet)(problem)
+    },
+    editing,
+    edit(next) {
+      // GitLab gets the words of the one that was open.
+      if (editing && editing.id !== next.id && texts.current.get(editing.id)?.trim()) void actions.add(editing.id, list.current.find((d) => d.id === editing.id)?.asFile === true)
+      focus.current = next.inList ? `list ${next.id}` : next.id
+      setEditing((editingNow.current = next))
+    },
+    async finish(decision, anyway) {
+      const notSaved = (await Promise.all(saves.current.values())).find(Boolean)
+      if (notSaved) return { ok: false, problem: notSaved }
+      setDone(false)
+      const seen = list.current.filter((d) => d.pending).map((d) => ({ id: d.id, text: texts.current.get(d.id) ?? d.text }))
+      const answer: Result<Finished> = await window.cairn.finish(ref, shown.current.refs.head, decision, seen, anyway)
+      if (!answer.ok) {
+        if (answer.problem.kind === 'sign-in') setStale(answer.problem)
+        return answer
+      }
+      const { snapshot, drafts, decided, problem } = answer.value
+      setEditing((editingNow.current = undefined))
+      take(snapshot)
+      takeDrafts(drafts, 'summary')
+      if (problem?.kind === 'sign-in') setStale(problem)
+      setDone(decided)
+      if (decided) {
+        setWanted('all')
+        setLooks((n) => n + 1)
+      }
+      if (decided) texts.current.delete('summary')
+      return answer
+    },
+    async resolve(thread, resolved) {
+      const answer = await window.cairn.resolve(ref, thread.id, resolved)
+      if (!answer.ok && answer.problem.kind === 'sign-in') setStale(answer.problem)
+      if (!answer.ok) return answer.problem
+      setSaid(resolved ? 'The thread is resolved.' : 'The thread is open again.')
+      take(answer.value)
+    },
+    takesFocus(id) {
+      if (focus.current !== id) return false
+      focus.current = undefined
+      return true
+    },
+  }
+
+  // Cards of a long list look at the newest actions themselves, and draw again only for what is theirs.
+  const actionsNow = useRef(actions)
+  actionsNow.current = actions
+  const listeners = useRef(new Set<() => void>())
+  const live = useMemo<LiveReview>(() => ({
+    now: () => actionsNow.current,
+    subscribe: (listener) => (listeners.current.add(listener), () => void listeners.current.delete(listener)),
+  }), [])
+  useLayoutEffect(() => {
+    for (const listener of listeners.current) listener()
+  })
+
+  const open = snapshot.threads.filter(isOpen).length
+  const count = (path: string) => (homes.byFile.get(path) ?? []).filter(isOpen).length
+  const all = files.map(pathOf)
+  /** The user goes through the files that are in the list. */
+  const paths = inView.map(pathOf)
+  const states = useMemo(() => new Map(files.map((f) => [pathOf(f), viewState(marks[pathOf(f)], f, snapshot.refs)])), [files, marks, snapshot.refs])
+  const state = (path: string) => states.get(path)
+  const viewed = (path: string) => state(path) === 'viewed'
+  const numberOfViewed = all.filter(viewed).length
+  const next = listed && nextUnread(paths, viewed, pathOf(listed))
+  const { last } = progress.current
+  const goOn = last && all.includes(last) && !viewed(last) ? last : nextUnread(all, viewed, last)
+  const changed = (path: string) => news!.files.includes(path)
+  const nextChanged = news && (nextUnread(all, (p) => !changed(p) || viewed(p), page.path) ?? nextUnread(all, (p) => !changed(p), page.path))
+
+  const choose = (to: View) => {
+    if (to === view) return
+    if (timer.current) save()
+    setWanted(to)
+    setSaid(to === 'since' ? 'Only the changes since your review are shown.' : 'All changes are shown.')
+    // The same file stays open, at the place where the user is now.
+    if (page.path) setPage((now) => ({ path: now.path, visit: now.visit + 1 }))
+    else if (to === 'since' && nextChanged) openPage(nextChanged)
+  }
+  /** Both views have the same new text, but not the same old text. */
+  const placeIn = (p: ReadingPlace | undefined): ReadingPlace | undefined => (view !== 'since' || p?.side !== 'old' ? p : p.near === undefined ? undefined : { ...p, side: 'new', startLine: p.near, endLine: p.near, textOffset: 0, quote: '' })
+  const keepPlace = (p: ReadingPlace) => {
+    const place = placeIn(p)
+    if (place) saveSoon(place)
+  }
+
+  // The threads of the user with news, one after another.
+  const through = useMemo(() => goThrough(snapshot.threads, files), [snapshot.threads, files])
+  /** Threads with changed lines that GitLab wrote nothing about. */
+  const [unseen, setUnseen] = useState<string[]>([])
+  useEffect(() => {
+    let here = true
+    if (sure) void window.cairn.unseen(ref, head).then((a) => here && setUnseen((now) => carry(now, a.ok ? a.value : [])))
+    return () => void (here = false)
+  }, [snapshot.threads, head, sure])
+  const waiting = through.filter((t) => needsYou(unseen.includes(t.id) ? { ...t, changed: Infinity } : t, snapshot.me, drafts))
+  const [hadThreads, setHadThreads] = useState(false)
+  if (waiting.length && !hadThreads) setHadThreads(true)
+  const lastThread = useRef<string>(undefined)
+  const nextThread = () => {
+    const at = through.findIndex((t) => t.id === lastThread.current)
+    const next = [...through.slice(at + 1), ...through.slice(0, at + 1)].find((t) => waiting.includes(t))
+    if (!next) return
+    lastThread.current = next.id
+    openPage([...homes.byFile].find(([, list]) => list.includes(next))?.[0], { thread: next.id })
+  }
+  const firstFile = news ? nextUnread(all, (p) => !changed(p) || viewed(p)) : nextUnread(all, viewed)
+
+  /** Reading order or file tree. One choice on this computer, for every merge request. */
+  const [fileList, setFileList] = useState<'order' | 'tree'>(() => (localStorage.getItem('fileList') === 'tree' ? 'tree' : 'order'))
+  const chooseList = (to: 'order' | 'tree') => {
+    localStorage.setItem('fileList', to)
+    setFileList(to)
+  }
+  /**
+   * The folders the user opened or closed, for this merge request. A small one starts with all folders open,
+   * a large one with only the folders of the open file, or in the conversation of the first file to read.
+   */
+  const [folders, setFolders] = useState(() => new Map(foldersOf(start.path ?? firstFile ?? '').map((path) => [path, true])))
+  const folderOpen = (path: string) => folders.get(path) ?? files.length <= 50
+  // The folders of a file that opens, open too. That happens before the screen is drawn, so the tree can show its row at once.
+  const [opened, setOpened] = useState<string>()
+  const visitKey = `${page.visit} ${page.path}`
+  if (opened !== visitKey) {
+    setOpened(visitKey)
+    const closed = page.path ? foldersOf(page.path).filter((path) => !folderOpen(path)) : []
+    if (closed.length) setFolders((now) => new Map([...now, ...closed.map((path) => [path, true] as const)]))
+  }
+
+  // The files that come next are read while the user reads this one. Of a file behind a button, its own text too.
+  const [here] = listed && ['too-large', 'generated'].includes(viewOf(listed)) ? [pathOf(listed)] : []
+  const soon = listed ? next : goOn
+  const later = soon && nextUnread(paths, (path) => viewed(path) || path === (listed && pathOf(listed)), soon)
+  /** The file that is chosen in Search anything. It goes first. */
+  const aimed = useRef<string>(undefined)
+  const readSoon = () => {
+    if (sure && document.visibilityState === 'visible') window.cairn.readAhead(ref, head, [aimed.current, here, soon, later].filter((path) => path !== undefined))
+  }
+  useEffect(() => {
+    // Someone who goes on at once does not read this file, and the next one is asked anyway.
+    const timer = setTimeout(readSoon, 50)
+    return () => clearTimeout(timer)
+  }, [sure, head, here, soon, later])
+  // The part for code is large. It is there before the first code file opens.
+  const [warm, setWarm] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setWarm(true), 300)
+    return () => clearTimeout(timer)
+  }, [])
+  /** One file for each kind of code, for the languages to have ready. */
+  const kinds = useMemo(() => [...new Map(files.map((f) => [pathOf(f).split('.').pop(), pathOf(f).split('/').pop()!])).values()].filter((name) => !isMarkdown(name)).slice(0, 4), [files])
+
+  const mark = async (path: string, on: boolean) => {
+    const before = marks[path]
+    const { head, base } = snapshot.refs
+    const put = (value?: Mark) => setMarks(({ [path]: _, ...rest }) => (value ? { ...rest, [path]: value } : rest))
+    put(on ? { head, base } : undefined)
+    setMarkProblem(undefined)
+    setSaid(on ? `${path} is viewed.` : `${path} is not viewed.`)
+    const answer = await window.cairn.mark(ref, head, path, on)
+    if (answer.ok) {
+      // The fingerprint comes later. The user can have taken the mark away since.
+      if (answer.value) setMarks((now) => (now[path]?.head === head && now[path].base === base ? { ...now, [path]: answer.value! } : now))
+      return
+    }
+    put(before)
+    setMarkProblem(`cairn could not remember ${on ? 'that you viewed' : 'that you did not view'} ${path}.`)
+  }
+  const viewedAndNext = () => {
+    // A file that the merge request does not change is not a file to view.
+    if (!listed) return
+    if (!viewed(pathOf(listed))) void mark(pathOf(listed), true)
+    // After the last file, the conversation says what is left.
+    openPage(next)
+  }
+  /**
+   * A file that comes in draws its bar again, and more buttons can move the others. If that happens while the mouse button is down,
+   * the browser drops the click. Then the new button with the same name gets it, if the user let go where the old one was.
+   */
+  const pressed = useRef<{ button: HTMLButtonElement; box: DOMRect; visit: number }>(undefined)
+  const press = (event: PointerEvent) => {
+    const button = event.button === 0 ? (event.target as HTMLElement).closest<HTMLButtonElement>('.sheet-head button') : null
+    pressed.current = button ? { button, box: button.getBoundingClientRect(), visit: page.visit } : undefined
+  }
+  const release = ({ clientX: x, clientY: y }: PointerEvent) => {
+    const from = pressed.current
+    pressed.current = undefined
+    if (!from || from.button.isConnected || from.visit !== page.visit) return
+    if (x < from.box.left || x > from.box.right || y < from.box.top || y > from.box.bottom) return
+    const buttons = main.current!.querySelectorAll<HTMLButtonElement>('.sheet-head button')
+    ;[...buttons].find((b) => b.textContent === from.button.textContent)?.click()
+  }
+  const keys = useRef<(event: KeyboardEvent) => void>(undefined)
+  keys.current = (event) => {
+    if (main.current?.closest('[inert]')) return
+    if (event.repeat || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || (event.target as HTMLElement).closest('input, textarea, select, [popover]')) return
+    if (event.key === 'b') goBack()
+    else if (event.key === 'v') viewedAndNext()
+    else if (event.key === 't') nextThread()
+    else return
+    event.preventDefault()
+  }
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => keys.current?.(event)
+    addEventListener('keydown', listen)
+    return () => removeEventListener('keydown', listen)
+  }, [])
+  useEffect(() => forgetLine, [])
+  useOffer({
+    actions: {
+      'viewed-next': !!listed && viewedAndNext,
+      'next-thread': waiting.length > 0 && nextThread,
+      back: trail.length > 0 && goBack,
+      finish: () => document.getElementById('finish')?.showPopover(),
+      'open-in-gitlab': () => window.cairn.openLink(linkOf(ref)),
+      refresh: () => void refresh(),
+      conversation: (!!file || !!page.part) && (() => openPage(undefined)),
+      'merge-requests': onLeave,
+      keys: !!file && (() => document.getElementById('keys')?.showPopover()),
+    },
+    review: {
+      ref,
+      head,
+      files: files.map((f) => ({ path: pathOf(f), viewed: viewed(pathOf(f)), deleted: f.kind === 'deleted' })),
+      incomplete: snapshot.filesMissing,
+      openFile: (path) => openPage(path),
+      aim(path) {
+        if (aimed.current === path) return
+        aimed.current = path
+        if (path) readSoon()
+      },
+      openLine(path, line, deleted, words) {
+        openPage(path, { line, ...(deleted && { side: 'old' as const }) })
+        findFromLine(words)
+      },
+    },
+  })
+  const showNewer = (view?: View) => {
+    if (!newer) return
+    if (timer.current) save()
+    if (view) setWanted(view)
+    setSnapshot((shown.current = newer))
+    setNewer(undefined)
+    setPage((now) => ({ ...now, back: undefined }))
+    if (listed && !newer.files.some((f) => pathOf(f) === page.path)) openPage(undefined)
+  }
+  const pending = drafts.filter((d) => d.pending).length
+  const { standing } = snapshot
+  const mine = snapshot.author.id === snapshot.me.id
+  const turn = turnOf({
+    state: snapshot.state,
+    draft: snapshot.draft,
+    mine,
+    author: snapshot.author.name,
+    approved: !!standing?.approved,
+    requested: !!standing?.requested,
+    sent: done,
+    reviewed: !!snapshot.reviewed,
+    news: news && { commits: news.commits.length },
+    newer: !!newer,
+    filesLeft: all.length - numberOfViewed,
+    pending,
+    threads: mine ? unanswered(snapshot.threads, snapshot.me) : waiting.length,
+    ready: !!snapshot.merge && verdictOf({ merge: snapshot.merge, pipeline: snapshot.pipeline, draft: snapshot.draft }).kind === 'ready',
+  })
+  const lines = useMemo(() => lineCounts(snapshot.files, !snapshot.filesMissing), [snapshot.files, snapshot.filesMissing])
+  const numbers = useMemo(() => new Map(order.files.map((f) => [pathOf(f.file), f.number])), [order])
+  const copyBranch = () => {
+    void window.cairn.copy(snapshot.sourceBranch)
+    setSaid(`${snapshot.sourceBranch} is copied.`)
+  }
+  const [takingBack, setTakingBack] = useState(false)
+  const takeBack = async () => {
+    setTakingBack(true)
+    const answer = await window.cairn.takeBack(ref)
+    setTakingBack(false)
+    if (!answer.ok) return setStale(answer.problem)
+    setSaid('Your approval is taken back.')
+    take(answer.value.snapshot)
+    takeDrafts(answer.value.drafts)
+  }
+  /** Only from the Merge dialog. The head on screen goes along: with a newer one in GitLab, nothing merges. */
+  const merge = async (how: HowToMerge): Promise<Problem | undefined> => {
+    const answer = await window.cairn.merge(ref, shown.current.refs.head, how)
+    if (!answer.ok) {
+      if (answer.problem.kind === 'sign-in') setStale(answer.problem)
+      return answer.problem
+    }
+    const { snapshot: latest, drafts, problem } = answer.value
+    take(latest)
+    takeDrafts(drafts)
+    if (problem?.kind === 'sign-in') setStale(problem)
+    if (!problem) setSaid(latest.state === 'merged' ? 'It is merged.' : 'GitLab merges it when the pipeline passes.')
+    return problem
+  }
+  const entry = listed && order.files.find((f) => f.file === listed)
+  const before = trail[trail.length - 1]
+  const showFiles = !listShown && files.length > 0 && <button className="btn-small show-files" onClick={() => showList(true)}>Files, {paths.filter(viewed).length} of {inView.length} viewed</button>
+  const bar = file && (
+    <div className="bar-line">
+      {showFiles}
+      {before && <button className="btn-small" title="Back (b)" aria-keyshortcuts="b" onClick={goBack}>‹ Back to {before.path ? shortName(before.path).name : 'the conversation'}</button>}
+      {entry?.level && <LevelLabel level={entry.level} />}
+      <code className="path" title={pathOf(file)}>
+        {pathOf(file).split('/').map((part, i) => <span key={i}>{i > 0 && <span className="path-divider">/</span>}{part}</span>)}
+      </code>
+      {!listed && <span className="label">Not changed</span>}
+      {file.kind !== 'changed' && <span className="label">{file.kind[0].toUpperCase() + file.kind.slice(1)}</span>}
+      {order.from === 'description' && entry && !entry.reasons.length && <span className="muted small">Not explained in the reading order</span>}
+      {state(pathOf(file)) === 'changed' && <span className="file-changed">Changed since you viewed it</span>}
+      {file.tooLarge && isMarkdown(pathOf(file)) && <span className="muted small">GitLab does not show this diff, because it is too large.</span>}
+      <span className="space" />
+      {listed ? <OpenFile snapshot={snapshot} file={file} /> : <button className="btn-small" onClick={() => window.cairn.openLink(inGitLab(pathOf(file), 'blob'))}>Open in GitLab</button>}
+      {listed && (viewed(pathOf(file)) ? (
+        <>
+          <button className="btn-small viewed-label" aria-label="Viewed. Mark as not viewed" title="Mark as not viewed" onClick={() => void mark(pathOf(file), false)}><Tick />Viewed</button>
+          {next && <button className="btn-small" title={next} onClick={() => openPage(next)}>Next: {shortName(next).name}</button>}
+        </>
+      ) : (
+        <button className="btn-primary" aria-keyshortcuts="v" title={`${next ? `Then: ${next}` : 'This is the last file'} (v)`} onClick={viewedAndNext}>{next ? 'Viewed, next' : 'Viewed'}</button>
+      ))}
+    </div>
+  )
+  /** The texts of the user at a file that are not sent yet. */
+  const ownAt = (path: string) => drafts.filter((d) => (d.path === path || homes.byFile.get(path)?.some((t) => t.id === d.threadId)) && texts.current.get(d.id)?.trim())
+  /** The facts of a file in the tree. The tree shows the folder itself. The reading order has its own rows (FileList). */
+  const facts = ({ file: f, number, level, reasons }: OrderedFile) => {
+    const path = pathOf(f)
+    const threads = count(path)
+    const own = ownAt(path)
+    const seen = state(path)
+    const unexplained = order.from === 'description' && !reasons.length
+    const about = f.kind !== 'changed' || threads > 0
+    return (
+      <>
+        <span className="file-number">
+          {seen === 'viewed' ? <><Tick /><span className="unseen">Viewed, </span></> : <span className="unseen">Not viewed, </span>}
+          {number}
+        </span>
+        <span className="file-name">
+          <span className="name cut">{path.split('/').pop()}</span>
+          {about && (
+            <span className="file-about">
+              {f.kind !== 'changed' && <span className="kind">{f.kind}</span>}
+              {threads > 0 && <Count n={threads} />}
+            </span>
+          )}
+          {unexplained && <span className="not-explained">not explained</span>}
+          {seen === 'changed' && <span className="file-changed">Changed since you viewed it</span>}
+          {own.some((d) => d.pending) && <span className="file-changed" title="A comment here waits for your review">Pending</span>}
+          {own.some((d) => !d.pending) && <span className="file-changed" title="You have text here that is not sent">Not sent</span>}
+        </span>
+        {level && <LevelLabel level={level} />}
+      </>
+    )
+  }
+  // The order of the author goes before our own groups.
+  const ordered = order.files.filter((f) => inView.includes(f.file))
+  const about = { viewed, threads: count, pending: (path: string) => ownAt(path).filter((d) => d.pending).length }
+  const rowFacts = {
+    viewed,
+    changed: (path: string) => state(path) === 'changed',
+    threads: count,
+    comments: (path: string) => !!homes.byFile.get(path)?.length || ownAt(path).length > 0,
+    pending: (path: string) => ownAt(path).some((d) => d.pending),
+    notSent: (path: string) => ownAt(path).some((d) => !d.pending),
+  }
+  const high = ordered.filter((f) => f.level === 'high').length
+  // Moving the trail from Conversation to Files replaces its DOM. Keep keyboard focus on the same row.
+  const refocusRow = useRef(false)
+  const openRow = (path: string) => {
+    refocusRow.current = !file && !!document.activeElement?.closest('.rail .file')
+    openPage(path)
+  }
+  useLayoutEffect(() => {
+    if (refocusRow.current) document.querySelector<HTMLElement>('.rail [aria-current="page"]')?.focus()
+    refocusRow.current = false
+  }, [page.visit])
+  const navigation = listShown && !page.part && <nav className="rail" aria-label={file ? 'Changed files' : 'Reading trail'}>
+    <div className="rail-head">
+      <div className="seg" role="group" aria-label="View of the file list">
+        <button aria-pressed={fileList === 'order'} onClick={() => chooseList('order')}>Reading order</button>
+        <button aria-pressed={fileList === 'tree'} onClick={() => chooseList('tree')}>File tree</button>
+      </div>
+      <button className="btn-small hide-files" onClick={() => showList(false)}>Hide</button>
+      {files.length > 0 && (
+        <div className="rail-count">
+          <p className="progress">{inView.length ? `${paths.filter(viewed).length} of ${inView.length} viewed` : 'No file changed'}</p>
+          {high > 0 && <p className="rail-high">{high} high</p>}
+        </div>
+      )}
+      {snapshot.filesMissing && <p className="progress">This list is not complete.</p>}
+    </div>
+    <OutdatedOrder order={order} snapshot={snapshot} />
+    <NoOrder order={order} />
+    <OrderProblems order={order} />
+    {fileList === 'tree' ? (
+      <FileTree
+        entries={ordered}
+        current={listed && pathOf(listed)}
+        visit={page.visit}
+        about={about}
+        complete={!snapshot.filesMissing}
+        isOpen={folderOpen}
+        onFolder={(path, open) => setFolders((now) => new Map(now).set(path, open))}
+        onOpen={openRow}
+        file={facts}
+        viewed={viewed}
+      />
+    ) : (
+      <FileList
+        files={ordered}
+        preview={!file}
+        total={files.length}
+        current={listed && pathOf(listed)}
+        explained={order.from === 'description'}
+        facts={rowFacts}
+        onOpen={openRow}
+      />
+    )}
+    {view === 'since' && news!.gone.length > 0 && (
+      <section aria-label="No longer in this merge request">
+        <h2>No longer in this merge request</h2>
+        <ul className="gone-files">{news!.gone.map((path) => <li key={path} className="cut" title={path}>{shortName(path).name}</li>)}</ul>
+      </section>
+    )}
+  </nav>
+
+  // The way back and Open in GitLab are in the band. The last check, its problem, the pipeline and pending comments are in the status bar.
+  useScreenFacts({
+    checked: fetched,
+    checking: busy || !!unsure,
+    stored: unsure === 'stored',
+    problem: stale ?? quiet,
+    // A problem of a refresh that the user asked for has its own banner.
+    background: !stale && !!quiet,
+    refresh,
+    review: { name: `${ref.project}!${ref.iid}`, title: snapshot.title, back: onLeave, openInGitLab: () => window.cairn.openLink(linkOf(ref)) },
+    pending,
+    // Before the user finishes the review. Which job failed is in the Pipelines tab.
+    pipelineFailed: (newer ?? snapshot).pipeline === 'failed' ? () => openPart('pipelines') : undefined,
+  })
+
+  return (
+    <LiveContext value={live}><ReviewContext value={actions}>
+      <div className="review">
+        <header className="top">
+          <div className="title-line">
+            <h1 title={snapshot.title}>{snapshot.title} <span className="muted">!{ref.iid}</span></h1>
+            {mine && snapshot.state === 'opened' && !snapshot.draft && <button className="btn" onClick={() => window.cairn.openLink(linkOf(ref))}>Back to draft in GitLab</button>}
+            <button className="btn finish-button" popoverTarget="finish">Finish review{pending ? ` · ${pending} pending` : ''}</button>
+          </div>
+          <div className="about">
+            <p className="wants">
+              <strong>{snapshot.draft && snapshot.state === 'opened' ? 'Draft' : (statusNames[snapshot.state] ?? snapshot.state)}</strong>
+              {' · '}<strong>{mine ? 'You' : snapshot.author.name}</strong> {snapshot.state !== 'opened' ? 'asked' : mine ? 'want' : 'wants'} to merge <code className="branch" title={snapshot.sourceBranch}>{cutMiddle(snapshot.sourceBranch)}</code> into <code className="branch" title={snapshot.targetBranch}>{cutMiddle(snapshot.targetBranch)}</code>
+              {' · '}opened <time dateTime={snapshot.created}>{ago(snapshot.created)}</time>
+            </p>
+            <button className="btn-small copy-branch" aria-label="Copy source branch name" title="Copy source branch name" onClick={copyBranch}><CopyIcon /></button>
+            <span className="space" />
+            <p className={`turn ${turn.tone}`}><TurnIcon tone={turn.tone} kind={turn.kind} />{turn.text}</p>
+            {standing?.approved && <button className="btn-small" disabled={takingBack} onClick={takeBack}>Take back approval</button>}
+          </div>
+          <nav className="tabs" aria-label="Parts of this merge request">
+            <button className="tab" aria-current={!file && !page.part ? 'page' : undefined} onClick={() => openPage(undefined)}>Conversation <span className="tab-count">{open} open</span></button>
+            <button className="tab files-tab" aria-current={file ? 'page' : undefined} disabled={!inView.length} onClick={() => !file && openPage(paths[0])}>Files <span className="tab-count">{inView.length}</span></button>
+            <button className="tab commits-tab" aria-current={page.part === 'commits' ? 'page' : undefined} onClick={() => openPart('commits')}>Commits{commitList?.list && <> <span className="tab-count">{commitList.list.length}</span></>}</button>
+            <button className="tab pipelines-tab" aria-current={page.part === 'pipelines' ? 'page' : undefined} onClick={() => openPart('pipelines')}>Pipelines{pipes?.list && <> <span className="tab-count">{pipes.list.length}</span></>}</button>
+            {lines && <span className="line-counts" title={`${lines.added} lines added, ${lines.removed} removed`}><span className="added">+{lines.added}</span> <span className="removed">−{lines.removed}</span></span>}
+          </nav>
+        </header>
+        <Finish total={files.length} viewed={numberOfViewed} onNewer={() => showNewer()} />
+        <MergeDialog key={snapshot.refs.head} snapshot={snapshot} newer={!!newer} onMerge={merge} onNewer={() => showNewer()} />
+        {newer && (
+          <div className="banner" role="status">
+            <p>There is a newer version of this merge request. You still read the version you opened. Text you did not send stays.</p>
+            {/* For a user who reviewed before: the other view then opens with only the new changes. */}
+            {look?.since && <button className="btn" onClick={() => showNewer('since')}>Show what is new since your review</button>}
+            <button className="btn" onClick={() => showNewer()}>Show the newer version</button>
+          </div>
+        )}
+        {stale && (
+          needsUser(stale) ? <Help problem={stale} again={refresh} /> : (
+            <div className="banner banner-danger" role="alert">
+              <p>{stale.message} You read the version of {when(fetched)}.{pending > 0 && ' Your pending comments are kept on this computer.'}</p>
+              <button className="btn" onClick={refresh}>Try again</button>
+            </div>
+          )
+        )}
+        {snapshot.filesMissing && <div className="banner"><p>GitLab does not give all files of this merge request, because it is too large. This list is not complete.</p></div>}
+        {markProblem && <div className="banner banner-danger" role="alert"><p>{markProblem}</p></div>}
+        {/* With the list hidden, the warning stands above the file. */}
+        {!listShown && <div className="review-state"><OutdatedOrder order={order} snapshot={snapshot} /></div>}
+        <SinceBar
+          since={look?.head === head ? look.since : undefined}
+          problem={look?.head === head && !stale ? look.problem : undefined}
+          view={view}
+          threads={hadThreads ? waiting.length : undefined}
+          first={firstFile}
+          onView={choose}
+          onAgain={() => setLooks((n) => n + 1)}
+          onThread={nextThread}
+          onFirst={() => openPage(firstFile)}
+        />
+        <div className={`columns${file && listShown && !page.part ? '' : ' no-list'}`}>
+          {file && navigation}
+          <main ref={main} onPointerDownCapture={press} onPointerUpCapture={release}>
+            {page.part === 'commits' ? (
+              <Commits
+                mr={ref}
+                commits={commitList?.list}
+                problem={commitList?.problem ?? (commitList ? undefined : stale)}
+                lines={lines}
+                files={files.length}
+                numbers={numbers}
+                onAgain={againPart}
+                onFile={(path) => openPage(path)}
+                onCopy={(sha) => {
+                  void window.cairn.copy(sha)
+                  setSaid(`${sha.slice(0, 8)} is copied.`)
+                }}
+              />
+            ) : page.part === 'pipelines' ? (
+              <Pipelines mr={ref} rows={pipes?.list} problem={pipes?.problem ?? (pipes ? undefined : stale)} commits={commitList?.list} onAgain={againPart} />
+            ) : !file ? (
+              <Conversation checks={newer ?? snapshot} key={snapshot.refs.head} homes={homes} files={files} target={page.target} back={page.back?.talk}>
+                {showFiles}
+                <OrderCard order={order} viewed={numberOfViewed} next={goOn} openThreads={open} pending={pending} complete={!snapshot.filesMissing} />
+                {navigation}
+              </Conversation>
+            ) : listed && !inView.includes(listed) ? (
+              <div className="page" data-testid="page" role="region" aria-label={pathOf(file)}>
+                <div className="sheet-head">{bar}</div>
+                <NotNew next={nextChanged} onNext={() => openPage(nextChanged)} onAll={() => choose('all')} />
+              </div>
+            ) : !listed || isMarkdown(pathOf(file)) ? (
+              <MarkdownFile
+                key={`${snapshot.refs.head} ${snapshot.refs.base} ${pathOf(file)} ${page.visit} ${view}`}
+                file={file}
+                unchanged={!listed}
+                reviewed={!!listed && view === 'since'}
+                bar={bar}
+                place={placeIn(page.back ? page.back.place : page.heading || page.target ? undefined : progress.current.places[pathOf(file)])}
+                target={page.target}
+                heading={page.heading}
+                onPlace={keepPlace}
+              />
+            ) : (
+              <CodeFile
+                loading={<div className="page" data-not-searched="The file is loading."><div className="sheet-head">{bar}</div></div>}
+                key={`${snapshot.refs.head} ${snapshot.refs.base} ${pathOf(file)} ${page.visit} ${view}`}
+                file={file}
+                reviewed={view === 'since'}
+                bar={bar}
+                place={placeIn(page.back ? page.back.place : page.target ? undefined : progress.current.places[pathOf(file)])}
+                scroll={page.back?.scroll}
+                target={page.target}
+                onPlace={keepPlace}
+              />
+            )}
+          </main>
+        </div>
+        <div className="unseen" role="status">{said}</div>
+        <Keys />
+        {warm && kinds.length > 0 && <Suspense><WarmColors names={kinds} /></Suspense>}
+      </div>
+    </ReviewContext></LiveContext>
+  )
+}
+
+/** The icons of the design: a clock when someone has to act, a tick for success, a dash when it is over. */
+function TurnIcon({ tone, kind }: { tone: Tone; kind: TurnKind }) {
+  const d = tone === 'success' ? 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7' : kind === 'closed' ? 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 12h8' : 'M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0'
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
+}
+
+const CopyIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1" /></svg>
+
+function OpenFile({ snapshot, file }: { snapshot: Snapshot; file: ChangedFile }) {
+  const open = async () => {
+    // GitLab names the part of a file in its page by this number.
+    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(file.newPath)))
+    window.cairn.openLink(`${linkOf(snapshot.ref)}/diffs#${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`)
+  }
+  return <button className="btn-small" onClick={open}>Open in GitLab</button>
+}
+
+/** The keys come from the same list as the actions of Search anything. */
+const KeyList = ({ lines }: { lines: KeyLine[] }) => (
+  <dl className="keys">
+    {lines.map((line) => (
+      <Fragment key={line.keys.join(' ')}>
+        <dt>{line.keys.map((key, i) => <Fragment key={key}>{i > 0 && ' '}<kbd>{key}</kbd></Fragment>)}</dt>
+        <dd>{line.about}</dd>
+      </Fragment>
+    ))}
+  </dl>
+)
+
+const Keys = () => (
+  <div className="panel keys-panel" id="keys" popover="auto" role="dialog" aria-label="Keys">
+    <h2>Keys</h2>
+    <KeyList lines={keyLines} />
+    <h3>In the file tree</h3>
+    <KeyList lines={treeKeyLines} />
+  </div>
+)

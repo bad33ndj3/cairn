@@ -1,0 +1,84 @@
+# Spec Delta
+
+## Purpose
+
+Every screen of cairn takes its colours and sizes from one set of design tokens. This spec says which themes exist, which one the app opens in, and how much contrast each theme guarantees.
+
+## ADDED Requirements
+
+### Requirement: Three themes
+The system SHALL have exactly three themes: `oled` (Black), `light` (Light) and `lavender` (Lavender). Every colour token SHALL have a value in each of them.
+
+#### Scenario: CSS for each theme
+- **WHEN** the app is built
+- **THEN** the generated CSS has one block for `oled`, one for `light` and one for `lavender`
+- **AND** each block sets every colour token
+
+#### Scenario: A value is missing
+- **WHEN** a colour token has no value for one of the three themes
+- **THEN** `./check` fails and names the token and the theme
+- **AND** the build stops with the same names
+
+#### Scenario: A value for an unknown theme
+- **WHEN** a colour token has a value for a theme that `tokens.json` does not list
+- **THEN** `./check` fails and names the token and the theme
+
+#### Scenario: The old theme is gone
+- **WHEN** someone reads `design/tokens.json`
+- **THEN** it has no `dark` theme and no value for `dark`
+
+### Requirement: Black is the default
+The system SHALL open in the `oled` theme until the user chooses another one. The change `settings-and-first-run` adds the choice.
+
+#### Scenario: Open the app
+- **WHEN** the user starts cairn
+- **THEN** every screen uses the `oled` values, such as a true black page
+- **AND** letters on avatars and status labels are white, and secondary buttons have the `oled` outline
+
+#### Scenario: Nothing chosen
+- **WHEN** the user starts cairn and never chose a theme
+- **THEN** cairn opens in `oled`
+
+### Requirement: Readable in every theme
+The system SHALL reach these contrast ratios in each of the three themes, and `./check` SHALL fail when one is not reached.
+
+#### Scenario: Text
+- **WHEN** `./check` runs
+- **THEN** `text`, `text-muted`, `accent`, `success`, `danger`, `attention` and `file-test` reach 4.5:1 on `bg`, `bg-bar` and `bg-hover`
+
+#### Scenario: Text on a filled surface
+- **WHEN** `./check` runs
+- **THEN** `on-action` reaches 4.5:1 on `action`
+- **AND** `on-fill` reaches 4.5:1 on every avatar, status and risk fill
+- **AND** `on-brand` reaches 4.5:1 on `bg-brand`
+- **AND** `text` reaches 4.5:1 on `bg-comment` and on the word-level diff colours
+
+#### Scenario: Code
+- **WHEN** `./check` runs
+- **THEN** every syntax colour reaches 4.5:1 on `bg`, `bg-bar`, `diff-added-bg` and `diff-removed-bg`
+
+#### Scenario: Change bars
+- **WHEN** `./check` runs
+- **THEN** `diff-added`, `diff-changed` and `diff-removed` reach 3:1 on `bg`
+
+#### Scenario: Control outlines
+- **WHEN** `./check` runs
+- **THEN** `outline`, the edge of a secondary button, reaches 3:1 on `bg`, `bg-bar` and `bg-hover`
+- **AND** the focus ring reaches 3:1 where it is drawn: `accent` on `bg`, `bg-bar` and `bg-hover`, and `on-brand` on `bg-brand`
+
+#### Scenario: A pair falls short
+- **WHEN** one pair in one theme is below its ratio
+- **THEN** `./check` fails and names the theme, both tokens and the ratio it reached
+
+### Requirement: Sizes of the new design
+The system SHALL offer size tokens for the new layout: list row 40 px, file row 48 px, status bar 32 px, file list 360 px and header 44 px.
+
+#### Scenario: Header
+- **WHEN** the user opens any screen
+- **THEN** the header size that screens read is 44 px
+- **AND** no screen moves in this change, because none reads it yet
+
+#### Scenario: Hardcoded control height
+
+- **WHEN** a screen uses a nonzero pixel value in height, width, min-height, min-width, top or inset instead of a token
+- **THEN** the design check names the file, line and size

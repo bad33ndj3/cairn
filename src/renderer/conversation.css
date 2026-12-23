@@ -1,0 +1,86 @@
+/* The conversation of a merge request and the Finish review dialog. Only names from design/tokens.json. */
+
+/* Two columns: the description and the talk, and beside it the reading order and the Checks card. */
+.columns > main:has(> .conversation) { background: var(--bg); }
+.conversation > .talk { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-32); max-width: 990px; }
+.talk-main { flex: 999 1 520px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-32); }
+.talk-side { flex: 1 1 var(--size-note); max-width: 340px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-24); }
+.talk-side > .show-files { justify-self: start; }
+.talk-main section:not(.card) { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-12); }
+.talk-main section > .card { width: 100%; }
+.talk h2 { font-size: var(--text-title-4); }
+
+/* The description is a page to read, not a card. */
+.description { max-width: 76ch; }
+.description .opened { display: flex; align-items: center; gap: var(--space-8); color: var(--text-muted); }
+.description .opened strong { color: var(--text); }
+.description > .text { font-size: var(--text-read); line-height: var(--leading-read); }
+.description > .text :is(h1, h2, h3) { margin-top: var(--space-24); font-size: var(--text-title-4); }
+.description > .text > :first-child { margin-top: 0; }
+.description > .text * + p { margin-top: var(--space-4); }
+
+/* Threads and comments sit on cards, like the boxes of the design. */
+.talk .card { background: var(--bg-bar); }
+.talk .card > .one-line { min-height: var(--size-control-large); }
+.talk .pending .label, .finish .pending .label { border-color: var(--accent); color: var(--accent); font-weight: var(--weight-strong); }
+
+/* The Checks card folds. Folded, the head and its one reason still show. */
+.checks-card { padding-top: var(--space-16); border-top: 1px solid var(--border); }
+.checks-card > summary { display: flex; align-items: flex-start; gap: var(--space-8); min-height: var(--size-control-large); padding: var(--space-4) var(--space-8) var(--space-8) 0; cursor: pointer; list-style: none; border-radius: var(--radius-medium); }
+.checks-card > summary::-webkit-details-marker { display: none; }
+.checks-card > summary:hover { background: var(--bg-hover); }
+.checks-head { display: block; color: var(--text); font-size: var(--text-title-4); line-height: var(--leading-tight); }
+.checks-reason { display: block; margin-top: var(--space-4); }
+.checks-card .chevron { flex: none; width: var(--size-icon); height: var(--size-icon); margin: var(--space-4) 0 0 auto; fill: none; stroke: var(--text-muted); stroke-width: 2; transition: rotate 0.15s; }
+.checks-card[open] .chevron { rotate: 90deg; }
+.checks { list-style: none; padding: 0; }
+.check { display: flex; gap: var(--space-8); padding: var(--space-8) 0; }
+.check strong, .check .muted { display: block; }
+
+.not-sent { list-style: none; display: grid; gap: var(--space-4); }
+
+/* Finish review is a dialog in the middle, over a darker page. */
+.panel.finish { position: fixed; position-area: none; inset: calc(2 * var(--space-48)) auto auto 50%; translate: -50% 0; width: min(var(--size-finish-dialog), calc(100% - 2 * var(--space-24))); max-height: calc(100% - 2 * var(--space-48) - var(--size-status-bar) - var(--space-24)); margin: 0; padding: var(--space-24); }
+.panel.finish::backdrop { background: color-mix(in srgb, var(--bg) 60%, transparent); }
+.finish-head { display: flex; align-items: center; gap: var(--space-12); }
+.finish-head > button { margin-left: auto; }
+.panel.finish .finish-head h2 { margin: 0; font-size: var(--text-title-3); }
+.finish .finish-head + p { margin-top: var(--space-8); }
+.finish .actions .btn-primary, .finish .actions .btn { min-height: var(--size-control-large); }
+.unread { display: flex; align-items: center; gap: var(--space-6); width: fit-content; color: var(--attention); font-weight: var(--weight-strong); }
+.unread .state-icon { margin-top: 0; }
+
+/* Merging: the action under the Checks card, and the Merge dialog. Only Merge and Merge when ready write to GitLab. */
+.checks-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+.merge-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.merge-auto { display: flex; align-items: flex-start; gap: var(--space-8); width: 100%; color: var(--text-muted); }
+/* Green with the page colour on it, as drawn. The pair is the contrast check of success on bg. */
+.btn-merge { display: inline-flex; align-items: center; min-height: var(--size-control-large); padding: 0 var(--space-16); border: 1px solid var(--success); border-radius: var(--radius-medium); background: var(--success); color: var(--bg); font-weight: var(--weight-strong); white-space: nowrap; }
+.btn-merge:hover:enabled { filter: brightness(1.1); }
+.btn-merge:disabled { background: transparent; border-color: var(--border); color: var(--text-muted); }
+.merge-dialog .merge-option { display: flex; align-items: center; gap: var(--space-8); min-height: var(--size-control-large); font-weight: var(--weight-regular); cursor: pointer; }
+.merge-dialog .merge-option + .merge-option { margin-top: 0; }
+.merge-option input { width: var(--space-16); height: var(--space-16); accent-color: var(--action); }
+.merge-dialog .actions { display: flex; gap: var(--space-8); }
+
+/* Conversation keeps a short, scrollable trail beside the discussion. */
+.talk-side .order-card { background: transparent; padding: 0; border: 0; }
+.talk-side .order-card .btn-primary { width: 100%; justify-content: center; }
+.talk-side .rail { display: flex; flex-direction: column; gap: var(--space-8); border: 0; padding: 0; background: transparent; }
+.talk-side .rail-head { order: 2; margin: 0; padding: 0; }
+.talk-side .rail-count { display: none; }
+.talk-side .file-list { max-height: calc(3 * var(--size-file-row) + var(--space-24)); overflow: auto; }
+.talk-side .file-list > section:first-child:not(.file-step) > h2 { display: none; }
+.talk-side .trail { margin-bottom: var(--space-4); }
+.talk-side .file-lines .second { -webkit-line-clamp: 1; }
+.talk-side .rail .state-card { margin: 0; }
+.thread-patch { overflow: auto; font-size: var(--text-ui); line-height: var(--leading-code); }
+.thread-patch > span { display: grid; grid-template-columns: 4ch 4ch minmax(0, 1fr); gap: var(--space-8); }
+.thread-patch > span > span { color: var(--text-muted); text-align: right; }
+.thread-patch code { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0; background: transparent; }
+.thread-patch .addition { background: var(--diff-added-bg); }
+.thread-patch .deletion { background: var(--diff-removed-bg); }
+.reply-start { flex: 1; min-width: 0; resize: none; }
+/* A thread that is not drawn yet. The browser skips its words until it comes near the screen, and then the card takes its place. */
+.thread.later { padding: var(--space-12); overflow: hidden; content-visibility: auto; contain-intrinsic-size: auto calc(5 * var(--space-48)); }
+.thread.later.folded { height: var(--size-control-large); contain-intrinsic-size: auto var(--size-control-large); }

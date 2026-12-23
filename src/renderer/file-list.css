@@ -1,0 +1,66 @@
+/* The file list: a trail of stones, rows on two lines, the tooltip and the state cards. Only names from design/tokens.json. */
+.rail .seg button { min-height: var(--size-control); padding: 0 var(--space-8); }
+.rail-count .progress { flex-basis: auto; }
+.rail-count { flex-basis: 100%; display: flex; justify-content: space-between; gap: var(--space-8); font-variant-numeric: tabular-nums; }
+.rail-high { color: var(--attention); font-size: var(--text-small); }
+
+/* One row: stone, number, name over reason or folder, risk word. */
+.rail .file.stone-row { position: relative; display: grid; grid-template-columns: var(--size-stone) var(--size-icon) minmax(0, 1fr) auto; align-items: center; gap: 0 var(--space-8); min-height: var(--size-file-row); padding: var(--space-4) var(--space-8); font-weight: var(--weight-regular); line-height: var(--leading-ui); }
+.stone-row .file-number { justify-content: flex-start; }
+.file-lines { display: grid; min-width: 0; }
+.file-lines .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file.stone-row[aria-current='page'] .name { font-weight: var(--weight-strong); }
+.file-lines .second { color: var(--text-muted); }
+.file-lines .folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A reason can be long. The tooltip has all of it. */
+.file-lines .why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.file-end { display: flex; align-items: center; gap: var(--space-6); }
+.risk-high { color: var(--attention); }
+.risk-skip { color: var(--text-muted); }
+
+/* The stones and the line that joins them. */
+.stone { position: relative; z-index: 1; box-sizing: border-box; width: var(--size-stone); height: var(--size-stone); border: 2px solid var(--text-muted); border-radius: var(--radius-full); background: var(--bg-bar); }
+.stone-viewed { border-color: var(--accent); background: var(--accent); }
+.stone-current { border-color: var(--accent); box-shadow: 0 0 0 var(--space-4) color-mix(in srgb, var(--accent) 30%, transparent); }
+.file[aria-current='page'] .stone-current { background: var(--bg-hover); }
+.stone-skip { border-style: dotted; }
+.stone-high { border-color: var(--attention); }
+.trail { list-style: none; }
+.trail .stone-row::before { content: ''; position: absolute; left: 12px; top: calc(-1 * var(--size-rule)); bottom: calc(-1 * var(--size-rule)); width: var(--space-2); background: var(--border); }
+.trail li:first-child .stone-row::before { top: 50%; }
+.trail li:last-child .stone-row::before { bottom: 50%; }
+.trail li:only-child .stone-row::before { display: none; }
+.trail .walked::before { background: var(--accent); }
+
+/* Shows on hover and on keyboard focus. The pointer can move onto it to select the path. */
+.file-tip { position: fixed; z-index: var(--layer-panel); max-width: 360px; padding: var(--space-6) var(--space-8); border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg); color: var(--text); box-shadow: var(--shadow-panel); font-size: var(--text-small); line-height: var(--leading-ui); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+
+.rail .state-card { margin: 0 0 var(--space-16); }
+.review-state { margin: var(--space-12) var(--space-24) 0; }
+.review-state:empty { display: none; }
+
+/* D6: under 1100 pixels the list is narrower and a reason takes one line. */
+@media (width < 1100px) {
+  .columns:not(.no-list) { grid-template-columns: 280px minmax(0, 1fr); }
+  .rail-head { padding-inline: 0; column-gap: var(--space-4); }
+  .rail .seg button, .rail .hide-files { padding-inline: var(--space-6); }
+  .file-lines .why { -webkit-line-clamp: 1; }
+}
+.file-end .kind { color: var(--text-muted); }
+
+/* Named steps and folder groups share the same fold and progress controls. */
+.file-filters { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-bottom: var(--space-12); }
+.file-filters button { min-height: var(--size-control); padding: 0 var(--space-4); border: 1px solid var(--outline); border-radius: var(--radius-medium); background: transparent; color: var(--text-muted); }
+.file-filters button[aria-pressed='true'] { background: var(--bg-hover); border-color: var(--accent); color: var(--accent); }
+.rail .file-step h2 { margin: 0; padding: 0; font-size: var(--text-ui); }
+.step-head { display: flex; align-items: baseline; gap: var(--space-8); width: 100%; padding: var(--space-12) var(--space-8); text-align: left; color: var(--text); background: transparent; border: 0; border-top: 1px solid var(--border); font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
+.step-head:enabled:hover, .file-filters button:hover { background: var(--bg-hover); }
+.step-head:disabled { opacity: 1; cursor: default; }
+.step-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: var(--weight-strong); }
+.step-reason { display: block; font-weight: var(--weight-regular); color: var(--text-muted); overflow-wrap: anywhere; }
+.rail .file-step .trail { margin: 0 0 var(--space-4) var(--space-20); }
+.rail .file-step .file.stone-row { grid-template-columns: var(--size-stone) minmax(0, 1fr) auto; min-height: var(--size-control); }
+.more-files { margin: 0 0 var(--space-8) var(--space-48); min-height: var(--size-control); }
+.step-arrow { flex: none; width: var(--size-icon-small); height: var(--size-icon-small); align-self: flex-start; margin-top: var(--space-4); stroke: var(--text-muted); stroke-width: 2; fill: none; }
+.step-head[aria-expanded='true'] .step-arrow { transform: rotate(90deg); }
+.file-step .stone-row::before { display: none; }

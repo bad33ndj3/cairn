@@ -1,0 +1,32 @@
+{
+  "name": "cairn-prototype",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main/main.js",
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "@pierre/diffs": "1.7.3",
+    "@playwright/test": "1.66.0",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "electron": "45.8.1",
+    "mermaid": "13.0.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remark-gfm": "4.0.1",
+    "remark-parse": "11.0.0",
+    "typescript": "7.0.2",
+    "unified": "11.0.5",
+    "vite": "8.4.4"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "test": "npm run build && playwright test",
+    "measure": "npm run build && node scripts/package.mjs && node scripts/measure.mjs",
+    "types": "tsc --noEmit"
+  }
+}

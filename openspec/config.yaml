@@ -1,0 +1,27 @@
+schema: spec-driven
+
+context: |
+  cairn is a desktop app for reviewing GitLab merge requests. GitHub comes later.
+  Stack: Electron, React and TypeScript.
+  No AI runs inside cairn. The agent of the author writes the reading order.
+  Write in plain English with short sentences. Explain a term the first time you use it.
+  cairn shows text that other people wrote. Treat it as untrusted.
+  Never store or show the GitLab token. cairn signs in with its own OAuth login and talks to the GitLab API. It does not use glab.
+  Use invented data in examples and tests. No real names, projects or tokens.
+
+rules:
+  proposal:
+    - Say when the change is ready, in a way that can be measured.
+    - List what is not in the change.
+    - Give advice with every open question.
+  specs:
+    - Describe what the user sees or what the system guarantees, not how it is
+      built.
+    - Cover failure, missing data and loss of connection where they can happen.
+  design:
+    - Support claims about GitLab or a library with a link to its own
+      documentation.
+  tasks:
+    - End each group of tasks with a check in the running app.
+    - Start with the riskiest part.
+skillsScope: project

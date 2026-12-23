@@ -1,0 +1,184 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import skill from '../../skills/reading-order/SKILL.md?raw'
+import { textSizes, themes, type ProjectChoice } from '../shared/settings'
+import type { Login, Person, Problem } from '../shared/types'
+import { tellLogin } from './facts'
+import { chooseTextSize, chooseTheme, useLook } from './look'
+import { SignIn } from './Start'
+
+const check = 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7'
+const dash = 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 12h8'
+const copyIcon = 'M9 9h11v11H9zM5 15H4V4h11v1'
+
+/** One choice of the review, kept in local storage where the review reads it. */
+function useStored<T extends string>(key: string, values: readonly T[], fallback: T) {
+  const [value, setValue] = useState<T>(() => values.find((v) => v === localStorage.getItem(key)) ?? fallback)
+  const choose = (next: T) => {
+    localStorage.setItem(key, next)
+    setValue(next)
+  }
+  return [value, choose] as const
+}
+
+/** Every choice on one page. Each change works at once. */
+export function Settings() {
+  const { theme, textSize } = useLook()
+  const [fileList, setFileList] = useStored('fileList', ['order', 'tree'], 'order')
+  const [layout, setLayout] = useStored('layout', ['split', 'unified'], 'split')
+  const heading = useRef<HTMLHeadingElement>(null)
+  // A screen reader hears where it is.
+  useEffect(() => heading.current?.focus(), [])
+  return (
+    <main className="settings">
+      <h1 ref={heading} tabIndex={-1}>Settings</h1>
+      <Part title="Theme" note="Changes colours only. The layout stays the same.">
+        <div className="theme-cards" role="group" aria-label="Theme">
+          {[themes[2], themes[0], themes[1]].map((t) => (
+            <button key={t.id} className="theme-card" aria-pressed={theme === t.id} onClick={() => chooseTheme(t.id)}>
+              {/* The tokens of that theme, on this element only. */}
+              <span className="theme-preview" data-theme={t.id} aria-hidden>
+                <span className="theme-band">worker.go</span>
+                <span>42  if !ok {'{'}</span>
+                <span className="theme-removed">43 − log.Error("dropped")</span>
+                <span className="theme-added">43 + q.MarkDead(ctx, d)</span>
+              </span>
+              <strong>{t.name}</strong>
+              <span className="muted">{t.note}</span>
+            </button>
+          ))}
+        </div>
+      </Part>
+      <Part title="Text size" note="For all text, also code and comments.">
+        <div className="seg" role="group" aria-label="Text size">
+          {textSizes.map((s) => <button key={s.id} aria-pressed={textSize === s.id} onClick={() => chooseTextSize(s.id)}>{s.name}</button>)}
+        </div>
+        <p className="settings-box text-example">The system SHALL attempt to deliver a webhook at most 8 times.</p>
+      </Part>
+      <Part title="Open files in" note="You can switch at any time while reviewing.">
+        <div className="seg" role="group" aria-label="Open files in">
+          <button aria-pressed={fileList === 'order'} onClick={() => setFileList('order')}>Reading order</button>
+          <button aria-pressed={fileList === 'tree'} onClick={() => setFileList('tree')}>File tree</button>
+        </div>
+      </Part>
+      <Part title="Code changes" note="Old and new next to each other, or below each other.">
+        <div className="seg" role="group" aria-label="Code changes">
+          <button aria-pressed={layout === 'split'} onClick={() => setLayout('split')}>Side by side</button>
+          <button aria-pressed={layout === 'unified'} onClick={() => setLayout('unified')}>Inline</button>
+        </div>
+      </Part>
+      <Part title="Accounts"><Account /></Part>
+      <Part title="Projects" note="Merge requests from these projects show up in your list."><Projects /></Part>
+      <Part title="Reading order from your agent"><Skill /></Part>
+    </main>
+  )
+}
+
+function Part({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <section className="settings-part" aria-label={title}>
+      <div>
+        <h2>{title}</h2>
+        {note && <p className="muted">{note}</p>}
+      </div>
+      <div className="settings-choice">{children}</div>
+    </section>
+  )
+}
+
+const Icon = ({ d, className }: { d: string; className?: string }) => (
+  <svg className={`settings-icon${className ? ' ' + className : ''}`} viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>
+)
+
+/** cairn signs in with its own login in the browser. It never shows the token. */
+function Account() {
+  const [login, setLogin] = useState<Login>()
+  const [checking, setChecking] = useState(false)
+  const [answer, setAnswer] = useState<{ person?: Person; problem?: Problem }>()
+  useEffect(() => void window.cairn.login().then((r) => r.ok && setLogin(r.value)), [])
+  useEffect(() => void (login && tellLogin(login)), [login])
+  const checkNow = async () => {
+    setChecking(true)
+    setAnswer(undefined)
+    const r = await window.cairn.checkConnection()
+    setChecking(false)
+    setAnswer(r.ok ? { person: r.value } : { problem: r.problem })
+  }
+  if (!login) return null
+  if (login === 'out') {
+    return (
+      <div className="settings-box account">
+        <Icon d={dash} />
+        <div className="account-words">
+          <strong>GitLab</strong>
+          <span className="muted">gitlab.com, not signed in. Your browser opens to sign in; cairn never sees your password.</span>
+          <SignIn onDone={(now) => setLogin(now)} />
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="settings-box account">
+      <Icon d={check} className="ok" />
+      <div className="account-words">
+        <strong>GitLab</strong>
+        <span className="muted">gitlab.com, signed in as you. Uses cairn's own login in your browser.</span>
+        <p role="status" className={answer?.problem ? 'problem' : undefined}>
+          {answer?.person && `The connection works. Signed in as ${answer.person.name}${answer.person.username ? ` (@${answer.person.username})` : ''}.`}
+          {answer?.problem?.message}
+        </p>
+      </div>
+      <button className="btn" disabled={checking} onClick={checkNow}>{checking ? 'Checking…' : 'Check connection'}</button>
+    </div>
+  )
+}
+
+/** The projects of the last list. One that is off leaves the list at the next check. */
+function Projects() {
+  const [projects, setProjects] = useState<ProjectChoice[]>()
+  const [problem, setProblem] = useState<Problem>()
+  useEffect(() => void window.cairn.projects().then((r) => (r.ok ? setProjects(r.value) : setProblem(r.problem))), [])
+  const turn = async (name: string, on: boolean) => {
+    setProjects((all) => all?.map((p) => (p.name === name ? { ...p, on } : p)))
+    const r = await window.cairn.chooseProject(name, on)
+    if (r.ok) setProjects(r.value)
+    else setProblem(r.problem)
+  }
+  if (problem) return <p className="problem" role="alert">{problem.message}</p>
+  if (!projects) return null
+  if (!projects.length) return <p className="muted">Your projects show up here after the first check of your merge requests.</p>
+  return (
+    <ul className="settings-box projects">
+      {projects.map((p) => (
+        <li key={p.name}>
+          <label>
+            <input type="checkbox" checked={p.on} onChange={(event) => void turn(p.name, event.target.checked)} />
+            <span className="project-name">{p.name}</span>
+            <span className="muted count">{p.open} open</span>
+          </label>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** The skill is text for the agent of the author. cairn only reads what it writes. */
+function Skill() {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 1500)
+    return () => clearTimeout(timer)
+  }, [copied])
+  const copy = async () => {
+    const r = await window.cairn.copy(skill)
+    if (r.ok) setCopied(true)
+  }
+  return (
+    <>
+      <p className="settings-read">cairn does not use AI itself. This skill teaches your coding agent to add a reading order to the merge request description. Reviewers then see where to start and what is risky.</p>
+      <button className="btn" onClick={copy}><Icon d={copyIcon} />{copied ? 'Copied' : 'Copy skill'}</button>
+      <p className="muted">An optional local checker is available in <code>skills/reading-order</code> of the cairn repository.</p>
+      <p className="unseen" role="status">{copied ? 'The skill is on the clipboard.' : ''}</p>
+    </>
+  )
+}

@@ -1,0 +1,38 @@
+name: Disk image
+# On demand only: a disk image of a branch for Apple silicon, to try it before a release.
+# Start it with "Run workflow" in the Actions tab, and pick the branch.
+# Signed ad hoc like `npm run mac`, and without an update feed: this build never looks for updates.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dmg-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dmg:
+    name: Disk image (macOS arm64)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '22.22.0'
+          cache: npm
+      - run: ./setup
+      - run: test "$(node -p process.arch)" = arm64 || { echo "This Mac is not arm64."; exit 1; }
+      - run: npm run mac
+      # The script also writes a zip and a feed for a release address; only the disk image is kept.
+      - run: node scripts/release-feed.mjs out/cairn.app out/release "https://github.com/$GITHUB_REPOSITORY/releases/download/v$(node -p 'require("./package.json").version')"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: cairn-mac-arm64-dmg
+          path: out/release/cairn-mac-arm64.dmg
+          if-no-files-found: error
+          retention-days: 7

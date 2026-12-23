@@ -1,0 +1,192 @@
+import { describe, expect, test } from 'vitest'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createFake, fifty, handle, link, other, people, sha, type Fake, type Files } from '../../tests/fake-gitlab'
+import { keyOf } from '../shared/link'
+import { createGitLab, type SendRequest } from './gitlab'
+import { createOverview } from './overview'
+import { fail } from './problem'
+import { choose, projectChoices } from '../shared/settings'
+import { createReviews } from './reviews'
+import { openStore } from './store'
+
+const files: Files = {
+  'docs/plan.md': { old: '# Plan\n', new: '# Plan\n\nSend again.\n' },
+  'src/a.ts': { old: 'a\n', new: 'b\n' },
+  'src/b.ts': { old: 'c\n', new: 'd\n' },
+}
+const ref = { host: 'gitlab.com', project: 'parcels/api', iid: 12 }
+const web = { id: 5151, path: 'parcels/web' }
+
+function setup(fake: Fake = createFake(files), wait = 0) {
+  let now = 0
+  let most = 0
+  const send: SendRequest = async (_, method, path, body) => {
+    most = Math.max(most, ++now)
+    await new Promise((done) => setTimeout(done, wait))
+    now--
+    const answer = handle(fake.folder, method, path, body) ?? fail('offline', 'GitLab did not answer.')
+    if (answer.status === 401) fail('sign-in', 'Sign in again.')
+    const headers = new Map(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]))
+    return { status: answer.status, headers, body: Buffer.from(answer.body as string) }
+  }
+  const store = openStore(mkdtempSync(join(tmpdir(), 'cairn-store-')))
+  const gitlab = createGitLab(send)
+  return { fake, store, reviews: createReviews(gitlab, store), overview: createOverview(gitlab, store), most: () => most }
+}
+const brief = (items: { ref: { iid: number }; group: string; next: string }[]) => items.map((i) => [i.ref.iid, i.group, i.next])
+
+describe('Groups by who has to act', () => {
+  test('your review, your own merge requests, and nothing that is done or not yours', async () => {
+    const { fake, overview } = setup()
+    fake.change((s) => (s.others = [
+      other(30, { reviewers: [{ user: people.robin, state: 'unreviewed' }], updated: '2026-01-07T10:00:00Z' }),
+      other(31, { author: people.robin, mergeable: true, updated: '2026-01-06T10:00:00Z' }),
+      other(32, { reviewers: [{ user: people.robin, state: 'approved' }] }),
+      other(33, { reviewers: [{ user: people.sam, state: 'unreviewed' }] }),
+    ]))
+    const answer = await overview()
+    expect(brief(answer.items)).toEqual([[30, 'review', 'Start reading'], [31, 'yours', 'Merge']])
+    expect(answer.items[0]).toMatchObject({ ref: { host: 'gitlab.com', project: 'parcels/web', iid: 30 }, title: 'Change number 30', author: { username: 'sam' } })
+    expect(answer.missing).toEqual([])
+    expect(fake.writes()).toEqual([])
+  })
+  test('Nothing waits: an empty list, with the time of the check', async () => {
+    const { overview } = setup()
+    const answer = await overview()
+    expect(answer.items).toEqual([])
+    expect(Date.parse(answer.checked)).toBeGreaterThan(Date.now() - 60_000)
+  })
+})
+
+describe('Next step in words', () => {
+  test('Halfway: what cairn stored counts the viewed files', async () => {
+    const { fake, reviews, overview } = setup()
+    fake.change((s) => (s.reviewers = [{ user: people.robin, state: 'unreviewed' }]))
+    const { snapshot } = await reviews.open(link)
+    await reviews.mark(ref, snapshot.refs.head, 'src/a.ts', true)
+    expect(brief((await overview()).items)).toEqual([[12, 'review', 'Continue, 2 files left']])
+    expect((await overview()).items[0]).toMatchObject({ viewed: 1, files: 3 })
+  })
+  test('New commits since the review in cairn', async () => {
+    const { fake, store, overview } = setup()
+    fake.change((s) => (s.reviewers = [{ user: people.robin, state: 'reviewed' }]))
+    fake.push('second', { ...files, 'src/a.ts': { old: 'a\n', new: 'e\n' } })
+    store.putReview(keyOf(ref), { refs: { base: sha('base'), start: sha('base'), head: sha('head') }, after: 0 })
+    expect(brief((await overview()).items)).toEqual([[12, 'review', 'Look at 1 new commit']])
+  })
+  test('the reading order gives the risk, and without one there is none', async () => {
+    const { fake, overview } = setup()
+    const order = `Why.\n\n<!-- cairn:v1 head=${sha('x')} -->\n1. **high** \`src/a.ts\`: Look.\n<!-- /cairn -->\n`
+    fake.change((s) => (s.others = [other(30, { author: people.robin, description: order, updated: '2026-01-07T10:00:00Z' }), other(31, { author: people.robin })]))
+    const [one, two] = (await overview()).items
+    expect([one.high, two.high]).toEqual([1, undefined])
+  })
+})
+
+describe('Part cannot be fetched', () => {
+  test('a project that does not answer is named, and its merge request still shows', async () => {
+    const { fake, overview } = setup()
+    fake.change((s) => {
+      s.others = [other(30, { reviewers: [{ user: people.robin, state: 'reviewed' }] }), other(40, { project: { id: 6161, path: 'parcels/app' }, author: people.robin })]
+      s.faults = [{ match: `projects/${web.id}/merge_requests/30/reviewers`, times: 9, act: 500 }]
+    })
+    const answer = await overview()
+    expect(brief(answer.items).map(([iid, group]) => [iid, group])).toEqual(expect.arrayContaining([[30, 'review'], [40, 'yours']]))
+    expect(answer.missing).toEqual(['parcels/web'])
+  })
+  test('without a connection, the overview fails as a whole', async () => {
+    const { fake, overview } = setup()
+    fake.change((s) => void (s.cut = true))
+    await expect(overview()).rejects.toMatchObject({ problem: { kind: 'offline' } })
+  })
+})
+
+test('50 to review and 20 of your own: at most 6 requests at once, and within 2 seconds with 100 ms per request', async () => {
+  const { fake, overview, most } = setup(createFake(files), 100)
+  fake.change((s) => (s.others = [
+    ...Array.from({ length: 50 }, (_, i) => other(100 + i, { reviewers: [{ user: people.robin, state: 'unreviewed' }] })),
+    ...Array.from({ length: 20 }, (_, i) => other(200 + i, { author: people.robin })),
+  ]))
+  const from = performance.now()
+  expect((await overview()).items).toHaveLength(70)
+  const took = performance.now() - from
+  console.log(`overview of 70 merge requests: ${Math.round(took)} ms`)
+  expect(most()).toBeLessThanOrEqual(6)
+  expect(took).toBeLessThan(2000)
+})
+
+describe('One status per row', () => {
+  test('each merge request of the last list asked on its own, read only', async () => {
+    const { fake, overview } = setup()
+    fake.change((s) => (s.others = [
+      other(30, { reviewers: [{ user: people.robin, state: 'unreviewed' }], pipeline: 'failed', conflict: true, merge: 'ci_must_pass', updated: '2026-01-07T10:00:00Z' }),
+      other(31, { author: people.robin, mergeable: true, pipeline: 'success', updated: '2026-01-06T10:00:00Z' }),
+      other(32, { author: people.robin, threads: true, pipeline: 'running', merge: 'discussions_not_resolved', updated: '2026-01-05T10:00:00Z' }),
+      other(33, { author: people.robin, merge: 'checking', updated: '2026-01-04T10:00:00Z' }),
+    ]))
+    expect(await overview.states()).toEqual({})
+    await overview()
+    expect(await overview.states()).toEqual({
+      'gitlab.com/parcels/web!30': 'pipeline-failed',
+      'gitlab.com/parcels/web!31': 'ready',
+      'gitlab.com/parcels/web!32': 'threads',
+      'gitlab.com/parcels/web!33': null,
+    })
+    expect(fake.writes()).toEqual([])
+  })
+  test.each([[401, 'sign-in'], [429, 'too-many']] as const)('a status request reports HTTP %i to the list', async (act, kind) => {
+    const { fake, overview } = setup()
+    fake.change((s) => (s.others = [other(30, { author: people.robin })]))
+    await overview()
+    fake.change((s) => (s.faults = [{ match: 'projects/5151/merge_requests/30', times: 4, act, wait: 90 }]))
+    await expect(overview.states()).rejects.toMatchObject({ problem: { kind } })
+  })
+
+  test('a merge request that does not answer has no status, and the rest do', async () => {
+    const { fake, overview } = setup()
+    fake.change((s) => {
+      s.others = [other(30, { author: people.robin, pipeline: 'failed' }), other(31, { author: people.robin, conflict: true })]
+      s.faults = [{ match: 'projects/5151/merge_requests/30', times: 99, act: 500 }]
+    })
+    expect((await overview()).items).toHaveLength(2)
+    const states = await overview.states()
+    expect(states['gitlab.com/parcels/web!31']).toBe('conflict')
+    expect(states['gitlab.com/parcels/web!30'] ?? null).toBeNull()
+  })
+  test('50 merge requests in 14 projects: at most 6 requests at once', async () => {
+    const { fake, overview, most } = setup(createFake(files), 100)
+    fake.change((s) => (s.others = fifty()))
+    expect((await overview()).items).toHaveLength(50)
+    const from = performance.now()
+    const states = await overview.states()
+    console.log(`states of 50 merge requests: ${Math.round(performance.now() - from)} ms`)
+    expect(Object.keys(states)).toHaveLength(50)
+    expect(Object.values(states)).toEqual(expect.arrayContaining(['pipeline-failed', 'conflict', 'approval', 'threads', 'running', 'ready']))
+    expect(most()).toBeLessThanOrEqual(6)
+  })
+})
+
+describe('Projects', () => {
+  test('Turn off a project: its merge requests leave the next list, it stays in the settings list, and comes back when turned on', async () => {
+    const { fake, store, overview } = setup()
+    fake.change((s) => (s.others = fifty()))
+    expect(store.projects()).toEqual({ open: {}, off: [] })
+    expect((await overview()).items).toHaveLength(50)
+    expect(Object.keys(store.projects().open)).toHaveLength(14)
+    expect(store.projects().open['parcels/api']).toBe(4)
+    store.putProjects(choose(store.projects(), 'parcels/api', false))
+    const asked = fake.log().length
+    const without = (await overview()).items
+    expect(without).toHaveLength(46)
+    expect(without.some((i) => i.ref.project === 'parcels/api')).toBe(false)
+    // Nothing more is asked about a merge request of a project that is off.
+    const later = fake.log().slice(asked)
+    expect(later.filter((l) => l.path.startsWith('projects/6001/')).length).toBeGreaterThan(0)
+    expect(later.filter((l) => l.path.startsWith('projects/6000/'))).toEqual([])
+    expect(projectChoices(store.projects()).find((p) => p.name === 'parcels/api')).toEqual({ name: 'parcels/api', open: 4, on: false })
+    store.putProjects(choose(store.projects(), 'parcels/api', true))
+    expect((await overview()).items).toHaveLength(50)
+  })
+})

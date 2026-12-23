@@ -1,0 +1,88 @@
+/* The Commits and Pipelines tabs. Read only. */
+.part-page { display: flex; flex-direction: column; gap: var(--space-12); background: var(--bg); }
+.part-page > * { flex: none; width: 100%; }
+/* The widths of the design: a column for commits, a wider one for pipelines. */
+[data-testid='commits'] > * { max-width: 700px; }
+[data-testid='pipelines'] > * { max-width: 920px; }
+.part-empty { padding: var(--space-24) 0; }
+.part-failed { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg); }
+.part-failed p { flex: 1; }
+.part-failed .status-icon { color: var(--attention); }
+.part-problem { color: var(--danger); }
+.count-added { color: var(--success); }
+.count-removed { color: var(--danger); }
+
+.status-icon { flex: none; width: var(--size-icon); height: var(--size-icon); }
+.status-icon path { stroke-width: 1.75; }
+.look-passed { color: var(--success); }
+.look-failed { color: var(--danger); }
+.look-warning, .look-running { color: var(--attention); }
+.look-manual, .look-waiting, .look-skipped { color: var(--text-muted); }
+
+/* Commits */
+.commits-head { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-16); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.commits-head strong { color: var(--text); font-weight: var(--weight-strong); }
+.commits-note { margin-left: auto; }
+.commit-day { border-bottom: 1px solid var(--border); }
+.commit-group { display: flex; align-items: center; height: var(--size-control-large); padding: 0 var(--space-12); background: var(--bg-bar); font-size: var(--text-ui); font-weight: var(--weight-strong); }
+.commit-list { margin: 0; padding: 0; list-style: none; }
+.commit { display: grid; grid-template-columns: var(--size-avatar) minmax(0, 1fr) auto; gap: var(--space-4) var(--space-12); align-items: center; padding: var(--space-16) var(--space-12); }
+.commit + .commit { border-top: 1px solid var(--border); }
+.commit .face { display: flex; align-items: center; justify-content: center; width: var(--size-avatar); height: var(--size-avatar); border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--bg-hover); font-size: var(--text-small); font-weight: var(--weight-strong); }
+.commit-title { min-width: 0; }
+.commit-title .muted { margin-inline-start: var(--space-12); }
+.commit-title strong { font-weight: var(--weight-strong); }
+.commit-end { display: flex; align-items: center; gap: var(--space-8); font-variant-numeric: tabular-nums; }
+.icon-button { padding: 0 var(--space-8); border-color: transparent; }
+.icon-button svg { width: var(--size-icon); height: var(--size-icon); }
+.commit-files { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); }
+.commit-files:empty { display: none; }
+.file-pill { display: inline-flex; gap: var(--space-4); padding: 0 var(--space-8); border: 0; border-radius: var(--radius-full); background: var(--bg-hover); color: var(--text); font: var(--text-small)/var(--leading-code) var(--font-mono); white-space: nowrap; }
+button.file-pill:hover { color: var(--accent); }
+
+/* Pipelines */
+.pipe-box { border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg-bar); overflow: hidden; }
+.pipe-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); padding: var(--space-12) var(--space-16); }
+.pipe-head h2 { font-size: var(--text-ui); font-weight: var(--weight-strong); }
+.pipes-head h2 { font-size: var(--text-title-4); font-weight: var(--weight-strong); }
+.pipe-about { font-variant-numeric: tabular-nums; }
+.pipe-gitlab { margin-left: auto; }
+.pipe-badge { display: inline-flex; align-items: center; gap: var(--space-6); padding: var(--space-2) var(--space-8); border-radius: var(--radius-medium); background: color-mix(in srgb, currentColor 9%, transparent); font-weight: var(--weight-strong); white-space: nowrap; }
+.pipe-part { padding: var(--space-12) var(--space-16) var(--space-16); border-top: 1px solid var(--border); }
+.stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-16); }
+.stage { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
+.stage-head { display: flex; align-items: center; gap: var(--space-8); font-variant-numeric: tabular-nums; }
+.stage-head h3 { font-size: var(--text-ui); font-weight: var(--weight-strong); text-transform: capitalize; }
+.job { display: flex; align-items: center; gap: var(--space-8); width: 100%; min-height: var(--size-control); padding: 0 var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-full); background: transparent; color: var(--text); text-align: left; }
+.job:hover { background: var(--bg-hover); }
+.job[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, transparent); color: var(--accent); }
+.job-time { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.job-part { display: flex; flex-direction: column; gap: var(--space-8); }
+.job-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }
+.job-head h3 { font-size: var(--text-ui); font-weight: var(--weight-strong); }
+.job-head .muted { margin-left: auto; font-variant-numeric: tabular-nums; }
+.job-log { max-height: 420px; overflow: auto; padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg); font: var(--text-ui)/var(--leading-code) var(--font-mono); }
+.job-log.job-not-run { font-family: var(--font-sans); }
+.log-line { white-space: pre; }
+.log-line.danger { color: var(--danger); }
+.log-line.success { color: var(--success); }
+.log-more { margin-bottom: var(--space-8); font-family: var(--font-sans); }
+.log-cut { margin-bottom: var(--space-8); font-family: var(--font-sans); }
+
+.pipes-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-top: var(--space-12); }
+.pipes-head .pill { padding: 0 var(--space-8); border-radius: var(--radius-full); background: var(--bg-hover); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.pipes-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.pipes { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg); overflow: hidden; font-variant-numeric: tabular-nums; }
+.pipes .c-status { width: var(--size-pipeline-status); }
+.pipes .c-id { width: var(--size-column); }
+.pipes .c-stages { width: var(--size-pipeline-detail); }
+.pipes .c-time { width: var(--size-pipeline-time); }
+.pipes .c-created { width: var(--size-pipeline-detail); }
+.pipes th, .pipes td { height: var(--size-control-large); padding: 0 var(--space-12); border-top: 1px solid var(--border); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pipes th { border-top: 0; color: var(--text-muted); font-weight: var(--weight-regular); }
+.pipes th:first-child, .pipes td:first-child { padding-left: var(--space-16); }
+.pipes tr[aria-current='true'] td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.pipes tr[aria-current='true'] td:first-child { box-shadow: var(--shadow-current); }
+.pipe-state { display: inline-flex; align-items: center; gap: var(--space-6); font-weight: var(--weight-strong); }
+.stage-icons { display: inline-flex; gap: var(--space-4); vertical-align: middle; }
+.link-button { padding: 0 var(--space-4); border: 0; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }

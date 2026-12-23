@@ -1,0 +1,63 @@
+/* The band on top and the status bar at the bottom of every screen. Only names from design/tokens.json. */
+.frame { display: flex; flex-direction: column; height: 100%; }
+.screen { position: relative; flex: 1; min-height: 0; }
+
+/* The band */
+.band { flex: none; display: flex; align-items: center; gap: var(--space-12); height: var(--size-header); padding: 0 var(--space-24); overflow: hidden; border-bottom: 1px solid var(--border); background: var(--bg-brand); color: var(--on-brand); }
+/* On the band the focus ring takes the colour of the text: in Lavender the accent is the colour of the band. */
+.band :focus-visible { outline-color: var(--on-brand); }
+.logo { flex: none; display: flex; align-items: center; gap: var(--space-8); font-size: var(--text-title-4); font-weight: var(--weight-wordmark); line-height: var(--leading-single); white-space: nowrap; }
+/* So that it never reads as "caim". */
+.logo-n { margin-left: var(--space-wordmark); }
+.stones { flex: none; }
+.stones path { fill: currentColor; stroke: none; }
+.band-rule { flex: none; width: var(--size-rule); height: var(--space-24); background: color-mix(in srgb, var(--on-brand) 35%, transparent); }
+.band-button { flex: none; display: inline-flex; align-items: center; gap: var(--space-8); min-height: var(--size-control); padding: 0 var(--space-8); border: 1px solid transparent; border-radius: var(--radius-medium); background: none; color: var(--on-brand); white-space: nowrap; }
+.band-button:hover { background: color-mix(in srgb, var(--on-brand) 12%, transparent); }
+.band-button svg, .band-search svg { flex: none; width: var(--size-icon); height: var(--size-icon); }
+.band-button path, .band-search path { stroke-width: 1.75; }
+.band-back { font-size: var(--text-read); }
+.band-places { flex: none; display: flex; gap: var(--space-4); }
+/* The current place: a light fill in the colour of the band's text. */
+.band-places [aria-current='page'] { font-weight: var(--weight-strong); background: color-mix(in srgb, var(--on-brand) 12%, transparent); }
+.band-line { padding: 0 var(--space-12); border-color: color-mix(in srgb, var(--on-brand) 60%, transparent); }
+.band-path { flex: 0 1 auto; max-width: 30vw; opacity: 0.8; }
+
+/* The contour lines have their own zone. They fade out at both ends, so they never run behind text. */
+.ridge { flex: 1; align-self: stretch; min-width: 0; overflow: hidden; mask-image: linear-gradient(90deg, transparent, black 30%, black 70%, transparent); }
+.ridge svg { display: block; }
+.ridge path { fill: none; stroke: var(--on-brand); stroke-width: 1; opacity: 0.4; transform-box: fill-box; transform-origin: center; animation: breathe 10s ease-in-out infinite alternate; }
+.wave { animation: flow 30s linear infinite; }
+@keyframes flow { to { transform: translateX(-130px); } }
+@keyframes breathe { from { transform: scaleY(0.4); } to { transform: scaleY(1.6); } }
+.band.still .wave, .band.still .ridge path { animation-play-state: paused; }
+@media (max-width: 1099px) { .ridge { display: none; } }
+@media (prefers-reduced-motion: reduce) { .wave, .ridge path { animation: none; } }
+
+/* The search field opens Search anything. */
+.band-search { flex: 0 1 320px; display: flex; align-items: center; gap: var(--space-8); min-width: var(--size-column); height: var(--size-control); margin-left: auto; padding: 0 var(--space-8) 0 var(--space-12); border: 1px solid color-mix(in srgb, var(--on-brand) 60%, transparent); border-radius: var(--radius-medium); background: var(--bg); color: var(--text-muted); cursor: text; }
+.band-search:focus-within { outline: 2px solid var(--on-brand); outline-offset: 2px; }
+.band-search input { flex: 1; min-width: 0; padding: 0; border: 0; outline: none; background: none; color: var(--text); }
+.band-search input::placeholder { color: var(--text-muted); opacity: 1; }
+.band-search input::-webkit-search-cancel-button { display: none; }
+.band-search kbd { flex: none; border-color: var(--border); color: var(--text-muted); }
+
+/* The status bar */
+.status-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-16); min-height: var(--size-status-bar); padding: 0 var(--space-12); border-top: 1px solid var(--border); background: var(--bg-bar); color: var(--text-muted); font-size: var(--text-small); }
+.sb-item { display: inline-flex; align-items: center; gap: var(--space-6); white-space: nowrap; }
+.sb-text { white-space: nowrap; }
+.sb-item svg, .sb-button svg { flex: none; width: var(--size-icon); height: var(--size-icon); }
+.sb-item path, .sb-button path { stroke-width: 1.75; }
+.sb-connection.ok svg { color: var(--success); }
+.sb-connection.warn { color: var(--attention); }
+.sb-button { display: inline-flex; align-self: stretch; align-items: center; gap: var(--space-6); padding: 0 var(--space-8); border: 0; background: none; color: var(--text-muted); white-space: nowrap; }
+.sb-button:hover:enabled { background: var(--bg-hover); color: var(--text); }
+.sb-button:focus-visible { outline-offset: -2px; }
+.sb-button.pipeline-failed { color: var(--danger); font-weight: var(--weight-strong); }
+
+/* The home field filters the list directly. Cmd+K still searches across reviews. */
+.home-tools { display: contents; }
+.home-search { flex: 0 1 calc(var(--size-note) + 8rem); display: flex; align-items: center; gap: var(--space-8); margin-left: auto; min-width: 0; }
+.home-search .band-search { flex: 1; }
+.home-search .search-key { padding-inline: var(--space-4); }
+.home-search kbd { color: var(--on-brand); border-color: currentColor; }

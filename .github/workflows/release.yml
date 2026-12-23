@@ -1,0 +1,65 @@
+name: Release
+# A tag v<version> makes a release: per processor the app as a zip, the feed that the app reads, and a disk image for people.
+# See openspec/changes/app-updates, design decision 9.
+# No certificate and no secret: the app is signed ad hoc, as `npm run mac` does.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (macOS ${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          # Apple silicon and Intel each build on a Mac of their own kind: https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+          - { arch: arm64, runner: macos-latest }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '22.22.0'
+          cache: npm
+      - run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')" || { echo "Tag and version differ: $GITHUB_REF_NAME does not match the version in package.json. Bump the version in a pull request first."; exit 1; }
+      - run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "The tag $GITHUB_REF_NAME is not on main. Release only from main."; exit 1; }
+      # The full check already ran on main, and the tag must be on main.
+      - run: ./setup
+      - run: test "$(node -p process.arch)" = "${{ matrix.arch }}" || { echo "This Mac is not ${{ matrix.arch }}."; exit 1; }
+      - run: npm run mac
+        env:
+          CAIRN_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/latest/download/cairn-darwin-${{ matrix.arch }}.json
+      - run: node scripts/release-feed.mjs out/cairn.app out/release "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: release-${{ matrix.arch }}
+          path: out/release/
+          if-no-files-found: error
+          retention-days: 5
+
+  # Only this job may write, and it runs no code of the repository: it only publishes what the build made.
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release
+      - run: gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "cairn ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

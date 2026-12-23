@@ -1,0 +1,85 @@
+/* The list of merge requests on the start screen. Rows of 40 px on one line. Only names from design/tokens.json. */
+.sr-only { position: absolute; width: var(--size-rule); height: var(--size-rule); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Signed in, the list takes the width of the window. */
+.start.home { padding: var(--space-16) var(--space-24) var(--space-48); }
+.start.home > * { max-width: 1600px; }
+.start.home:not(:has(.overview li:nth-child(11))) > * { max-width: 1200px; }
+.login-notice { margin-top: var(--space-24); }
+
+.list-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); margin-top: var(--space-8); }
+.start .list-head h1 { margin: 0; font-size: var(--text-title-2); line-height: var(--leading-tight); font-weight: var(--weight-strong); }
+.list-filters { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-16); margin: var(--space-16) 0 var(--space-12); }
+.seg { display: flex; flex-wrap: wrap; width: fit-content; border: 1px solid var(--outline); border-radius: var(--radius-medium); overflow: hidden; }
+.seg button { display: inline-flex; align-items: center; gap: var(--space-6); min-height: var(--size-control); padding: 0 var(--space-12); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-muted); white-space: nowrap; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button:hover { background: var(--bg-hover); color: var(--text); }
+.seg button[aria-pressed='true'] { background: var(--bg-hover); color: var(--text); font-weight: var(--weight-strong); border-bottom-color: var(--accent); }
+.seg button:focus-visible { outline-offset: -2px; }
+.count { font-variant-numeric: tabular-nums; color: var(--text-muted); font-weight: var(--weight-regular); }
+.list-line { margin: 0 0 var(--space-12); color: var(--attention); }
+
+/* The project picker: a button and a menu that can search. */
+.picker { position: relative; margin-left: auto; }
+.picker .btn { gap: var(--space-6); min-height: var(--size-control); font-weight: var(--weight-regular); }
+.picker svg { width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-width: 2; }
+.picker-menu { position: absolute; right: 0; top: calc(100% + var(--space-4)); z-index: 5; display: grid; width: var(--size-picker); max-height: 380px; overflow: auto; padding: var(--space-8); border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg-bar); box-shadow: var(--shadow-panel); }
+.picker-menu input { min-height: var(--size-control); margin-bottom: var(--space-8); padding: 0 var(--space-8); border: 1px solid var(--outline); border-radius: var(--radius-medium); background: var(--bg); }
+.picker-menu button { display: flex; align-items: center; gap: var(--space-12); min-height: var(--size-control); padding: 0 var(--space-12); border: 0; border-radius: var(--radius-medium); background: transparent; text-align: left; }
+.picker-menu button:hover, .picker-menu button[aria-pressed='true'] { background: var(--bg-hover); }
+.picker-menu button[aria-pressed='true'] { font-weight: var(--weight-strong); }
+.picker-menu .count { margin-left: auto; }
+.picker-menu p { padding: var(--space-8) var(--space-12) var(--space-4); }
+.ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* Columns: merge request, next step, viewed, risk, status, updated. The labels stand once above the first group. */
+.mr-labels, .mr-row { display: grid; grid-template-columns: minmax(0, 1fr) 240px 112px 64px 184px 88px; align-items: center; gap: var(--space-12); padding: 0 var(--space-16) 0 var(--space-12); }
+.mr-labels { padding-bottom: var(--space-8); color: var(--text-muted); }
+.mr-labels > :last-child, .mr-age { text-align: right; }
+.mr-group { border-bottom: 1px solid var(--border); }
+.mr-group details > summary, .mr-group > summary { list-style: none; }
+/* The group head stays in place while its rows scroll under it. It sticks to the edge of the window, not of the padding of .start.home. */
+.mr-head { position: sticky; top: calc(-1 * var(--space-16)); z-index: 1; display: flex; align-items: center; gap: var(--space-8); height: var(--size-control-large); padding: 0 var(--space-12); border-top: 1px solid var(--border); background: var(--bg-bar); font-weight: var(--weight-strong); cursor: pointer; }
+.mr-head::-webkit-details-marker { display: none; }
+.mr-head::before { content: ''; width: var(--space-6); height: var(--space-6); border-right: 2px solid var(--text-muted); border-bottom: 2px solid var(--text-muted); transform: rotate(45deg); margin: 0 var(--space-4) var(--space-2) var(--space-2); }
+details:not([open]) > .mr-head::before { transform: rotate(-45deg); margin-bottom: 0; }
+.mr-head:focus-visible { outline-offset: -2px; }
+.mr-list { list-style: none; }
+.mr-list li { border-top: 1px solid var(--border); }
+.mr-list li.ready { border-left: 3px solid var(--success); }
+.mr-row { width: 100%; height: var(--size-list-row); border: 0; background: transparent; text-align: left; white-space: nowrap; scroll-margin-top: var(--size-list-row); }
+.mr-row:hover:enabled { background: var(--bg-hover); }
+.mr-row:focus-visible { outline-offset: -2px; }
+.mr-main { display: flex; min-width: 0; }
+.mr-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mr-meta { flex: none; margin-left: var(--space-12); }
+.mr-next { overflow: hidden; text-overflow: ellipsis; font-weight: var(--weight-strong); }
+.mr-viewed, .mr-progress { display: flex; align-items: center; gap: var(--space-6); font-variant-numeric: tabular-nums; }
+.dots { display: flex; gap: var(--space-2); }
+.dots i { width: var(--size-dot); height: var(--size-dot); border: 1px solid var(--text-muted); border-radius: var(--radius-full); }
+.dots i.on { border-color: var(--accent); background: var(--accent); }
+.track { display: block; width: var(--size-track); height: var(--size-progress); border-radius: var(--radius-full); background: var(--border); overflow: hidden; }
+.track .bar { display: block; height: 100%; background: var(--accent); }
+.mr-risk { color: var(--attention); font-variant-numeric: tabular-nums; }
+.mr-status { display: flex; align-items: center; gap: var(--space-6); overflow: hidden; color: var(--text-muted); }
+.mr-status svg { flex: none; width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mr-status.is-ready { color: var(--success); }
+.mr-status.is-pipeline-failed, .mr-status.is-conflict { color: var(--danger); }
+.mr-status.is-threads { color: var(--attention); }
+.overview .drafts { margin-top: var(--space-24); border-bottom: 0; }
+.overview .drafts > .mr-head { color: var(--text-muted); }
+
+/* A narrow window keeps title, next step, risk and status. */
+@media (max-width: 1180px) {
+  .mr-labels, .mr-row { grid-template-columns: minmax(0, 1fr) 200px 64px 168px; }
+  .mr-labels > :nth-child(3), .mr-viewed, .mr-labels > :nth-child(6), .mr-age { display: none; }
+}
+
+/* Recently opened: rows of the same height. */
+.recently .recent button { grid-template-columns: minmax(0, 1fr) minmax(0, 220px) 112px minmax(0, 280px); align-items: center; gap: var(--space-12); height: var(--size-list-row); padding: 0 var(--space-16) 0 var(--space-12); white-space: nowrap; }
+.recently .recent button > * { overflow: hidden; text-overflow: ellipsis; }
+.recently .recent-title { display: block; }
+.recently .recent-title strong { font-weight: var(--weight-regular); }
+@media (max-width: 1180px) { .recently .recent button { grid-template-columns: minmax(0, 1fr) 112px minmax(0, 240px); } .recently .recent button > :nth-child(2) { display: none; } }
+.overview > .state-card { margin-bottom: var(--space-12); }
+.overview .state-card .list-line { margin: 0; color: var(--text-muted); }
