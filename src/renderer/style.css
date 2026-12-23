@@ -27,7 +27,8 @@ h1, h2, h3, h4, h5, h6, strong, th { font-weight: var(--weight-strong); line-hei
 strong { line-height: inherit; }
 a { color: var(--accent); }
 a:hover { color: var(--text); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The ring stands free of the control, so it also shows around a filled button in the colour of the ring. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--space-2); }
 code, pre { font: var(--text-small)/var(--leading-code) var(--font-mono); }
 /* Numbers that change or stand below each other keep their width. Numbers in a sentence keep the shape of the letter. */
 .overview, .tabs, .status-bar, .pipes, .pipes-head, .commits-head, .commit, .rail, .tree, .find, .turn, .progress, .gap, .sa-progress, td, th, time, kbd { font-variant-numeric: tabular-nums; }
@@ -46,19 +47,39 @@ del { text-decoration: line-through; }
 .unseen { position: absolute; width: var(--size-rule); height: var(--size-rule); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .draws { position: fixed; left: -3000px; top: 0; width: var(--size-drawing-width); height: var(--size-drawing-height); border: 0; visibility: hidden; }
 
-.btn-primary, .btn { display: inline-flex; align-items: center; min-height: var(--size-control-large); padding: 0 var(--space-16); border-radius: var(--radius-medium); font-weight: var(--weight-strong); white-space: nowrap; }
-.btn-primary { border: 1px solid var(--action); background: var(--action); color: var(--on-action); }
-.btn-primary:hover:enabled { filter: brightness(1.15); }
-.btn-primary:disabled { background: transparent; border-color: var(--border); color: var(--text-muted); }
-.btn { border: 1px solid var(--outline); background: transparent; }
+/* Buttons: one height, one radius. Three ranks: primary (filled, bold), secondary (edge, bold), quiet (soft fill and a soft edge, regular). Only the two loud ranks are bold. */
+.btn-primary, .btn, .btn-small, .btn-merge {
+  display: inline-flex; align-items: center; gap: var(--space-6); min-height: var(--size-control); padding: 0 var(--space-12);
+  border: 1px solid transparent; border-radius: var(--radius-medium); font-size: var(--text-small); font-weight: var(--weight-strong); line-height: var(--leading-ui); white-space: nowrap;
+}
+.btn-primary { border-color: var(--action); background: var(--action); color: var(--on-action); }
+.btn-primary:hover:enabled { border-color: color-mix(in srgb, var(--action) 86%, var(--text)); background: color-mix(in srgb, var(--action) 86%, var(--text)); }
+.btn-primary:active:enabled { border-color: color-mix(in srgb, var(--action) 74%, var(--text)); background: color-mix(in srgb, var(--action) 74%, var(--text)); }
+.btn-merge { border-color: var(--success); background: var(--success); color: var(--bg); }
+.btn-merge:hover:enabled { border-color: color-mix(in srgb, var(--success) 86%, var(--text)); background: color-mix(in srgb, var(--success) 86%, var(--text)); }
+.btn-merge:active:enabled { border-color: color-mix(in srgb, var(--success) 74%, var(--text)); background: color-mix(in srgb, var(--success) 74%, var(--text)); }
+.btn { border-color: var(--outline); background: transparent; color: var(--text); }
 .btn:hover:enabled { background: var(--bg-hover); }
-.btn-small { display: inline-flex; align-items: center; min-height: var(--size-control); padding: 0 var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-small); background: transparent; font-size: var(--text-small); font-weight: var(--weight-strong); white-space: nowrap; }
-.btn-small:hover:enabled { background: var(--bg-hover); }
-.btn-small[aria-pressed='true'] { background: var(--bg-hover); border-color: var(--accent); }
-.btn-small:disabled { color: var(--text-muted); }
-.btn-link { padding: 0; border: 0; background: none; color: var(--accent); text-align: left; text-decoration: underline; }
-.btn-link:hover { color: var(--text); }
-input[type='text'], textarea { width: 100%; padding: var(--space-8) var(--space-12); border: 1px solid var(--text-muted); border-radius: var(--radius-medium); background: var(--bg); }
+.btn:active:enabled { background: color-mix(in srgb, var(--text) 16%, transparent); }
+.btn-small { border-color: var(--border); background: var(--bg-hover); color: var(--text); font-weight: var(--weight-regular); }
+.btn-small:hover:enabled { background: color-mix(in srgb, var(--text) 16%, transparent); }
+.btn-small:active:enabled { background: color-mix(in srgb, var(--text) 24%, transparent); }
+.btn-small[aria-pressed='true'] { box-shadow: inset 0 calc(-1 * var(--space-2)) 0 var(--accent); }
+:is(.btn-primary, .btn-merge, .btn):disabled { border-color: var(--border); background: transparent; color: var(--text-muted); }
+/* A quiet button that is off is only its word: it must never look more like a button than one that is on. */
+.btn-small:disabled { border-color: transparent; background: transparent; color: var(--text-muted); }
+/* Only an icon: a square, and no fill until the pointer is on it. */
+.btn-small:is(.icon-button, .copy-button:not(:has(.copy-label)), .close), .path-line .copy-button, .find .btn-small { justify-content: center; width: var(--size-control); padding: 0; border-color: transparent; background: transparent; color: var(--text-muted); }
+.btn-small:is(.icon-button, .copy-button, .close):hover:enabled, .find .btn-small:hover:enabled { background: var(--bg-hover); color: var(--text); }
+/* Words that do something, standing alone: a quiet button, not a blue underlined link. Inside a sentence the underline stays. */
+.btn-link, .link-button, .gone { display: inline-flex; align-items: center; min-height: var(--size-target); margin: 0 calc(-1 * var(--space-6)); padding: 0 var(--space-6); border: 0; border-radius: var(--radius-medium); background: none; color: var(--accent); font-weight: var(--weight-strong); text-align: left; text-decoration: none; }
+:is(.btn-link, .link-button, .gone):hover { background: var(--bg-hover); color: var(--text); }
+.gone { color: var(--danger); font-size: var(--text-ui); }
+.link-button { margin-right: 0; }
+p > .btn-link, p > .gone { display: inline; margin: 0; padding: 0; font-weight: inherit; text-decoration: underline; }
+p > .btn-link:hover { background: none; }
+/* Fields: as high as the button beside them, with the same edge. */
+input[type='text'], textarea { width: 100%; min-height: var(--size-control); padding: calc(var(--space-6) - var(--size-rule)) var(--space-12); border: 1px solid var(--outline); border-radius: var(--radius-medium); background: var(--bg); line-height: var(--leading-ui); }
 textarea { display: block; max-height: 50vh; resize: vertical; }
 
 .avatar { flex: none; display: flex; align-items: center; justify-content: center; width: var(--size-avatar); height: var(--size-avatar); border-radius: var(--radius-full); color: var(--on-fill); font-size: var(--text-small); font-weight: var(--weight-strong); }
@@ -114,7 +135,9 @@ kbd { display: inline-block; min-width: var(--size-key); padding: var(--space-2)
 .top { padding: var(--space-12) var(--space-24) 0; border-bottom: 1px solid var(--border); background: var(--bg); }
 .top h1 .muted { font-weight: var(--weight-regular); }
 /* The title wraps to two lines at most. Finish review stays top right. */
-.title-line { display: flex; align-items: flex-start; gap: var(--space-16); }
+/* The buttons beside the title stand as close as every other pair of buttons. */
+.title-line { display: flex; align-items: flex-start; gap: var(--space-8); }
+.title-line > h1 { margin-right: var(--space-8); }
 .top h1 { display: -webkit-box; flex: 1; min-width: 0; margin-top: var(--space-4); overflow: hidden; font-size: var(--text-review-title); font-weight: var(--weight-strong); line-height: var(--leading-tight); -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .title-line .finish-button { flex: none; }
 .bar-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }
@@ -122,8 +145,8 @@ kbd { display: inline-block; min-width: var(--size-key); padding: var(--space-2)
 .about strong { color: var(--text); }
 .wants { min-width: 0; }
 .wants .branch { white-space: nowrap; }
-.copy-button { flex: none; gap: var(--space-8); }
-.copy-button.btn-small { padding: 0 var(--space-8); color: var(--text-muted); }
+.copy-button { flex: none; gap: var(--space-6); }
+.copy-button.btn-small { color: var(--text-muted); }
 /* The title needs the room more than these words. The name and the tooltip stay. */
 @media (max-width: 900px) { .title-line .copy-button { padding: 0 var(--space-12); } .title-line .copy-label { display: none; } }
 /* The copy icon fades and the check mark draws itself. Both lie on the same place, so the button keeps its size. */
@@ -178,7 +201,6 @@ svg:not(.map, .connectors) :is(path, circle, rect, line, polyline, ellipse):not(
 .path { min-width: 0; background: none; padding: 0; color: var(--text-muted); line-height: var(--leading-code); overflow-wrap: anywhere; }
 .path > span:last-child { color: var(--text); font-weight: var(--weight-strong); }
 .path-line { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
-.path-line .copy-button { border-color: transparent; }
 .path-divider { margin-inline: var(--space-6); color: var(--text-muted); font-weight: var(--weight-regular); }
 .tools { display: flex; gap: var(--space-8); margin-left: auto; }
 .above { display: grid; gap: var(--space-12); padding: var(--space-16); border: 1px solid var(--border); border-bottom: 0; background: var(--bg-bar); }
@@ -197,7 +219,7 @@ svg:not(.map, .connectors) :is(path, circle, rect, line, polyline, ellipse):not(
 .rows {
   margin-left: calc(-1 * var(--space-margin));
   padding: var(--space-24) var(--space-20) var(--space-32) var(--space-margin);
-  background: var(--bg-bar); border: 1px solid var(--border); border-radius: var(--radius-medium); box-shadow: var(--shadow-panel);
+  background: var(--bg-bar); border: 1px solid var(--border); border-radius: var(--radius-large);
 }
 .doc.empty { background: var(--bg); }
 .legend > .banner { margin-bottom: var(--space-12); }
@@ -217,7 +239,7 @@ svg:not(.map, .connectors) :is(path, circle, rect, line, polyline, ellipse):not(
 button.bar::before { content: ''; position: absolute; inset: 0 calc(-1 * var(--space-6)); }
 button.bar:hover { width: var(--space-6); }
 .adders { position: absolute; z-index: 1; left: var(--space-8); display: grid; gap: var(--space-2); }
-.adders > button { display: flex; align-items: center; justify-content: center; width: var(--size-add-comment); height: var(--size-add-comment); padding: 0; border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--bg); color: var(--text-muted); }
+.adders > button { display: flex; align-items: center; justify-content: center; width: var(--size-add-comment); height: var(--size-add-comment); padding: 0; border: 1px solid var(--outline); border-radius: var(--radius-medium); background: var(--bg); color: var(--text-muted); }
 .adders[hidden], .adders > [hidden] { display: none; }
 .adders > button:hover { border-color: var(--action); background: var(--action); color: var(--on-action); }
 .adders svg { width: var(--size-icon); height: var(--size-icon); }
@@ -271,7 +293,6 @@ button.bar:hover { width: var(--space-6); }
 .part { position: absolute; padding: 0; border: 0; border-radius: var(--radius-small); background: none; cursor: pointer; }
 .part:hover { box-shadow: var(--shadow-focus); }
 .diagram-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
-.gone { padding: 0; border: 0; background: none; color: var(--danger); text-align: left; text-decoration: underline; font-size: var(--text-ui); }
 .spec-note { padding: 0 var(--space-12) var(--space-4); color: var(--text-muted); font-size: var(--text-small); }
 .current > .bar { background: var(--border); }
 .path-link { text-decoration-color: var(--text-muted); }
@@ -286,21 +307,20 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 
 /* Threads */
 .thread:focus-visible { outline: 2px solid var(--accent); }
-.one-line { display: flex; align-items: center; gap: var(--space-8); width: 100%; padding: var(--space-6) var(--space-12); border: 0; border-radius: var(--radius-large); background: none; text-align: left; font-size: var(--text-small); }
+.one-line { display: flex; align-items: center; gap: var(--space-8); width: 100%; padding: var(--space-6) var(--space-12); border: 0; border-radius: var(--radius-medium); background: none; text-align: left; font-size: var(--text-small); }
 .one-line:hover { background: var(--bg-hover); }
 .one-line .cut { flex: 1; color: var(--text-muted); }
 .comment { display: grid; gap: var(--space-6); }
 .comment header { display: flex; align-items: center; gap: var(--space-8); }
 .comment header strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* It keeps its place while it is not shown, so nothing moves. It is as high as the avatar. */
-.comment header .copy-button { min-height: var(--size-avatar); margin-left: auto; padding: 0 var(--space-6); border-color: transparent; opacity: 0; }
+.comment header .copy-button { min-height: var(--size-control-small); width: var(--size-control-small); margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)) auto; opacity: 0; }
 .comment:hover .copy-button, .comment header .copy-button:focus-visible, .comment header .copied { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .copy-button path, .copied .copy-tick { transition: none; } }
 .text { min-width: 0; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .composer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
-.composer .btn-primary { min-height: var(--size-control); padding: 0 var(--space-12); border-radius: var(--radius-small); font-size: var(--text-small); }
-.composer > .one-line { border: 1px solid var(--text-muted); border-radius: var(--radius-medium); }
+.composer > .one-line { border: 1px solid var(--outline); border-radius: var(--radius-medium); }
 .quote { font-size: var(--text-small); }
 .notice { color: var(--text-muted); font-size: var(--text-small); }
 .warning { font-size: var(--text-small); }
@@ -320,13 +340,13 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 .pin-text.cut { overflow: hidden; }
 .pin-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-12); font-size: var(--text-small); }
 /* Quiet, like the row for hidden lines: words that become a button when the user points at them. */
-.pin-tools .btn-link { padding: 0 var(--space-6); border-radius: var(--radius-small); color: var(--text-muted); text-decoration: none; }
+/* A target of 24 px in a line of 20 px: the button reaches over the line, the strip is no higher. */
+.pin-tools .btn-link { margin: calc(-1 * var(--space-2)) 0; font-weight: var(--weight-regular); color: var(--text-muted); }
 .pin-tools .btn-link:hover, .pin-tools .btn-link:focus-visible { background: var(--bg-hover); color: var(--text); }
 .pin-fold { display: flex; align-items: center; width: var(--size-icon); height: 1lh; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--text-muted); }
 .pin-fold:hover { color: var(--text); }
 .pinned::before { content: ''; position: absolute; left: calc(var(--space-margin) + var(--indent, 0) * var(--space-24)); top: 0; bottom: 0; z-index: 1; width: var(--size-marker); border-radius: var(--radius-small); background: var(--accent); }
 .code-page > .doc { flex: 1; border: 0; border-radius: 0; }
-.choice { display: flex; gap: var(--space-2); }
 .diff { flex: 1; min-height: 0; }
 /* Pages of files keep their place in another way. */
 .page.steady { overflow-anchor: auto; }
@@ -361,7 +381,7 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 /* The first column is as wide as the line numbers of the library: 2ch, the digits, 1ch. The code starts 2ch later. */
 .gap { display: grid; grid-template-columns: calc((var(--digits) + 3) * 1ch) minmax(0, 1fr); font-family: var(--font-mono); background: var(--bg-bar); color: var(--text-muted); }
 .code-notes .gap { margin-left: calc((var(--digits) + 3) * -1ch); }
-.gap button { display: flex; align-items: center; min-height: var(--size-add-comment); padding: 0; border: 1px solid transparent; border-radius: var(--radius-small); background: none; }
+.gap button { display: flex; align-items: center; min-height: var(--size-add-comment); padding: 0; border: 1px solid transparent; border-radius: var(--radius-medium); background: none; }
 .gap button:hover, .gap button:focus-visible { border-color: var(--outline); background: var(--bg-hover); color: var(--text); }
 .gap button:focus-visible { outline-offset: -2px; }
 .gap svg { width: var(--size-icon); height: var(--size-icon); }

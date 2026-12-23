@@ -49,7 +49,6 @@
 .finish-head > button { margin-left: auto; }
 .panel.finish .finish-head h2 { margin: 0; font-size: var(--text-title-3); }
 .finish .finish-head + p { margin-top: var(--space-8); }
-.finish .actions .btn-primary, .finish .actions .btn { min-height: var(--size-control-large); }
 .unread { display: flex; align-items: center; gap: var(--space-6); width: fit-content; color: var(--attention); font-weight: var(--weight-strong); }
 .unread .state-icon { margin-top: 0; }
 
@@ -58,9 +57,6 @@
 .merge-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .merge-auto { display: flex; align-items: flex-start; gap: var(--space-8); width: 100%; color: var(--text-muted); }
 /* Green with the page colour on it, as drawn. The pair is the contrast check of success on bg. */
-.btn-merge { display: inline-flex; align-items: center; min-height: var(--size-control-large); padding: 0 var(--space-16); border: 1px solid var(--success); border-radius: var(--radius-medium); background: var(--success); color: var(--bg); font-weight: var(--weight-strong); white-space: nowrap; }
-.btn-merge:hover:enabled { filter: brightness(1.1); }
-.btn-merge:disabled { background: transparent; border-color: var(--border); color: var(--text-muted); }
 .merge-dialog .merge-option { display: flex; align-items: center; gap: var(--space-8); min-height: var(--size-control-large); font-weight: var(--weight-regular); cursor: pointer; }
 .merge-dialog .merge-option + .merge-option { margin-top: 0; }
 .merge-option input { width: var(--space-16); height: var(--space-16); accent-color: var(--action); }

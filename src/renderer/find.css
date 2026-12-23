@@ -4,11 +4,10 @@
 /* It lies over the page, below the bar with the name of the file, so it covers no button and the text does not move. */
 .find { position: fixed; top: anchor(--page-head bottom, anchor(--page top, 0px)); right: anchor(--page right, 0px); z-index: 3; display: flex; align-items: center; gap: var(--space-6); margin: var(--space-8) var(--space-32) 0 0; padding: var(--space-8); border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg); box-shadow: var(--shadow-panel); }
 .find[data-low] { top: auto; bottom: var(--size-status-bar); margin: 0 var(--space-32) var(--space-8) 0; }
-.find input[type='text'] { width: var(--size-find-field); min-height: var(--size-control); padding: 0 var(--space-12); border-radius: var(--radius-small); }
+.find input[type='text'] { width: var(--size-find-field); }
 .find-count { min-width: var(--size-find-count); max-width: 260px; padding: 0 var(--space-6); color: var(--text-muted); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
 .find-count.none { color: var(--danger); }
 .find-missing { display: block; }
-.find .btn-small { display: grid; place-items: center; width: var(--size-control); padding: 0; }
 .find svg { width: var(--size-icon); height: var(--size-icon); }
 /* The same rules stand in `CodeDiff.tsx`, for the lines of a diff. */
 ::highlight(cairn-find) { background-color: var(--attention); color: var(--bg); }

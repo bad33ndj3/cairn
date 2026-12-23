@@ -92,3 +92,24 @@ The system SHALL offer size tokens for the new layout: list row 40 px, file row 
 
 - **WHEN** a screen uses a nonzero pixel value in height, width, min-height, min-width, top or inset instead of a token
 - **THEN** the design check names the file, line and size
+
+### Requirement: One family of controls
+The system SHALL draw every button, field and choice from one family. A button is 32 px high, or 28 px inside a row, with corners of 6 px and text of 13 px. A loud button (primary, merge, secondary) is bold; a quiet button is regular with a soft fill and a soft edge. A field is as high as a button and has the edge colour `outline`. A choice of a few is one edged group as high as a button.
+
+#### Scenario: One family of buttons
+- **WHEN** the user looks at the list, the conversation, a file or Settings
+- **THEN** every button is 32 or 28 px high with corners of 6 px
+- **AND** only primary, merge and secondary buttons are bold
+
+#### Scenario: Fields like buttons
+- **WHEN** a text field of one line stands on the screen
+- **THEN** it is 32 px high, has corners of 6 px and the edge colour `outline`
+
+#### Scenario: One control to pick one of a few
+- **WHEN** the screen offers a choice of a few, such as "Reading order" or "File tree", or "Side by side" or "Inline"
+- **THEN** the choices stand in one edged group of 32 px high, and the chosen one has a line in the accent colour under it
+
+#### Scenario: A word that does something
+- **WHEN** a word that does something stands alone, such as "Show pipeline #12"
+- **THEN** it is a quiet button of at least 24 px high without an underline
+- **AND** inside a sentence it keeps its underline

@@ -1043,7 +1043,8 @@ test.describe('File tree in the running app', () => {
           await page.getByRole('button', { name: view, exact: true }).click()
           const tops = await page.locator('.rail-head button').evaluateAll((all) => all.map((b) => [b.getBoundingClientRect().top, b.getBoundingClientRect().height]))
           expect(tops).toHaveLength(3)
-          if (width === '1440') expect(new Set(tops.map(([top]) => top)).size, 'one line').toBe(1)
+          // The middle: the choice has an edge around its buttons, so these start one pixel lower than Hide.
+          if (width === '1440') expect(new Set(tops.map(([top, height]) => top + height / 2)).size, 'one line').toBe(1)
           expect(tops.every(([, height]) => height < 40), 'no button wraps its words').toBe(true)
           await picture(page, `${view === 'File tree' ? 'tree' : 'order'}-${name.split(' ')[0]}-${width}`)
         }
