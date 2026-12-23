@@ -69,13 +69,14 @@ function useFileList() {
     return () => wideWindow.removeEventListener('change', change)
   }, [])
   // Focus goes to the button that brings it back, never to a part that is gone.
+  // Only after the drawing of this choice. The effects of an earlier drawing can still run after the click, and they find the old screen.
   const focus = useRef<string>(undefined)
   useEffect(() => {
     if (!focus.current) return
     const to = focus.current.split(' | ').map((s) => document.querySelector<HTMLElement>(s)).find(Boolean)
     focus.current = undefined
     to?.focus()
-  })
+  }, [choice])
   const show = (shown: boolean) => {
     // The current file in either view of the list.
     focus.current = shown ? '.rail [aria-current="page"] | .rail .hide-files' : '.show-files | .files-tab'
