@@ -32,6 +32,19 @@ describe('Format of the block', () => {
     expect(paths(readingOrder(text, files)).slice(0, 2)).toEqual(['go.sum', 'docs/plan.md'])
     expect(readingOrder(text, files).skipped).toEqual([])
   })
+  test('Folded block: the lines that fold it on GitLab are no steps, also in an old block, and leave nothing in the description', () => {
+    const steps = '### Retries: Never twice.\n1. **high** `go.sum`: Look here.\n2. **low** `docs/plan.md`'
+    for (const top of ['<details>\n<summary>Reading order</summary>', '<details><summary>Reading order</summary>']) for (const version of [1, 2]) {
+      const text = `Why.\n\n<!-- cairn:v${version} head=${head} -->\n${top}\n\n${version === 2 ? steps : '1. **high** `go.sum`: Never twice.\n2. **low** `docs/plan.md`: Read last.'}\n\n</details>\n<!-- /cairn -->\n`
+      const order = readingOrder(text, files)
+      expect(order).toMatchObject({ from: 'description', skipped: [], warnings: [] })
+      expect(paths(order).slice(0, 2)).toEqual(['go.sum', 'docs/plan.md'])
+      expect(stepLevels(text)).toEqual(['high', 'low'])
+      expect(withoutCairnBlock(text)).toBe('Why.')
+    }
+    // Any other line of HTML is still a step that cannot be read, with its own number.
+    expect(readingOrder(block('**low** `go.sum`: One.').replace('1. ', '<b>no</b>\n1. '), files).skipped).toEqual([{ step: 1, why: 'format' }])
+  })
   test('Several lines or ranges', () => {
     const order = one('**high** `go.sum:12,32-38`: Two places.')
     expect(reasonsFor(order, 'go.sum', 50).beside.map((b) => [b.start, b.end])).toEqual([[12, 12], [32, 38]])
