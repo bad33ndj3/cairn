@@ -3,13 +3,13 @@ import { keyOf, linkOf, onlyGitLabCom, parseLink } from '../shared/link'
 import {
   ago, countFilters, filters, fits, groupNames, inScope, listLine, needsYou, needWords, projectsOf, retryIn, scopeNames, scopes, shortRef, statusWords,
   type Filter, type Group, type Scope, type Status,
+  listEvery,
 } from '../shared/overview'
 import type { Overview as Answer, OverviewItem, Problem } from '../shared/types'
 import { StateCard } from './StateCard'
 import { useScreenFacts } from './facts'
 
 const shown: Group[] = ['review', 'yours', 'author']
-const every = 5 * 60_000
 // The last list stays while the user reads a review. With 50 merge requests a check takes seconds, so the start screen shows it at once.
 let last: Answer | undefined
 let lastStates: Record<string, Status | null> = {}
@@ -90,7 +90,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
       clearTimeout(retry)
       // The next check by itself comes a while after this one, whoever asked for it.
       clearInterval(timer)
-      timer = setInterval(again, every)
+      timer = setInterval(again, listEvery)
       setChecking(true)
       setAsking(true)
       const asked = window.cairn.overview()

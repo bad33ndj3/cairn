@@ -39,7 +39,8 @@ const launch = async (fake: Fake, at = newFolder()) => {
 const heard = (page: Page) => page.evaluate(() => (window as any).heard as string[])
 const isLook = (l: { path: string }) => l.path.includes('order_by=updated_at')
 const looks = (fake: Fake) => fake.log().filter(isLook).length
-const read = (page: Page) => page.locator('.status-bar time').getAttribute('datetime')
+/** The time of the last check that GitLab answered. */
+const read = (page: Page) => page.locator('.status-bar .sb-check').getAttribute('data-checked')
 /** Lets the time pass until cairn looked once more, and waits for the answer. */
 const nextLook = async (page: Page, fake: Fake, seconds = 30) => {
   const before = looks(fake)

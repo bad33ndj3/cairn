@@ -156,7 +156,7 @@ test.describe('Only gitlab.com for now', () => {
     await open(run.page, otherLink)
     await message(run.page)
     await expect(run.page.getByLabel('Link to a merge request')).toHaveValue(otherLink)
-    await expect(run.page.getByText('Signed in to gitlab.com')).toBeVisible()
+    await expect(run.page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
     await picture(run.page, 'other-server')
     await nothingAsked(run, fake)
   })

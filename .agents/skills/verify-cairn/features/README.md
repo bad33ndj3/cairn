@@ -25,6 +25,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Reading order skill](reading-order.md) | reading-order | Local reading order check | [Checker](../../../../src/skill/reading-order.ts) | `npm run test:app -- tests/skill.spec.ts -g 'Local reading order check'` |
 | [Continue reading](reading-order.md) | reading-order | Interrupted review | [Place](../../../../src/renderer/keeper.ts) | `npm run test:app -- tests/offline.spec.ts -g 'design.md line'` |
 | [Code diff](code-diff.md) | code-diff | Switch layout | [Diff](../../../../src/renderer/CodeDiff.tsx) | `npm run test:app -- tests/code.spec.ts -g 'Switch layout:'` |
+| [Hidden lines](code-diff.md) | code-diff | Hidden lines | [Row](../../../../src/renderer/CodeFile.tsx) | `npm run test:app -- tests/code.spec.ts -g 'Hidden lines, Inline'` |
 | [Comments](comments.md) | writing-comments | Start a thread | [Threads](../../../../src/renderer/Threads.tsx) | `npm run test:app -- tests/app.spec.ts -g 'on a block, with the button'` |
 | [Part of a diagram](comments.md) | writing-comments | Part of a diagram | [Diagram](../../../../src/renderer/render.tsx) | `npm run test:app -- tests/diagram-parts.spec.ts -g 'a click on a box'` |
 | [Pending comments](finish-review.md) | writing-comments | Add to review | [Pending](../../../../src/shared/pending.ts) | `npm run test:app -- tests/review.spec.ts -g 'Start a thread, and Add'` |

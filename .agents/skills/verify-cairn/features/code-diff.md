@@ -2,15 +2,17 @@
 
 ## Sub-features
 
-Read two columns or one, inspect changed words and navigate changes.
+Read two columns or one, inspect changed words, navigate changes and show hidden lines.
 
 ## How to get to it (user POV)
 
-Choose send.ts in the code sample. Switch from Side by side to Inline. Open other.ts and restart.
+Choose send.ts in the code sample. Switch from Side by side to Inline. Open other.ts and restart. For hidden lines, use the arrows under the line numbers or the text such as “30 unchanged lines”.
 
 ## Driving it with Playwright
 
 Use `files` and `open(page)` from [code tests](../../../../tests/code.spec.ts). Check `aria-pressed` and the list named Changes after switching file and reopening. Run `npm run test:app -- tests/code.spec.ts -g "Narrow window|Changed line:|Side by side:"` too. Check 1 and 8 on line 34, wrap on line 36, and use n to move focus to the next change.
+
+Hidden lines are buttons named `Show 10 lines above`, `Show 10 lines below` and `Show all 30 unchanged lines`. With 10 lines or fewer there is one, such as `Show 5 unchanged lines`. “Above” and “below” are seen from the change. Run `npm run test:app -- tests/code.spec.ts -g "Hidden lines|Show lines above"` for their place, names, keyboard and a page that does not jump.
 
 ## Gotchas
 

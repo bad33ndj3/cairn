@@ -50,18 +50,33 @@
 .band-search input::-webkit-search-cancel-button { display: none; }
 .band-search kbd { flex: none; border-color: var(--border); color: var(--text-muted); }
 
-/* The status bar */
-.status-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-16); min-height: var(--size-status-bar); padding: 0 var(--space-12); border-top: 1px solid var(--border); background: var(--bg-bar); color: var(--text-muted); font-size: var(--text-small); }
+/* The status bar. Refresh stands first, so it never moves. Words grow to the right of the account, into free room. */
+.status-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-16); min-height: var(--size-status-bar); padding: 0 var(--space-12) 0 var(--space-4); border-top: 1px solid var(--border); background: var(--bg-bar); color: var(--text-muted); font-size: var(--text-small); }
 .sb-item { display: inline-flex; align-items: center; gap: var(--space-6); white-space: nowrap; }
 .sb-text { white-space: nowrap; }
+.sb-check { display: inline-flex; align-self: stretch; }
+/* The words of a problem and the age stand together. The part for a problem is always there, and takes no room while it is empty. */
+.sb-words { display: inline-flex; align-items: center; }
+.sb-problem.warn { margin-right: var(--space-6); }
 .sb-item svg, .sb-button svg { flex: none; width: var(--size-icon); height: var(--size-icon); }
 .sb-item path, .sb-button path { stroke-width: 1.75; }
-.sb-connection.ok svg { color: var(--success); }
-.sb-connection.warn { color: var(--attention); }
+.status-bar .warn { color: var(--attention); }
+.status-bar time { font-variant-numeric: tabular-nums; }
 .sb-button { display: inline-flex; align-self: stretch; align-items: center; gap: var(--space-6); padding: 0 var(--space-8); border: 0; background: none; color: var(--text-muted); white-space: nowrap; }
-.sb-button:hover:enabled { background: var(--bg-hover); color: var(--text); }
+.sb-button:hover { background: var(--bg-hover); color: var(--text); }
 .sb-button:focus-visible { outline-offset: -2px; }
 .sb-button.pipeline-failed { color: var(--danger); font-weight: var(--weight-strong); }
+/* A failed pipeline and pending comments stand at the right end, so no words on the left can move them. */
+.sb-right { display: inline-flex; align-self: stretch; align-items: center; gap: var(--space-16); margin-left: auto; }
+.sb-right:empty { display: none; }
+/* Small movement, and only when the state changes: the icon turns while cairn checks, new words come in from just below, old words fade. */
+.sb-button.turning svg { animation: turn 1s cubic-bezier(0.45, 0, 0.3, 1) infinite; }
+.sb-arrive { display: inline-flex; animation: arrive 0.24s ease-out both; }
+.sb-leave { animation: leave 0.12s linear both; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes arrive { from { opacity: 0; transform: translateY(var(--size-marker)); } }
+@keyframes leave { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sb-button.turning svg, .sb-arrive, .sb-leave { animation: none; } }
 
 /* The home field filters the list directly. Cmd+K still searches across reviews. */
 .home-tools { display: contents; }

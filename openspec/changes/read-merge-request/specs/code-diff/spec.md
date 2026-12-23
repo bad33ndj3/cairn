@@ -40,6 +40,20 @@ The system SHALL let the user show more unchanged lines above and below each cha
 - **WHEN** the user chooses to show 10 lines above a change that starts at line 31
 - **THEN** lines 21 to 30 are added above it, and the lines on screen do not move
 
+#### Scenario: Hidden lines
+- **WHEN** 579 unchanged lines between two pieces of code are hidden
+- **THEN** one quiet row between them says "579 unchanged lines", and choosing that text shows them all
+- **AND** under the line numbers, an arrow down beside the piece above and an arrow up beside the piece below each show 10 more lines of that piece
+- **AND** the row looks like text until the pointer or the focus is on a button, and a screen reader hears what each button does and the number of lines once
+
+#### Scenario: A few hidden lines
+- **WHEN** 10 lines or fewer are hidden
+- **THEN** the row has one button, which shows them all
+
+#### Scenario: Hidden lines at the top or the end of a file
+- **WHEN** more than 10 lines are hidden before the first change or after the last one
+- **THEN** the row has only the arrow away from that change, and the text that shows them all
+
 ### Requirement: Attention lines
 The system SHALL show the reason from the reading order at the lines it is about.
 

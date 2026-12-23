@@ -8,7 +8,7 @@ const files: Files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`s
 const name = (n: number) => `src/file-${String(n).padStart(2, '0')}.ts`
 const bar = (page: Page) => page.locator('.status-bar')
 const talk = (page: Page) => page.getByTestId('conversation')
-const stored = /Stored, checked .* ago\. Checking GitLab…/
+const stored = /Stored version(, \d+ (min|h|d) behind)?\. Checking GitLab…/
 const says = (fake: Fake, words: string) => fake.change((s) => void s.discussions.push(discussion(people.sam, words)))
 const open = async (page: Page) => {
   await page.getByLabel('Link to a merge request').fill(link)
@@ -21,7 +21,8 @@ const before = async (fake: Fake) => {
   const at = newFolder()
   const { page, app } = await start(at, fake)
   await open(page)
-  await expect(bar(page)).toContainText(/^.*Checked \d+ s ago/)
+  // GitLab confirmed what is on the screen: the bar has no word about the check, and the tooltip of Refresh has its time.
+  await expect(bar(page).locator('.sb-check')).toHaveAttribute('data-check', 'confirmed')
   await close(app)
   return at
 }

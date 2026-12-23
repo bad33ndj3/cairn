@@ -200,12 +200,96 @@ test.describe('read code', () => {
       expect(Math.abs((await top(page, 'new', 46)) - high)).toBeLessThan(1)
       // Up to the whole file.
       for (const n of [1, 2, 3]) {
-        const all = page.getByRole('button', { name: /^Show (all )?\d+ lines$/ }).first()
+        const all = page.getByRole('button', { name: /^Show (all )?\d+ unchanged lines$/ }).first()
         await all.scrollIntoViewIfNeeded()
         await all.click()
         await page.waitForTimeout(200 + n)
       }
       await expect(page.getByRole('button', { name: /^Show .*lines/ })).toHaveCount(0)
+    })
+
+  for (const layout of ['Side by side', 'Inline'])
+    test(`Hidden lines, ${layout}: quiet buttons that line up with the code`, async () => {
+      // Hidden: 1 to 26, 34 to 38, 46 to 12336, and 7 at the end. The end has many changes, so the page is longer than the window.
+      const old = Array.from({ length: 12400 }, (_, i) => `step(${i + 1})`)
+      const changed = old.map((text, i) => ([29, 41].includes(i) || (i >= 12339 && i < 12390) ? `${text} // again` : text))
+      const { page } = await launch(createFake({ [path]: { old: old.join('\n') + '\n', new: changed.join('\n') + '\n' } }))
+      await open(page)
+      await page.getByRole('button', { name: layout }).click()
+      const side = layout === 'Inline' ? 'new' : 'old'
+      const box = async (at: ReturnType<typeof line>) => (await at.boundingBox())!
+      /** Where the letters start, without the padding. */
+      const textLeft = (at: ReturnType<typeof line>) => at.evaluate((e) => {
+        const range = document.createRange()
+        range.selectNodeContents(e)
+        return range.getBoundingClientRect().left
+      })
+      const rows = page.locator('.gap')
+      const names = (row: number) => rows.nth(row).getByRole('button').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label') ?? (e as HTMLElement).title))
+      const row = (words: string) => rows.filter({ hasText: words })
+      await expect(rows).toHaveCount(4)
+      // The rows between the code come later in the document than they stand on the page.
+      const all = await Promise.all([0, 1, 2, 3].map(names))
+      expect(all.sort((a, b) => a.join().localeCompare(b.join()))).toEqual([
+        ['Show 10 lines above', 'Show all 26 unchanged lines'],
+        ['Show 10 lines below', 'Show 10 lines above', 'Show all 12291 unchanged lines'],
+        ['Show 5 unchanged lines'],
+        ['Show 7 unchanged lines'],
+      ].sort((a, b) => a.join().localeCompare(b.join())))
+
+      const middle = row('12291 unchanged lines')
+      await middle.scrollIntoViewIfNeeded()
+      await expect(line(page, side, 45).locator('span').first()).toBeVisible()
+      const [below, above, whole] = ['Show 10 lines below', 'Show 10 lines above', 'Show all 12291 unchanged lines'].map((name) => middle.getByRole('button', { name }))
+      const [down, up, text, last, next, digits] = [await box(below), await box(above), await box(whole), await box(line(page, side, 45)), await box(line(page, side, 12337)), await box(number(page, side, 12337))]
+      // Each arrow stands under the line numbers, beside the code that it makes longer.
+      for (const step of [down, up]) {
+        expect(Math.abs(step.x - digits.x)).toBeLessThan(1)
+        expect(Math.abs(step.width - digits.width)).toBeLessThan(1)
+      }
+      expect(down.y - last.y - last.height).toBeLessThan(2)
+      expect(next.y - up.y - up.height).toBeLessThan(2)
+      expect(up.y).toBeGreaterThanOrEqual(down.y + down.height)
+      for (const button of [down, up, text]) expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(28)
+      const code = await textLeft(line(page, side, 12337))
+      for (const words of ['12291 unchanged lines', '26 unchanged lines', '5 unchanged lines']) {
+        const here = row(words).first().locator('.gap-all span')
+        await here.scrollIntoViewIfNeeded()
+        expect(Math.abs((await textLeft(here)) - code)).toBeLessThan(1)
+      }
+
+      // At rest it is only a text. Under the pointer and with the keyboard it is a button.
+      await middle.scrollIntoViewIfNeeded()
+      const look = (at: typeof whole) => at.evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).borderTopColor, getComputedStyle(e).textDecorationLine])
+      await page.mouse.move(2, 2)
+      for (const button of [below, whole]) {
+        const rest = await look(button)
+        expect(rest).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'none'])
+        await button.hover()
+        const now = await look(button)
+        expect(now[0]).not.toBe(rest[0])
+        expect(now[1]).not.toBe(rest[1])
+      }
+
+      // A screen reader gets every name once: not again as a description or as text.
+      const session = await page.context().newCDPSession(page)
+      const { nodes } = await session.send('Accessibility.getFullAXTree')
+      const spoken = nodes.filter((n) => !n.ignored && [n.name?.value, n.description?.value].some((v) => /12291/.test(String(v ?? ''))))
+      expect(spoken.map((n) => [n.role?.value, n.name?.value, n.description?.value ?? ''])).toEqual([['button', 'Show all 12291 unchanged lines', '']])
+      expect(nodes.filter((n) => !n.ignored && /^Show 10 lines/.test(n.name?.value ?? '')).map((n) => n.description?.value ?? '')).toEqual(['', '', ''])
+
+      // With the keyboard: from arrow to arrow to the text. The line beside the arrow stays where it is and gets the focus.
+      await below.focus()
+      await page.keyboard.press('Tab')
+      await expect(above).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(whole).toBeFocused()
+      const edge = await top(page, 'new', 12337)
+      await above.press('Enter')
+      await expect(line(page, 'new', 12337)).toBeFocused()
+      await expect(row('12281 unchanged lines')).toHaveCount(1)
+      await page.waitForTimeout(300)
+      expect(Math.abs((await top(page, 'new', 12337)) - edge)).toBeLessThan(1)
     })
 
   const thread = async (make: (fake: Fake) => ReturnType<typeof discussion>[], layout = 'Inline') => {
@@ -622,7 +706,7 @@ test('the same line at the same height: another layout, another width, another f
   const run = await launch(fake)
   const { page } = run
   await open(page)
-  await page.getByRole('button', { name: 'Show all 30 lines' }).nth(1).click()
+  await page.getByRole('button', { name: 'Show all 30 unchanged lines' }).nth(1).click()
   await expect(line(page, 'new', 60)).toBeAttached()
   // Stop in the middle of a wrapped line.
   const box = (await line(page, 'new', 36).boundingBox())!
