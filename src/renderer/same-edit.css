@@ -16,6 +16,9 @@
 .same-other { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); padding-top: var(--space-12); border-top: 1px solid var(--border); }
 .same-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: var(--space-2) var(--space-16); list-style: none; }
 .same-name { max-width: 100%; padding: var(--space-2) 0; text-align: left; overflow-wrap: anywhere; font: var(--text-small)/var(--leading-code) var(--font-mono); }
+/* Hundreds of names can stand here, so they are quiet until the user points at one. */
+.same-names .same-name { color: var(--text-muted); text-decoration: none; }
+.same-names .same-name:hover { color: var(--text); text-decoration: underline; }
 .same-name svg { width: var(--size-icon-small); height: var(--size-icon-small); margin-right: var(--space-4); vertical-align: middle; }
 .edit-lines { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg); }
 .edit-line { display: flex; gap: var(--space-12); padding: var(--space-2) var(--space-12); font: var(--text-small)/var(--leading-code) var(--font-mono); }

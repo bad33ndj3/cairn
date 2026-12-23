@@ -59,6 +59,46 @@ export function changesFromDiff(diff: string): Change[] {
   return changes
 }
 
+/** The new text, from the old text and a diff of GitLab. Undefined when the diff is not about this old text. */
+export function textFromDiff(before: string, diff: string): string | undefined {
+  const old = before.split('\n')
+  const lines: string[] = []
+  let [at, oldLeft, newLeft, ends] = [0, 0, 0, true]
+  let last = ''
+  for (const line of diff.split('\n')) {
+    const [sign, own] = [line[0], line.slice(1)]
+    if (oldLeft <= 0 && newLeft <= 0 && sign !== '\\') {
+      const head = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line)
+      if (!head) continue
+      oldLeft = Number(head[2] ?? 1)
+      newLeft = Number(head[3] ?? 1)
+      const from = Number(head[1]) - (oldLeft ? 1 : 0)
+      if (from < at || from > old.length) return
+      lines.push(...old.slice(at, from))
+      at = from
+      continue
+    }
+    // "No newline at end of file" is about the line before it.
+    if (sign === '\\') {
+      if (last !== '-') ends = false
+      continue
+    }
+    last = sign ?? ' '
+    if (sign !== '+') {
+      if (old[at++] !== own) return
+      oldLeft--
+    }
+    if (sign !== '-') {
+      lines.push(own)
+      newLeft--
+    }
+  }
+  if (oldLeft > 0 || newLeft > 0) return
+  // The rest of the old text ends with its own line feed, or without one.
+  if (at < splitLines(before).length) return [...lines, ...old.slice(at)].join('\n')
+  return lines.length ? lines.join('\n') + (ends ? '\n' : '') : ''
+}
+
 /** Compares two texts ourselves, for a file without a diff. */
 export function changesFromTexts(before: string, after: string): Change[] {
   const a = splitLines(before)

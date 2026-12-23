@@ -232,6 +232,24 @@ export type ReadingPlace = {
   top: number
 }
 
+/** Text of a document that stays above the code. Others wrote it. */
+export type Pin = {
+  path: string
+  /** The version in which cairn last saw this text. */
+  head: string
+  /** `section`: a heading with its own text. */
+  kind: 'section' | 'blocks' | 'sentences'
+  /** The blocks or sentences, as a reader sees them. */
+  parts: string[]
+  start: number
+  end: number
+  /** The heading above it, or its own. */
+  under?: { text: string; line: number }
+  /** The merge request does not change the file. With the same base, its text stays the same. */
+  unchanged?: string
+  folded?: boolean
+}
+
 export type Progress = {
   /** The file that was open. Undefined means the conversation. */
   path?: string
@@ -242,6 +260,7 @@ export type Progress = {
   /** The last file of the merge request that was open, also when another page is open now. */
   last?: string
   places: Record<string, ReadingPlace>
+  pin?: Pin
 }
 
 /** `viewed` and `files` come from the stored version, and are absent when it is gone. */
@@ -402,6 +421,8 @@ export type CairnApi = {
   copy(text: string): Promise<Result<null>>
   resolve(ref: MrRef, threadId: string, resolved: boolean): Promise<Result<Snapshot>>
   saveProgress(ref: MrRef, progress: Progress): void
+  /** The new text of a changed file, only when this computer can tell. This never asks GitLab. */
+  knownText(ref: MrRef, head: string, path: string): Promise<Result<string | null>>
   /** Marks files as viewed in the version `head`, or takes the marks away. `as`: the page with the same edit that the user read instead of these files. It gives the marks that count. */
   mark(ref: MrRef, head: string, paths: string[], viewed: boolean, as?: string): Promise<Result<Marks>>
   /** Lines with these words in all changed files of the version `head`. It reads the files that it does not have yet, in the background. */

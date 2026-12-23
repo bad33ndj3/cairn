@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { MrRef } from '../shared/types'
 
 export type ActionId =
-  | 'next-change' | 'viewed-next' | 'next-thread' | 'comment' | 'back' | 'old-text' | 'find'
+  | 'next-change' | 'viewed-next' | 'next-thread' | 'comment' | 'pin' | 'pinned' | 'back' | 'old-text' | 'find'
   | 'finish' | 'open-in-gitlab' | 'refresh' | 'conversation' | 'merge-requests' | 'keys'
 
 /** A line of the Keys panel. With `action`, it is also something to choose in Search anything. */
@@ -17,6 +17,7 @@ export const keyLines: KeyLine[] = [
   { keys: ['v'], about: 'This file, or every file with the same edit, is viewed. Go to the next one.', action: { id: 'viewed-next', name: 'Viewed, next' } },
   { keys: ['t'], about: 'Next thread of yours with an answer or changed lines', action: { id: 'next-thread', name: 'Next thread' } },
   { keys: ['c'], about: 'Comment on the block or line, the chosen ones or the selected text', action: { id: 'comment', name: 'Comment' } },
+  { keys: ['p'], about: 'Pin this sentence, requirement or scenario above the code. Again: unpin. In code: go to the pinned text.', action: { id: 'pin', name: 'Pin this text above the code' } },
   { keys: ['b'], about: 'Back to the page you came from', action: { id: 'back', name: 'Back' } },
   { keys: ['Tab'], about: 'From a block or line to its comments' },
   { keys: ['o'], about: 'Show or hide all old text of a document', action: { id: 'old-text', name: 'Show or hide old text' } },
@@ -43,6 +44,7 @@ export const diagramKeyLines: KeyLine[] = [
 
 /** What the buttons do. They have no key. */
 const buttons: { id: ActionId; name: string }[] = [
+  { id: 'pinned', name: 'Go to the pinned text' },
   { id: 'finish', name: 'Finish review' },
   { id: 'open-in-gitlab', name: 'Open in GitLab' },
   { id: 'refresh', name: 'Refresh' },

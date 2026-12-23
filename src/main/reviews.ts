@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { viewOf } from '../shared/code'
-import { changesFromTexts, splitLines } from '../shared/lines'
+import { changesFromTexts, splitLines, textFromDiff } from '../shared/lines'
 import { keyOf, notALink, parseLink } from '../shared/link'
 import { currentSpecOf, isDelta } from '../shared/openspec'
 import { isMarkdown, pathOf } from '../shared/order'
@@ -998,6 +998,14 @@ export function createReviews(gitlab: GitLab, store: Store) {
     stopSearch: (ref: MrRef) => textSearch.stop(ref),
     signedIn: () => textSearch.signedIn(),
 
+    knownText(ref: MrRef, head: string, path: string): string | null {
+      const s = version(ref, head)
+      const stored = store.file(keyOf(ref), head, path)
+      const file = s.files.find((f) => f.newPath === path && f.kind !== 'deleted')
+      if (stored !== undefined || !file || file.tooLarge || (!file.diff && !file.noLines)) return stored ?? null
+      const before = file.kind === 'new' ? '' : store.file(keyOf(ref), s.refs.base, file.oldPath)
+      return (before === undefined ? undefined : textFromDiff(before, file.diff)) ?? null
+    },
     saveProgress(ref: MrRef, progress: Progress) {
       const key = keyOf(ref)
       const s = opened(ref).latest

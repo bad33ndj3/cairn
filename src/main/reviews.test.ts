@@ -41,6 +41,28 @@ const ref = { host: 'gitlab.com', project: 'parcels/api', iid: 12 }
 const draft = (more: Partial<Draft> = {}): Draft => ({ id: 'd1', kind: 'thread', text: 'Why?', path: 'docs/plan.md', side: 'new', start: 19, end: 19, head: sha('head'), quote: 'Parcel 10', state: 'draft', ...more })
 const kind = (work: Promise<unknown>) => work.then(() => 'fine', (error) => error.problem?.kind ?? String(error))
 
+describe('Another commit changes the text: what this computer knows of a file', () => {
+  test('from the diff or from what the user read, and never from GitLab', async () => {
+    const { reviews, fake } = setup()
+    await reviews.open(link)
+    const know = (path: string, head = 'head') => {
+      const asked = fake.log().length
+      const text = reviews.knownText(ref, sha(head), path)
+      expect(fake.log()).toHaveLength(asked)
+      return text
+    }
+    // The old text is not here, or GitLab left the diff out.
+    for (const path of ['docs/plan.md', 'docs/large.md', 'docs/other.md']) expect(know(path)).toBeNull()
+    await reviews.file(ref, sha('head'), 'docs/plan.md')
+    expect(know('docs/plan.md')).toBe(files['docs/plan.md'].new)
+    const later = files['docs/plan.md'].new!.replace('is lost', 'is found')
+    fake.push('second', { ...files, 'docs/plan.md': { ...files['docs/plan.md'], new: later }, 'docs/new.md': { new: 'New.\n' } })
+    await reviews.refresh(ref)
+    expect(know('docs/plan.md', 'second')).toBe(later)
+    expect(know('docs/new.md', 'second')).toBe('New.\n')
+  })
+})
+
 describe('open', () => {
   test('gives the files, threads and person, with only GET', async () => {
     const { reviews, fake } = setup()
