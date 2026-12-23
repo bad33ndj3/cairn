@@ -53,6 +53,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Pipelines offline](commits-and-pipelines.md) | commits-and-pipelines | GitLab does not answer | [Pipelines](../../../../src/renderer/Pipelines.tsx) | `npm run test:app -- tests/commits-and-pipelines.spec.ts -g 'GitLab does not answer:'` |
 | [Pipeline failed in the bar](commits-and-pipelines.md) | commits-and-pipelines | From the status bar | [Bar](../../../../src/renderer/Frame.tsx) | `npm run test:app -- tests/commits-and-pipelines.spec.ts -g 'From the status bar:'` |
 | [Conversation](conversation.md) | conversation | The description as a page | [Conversation](../../../../src/renderer/Conversation.tsx) | `npm run test:app -- tests/conversation.spec.ts -g 'The description as a page'` |
+| [Wide text](conversation.md) | conversation | Wide text in the description | [Style](../../../../src/renderer/conversation.css) | `npm run test:app -- tests/conversation.spec.ts -g 'Wide text in the description:'` |
 | [Checks card](conversation.md) | conversation | Not mergeable | [Checks](../../../../src/shared/checks.ts) | `npm run test:app -- tests/conversation.spec.ts -g 'Not mergeable:'` |
 | [Comments not sent](conversation.md) | conversation | One of several comments not sent | [Finish](../../../../src/renderer/Finish.tsx) | `npm run test:app -- tests/conversation.spec.ts -g 'One of several comments not sent'` |
 | [File list](file-list.md) | file-list | Long path | [List](../../../../src/renderer/FileList.tsx) | `npm run test:app -- tests/file-list.spec.ts -g 'Long path, Tooltip'` |

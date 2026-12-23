@@ -358,6 +358,9 @@ test('A very large diff: the lines on the screen have colors, also far down and 
   await page.getByRole('textbox', { name: 'Find on this page' }).fill('not_code_3270')
   await expect(at(3271)).toBeInViewport()
   await expect.poll(() => colors(3271)).toEqual(["comment: const not_code_3270 = 'text'"])
+  // Below the comment, in the next group of lines. How many lines the library draws below the screen differs, so go there.
+  await page.getByRole('textbox', { name: 'Find on this page' }).fill('parcel 3304')
+  await expect(at(3305)).toBeInViewport()
   await expect.poll(() => colors(3305)).toEqual(expect.arrayContaining(['string: parcel 3304']))
   await picture(page, 'instant-large-colors')
 })

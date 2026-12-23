@@ -84,6 +84,32 @@ test.describe('the conversation', () => {
     await picture(page, 'conversation-restyle-conversation')
   })
 
+  test('Wide text in the description: it stays in its column, and only the code and the table scroll', async () => {
+    const wide = `parcel ${'and another parcel '.repeat(20)}`
+    const cells = Array.from({ length: 14 }, (_, i) => `courier_number_${i}`)
+    const row = (all: string[]) => `| ${all.join(' | ')} |`
+    const text = ['## Why', '', `A long line of normal words. ${'It goes on and on. '.repeat(12)}`, '', '- `one_very_long_name_' + 'of_a_parcel_'.repeat(12) + '`', '', '```', wide, '```', '', row(cells), row(cells.map(() => '---')), row(cells)].join('\n')
+    const fake = createFake(files, text)
+    fake.change((s) => s.discussions.push(discussion(kim, `Look:\n\n\`\`\`\n${wide}\n\`\`\`\n`)))
+    const { app, page } = await launch(fake)
+    const talk = conversation(page)
+    await expect(talk.locator('.description pre')).toBeVisible()
+    for (const width of [1512, 1440, 1000, 700]) {
+      await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setContentSize(width, 900), width)
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
+      const out = await talk.locator('.talk-main').evaluate((main) => {
+        const edge = main.getBoundingClientRect().right + 1
+        // What stands inside a box that scrolls may be wider.
+        return [...main.querySelectorAll('*')].filter((e) => !e.parentElement!.closest('.wide') && e.getBoundingClientRect().right > edge).map((e) => `${e.tagName} ${e.className}`)
+      })
+      expect(out, `at ${width} pixels`).toEqual([])
+      expect(await talk.evaluate((e) => e.scrollWidth - e.clientWidth), `at ${width} pixels`).toBe(0)
+      for (const box of ['.description pre.wide', '.description div.wide']) expect(await talk.locator(box).evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true)
+    }
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1512, 900))
+    await picture(page, 'conversation-wide-text')
+  })
+
   test('Checks after a push: the verdict and pipeline both follow the latest head', async () => {
     const fake = createFake(files, description)
     fake.change((s) => Object.assign(s.mr, { detailed_merge_status: 'ci_must_pass', head_pipeline: { status: 'failed' } }))
