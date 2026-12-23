@@ -7,6 +7,7 @@ Use [verify-cairn](.agents/skills/verify-cairn/SKILL.md) for hidden windows and 
 Start with the [feature map](.agents/skills/verify-cairn/features/README.md).
 Find the scenario in [active changes](openspec/changes/) or [current specs](openspec/specs/).
 Keep the scenario, test and map together when the behavior changes.
+Correcting the same mistake twice? Make it a check with a message that says what to use, as in [ratchet.mjs](scripts/ratchet.mjs).
 
 - [Shared rules](src/shared/) have tests beside them. [Window tests](tests/) use a fake GitLab.
 - [Main](src/main/) owns GitLab, login and local SQLite storage. Check messages here.
