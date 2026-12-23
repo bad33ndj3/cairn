@@ -306,13 +306,13 @@ for (const [load, make] of loads) {
       const tree: number[] = []
       const viewed: number[] = []
       for (let i = 0; i < runs; i++) {
+        // After the last file, the conversation is there, and it has no file list.
+        if (!(await page.locator('.sheet-head').count())) await page.locator('.files-tab').click()
+        await page.locator('.sheet-head .btn-primary, .sheet-head .viewed-label').first().waitFor()
         tree.push(await click('.rail-head .seg button', 'File tree'))
         await page.waitForTimeout(100)
         tree.push(await click('.rail-head .seg button', 'Reading order'))
         await page.waitForTimeout(100)
-        // After the last file, the conversation is there.
-        if (!(await page.locator('.sheet-head').count())) await page.locator('.files-tab').click()
-        await page.locator('.sheet-head .btn-primary, .sheet-head .viewed-label').first().waitFor()
         viewed.push(await page.evaluate(() => (window as any).work(() => {
           const b = document.querySelector<HTMLElement>('.sheet-head .viewed-label')
           if (b) b.click()

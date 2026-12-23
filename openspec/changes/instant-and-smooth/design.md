@@ -229,6 +229,42 @@ Requests, for each scenario:
 
 Going quickly through files asks more than before, because the next files are read ahead. It stays below the 1,250 of Premium. Reading ahead stops when GitLab allows less.
 
+## Checked against the day before, on 23 December 2026
+
+After the features of this day, main (`0e9a09d`) ran against main from before them (`43d17f4`). The whole table of `tests/speed.spec.ts` ran on both, in turn, 2 rounds of 9 runs, on the same Linux sandbox with 8 cores and 60 frames per second. The load was 1.9 to 2.0 for the old version and 2.6 to 3.8 for the new one. Another agent used the machine, so the load is beside the numbers.
+
+Each cell is median / 95% / slowest. Only the rows that changed are here. All other rows are the same within the noise.
+
+| Wait, heavy load | `43d17f4` | Now | What it is |
+| --- | --- | --- | --- |
+| first text search: all files | 7,622 / 7,624 / 7,624 ms | 352 / 380 / 380 ms | faster, decision 8 |
+| first text search: requests | 287 | 3 | fewer, decision 8 |
+| first text search: requests, small load | 10 | 4 | fewer, decision 8 |
+| use the list: search | 4.0 / 9.4 / 14.8 ms | 3.6 / 6.4 / 6.9 ms | faster |
+| start: from the click until the start screen | 175 / 192 / 192 ms | 194 / 216 / 216 ms | open, see below |
+| first visit: from the top of the overview | 45 and 52 ms | 63 and 68 ms | open, see below |
+| scroll the conversation: work per frame | 7.0 / 12.4 / 20.1 ms | 9.5 / 59.2 / 229 ms | open, see below |
+| scroll the conversation: the longest pause | 9 and 17 ms | 41 and 229 ms | noise, see below |
+| scroll 50,000 lines, side by side, very fast: work per frame | 8.9 / 40.3 / 92.7 ms | 11.3 / 123 / 373 ms | load, see below |
+
+What these rows are:
+
+- **The long pause in the conversation is noise.** Only that test ran again, 5 times for each version in turn, with a load of 1.9 to 3.8. The longest pause was 31, 13, 9, 15 and 15 ms before, and 16, 16, 22, 29 and 19 ms now. Both stay under the promise of 50 ms.
+- **Scrolling the conversation costs about 1.5 ms more work for each frame.** In the same 5 rounds the median was 7.3 to 8.1 ms before and 8.5 to 9.6 ms now. The 95% value went from 12 to 14 ms to 14 to 15 ms. It stays under one frame of 16.7 ms. Which feature costs it is not found yet.
+- **The start is not clearly slower.** In the table it is 19 ms slower. When only the start ran, 4 times for each version in turn with a load of 3.0 to 3.7, it was 179, 179, 189 and 185 ms before, and 184 and 186 ms now.
+- **The first visit from the overview is 15 to 20 ms slower**, with only 2 runs for each version. It misses its promise of 50 ms, as it did in the table above. Which feature costs it is not found yet.
+- **The fast scroll of 50,000 lines side by side follows the load.** With a load of 1.6 the 95% value was 24 ms on the new version. With a load of 6.1 it was 123 ms. The median was 8.9 and 9.5 ms before and 11.3 ms now with a low load. The guard of 12.5 ms in `./check` is close to that, so on a busy computer this row can fail.
+
+Since `#16` the conversation has no file list. The speed test "files, the list and one new comment" still looked for the list there, and failed with the small load. It now goes to the files first.
+
+To check main again, on a quiet computer:
+
+```
+CAIRN_CHECK=1 npm run build && CAIRN_MEASURE=now CAIRN_RUNS=9 npx playwright test tests/speed.spec.ts -g "heavy: (start|the overview|the conversation|the large pages)"
+```
+
+The rows to read are the five open rows of the table above.
+
 ## Scrolling on GitHub's Mac
 
 Old (06e8b67) and new code in turn on one virtual Mac of GitHub, window hidden, 2 rounds each, 2026-12-22. Cells show the medians of round 1 and 2 in ms.
