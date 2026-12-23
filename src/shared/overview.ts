@@ -66,6 +66,8 @@ export function fits(item: { title: string; ref: { project: string; iid: number 
 /** Between two checks of the list by itself. */
 export const listEvery = 5 * 60_000
 
+/** Made once: making it for every date took a third of a millisecond, and a list has a date in every row. */
+const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 /** A short time since then, such as "12 s ago" or "7 h ago". Older than a week gives the date. */
 export function ago(iso: string, now = Date.now()): string {
   const then = Date.parse(iso)
@@ -75,7 +77,7 @@ export function ago(iso: string, now = Date.now()): string {
   if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`
   if (seconds < 86_400) return `${Math.floor(seconds / 3600)} h ago`
   if (seconds < 7 * 86_400) return `${Math.floor(seconds / 86_400)} d ago`
-  return new Date(then).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  return day.format(then)
 }
 
 /** The short name of a merge request, as GitLab writes it: `web!30`. */
