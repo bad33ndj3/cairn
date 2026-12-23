@@ -36,9 +36,12 @@ describe('Reading ahead stays small', () => {
     await own.reviews.confirm(ref)
     const before = own.fake.log().length
     for (const path of paths.slice(0, 50)) own.reviews.readAhead(ref, sha('head'), [path])
-    const from = Date.now()
     await own.reviews.file(ref, sha('head'), paths[59])
-    expect(Date.now() - from).toBeLessThan(80)
+    // No clock: a slow computer is not a slow app. The fake answers in the order of asking, so its log shows who went first.
+    // Reading ahead has at most 4 questions under way, and only those may be answered before the click.
+    const asked = own.fake.log().slice(before).map((l) => l.path.includes('file-59'))
+    expect(asked.filter(Boolean)).toHaveLength(2)
+    expect(asked.lastIndexOf(true)).toBeLessThanOrEqual(4 + 1)
     await calm(own.fake)
     expect(own.fake.log().length - before).toBeLessThanOrEqual(42)
     expect(own.most()).toBeLessThanOrEqual(6)
