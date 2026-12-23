@@ -36,6 +36,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Speed](speed.md) | speed | List after a restart | [Budget](../../../../src/main/budget.ts) | `npm run test:app -- tests/instant.spec.ts -g 'After a restart it is there'` |
 | [Stored merge request](speed.md) | speed | Slow GitLab | [Open](../../../../src/main/reviews.ts) | `npm run test:app -- tests/instant.spec.ts -g 'Slow GitLab:'` |
 | [Long conversation](speed.md) | speed | Find a comment that is not drawn | [Near](../../../../src/renderer/near.ts) | `npm run test:app -- tests/instant.spec.ts -g 'finds a comment that is not drawn yet'` |
+| [Pinned requirement](pinned-requirement.md) | pinned-requirement | Pin a scenario | [Strip](../../../../src/renderer/Pin.tsx) | `npm run test:app -- tests/pinned-requirement.spec.ts -g 'Pin a scenario, and read it above'` |
 | [Coming back to a review](return.md) | return-visit | One new commit | [Since](../../../../src/renderer/Since.tsx) | `npm run test:app -- tests/return.spec.ts -g 'One new commit:'` |
 | [Staying up to date](watch.md) | start-and-connection | Something new | [Watch](../../../../src/shared/watch.ts) | `npm run test:app -- tests/watch.spec.ts -g 'Something new:'` |
 | [Login](login.md) | start-and-connection | Sign in on gitlab.com | [Login](../../../../src/main/oauth.ts) | `npm run test:app -- tests/login.spec.ts -g 'sign in from the start'` |

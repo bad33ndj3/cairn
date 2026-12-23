@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { changesFromDiff, changesFromTexts, linePairs, moveLines, nearNew, splitLines, type Change } from './lines'
+import { changesFromDiff, changesFromTexts, linePairs, moveLines, nearNew, splitLines, textFromDiff, type Change } from './lines'
 import { largeTexts } from '../../tests/rule-load'
 
 const folder = mkdtempSync(join(tmpdir(), 'cairn-lines-'))
@@ -15,6 +15,27 @@ function gitDiff(before: string, after: string) {
   return out.slice(out.indexOf('@@'))
 }
 const doc = (n: number) => Array.from({ length: n }, (_, i) => `Line ${i + 1}\n`)
+
+describe('the new text from the old one and the diff', () => {
+  const long = doc(40).join('')
+  test.each([
+    ['a changed line', long, long.replace('Line 20\n', 'Twenty\nmore\n')],
+    ['two far changes, also in the first and last line', long, long.replace('Line 1\n', '').replace('Line 40', 'Last')],
+    ['a new file', '', 'One\nTwo\n'],
+    ['no line feed at the end', '', 'One\nTwo'],
+    ['the line feed at the end goes', 'One\nTwo\n', 'One\nTwo'],
+    ['the line feed at the end comes', 'One\nTwo', 'One\nTwo\n'],
+    ['the old text has none, far from the change', long + 'End', `New\n${long}End`],
+    ['everything goes', 'One\n', ''],
+    ['nothing changes', long, long],
+  ])('%s', (_, before, after) => {
+    expect(textFromDiff(before, before === after ? '' : gitDiff(before, after))).toBe(after)
+  })
+  test('a diff of another text gives nothing', () => {
+    expect(textFromDiff(long.replace('Line 19', 'x'), gitDiff(long, long.replace('Line 20', 'Twenty')))).toBeUndefined()
+    expect(textFromDiff('', gitDiff(long, long.replace('Line 20', 'Twenty')))).toBeUndefined()
+  })
+})
 
 describe('pairs from a diff of Git', () => {
   const before = doc(60)

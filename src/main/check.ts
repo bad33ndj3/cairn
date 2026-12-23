@@ -1,4 +1,5 @@
-import type { Decision, Draft, HowToMerge, MrRef, Progress, ReadingPlace, Seen, Side } from '../shared/types'
+import type { Decision, Draft, HowToMerge, MrRef, Pin, Progress, ReadingPlace, Seen, Side } from '../shared/types'
+import { pinLimit } from '../shared/pin'
 
 /** Checks everything that a screen sends. A screen shows text of others, so it is not trusted. */
 
@@ -54,10 +55,23 @@ function place(value: unknown): ReadingPlace {
   return { path: text(p.path), side: side(p.side), startLine: whole(p.startLine), endLine: whole(p.endLine), textOffset: whole(p.textOffset), quote: text(p.quote, 200), top: p.top, ...(p.near !== undefined && { near: whole(p.near) }) }
 }
 
+function pin(value: unknown): Pin {
+  const p = object(value)
+  const under = p.under === undefined ? undefined : object(p.under)
+  if (p.kind !== 'section' && p.kind !== 'blocks' && p.kind !== 'sentences') return bad()
+  if (!Array.isArray(p.parts) || p.parts.length > pinLimit) return bad()
+  const parts = p.parts.map((part) => text(part, pinLimit))
+  text(parts.join(''), pinLimit)
+  return {
+    path: text(p.path), head: id(p.head), kind: p.kind, parts, start: whole(p.start), end: whole(p.end),
+    ...(under && { under: { text: text(under.text), line: whole(under.line) } }), ...(p.unchanged !== undefined && { unchanged: id(p.unchanged) }), ...(p.folded !== undefined && { folded: yes(p.folded) }),
+  }
+}
+
 export function progress(value: unknown): Progress {
   const p = object(value)
   const places = Object.entries(object(p.places)).slice(0, 5000)
-  return { ...(p.path !== undefined && { path: text(p.path) }), ...(p.unchanged !== undefined && { unchanged: yes(p.unchanged) }), ...(p.last !== undefined && { last: text(p.last) }), places: Object.fromEntries(places.map(([k, v]) => [text(k), place(v)])) }
+  return { ...(p.path !== undefined && { path: text(p.path) }), ...(p.unchanged !== undefined && { unchanged: yes(p.unchanged) }), ...(p.last !== undefined && { last: text(p.last) }), places: Object.fromEntries(places.map(([k, v]) => [text(k), place(v)])), ...(p.pin !== undefined && { pin: pin(p.pin) }) }
 }
 
 /** Only links to websites open, and only in the browser. */

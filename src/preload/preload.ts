@@ -38,6 +38,7 @@ const api = {
   copy: ask('copy'),
   resolve: ask('resolve'),
   saveProgress: tell('saveProgress'),
+  knownText: ask('knownText'),
   mark: ask('mark'),
   openLink: tell('openLink'),
   searchText: ask('searchText'),

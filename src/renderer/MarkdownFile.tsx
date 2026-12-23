@@ -1,11 +1,12 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
-import type { Block, Document } from '../shared/blocks'
+import type { Block } from '../shared/blocks'
 import { compareBlocks, compareWords, type Row, type Words } from '../shared/compare'
 import { connectors } from '../shared/connectors'
 import { slugOf, type Target } from '../shared/link'
 import { compareSpec } from '../shared/openspec'
 import { isMarkdown, pathOf } from '../shared/order'
 import { reasonsFor, type Lines, type Reason } from '../shared/reading-order'
+import { pinLimit, pinOf } from '../shared/pin'
 import { placeAt, placeThreads, rowsAt, threadsByFile, type Placed } from '../shared/threads'
 import type { ChangedFile, Draft, FileText, Problem, ReadingPlace, Side, Thread } from '../shared/types'
 import { PlaceKeeper } from './keeper'
@@ -13,19 +14,12 @@ import { useOffer } from './actions'
 import { many, NearContext, useNear } from './near'
 import { holds, lineShown } from './page-search'
 import { BlockText, Check, type TextContext } from './render'
+import { parse } from './parse'
+import { PinIcon } from './Pin'
 import { ReasonCard, TopReasons } from './ReadingOrder'
 import { lineName, selectorOf, spotIn, useReview, type Target as PageTarget } from './review-context'
 import { boxAt, offsetIn, quoteAt } from './text'
 import { Composer, ThreadCard } from './Threads'
-
-const parse = (text: string, prefix: string) =>
-  new Promise<Document>((done, fail) => {
-    const worker = new Worker(new URL('./parse.worker.ts', import.meta.url), { type: 'module' })
-    const end = (work: () => void) => (worker.terminate(), work())
-    worker.onmessage = (event) => end(() => done(event.data))
-    worker.onerror = (event) => end(() => fail(new Error(event.message)))
-    worker.postMessage({ text, prefix })
-  })
 
 type Page = { source: FileText; rows: Row[]; definitions: Record<Side | 'current', Map<string, string>>; plain: boolean }
 const none = new Map<string, string>()
@@ -78,15 +72,18 @@ export function MarkdownFile({ file, unchanged, reviewed = false, place, target,
   bar: ReactNode
   onPlace(place: ReadingPlace): void
 }) {
-  const { snapshot, drafts, order } = useReview()
+  const { snapshot, drafts, order, pinned } = useReview()
   const path = pathOf(file)
   const [page, setPage] = useState<Page>()
   const [problem, setProblem] = useState<Problem>()
+  const reading = useRef(pinned.read)
+  reading.current = pinned.read
   const load = useCallback(async () => {
     setProblem(undefined)
     const answer = await window.cairn.file(snapshot.ref, snapshot.refs.head, path, reviewed)
     if (!answer.ok) return setProblem(answer.problem)
     setPage(await readPage(file, answer.value))
+    if (answer.value.new !== undefined) reading.current(path, snapshot.refs.head, answer.value.new)
   }, [path, snapshot.refs.head])
   useEffect(() => void load(), [load])
 
@@ -131,12 +128,12 @@ export function MarkdownFile({ file, unchanged, reviewed = false, place, target,
 function Sheet({ file, unchanged, reload, path, page, place, target, heading, bar, onPlace }: {
   file: ChangedFile; unchanged?: boolean; reload(): void; path: string; page: Page; place?: ReadingPlace; target?: PageTarget; heading?: string; bar: ReactNode; onPlace(place: ReadingPlace): void
 }) {
-  const { snapshot, drafts, begin, text, order } = useReview()
+  const { snapshot, drafts, begin, text, order, pinned } = useReview()
   const { rows, source } = page
   const head = snapshot.refs.head
   const scroller = useRef<HTMLDivElement>(null)
   const doc = useRef<HTMLDivElement>(null)
-  const adder = useRef<HTMLButtonElement>(null)
+  const adder = useRef<HTMLDivElement>(null)
   const keeper = useRef<PlaceKeeper>(null)
   const lines = useRef<SVGPathElement>(null)
   const sizes = useRef<ResizeObserver>(null)
@@ -263,7 +260,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     const button = adder.current!
     button.style.top = `${row.offsetTop}px`
     button.dataset.for = row.dataset.index
-    button.hidden = !!unchanged
+    button.hidden = false
   }
 
   /** What the user selected with the mouse, as whole lines and the exact words. */
@@ -279,7 +276,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
       if (block.contains(range.startContainer)) part.setStart(range.startContainer, range.startOffset)
       if (block.contains(range.endContainer)) part.setEnd(range.endContainer, range.endOffset)
       const words = part.toString()
-      return words.trim() ? [{ row: Number(block.closest<HTMLElement>('[data-index]')!.dataset.index), part, words }] : []
+      return words.trim() ? [{ row: Number(block.closest<HTMLElement>('[data-index]')!.dataset.index), block, part, words }] : []
     })
     if (!parts.length) return
     const line = (row: Row, node: globalThis.Node, offset: number, last: boolean) => {
@@ -302,6 +299,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
       from: from.row,
       to: to.row,
       quote: parts.map((p) => p.words).join('\n').trim(),
+      words: parts.map((p) => ({ row: p.row, before: p.block.textContent!.slice(0, offsetIn(p.block, p.part.startContainer, p.part.startOffset)), words: p.words })),
       start: line(rows[from.row], from.part.startContainer, from.part.startOffset, false),
       end: line(rows[to.row], to.part.endContainer, to.part.endOffset, true),
     }
@@ -309,12 +307,14 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
 
   /** The part of a diagram that the user commented on. The focus goes back there when the field closes. */
   const chosenPart = useRef<HTMLElement>(null)
+  /** The block that a key or a button without a block is about. */
+  const here = () => Number((current() ?? inView(element(Number(adder.current!.dataset.for ?? -1))) ?? firstSeen())?.dataset.index ?? -1)
   /** `part`: the name of a part of a diagram in this block. It is the quote, and the comment is on the whole diagram. */
   const comment = (index?: number, part?: string) => {
     if (unchanged) return setSaid('You cannot comment here. GitLab takes no comments on the lines of a file that is not changed.')
     const picked = part === undefined ? selection() : undefined
     if (part === undefined) chosenPart.current = null
-    const at = index ?? Number((current() ?? inView(element(Number(adder.current!.dataset.for ?? -1))) ?? firstSeen())?.dataset.index ?? -1)
+    const at = index ?? here()
     const range = picked ?? (part === undefined && chosen && at >= chosen.from && at <= chosen.to ? chosen : { from: at, to: at })
     const list = rows.slice(range.from, range.to + 1).filter((r) => !r.block.hidden)
     if (!list.length) return
@@ -334,6 +334,29 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     setChosen(undefined)
   }
 
+  // Only a document has rules to pin. This page also shows code that the merge request does not change, and there the pinned text stands above it.
+  const pins = isMarkdown(path)
+  /** Is this the text that is pinned now? The pin only has a place here when it is about this version. */
+  const { pin } = pinned
+  const isPinned = (row: Row) => pin?.path === path && pinned.state === 'same' && sideOf(row) === 'new' && !row.spec?.elsewhere && row.block.start <= pin.end && row.block.end >= pin.start
+  const pinText = (index?: number) => {
+    const picked = selection()
+    const at = index ?? here()
+    const range = picked ?? (chosen && chosen.from < chosen.to && at >= chosen.from && at <= chosen.to ? chosen : { from: at, to: at })
+    // The text of this file in this version. Removed text and text of the current spec are not what the code has to do.
+    const own = rows.flatMap((row, i) => (sideOf(row) === 'new' && !row.spec?.elsewhere && !row.block.hidden ? [i] : []))
+    const list = own.flatMap((i, n) => (i >= range.from && i <= range.to ? [n] : []))
+    if (!list.length) return setSaid('This is old text. You can only pin text of the version you read.')
+    const words = picked?.words.flatMap((w) => (own.includes(w.row) ? [{ ...w, block: own.indexOf(w.row) }] : []))
+    const next = pinOf(own.map((i) => rows[i].block), list[0], list[list.length - 1], words)
+    if (!next) return setSaid('There is no text here to pin.')
+    if (next.parts.join('').length > pinLimit) return setSaid('This is too long to stay above the code. Choose less text.')
+    getSelection()?.removeAllRanges()
+    const again = pin?.path === path && pinned.state === 'same' && pin.start === next.start && pin.parts.join('\n') === next.parts.join('\n')
+    pinned.set(again ? undefined : { path, head, ...next, ...(unchanged && { unchanged: snapshot.refs.base }) })
+    setSaid(again ? 'Not pinned anymore.' : 'Pinned. This text stays above the code.')
+  }
+
   const below = useMemo(() => {
     const below = new Map<string, Row[]>()
     for (const row of rows) if (row.spec?.under) below.set(row.spec.under, [...(below.get(row.spec.under) ?? []), row])
@@ -346,7 +369,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     if (next) goTo(next, 'center')
   }
 
-  useOffer({ actions: { comment: () => comment(), 'next-change': changes.length > 0 && nextChange, 'old-text': () => setAllOld((v) => !v) } })
+  useOffer({ actions: { comment: () => comment(), pin: pins && (() => pinText()), 'next-change': changes.length > 0 && nextChange, 'old-text': () => setAllOld((v) => !v) } })
 
   // The keys of the page. They work everywhere, except while the user types.
   const keys = useRef<(event: KeyboardEvent) => void>(undefined)
@@ -358,6 +381,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
       return on.closest<HTMLElement>('.notes')?.closest<HTMLElement>('[data-index]')?.focus({ preventScroll: true })
     }
     if (event.key === 'c') comment()
+    else if (event.key === 'p' && pins && !event.repeat) pinText()
     else if (event.key === 'n' && changes.length) nextChange()
     else if (event.key === 'o') setAllOld((v) => !v)
     else if (event.key === 'j' || event.key === 'k' || event.key === 'J' || event.key === 'K') {
@@ -635,19 +659,13 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
           {kind && <p>{kind}</p>}
           {!page.plain && changes.length > 0 && <p className="colors"><span className="new">New</span><span className="changed">Changed</span><span className="removed">Removed</span></p>}
         </div>
-        <button
-          ref={adder}
-          className="adder"
-          hidden
-          tabIndex={-1}
-          title="Comment (c)"
-          aria-label="Comment on this block"
-          // Keeps the selected text.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => comment(Number(adder.current!.dataset.for))}
-        >
-          <svg viewBox="0 0 16 16" aria-hidden><path d="M2.5 3h11v8h-6l-3 2.5V11h-2z M8 5v4 M6 7h4" /></svg>
-        </button>
+        {/* Keeps the selected text. */}
+        <div ref={adder} className="adders" hidden onMouseDown={(event) => event.preventDefault()}>
+          <button className="adder" hidden={unchanged} tabIndex={-1} title="Comment (c)" aria-label="Comment on this block" onClick={() => comment(Number(adder.current!.dataset.for))}>
+            <svg viewBox="0 0 16 16" aria-hidden><path d="M2.5 3h11v8h-6l-3 2.5V11h-2z M8 5v4 M6 7h4" /></svg>
+          </button>
+          {pins && <button tabIndex={-1} title="Pin above the code (p)" aria-label="Pin this text above the code" onClick={() => pinText(Number(adder.current!.dataset.for))}><PinIcon /></button>}
+        </div>
         <div className="rows">
           {rows.map((row, index) => {
             const under = row.spec?.under
@@ -665,6 +683,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
                 chosen={!!chosen && index >= chosen.from && index <= chosen.to}
                 marked={marked.has(row.block.id)}
                 pointed={why.rows.has(row.block.id)}
+                pinned={isPinned(row)}
                 hasNotes={!!own}
                 below={below.get(row.block.id)}
                 onToggle={toggle}
@@ -684,14 +703,14 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
         </div>
         {!rows.length && <p className="muted">This file is empty.</p>}
       </div>
-      {(unchanged || source.reviewed) && <div className="said" role="status">{said}</div>}
+      <div className="said" role="status">{said}</div>
     </div></NearContext>
   )
 }
 
 const RowView = memo(
-  ({ row, index, side, context, opens, oldOpen, chosen, marked, pointed, below, onToggle, children }: {
-    row: Row; index: number; side: Side; context: TextContext; opens: boolean; oldOpen: boolean; chosen: boolean; marked: boolean; pointed: boolean; hasNotes: boolean; /** The folded rows under this one. */ below?: Row[]; onToggle(id: string): void; children?: ReactNode
+  ({ row, index, side, context, opens, oldOpen, chosen, marked, pointed, pinned, below, onToggle, children }: {
+    row: Row; index: number; side: Side; context: TextContext; opens: boolean; oldOpen: boolean; chosen: boolean; marked: boolean; pointed: boolean; pinned: boolean; hasNotes: boolean; /** The folded rows under this one. */ below?: Row[]; onToggle(id: string): void; children?: ReactNode
   }) => {
     const { block, change, old, spec } = row
     if (block.hidden && change === 'same' && !children) return null
@@ -701,13 +720,13 @@ const RowView = memo(
     const folded = change === 'removed' && !named && !spec?.under && !oldOpen
     return (
       <div
-        className={`row ${spec?.under ? 'current' : change}${chosen ? ' chosen' : ''}${marked ? ' marked' : ''}${pointed ? ' pointed' : ''}`}
+        className={`row ${spec?.under ? 'current' : change}${chosen ? ' chosen' : ''}${marked ? ' marked' : ''}${pointed ? ' pointed' : ''}${pinned ? ' pinned' : ''}`}
         data-index={index}
         data-row={block.id}
         tabIndex={-1}
         role="group"
-        aria-label={name}
-        aria-keyshortcuts="c"
+        aria-label={pinned ? `${name}, pinned above the code` : name}
+        aria-keyshortcuts="c p"
         style={block.indent || block.marker ? ({ '--indent': block.indent + (block.marker ? 1 : 0) } as CSSProperties) : undefined}
       >
         {change !== 'same' &&
@@ -739,7 +758,7 @@ const RowView = memo(
     )
   },
   // The notes are new elements every time. Only blocks with notes draw again.
-  (a, b) => !a.hasNotes && !b.hasNotes && a.row === b.row && a.index === b.index && a.context === b.context && a.oldOpen === b.oldOpen && a.chosen === b.chosen && a.marked === b.marked && a.pointed === b.pointed,
+  (a, b) => !a.hasNotes && !b.hasNotes && a.row === b.row && a.index === b.index && a.context === b.context && a.oldOpen === b.oldOpen && a.chosen === b.chosen && a.marked === b.marked && a.pointed === b.pointed && a.pinned === b.pinned,
 )
 
 const hiddenText = ({ node }: Block) => (node.value ?? `[${node.label}]: ${node.url}`).slice(0, 200)
