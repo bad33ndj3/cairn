@@ -49,9 +49,12 @@ jobs:
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
         with:
           node-version: '22.22.0'
-          cache: npm
+          # No cache here: what this job makes is published, so every package comes fresh from npm and is checked against package-lock.json.
+          package-manager-cache: false
       - run: ./setup
-      - run: test "$(node -p process.arch)" = "${{ matrix.arch }}" || { echo "This Mac is not ${{ matrix.arch }}."; exit 1; }
+      - run: test "$(node -p process.arch)" = "$ARCH" || { echo "This Mac is not $ARCH."; exit 1; }
+        env:
+          ARCH: ${{ matrix.arch }}
       - run: npm run mac
         env:
           CAIRN_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/latest/download/cairn-darwin-${{ matrix.arch }}.json

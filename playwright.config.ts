@@ -11,6 +11,8 @@ export default defineConfig({
   testIgnore: process.env.CAIRN_SPEED === 'off' ? 'speed.spec.ts' : undefined,
   globalSetup: './tests/temporary.ts',
   workers: 1,
+  // A forgotten `test.only` would make every part on GitHub pass with one test.
+  forbidOnly: !!process.env.CI,
   // Opening large files and publishing a review can take longer with two worktrees in use.
   expect: { timeout: 15_000 },
   timeout: 60_000,

@@ -50,9 +50,10 @@ jobs:
       # Ubuntu blocks the sandbox of Chromium. The tests keep that sandbox on, as in the real app.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # `--fully-parallel` deals out single tests, not whole files, so the parts take about as long.
-      - run: npm run test:app -- --shard=${{ matrix.part }}/12 --fully-parallel
+      - run: npm run test:app -- --shard="$PART/12" --fully-parallel
         env:
           CAIRN_SPEED: 'off'
+          PART: ${{ matrix.part }}
       - if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:

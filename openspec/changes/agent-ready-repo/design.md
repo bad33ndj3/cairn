@@ -66,3 +66,20 @@ night, before a release, and by hand from Actions for a branch.
 Use [concurrency](https://docs.github.com/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 to cancel old runs. The repository owner requires `Quick` and
 `Window tests (Linux)` before merge.
+
+## Workflows that others can change
+
+A pull request can change the workflows, and so can every agent. Tests in
+`src/main/release-feed.test.ts` keep the rules that must not slip:
+
+- Every workflow starts with read rights. Only the publish job of the release may write.
+- No workflow runs for a pull request with the rights of main (`pull_request_target`).
+- Every action is one of GitHub, at a
+  [full commit hash](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
+  A tag can move to other code, a hash cannot.
+- A step reads a name from its environment, and never as
+  [text in its shell line](https://docs.github.com/en/actions/reference/security/secure-use#good-practices-for-mitigating-script-injection-attacks).
+- The build of a release uses no cache. Every package comes from npm and is checked against the lock file.
+
+On GitHub a forgotten `test.only` fails the run. Without that, all twelve parts
+pass with one test.
