@@ -21,6 +21,7 @@ describe('the row of a file', () => {
     expect(row({ current: true, viewed: true, level: 'high' }).stone).toBe('current')
     expect(row({ viewed: true, level: 'high' }).stone).toBe('viewed')
     expect(row({ level: 'skip' }).stone).toBe('skip')
+    expect(row({ viewed: true, same: true }).stone).toBe('same')
     expect(row({ level: 'high' }).stone).toBe('high')
     expect(row({ level: 'medium' }).stone).toBe('plain')
     expect(row().stone).toBe('plain')

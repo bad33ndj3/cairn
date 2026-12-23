@@ -852,7 +852,7 @@ test.describe('File tree', () => {
     await expect(page.getByText('needs a connection')).toBeVisible()
   })
 
-  const five: Files = Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map((n) => [`src/delivery/${n}.go`, { old: `// ${n}\nsend()\n`, new: `// ${n}\nsend(8)\n` }]))
+  const five: Files = Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map((n) => [`src/delivery/${n}.go`, { old: `// ${n}\nsend()\n`, new: `// ${n}\nsend(8, '${n}')\n` }]))
   const delivery = 'src/delivery'
   const tick = (page: Page) => folderRow(page, delivery).locator('.folder-count svg')
   const loaded = (page: Page) => expect(page.locator('[data-line]').first()).toBeAttached()

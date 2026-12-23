@@ -11,7 +11,7 @@ import { bodyOf, findArrived, hasRange, isOpen, lastNote, toPerson } from '../sh
 import { changedLines, countViewed, viewState } from '../shared/viewed'
 import { summaryOf, verdictOf } from '../shared/checks'
 import { mergeAction, newerCommit } from '../shared/merge'
-import type { Added, ChangedFile, HowToMerge, Commit, Decision, Draft, Excerpt, FileSizes, FileText, Finished, Happened, Looked, Mark, MrRef, Note, Problem, Progress, Refs, Review, Seen, Sent, Side, Since, Snapshot, TextSearch, Thread, ThreadPlace } from '../shared/types'
+import type { Added, ChangedFile, HowToMerge, Commit, Decision, Draft, Excerpt, FileSizes, FileText, Finished, Happened, Looked, Marks, MrRef, Note, Problem, Progress, Refs, Review, Seen, Sent, Side, Since, Snapshot, TextSearch, Thread, ThreadPlace } from '../shared/types'
 import { fail, ProblemError } from './problem'
 import { changesOf, filePosition, positionOf, type GitLab } from './gitlab'
 import type { Lane } from './budget'
@@ -967,23 +967,30 @@ export function createReviews(gitlab: GitLab, store: Store) {
       return withThreads(latest, latest.threads.map((t) => (t.id === threadId && thread ? thread : t)))
     }),
 
-    async mark(ref: MrRef, head: string, path: string, viewed: boolean): Promise<Mark | null> {
+    async mark(ref: MrRef, head: string, paths: string[], viewed: boolean, as?: string): Promise<Marks> {
       const key = keyOf(ref)
       const s = version(ref, head)
-      const file = fileOf(s, path)
+      const files = paths.map((path) => fileOf(s, path))
       if (!viewed) {
-        store.dropMark(key, path)
-        return null
+        store.dropMarks(key, paths)
+        return {}
       }
-      const mark: Mark = { head: s.refs.head, base: s.refs.base, ...(file.print && { print: file.print }) }
-      store.putMark(key, path, mark)
-      if (mark.print) return mark
-      const print = await printOfContent(s, file).catch(() => undefined)
-      const now = store.marks(key)[path]
-      // The user can take the mark away while GitLab answers.
-      if (!print || now?.head !== mark.head || now.base !== mark.base) return now ?? null
-      store.putMark(key, path, { ...mark, print })
-      return { ...mark, print }
+      const marks: Marks = Object.fromEntries(files.map(({ print }, i) => [paths[i], { head: s.refs.head, base: s.refs.base, ...(print && { print }), ...(as !== undefined && { as }) }]))
+      store.putMarks(key, marks)
+      await Promise.all(files.map(async (file, i) => {
+        const path = paths[i]
+        if (file.print) return
+        // For a group, the page that the user opens next goes before these.
+        const read = () => printOfContent(s, file)
+        const print = await (files.length > 1 ? gitlab.details(read) : read()).catch(() => undefined)
+        const now = store.marks(key)[path]
+        delete marks[path]
+        if (now) marks[path] = now
+        // The user can take the mark away while GitLab answers.
+        if (!print || now?.head !== s.refs.head || now.base !== s.refs.base) return
+        store.putMarks(key, { [path]: (marks[path] = { ...now, print }) })
+      }))
+      return marks
     },
 
     /** Only after the user typed words, and only while the window of the search is open. */

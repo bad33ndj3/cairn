@@ -1,16 +1,20 @@
 import { useEffect, useId, useRef, useState, type FocusEvent, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { fileGroups, largeReviewThreshold, visibleCount } from '../shared/file-groups'
-import { fileRow, walked } from '../shared/file-row'
-import { pathOf } from '../shared/order'
+import { cutStart, fileRow, walked } from '../shared/file-row'
+import { pathOf, shortName } from '../shared/order'
 import type { OrderedFile } from '../shared/reading-order'
+import { filesIn, listRows, type SameEdit, type SameEdits } from '../shared/same-edit'
 import { Count } from './FileTree'
+import { groupTitle } from './SameEdit'
 
 type Tip = { path: string; text: string; left: number; top?: number; bottom?: number }
 
 /** What the list knows about a file besides the reading order. */
 export type FileFacts = {
   viewed(path: string): boolean
+  /** Viewed on the page of its group, not opened. */
+  same(path: string): boolean
   /** Changed since the user viewed it. */
   changed(path: string): boolean
   threads(path: string): number
@@ -23,15 +27,18 @@ export type FileFacts = {
  * The reading order as a trail of stones. Each group is its own trail.
  * The browser's `title` does not show on keyboard focus, so the list draws its own tooltip.
  */
-export function FileList({ files, total, current, explained, facts, onOpen }: {
+export function FileList({ files, total, current, together, edits, explained, facts, onOpen }: {
   files: OrderedFile[]
   total: number
   /** The path of the open file. */
   current?: string
+  /** The page of its group is open, not the file itself. */
+  together: boolean
+  edits: SameEdits
   /** The order comes from the description, so a file without a reason is not explained. */
   explained: boolean
   facts: FileFacts
-  onOpen(path: string): void
+  onOpen(path: string, together?: boolean): void
 }) {
   const large = total > largeReviewThreshold
   const groups = fileGroups(files, explained, large)
@@ -88,19 +95,61 @@ export function FileList({ files, total, current, explained, facts, onOpen }: {
     }
   }, [tip?.path])
 
-  const row = (entry: OrderedFile, at: number, list: boolean[], nested: boolean) => {
+  /** One row for all files with the same edit. */
+  const groupRow = (group: SameEdit, entry: OrderedFile, nested: boolean) => {
+    const { first, paths, kind, lines } = group
+    const done = paths.filter(facts.viewed).length
+    const isCurrent = together && first === current
+    const threads = paths.reduce((sum, p) => sum + facts.threads(p), 0)
+    const changed = lines.filter((line) => line[0] !== '\\').length
+    const words = `${groupTitle(group)}\n${paths.slice(0, 3).join('\n')}\nand ${paths.length - 3} more`.replace('\nand 0 more', '')
+    const stone = isCurrent ? 'current' : done === paths.length ? 'viewed' : entry.level === 'skip' ? 'skip' : 'plain'
+    return (
+      <li key={`group ${first}`}>
+        <button
+          className={`file stone-row same-row${done === paths.length ? ' viewed' : ''}`}
+          data-group={first}
+          data-path={`group ${first}`}
+          aria-current={isCurrent ? 'page' : undefined}
+          aria-describedby={tip?.path === `group ${first}` ? id : undefined}
+          onClick={() => { hide(); onOpen(first, true) }}
+          onFocus={(event) => event.currentTarget.matches(':focus-visible') && show(event.currentTarget, words)}
+          onBlur={hide}
+          onMouseEnter={(event) => show(event.currentTarget, words)}
+          onMouseLeave={hideSoon}
+        >
+          <span className={`stone stone-${stone}`} aria-hidden />
+          <span className={nested ? 'unseen' : 'file-number'}><span className="unseen">{done === paths.length ? 'Viewed, ' : 'Not viewed, '}</span>{entry.number}</span>
+          <span className="file-lines">
+            <span className="name">{groupTitle(group)}</span>
+            {done > 0 && done < paths.length && <span className="second">{done} of {paths.length} viewed</span>}
+            {paths.some(facts.changed) && <span className="file-changed">Changed since you viewed it</span>}
+          </span>
+          <span className="file-end">
+            {kind === 'edit' && <span className="muted">{changed} {changed === 1 ? 'line' : 'lines'}</span>}
+            {threads > 0 && <Count n={threads} />}
+          </span>
+        </button>
+      </li>
+    )
+  }
+
+  const row = (entry: OrderedFile, at: number, list: boolean[], nested: boolean, member = false) => {
     const path = pathOf(entry.file)
     const seen = facts.viewed(path)
-    const r = fileRow({ path, level: entry.level, reasons: entry.reasons, viewed: seen, current: path === current })
+    const same = seen && facts.same(path)
+    const word = edits.beside(path)?.word
+    const isCurrent = !together && path === current
+    const r = fileRow({ path, level: entry.level, reasons: entry.reasons, viewed: seen, same, current: isCurrent })
     const threads = facts.threads(path)
     const onFocus = (event: FocusEvent<HTMLButtonElement>) => event.currentTarget.matches(':focus-visible') && show(event.currentTarget, r.tip)
     const onEnter = (event: MouseEvent<HTMLButtonElement>) => show(event.currentTarget, r.tip)
     return (
       <li key={path}>
         <button
-          className={`file stone-row${seen ? ' viewed' : ''}${walked(list, at) ? ' walked' : ''}`}
+          className={`file stone-row${seen ? ' viewed' : ''}${walked(list, at) ? ' walked' : ''}${member ? ' member' : ''}`}
           data-path={path}
-          aria-current={path === current ? 'page' : undefined}
+          aria-current={isCurrent ? 'page' : undefined}
           aria-describedby={tip?.path === path ? id : undefined}
           onClick={() => { hide(); onOpen(path) }}
           onFocus={onFocus}
@@ -117,11 +166,15 @@ export function FileList({ files, total, current, explained, facts, onOpen }: {
             <span className="name">{r.name}</span>
             {(!nested || (entry.heading && !entry.shared)) && <span className={`second ${r.second.kind}`}>{r.second.text}</span>}
             {explained && !entry.reasons.length && <span className="unseen"> not explained</span>}
+            {/* Many of these files can have the same name. */}
+            {nested && entry.shared && (word || member) && <span className="second folder">{cutStart(shortName(path).folder || 'repository root')}</span>}
+            {same && <span className="second">Viewed as the same edit</span>}
             {facts.changed(path) && <span className="file-changed">Changed since you viewed it</span>}
             {facts.pending(path) && <span className="file-changed">Pending</span>}
             {facts.notSent(path) && <span className="file-changed">Not sent</span>}
           </span>
           <span className="file-end">
+            {word && word !== 'apart' && <span className="differs">{word}</span>}
             {/* New files are common; the page says it. Deleted and renamed change what the user reads. */}
             {(entry.file.kind === 'deleted' || entry.file.kind === 'renamed') && <span className="kind">{entry.file.kind}</span>}
             {r.risk && <span className={`risk risk-${r.risk}`}>{r.risk}</span>}
@@ -150,9 +203,13 @@ export function FileList({ files, total, current, explained, facts, onOpen }: {
         const hits = filtering ? all.filter(matches) : all
         if (!hits.length) return
         const open = !fold || filtering || (folds.get(key) ?? group === active)
-        const limit = !fold || filtering || expanded.has(key) ? hits.length : visibleCount(group, current)
-        const list = hits.slice(0, limit)
-        const seen = list.map((f) => facts.viewed(pathOf(f.file)))
+        // A file that needs the eyes of the user is never only a part of a group.
+        const rows = listRows(hits, edits, (path) => (!together && path === current) || facts.threads(path) > 0 || facts.pending(path) || facts.notSent(path))
+        const limit = !fold || filtering || expanded.has(key) ? rows.length
+          : Math.max(visibleCount({ ...group, files: rows.map((r) => r.entry) }, current), rows.findLastIndex((r) => r.member || edits.beside(pathOf(r.entry.file))?.word === 'differs') + 1)
+        const list = rows.slice(0, limit)
+        const more = filesIn(rows.slice(limit))
+        const seen = list.map((r) => (r.group ? r.group.paths.every(facts.viewed) : facts.viewed(pathOf(r.entry.file))))
         const done = all.filter((f) => facts.viewed(pathOf(f.file))).length
         const high = all.filter((f) => f.level === 'high').length
         const skip = all.every((f) => f.level === 'skip')
@@ -172,10 +229,10 @@ export function FileList({ files, total, current, explained, facts, onOpen }: {
             ) : <h2>{name}</h2>}
             {open && (
               <>
-                <ul className="trail">{list.map((entry, at) => row(entry, at, seen, !!fold))}</ul>
-                {hits.length > limit && (
+                <ul className="trail">{list.map((r, at) => (r.group ? groupRow(r.group, r.entry, !!fold) : row(r.entry, at, seen, !!fold, r.member)))}</ul>
+                {more > 0 && (
                   <button className="btn-link more-files" onClick={() => setExpanded(new Set(expanded).add(key))}>
-                    Show {hits.length - limit} more {hits.length - limit === 1 ? 'file' : 'files'} in this {reason ? 'step' : 'folder'}
+                    Show {more} more {more === 1 ? 'file' : 'files'} in this {reason ? 'step' : 'folder'}
                   </button>
                 )}
               </>

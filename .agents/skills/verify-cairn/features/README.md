@@ -70,6 +70,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Actions in GitLab](merge.md) | merging | Other actions open GitLab | [Checks](../../../../src/renderer/Checks.tsx) | `npm run test:app -- tests/merge.spec.ts -g 'Other actions open GitLab:'` |
 | [Named steps](file-list.md) | file-list-steps | Eighty-seven files | [List](../../../../src/renderer/FileList.tsx) | `npm run test:app -- tests/file-list-steps.spec.ts -g 'Eighty-seven files:'` |
 | [File filter](file-list.md) | file-list-steps | Filter across steps | [Groups](../../../../src/shared/file-groups.ts) | `npm run test:app -- tests/file-list-steps.spec.ts -g 'Filter across steps:'` |
+| [Read it once](read-once.md) | read-once | The counted example | [Groups](../../../../src/shared/same-edit.ts) | `npm run test:app -- tests/read-once.spec.ts -g 'The counted example'` |
 | [Reading themes](code-diff.md) | reading-restyle | Reading at 1440 pixels | [Diff](../../../../src/renderer/CodeDiff.tsx) | `npm run test:app -- tests/reading-restyle.spec.ts -g 'Reading at 1440 pixels in Light'` |
 
 To add a feature, copy [List](list.md), keep its four headings and add a row.

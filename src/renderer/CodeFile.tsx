@@ -25,6 +25,8 @@ type Props = {
   /** Go here after opening. */
   target?: Target
   bar: ReactNode
+  /** This page stands for all files with the same edit. `lines`: only the edit, for when the file cannot be read. */
+  together?: { name: string; top: ReactNode; bottom: ReactNode; lines: ReactNode }
   onPlace(place: ReadingPlace): void
 }
 
@@ -51,7 +53,8 @@ export default function CodeFile(props: Props) {
   const view = reviewed && (own === 'moved' || own === 'mode') ? 'lines' : own
   const [chosen, setChosen] = useState(false)
   // Text that is not sent yet, the card the user asked for, and a place where the user was, are never behind a button.
-  const open = view === 'lines' || ((view === 'generated' || view === 'too-large') && (chosen || !!target || !!props.place || drafts.some((d) => d.kind === 'thread' && d.path === path)))
+  // Viewing a group counts for every file in it, so its lines are always on the page.
+  const open = view === 'lines' || !!props.together || ((view === 'generated' || view === 'too-large') && (chosen || !!target || !!props.place || drafts.some((d) => d.kind === 'thread' && d.path === path)))
   if (open) return <Loaded {...props} />
   return (
     <div className="page">
@@ -152,7 +155,7 @@ function Picture({ side, path, at, name }: { side: Side; path: string; at: strin
 }
 
 function Loaded(props: Props) {
-  const { file, bar, reviewed } = props
+  const { file, bar, reviewed, together } = props
   const { snapshot, drafts, order } = useReview()
   const path = pathOf(file)
   const [source, setSource] = useState<FileText>()
@@ -181,14 +184,22 @@ function Loaded(props: Props) {
       <div className="sheet-head">{bar}</div>
       {problem ? (
         <>
+          {together?.top}
           <TopReasons reasons={reasonsFor(order, path).top} />
           <div className="doc empty" role="alert" data-not-searched="This file did not load, so its text is not searched.">
             <p>{problem.kind === 'offline' ? 'This file needs a connection, because it was never fetched before.' : problem.message}</p>
             <button className="btn" onClick={load}>Try again</button>
           </div>
+          {together?.lines}
+          {together?.bottom}
         </>
       ) : (
-        <div className="doc empty" data-not-searched="The file is loading."><p className="muted" role="status">The file is loading.</p></div>
+        <>
+          {together?.top}
+          {/* The changed lines are here already. Who marks the group now, saw them. */}
+          {together?.lines}
+          <div className="doc empty" data-not-searched="The file is loading."><p className="muted" role="status">The file is loading.</p></div>
+        </>
       )}
     </div>
   )
@@ -247,7 +258,7 @@ function useLayout() {
   return [wide ? preferred : narrow, choose] as const
 }
 
-function Sheet({ file, reviewed, place, scroll, target, bar, onPlace, source }: Props & { source: FileText }) {
+function Sheet({ file, reviewed, place, scroll, target, bar, together, onPlace, source }: Props & { source: FileText }) {
   const { snapshot, drafts, begin, write, words, order } = useReview()
   const path = pathOf(file)
   const head = snapshot.refs.head
@@ -374,6 +385,7 @@ function Sheet({ file, reviewed, place, scroll, target, bar, onPlace, source }: 
     return found && lineOf(found[0])
   }
   const drawnTop = () => drawnUnits(box.current!.querySelector('.code-top, .doc') ?? document.createElement('div'))
+  const drawnBottom = () => (together ? drawnUnits(box.current!.querySelector('.code-bottom') ?? document.createElement('div')).map((u) => ({ ...u, key: `bottom ${u.key}` })) : [])
   usePartlyDrawn({
     units: () => {
       if (allLines.current?.changes !== changes || allLines.current.texts !== texts) {
@@ -398,12 +410,12 @@ function Sheet({ file, reviewed, place, scroll, target, bar, onPlace, source }: 
           ...here.drafts.map(draftUnit),
         ])
       }
-      return [...drawnTop().map(unitOf), ...units.flatMap((u, i) => (around.has(i) ? [...around.get(i)!.above, u, ...around.get(i)!.below] : u))]
+      return [...drawnTop().map(unitOf), ...units.flatMap((u, i) => (around.has(i) ? [...around.get(i)!.above, u, ...around.get(i)!.below] : u)), ...drawnBottom().map(unitOf)]
     },
     drawn: () => {
       // The library keeps what stands below a line, also when that line is not drawn.
       const below = [...box.current!.querySelectorAll<HTMLElement>('.code-notes')].flatMap((notes) => drawnUnits(notes)).filter((u) => u.parts.some((p) => p.getClientRects().length))
-      return [...drawnTop(), ...(diff.current?.drawn() ?? []).map(({ spot, element }): Drawn => ({ key: spotKey(spot.side, spot.line), parts: [element] })), ...below]
+      return [...drawnTop(), ...(diff.current?.drawn() ?? []).map(({ spot, element }): Drawn => ({ key: spotKey(spot.side, spot.line), parts: [element] })), ...below, ...drawnBottom()]
     },
     bring: (key) => {
       const spot = lineOf(key)
@@ -418,7 +430,8 @@ function Sheet({ file, reviewed, place, scroll, target, bar, onPlace, source }: 
   const nameLines = (side: Side, start: number, end: number) => `${side === 'old' && !deleted ? 'old ' : ''}${lineName(start, end)}`
   const noteText = file.noLines ? 'GitLab cannot place a comment on the lines of this file. It will show this comment at the file, and the text will name the lines. cairn shows it here.' : undefined
   const composer = (d: Draft, warning?: string) => {
-    const name = nameLines(d.side!, d.start!, d.end!)
+    // On the page of a group, the user must know which file gets the comment.
+    const name = `${nameLines(d.side!, d.start!, d.end!)}${together ? ` of ${path}` : ''}`
     return (
       <div
         className="card card-body"
@@ -477,6 +490,7 @@ function Sheet({ file, reviewed, place, scroll, target, bar, onPlace, source }: 
   }[file.kind]
   const top = (
     <>
+      {together?.top}
       <TopReasons
         reasons={why.top}
         beside={why.beside.map((b, i) => ({ name: lineName(b.start, b.end), level: b.reason.level, go: () => diff.current?.show(`[data-reason="${i}"]`, { side: 'new', line: b.start }) }))}
@@ -507,7 +521,7 @@ function Sheet({ file, reviewed, place, scroll, target, bar, onPlace, source }: 
       className="code-page"
       data-testid="page"
       role="region"
-      aria-label={path}
+      aria-label={together ? `${together.name}, shown in ${path}` : path}
       onFocus={(event) => {
         const id = (event.target as HTMLElement).closest<HTMLElement>('[data-draft]')?.dataset.draft
         if (id) writing.current = id
@@ -535,7 +549,7 @@ function Sheet({ file, reviewed, place, scroll, target, bar, onPlace, source }: 
           {...{ path, before, after, hunks, rows, layout, notes, marked, pointed, top }}
           digits={String(Math.max(texts.old.length, texts.new.length)).length}
           onPlace={keepPlace}
-          bottom={end && gapRow(end, false, true)}
+          bottom={<>{end && gapRow(end, false, true)}{together?.bottom}</>}
           place={target ? undefined : start?.place}
           scroll={scroll}
           onComment={comment}

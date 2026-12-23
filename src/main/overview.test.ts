@@ -65,7 +65,7 @@ describe('Next step in words', () => {
     const { fake, reviews, overview } = setup()
     fake.change((s) => (s.reviewers = [{ user: people.robin, state: 'unreviewed' }]))
     const { snapshot } = await reviews.open(link)
-    await reviews.mark(ref, snapshot.refs.head, 'src/a.ts', true)
+    await reviews.mark(ref, snapshot.refs.head, ['src/a.ts'], true)
     expect(brief((await overview()).items)).toEqual([[12, 'review', 'Continue, 2 files left']])
     expect((await overview()).items[0]).toMatchObject({ viewed: 1, files: 3 })
   })

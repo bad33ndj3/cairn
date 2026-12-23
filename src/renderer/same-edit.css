@@ -1,0 +1,29 @@
+/* The page of files with the same edit, and what a row of the list says about it. Only names from design/tokens.json. */
+.differs { color: var(--attention); font-size: var(--text-small); }
+.stone-same { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 35%, transparent 40%), var(--bg-bar); }
+.rail .file.stone-row.member { padding-left: var(--space-24); }
+.same-title { font-size: var(--text-title-4); }
+.same-top, .same-bottom > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+.same-top { max-width: 860px; padding: var(--space-16) 0; }
+.code-top .same-top { padding-inline: var(--space-24); }
+.same-top code, .same-other code { overflow-wrap: anywhere; }
+.same-warn { border-color: var(--attention); color: var(--attention); }
+.same-bottom { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-24); padding: var(--space-16) 0; font: var(--text-ui)/var(--leading-ui) var(--font-sans); }
+.code-bottom .same-bottom { padding-inline: var(--space-24); }
+.same-bottom h2 { font-size: var(--text-title-4); }
+.same-differs { padding: var(--space-16); border: 1px solid var(--attention); border-radius: var(--radius-large); background: var(--bg-bar); }
+.same-differs h2 { color: var(--attention); }
+.same-other { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); padding-top: var(--space-12); border-top: 1px solid var(--border); }
+.same-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: var(--space-2) var(--space-16); list-style: none; }
+.same-name { max-width: 100%; padding: var(--space-2) 0; text-align: left; overflow-wrap: anywhere; font: var(--text-small)/var(--leading-code) var(--font-mono); }
+/* Hundreds of names can stand here, so they are quiet until the user points at one. */
+.same-names .same-name { color: var(--text-muted); text-decoration: none; }
+.same-names .same-name:hover { color: var(--text); text-decoration: underline; }
+.same-name svg { width: var(--size-icon-small); height: var(--size-icon-small); margin-right: var(--space-4); vertical-align: middle; }
+.edit-lines { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg); }
+.edit-line { display: flex; gap: var(--space-12); padding: var(--space-2) var(--space-12); font: var(--text-small)/var(--leading-code) var(--font-mono); }
+.edit-line > .muted { flex: none; min-width: 9ch; font-family: var(--font-sans); }
+.edit-line code { min-width: 0; padding: 0; background: none; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.edit-line.added { background: var(--diff-added-bg); }
+.edit-line.removed { background: var(--diff-removed-bg); }
+.edit-line del { border-radius: var(--space-2); background: var(--diff-removed-word); text-decoration: none; }

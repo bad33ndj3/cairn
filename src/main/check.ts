@@ -21,6 +21,9 @@ export const maybeLine = (value: unknown): number | undefined => (value === unde
 /** The words of a search. */
 export const words = (value: unknown): string => text(value, 1000)
 
+/** Files to mark at once. GitLab gives at most 3,000 for one merge request. */
+export const files = (value: unknown): string[] => (Array.isArray(value) && value.length <= 5000 ? value.map((p) => text(p)) : bad())
+
 /** Never more than fits on one page. */
 export const paths = (value: unknown): string[] => (Array.isArray(value) && value.length <= 1000 ? value.map((p) => text(p, 1500)) : bad())
 
@@ -71,7 +74,7 @@ function pin(value: unknown): Pin {
 export function progress(value: unknown): Progress {
   const p = object(value)
   const places = Object.entries(object(p.places)).slice(0, 5000)
-  return { ...(p.path !== undefined && { path: text(p.path) }), ...(p.unchanged !== undefined && { unchanged: yes(p.unchanged) }), ...(p.last !== undefined && { last: text(p.last) }), places: Object.fromEntries(places.map(([k, v]) => [text(k), place(v)])), ...(p.pin !== undefined && { pin: pin(p.pin) }) }
+  return { ...(p.path !== undefined && { path: text(p.path) }), ...(p.together !== undefined && { together: yes(p.together) }), ...(p.unchanged !== undefined && { unchanged: yes(p.unchanged) }), ...(p.last !== undefined && { last: text(p.last) }), places: Object.fromEntries(places.map(([k, v]) => [text(k), place(v)])), ...(p.pin !== undefined && { pin: pin(p.pin) }) }
 }
 
 /** Only links to websites open, and only in the browser. */
