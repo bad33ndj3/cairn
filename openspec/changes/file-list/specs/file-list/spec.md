@@ -102,3 +102,19 @@ The system SHALL show a card above the rows when the reading order has a problem
 - **AND** a click, Enter or Space on the line opens it: it says that there is no reading order in the description and that the files are in cairn's order
 - **AND** its button "Get the skill" opens the page of the reading-order skill in the browser
 - **AND** the same line folds it again, and it always starts folded
+
+### Requirement: The bar above a file
+The system SHALL show one bar above every file. Its last group SHALL stand at the right end of its first row, in this order: "Keys", "Open in GitLab", and "Viewed, next". What only some files have, such as "Side by side" and "Inline" or "Show old text", SHALL stand before that group. The path SHALL start at the left and may wrap.
+
+#### Scenario: Viewed, next in one place
+- **WHEN** the user goes from a document to a file of code, to a new file and to a folded file, at 1440, 1000 or 700 px
+- **THEN** "Viewed, next" and "Open in GitLab" stand on the same pixel for each of them
+- **AND** "Keys" stands on one place where a file has it, and a folded file without "Keys" moves nothing
+
+#### Scenario: The list is hidden
+- **WHEN** the user hides the file list
+- **THEN** "Viewed, next" stays where it was
+
+#### Scenario: Narrow window
+- **WHEN** the window is narrower than 1200 px with the list open, or narrower than 900 px with the list hidden
+- **THEN** the buttons take the first row and the path gets a row of its own below them

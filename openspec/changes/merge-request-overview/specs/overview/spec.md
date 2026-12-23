@@ -28,6 +28,7 @@ The system SHALL show open merge requests in the groups "Waiting for your review
 #### Scenario: Nothing waits
 - **WHEN** no merge request needs the user
 - **THEN** the system says so, with the time of the last check and the number of projects
+- **AND** it says so in a title, "Nothing waits for you", where the title of a full list stands, with one line that says what will come here
 
 #### Scenario: Drafts
 - **WHEN** a merge request in the list is a draft

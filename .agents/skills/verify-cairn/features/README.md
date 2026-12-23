@@ -65,7 +65,9 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Checks card](conversation.md) | conversation | Not mergeable | [Checks](../../../../src/shared/checks.ts) | `npm run test:app -- tests/conversation.spec.ts -g 'Not mergeable:'` |
 | [Comments not sent](conversation.md) | conversation | One of several comments not sent | [Finish](../../../../src/renderer/Finish.tsx) | `npm run test:app -- tests/conversation.spec.ts -g 'One of several comments not sent'` |
 | [File list](file-list.md) | file-list | Long path | [List](../../../../src/renderer/FileList.tsx) | `npm run test:app -- tests/file-list.spec.ts -g 'Long path, Tooltip'` |
+| [Bar above a file](file-list.md) | file-list | Viewed, next in one place | [Bar](../../../../src/renderer/BarTools.tsx) | `npm run test:app -- tests/file-list.spec.ts -g 'Viewed, next in one place at 1440'` |
 | [Open file in the list](file-list.md) | file-list | Stone of the open file | [Style](../../../../src/renderer/file-list.css) | `npm run test:app -- tests/file-list.spec.ts -g 'Stone of the open file'` |
+| [Quiet Merge](merge.md) | merging | Quiet Merge until every file is viewed | [Checks](../../../../src/renderer/Checks.tsx) | `npm run test:app -- tests/merge.spec.ts -g 'Quiet Merge until every file is viewed'` |
 | [Merge](merge.md) | merging | Merge after the dialog | [Merge](../../../../src/renderer/Merge.tsx) | `npm run test:app -- tests/merge.spec.ts -g 'Merge after the dialog:'` |
 | [Merge, newer commit](merge.md) | merging | New commits between opening the Merge dialog and confirming | [Reviews](../../../../src/main/reviews.ts) | `npm run test:app -- tests/merge.spec.ts -g 'New commits between opening'` |
 | [Merge when ready](merge.md) | merging | Merge when ready | [Merge rule](../../../../src/shared/merge.ts) | `npm run test:app -- tests/merge.spec.ts -g 'Merge when ready:'` |

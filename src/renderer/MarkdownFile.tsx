@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { BarTools } from './BarTools'
 import type { Block } from '../shared/blocks'
 import { compareBlocks, compareWords, type Row, type Words } from '../shared/compare'
 import { connectors } from '../shared/connectors'
@@ -611,16 +612,13 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
   return (
     <NearContext value={near}><div className="page" ref={scroller} data-testid="page" role="region" aria-label={path} onFocus={() => keeper.current?.userMoves()}>
       <div className="sheet-head">
-        {bar}
-        <div className="tools">
-          {!page.plain && changes.length > 0 && (
-            <>
-              <button className="btn-small" onClick={nextChange}>Next change</button>
-              <button className="btn-small" aria-pressed={allOld} onClick={() => setAllOld(!allOld)}>Show old text</button>
-            </>
-          )}
-          <button className="btn-small keys-button" popoverTarget="keys">Keys</button>
-        </div>
+        <BarTools value={{
+          extra: !page.plain && changes.length > 0 && <>
+            <button className="btn-small" onClick={nextChange}>Next change</button>
+            <button className="btn-small" aria-pressed={allOld} onClick={() => setAllOld(!allOld)}>Show old text</button>
+          </>,
+          keys: <button className="btn-small keys-button" popoverTarget="keys">Keys</button>,
+        }}>{bar}</BarTools>
       </div>
       <TopReasons
         reasons={why.top}

@@ -1,4 +1,5 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from 'react'
+import { BarEnd } from './BarTools'
 import { viewOf } from '../shared/code'
 import { linkOf } from '../shared/link'
 import { isMarkdown, pathOf, shortName } from '../shared/order'
@@ -848,8 +849,6 @@ export function Review({ first, onLeave, onMissing }: {
       {before && <button className="btn-small" title="Back (b)" aria-keyshortcuts="b" onClick={goBack}>‹ Back to {before.path ? shortName(before.path).name : `the ${before.part ?? 'conversation'}`}</button>}
       <h2 className="same-title">{groupTitle(group)}</h2>
       {group.paths.some((path) => state(path) === 'changed') && <span className="file-changed">Changed since you viewed it</span>}
-      <span className="space" />
-      {viewButtons}
     </div>
   ) : (
     <div className="bar-line">
@@ -867,12 +866,8 @@ export function Review({ first, onLeave, onMissing }: {
       {order.from === 'description' && entry && !entry.reasons.length && <span className="muted small">Not explained in the reading order</span>}
       {state(pathOf(file)) === 'changed' && <span className="file-changed">Changed since you viewed it</span>}
       {file.tooLarge && isMarkdown(pathOf(file)) && <span className="muted small">GitLab does not show this diff, because it is too large.</span>}
-      <span className="space" />
-      {toGroup()}
-      {listed ? <OpenFile snapshot={snapshot} file={file} /> : <button className="btn-small" onClick={() => window.cairn.openLink(inGitLab(pathOf(file), 'blob'))}>Open in GitLab</button>}
-      {viewButtons}
     </div>
-  )}{aboveCode && <PinStrip pinned={pinned} onGo={goToPin} />}</>
+  )}{group ? <BarEnd view={viewButtons} /> : <BarEnd extra={toGroup()} view={viewButtons} open={listed ? <OpenFile snapshot={snapshot} file={file} /> : <button className="btn-small" onClick={() => window.cairn.openLink(inGitLab(pathOf(file), 'blob'))}>Open in GitLab</button>} />}{aboveCode && <PinStrip pinned={pinned} onGo={goToPin} />}</>
   const openMember = (path: string) => follow(path, {})
   /** The texts of the user at a file that are not sent yet. */
   const ownAt = (path: string) => drafts.filter((d) => (d.path === path || homes.byFile.get(path)?.some((t) => t.id === d.threadId)) && texts.current.get(d.id)?.trim())
@@ -1075,7 +1070,7 @@ export function Review({ first, onLeave, onMissing }: {
             ) : page.part === 'pipelines' ? (
               <Pipelines mr={ref} rows={pipes?.list} problem={pipes?.problem ?? (pipes ? undefined : stale)} commits={commitList?.list} onAgain={againPart} />
             ) : !file ? (
-              <Conversation checks={newer ?? snapshot} key={snapshot.refs.head} homes={homes} files={files} target={page.target} back={page.back?.talk}>
+              <Conversation checks={newer ?? snapshot} key={snapshot.refs.head} homes={homes} files={files} unread={files.length - numberOfViewed} target={page.target} back={page.back?.talk}>
                 <OrderCard order={order} viewed={numberOfViewed} next={goOn} together={goOn && edits.of(goOn) && wordsOf(goOn)} onNext={() => openStop(goOn)} openThreads={open} pending={pending} complete={!snapshot.filesMissing} />
                 {orderState}
                 {/* With no file left to show, the Files tab is off. */}

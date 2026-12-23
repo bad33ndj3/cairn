@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { BarTools } from './BarTools'
 import { asNewLines, countLines, findLine, hunksOf, linesAround, pickLines, rowsOf, showMore, viewOf, type CodeRow, type Gap, type Hunk, type Range } from '../shared/code'
 import { changesFromDiff, changesFromTexts, nearNew, splitLines } from '../shared/lines'
 import { pathOf } from '../shared/order'
@@ -531,17 +532,16 @@ function Sheet({ file, reviewed, place, scroll, target, bar, together, onPlace, 
       }}
     >
       <div className="sheet-head">
-        {bar}
-        <div className="tools">
-          {!single && (
+        <BarTools value={{
+          extra: !single && <>
             <div className="choice" role="group" aria-label="Layout">
               <button className="btn-small" aria-pressed={layout === 'split'} onClick={() => setLayout('split')}>Side by side</button>
               <button className="btn-small" aria-pressed={layout === 'unified'} onClick={() => setLayout('unified')}>Inline</button>
             </div>
-          )}
-          {!single && changes.length > 0 && <button className="btn-small" onClick={() => diff.current?.nextChange()}>Next change</button>}
-          <button className="btn-small keys-button" popoverTarget="keys">Keys</button>
-        </div>
+            {changes.length > 0 && <button className="btn-small" onClick={() => diff.current?.nextChange()}>Next change</button>}
+          </>,
+          keys: <button className="btn-small keys-button" popoverTarget="keys">Keys</button>,
+        }}>{bar}</BarTools>
       </div>
       {rows.length ? (
         <NearContext value={near}><CodeDiff

@@ -102,6 +102,69 @@ test.describe('merging', () => {
     })
   })
 
+  /** How Merge looks, and where it stands. */
+  const look = (page: Page) => mergeButton(page).evaluate((button: HTMLButtonElement) => {
+    const style = getComputedStyle(button)
+    return { fill: style.backgroundColor, edge: style.borderTopColor, word: style.color, x: button.getBoundingClientRect().x, height: button.getBoundingClientRect().height, title: button.title, row: button.parentElement!.className }
+  })
+  /** A check that passed is plain, one that asks for something is bold. */
+  const weights = (page: Page) => side(page).locator('.check').evaluateAll((all) => all.map((check) => [!!check.querySelector('.state-icon.success'), getComputedStyle(check.querySelector('strong')!).fontWeight]))
+
+  test('Quiet Merge until every file is viewed: only an edge, the same place, and it works; green after the last file', async () => {
+    const fake = createFake(files)
+    fake.change((s) => {
+      ready(s)
+      s.mr.author = people.robin
+    })
+    const { page } = await launch(fake)
+    const clear = 'rgba(0, 0, 0, 0)'
+    const quiet = await look(page)
+    await test.step('Two files are not viewed: Merge has only its edge and says why', async () => {
+      expect(quiet).toMatchObject({ fill: clear, title: '2 files not viewed yet', height: 32, row: 'merge-actions' })
+      expect(quiet.edge).toBe(quiet.word)
+      await expect(mergeButton(page)).toHaveAccessibleName('Merge')
+      // "Start with" is the only filled button of the column.
+      expect(await side(page).locator('.btn-primary').evaluate((b) => getComputedStyle(b).backgroundColor)).not.toBe(clear)
+      expect(await weights(page)).toEqual([[true, '400'], [true, '400'], [true, '400'], [true, '400']])
+      await picture(page, 'merge-quiet')
+    })
+    await test.step('It works: the dialog opens', async () => {
+      await mergeButton(page).click()
+      await expect(dialog(page)).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(dialog(page)).toBeHidden()
+      expect(fake.writes()).toEqual([])
+    })
+    await test.step('One file viewed: still quiet, with the new number', async () => {
+      await page.locator('.tabs .files-tab').click()
+      await page.getByRole('button', { name: 'Viewed, next', exact: true }).click()
+      await page.locator('.tabs').getByRole('button', { name: /^Conversation/ }).click()
+      expect(await look(page)).toMatchObject({ fill: clear, title: '1 file not viewed yet', x: quiet.x })
+    })
+    await test.step('Every file viewed: Merge is the green button, on the same place, and says nothing more', async () => {
+      await page.locator('.tabs .files-tab').click()
+      await page.locator('.rail .file:not(.viewed)').click()
+      await page.locator('.sheet-head .btn-primary').click()
+      await page.locator('.tabs').getByRole('button', { name: /^Conversation/ }).click()
+      expect(await look(page)).toEqual({ ...quiet, fill: quiet.edge, word: expect.not.stringMatching(quiet.word.replace(/[()]/g, '\\$&')), title: '' })
+      await expect(mergeButton(page)).toHaveAccessibleName('Merge')
+      await picture(page, 'merge-all-viewed')
+    })
+  })
+
+  test('Merge request without files: there is nothing to view, so Merge is green and says nothing about files', async () => {
+    const fake = createFake({})
+    fake.change((s) => {
+      ready(s)
+      s.mr.author = people.robin
+    })
+    const { page } = await launch(fake)
+    const now = await look(page)
+    expect(now.title).toBe('')
+    expect(now.fill).toBe(now.edge)
+    expect(now.fill).not.toBe('rgba(0, 0, 0, 0)')
+  })
+
   test('New commits between opening the Merge dialog and confirming: no merge, "There is a newer commit. Read it first."', async () => {
     const fake = createFake(files)
     fake.change(ready)
@@ -156,6 +219,9 @@ test.describe('merging', () => {
     const { page } = await launch(fake)
     await expect(side(page).locator('.checks-card summary')).toHaveText(/Not ready to merge\s*The pipeline is still running\./)
     await expect(mergeButton(page)).toHaveCount(0)
+    // The check that does not pass is the bold one.
+    expect((await weights(page)).map(([passed, weight]) => weight === (passed ? '400' : '600'))).not.toContain(false)
+    expect((await weights(page)).some(([passed]) => !passed)).toBe(true)
     await whenReadyButton(page).click()
     await expect(dialog(page).getByRole('heading', { name: 'Merge !12 into main when the pipeline passes?' })).toBeVisible()
     await picture(page, 'merge-when-ready-dialog')

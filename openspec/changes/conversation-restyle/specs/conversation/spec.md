@@ -30,6 +30,7 @@ The system SHALL show in the Checks card whether an open merge request can be me
 - **THEN** the card says "Not ready to merge" with one reason at a time: the conflict, then behind, then waiting for approval, then the running pipeline, then the draft
 - **AND** when GitLab says it is mergeable, the card says "Ready to merge" without a reason
 - **AND** nothing is written to GitLab
+- **AND** a check that passed is in plain letters, and a check that does not pass is bold
 
 #### Scenario: GitLab is still checking
 - **WHEN** GitLab has not decided whether it can be merged

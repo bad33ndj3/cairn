@@ -27,8 +27,10 @@ export function talkPlace(page: Element): TalkPlace | undefined {
  * The description as a page, the threads and the comments. Beside it: the reading order and the Checks card.
  * `children` goes on top of the side column.
  */
-export function Conversation({ checks, homes, files, target, back, children }: {
+export function Conversation({ checks, homes, files, unread, target, back, children }: {
   checks: Snapshot
+  /** Files not viewed yet, for the Merge button. */
+  unread?: number
   homes: ReturnType<typeof threadsByFile>
   files: ChangedFile[]
   target?: Target
@@ -153,7 +155,7 @@ export function Conversation({ checks, homes, files, target, back, children }: {
         </div>
         <aside className="talk-side" aria-label="Reading and merging">
           {children}
-          <ChecksCard snapshot={checks} mine={mine} />
+          <ChecksCard snapshot={checks} mine={mine} unread={unread} />
         </aside>
       </div>
     </div></NearContext>
