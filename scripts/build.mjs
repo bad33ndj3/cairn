@@ -6,6 +6,7 @@ import { builtinModules } from 'node:module'
 import { resolve } from 'node:path'
 import source from './source.mjs'
 import { skill } from './skill.mjs'
+import { buildOf } from './version.mjs'
 
 /**
  * design/tokens.json is the only source of colors and sizes. `:root` gets the sizes and the colors of the first theme,
@@ -47,6 +48,8 @@ await build({
 await build({
   ...shared,
   root: 'src/renderer',
+  // The settings page shows which cairn this is.
+  define: { __BUILD__: JSON.stringify(buildOf(JSON.parse(readFileSync('package.json', 'utf8')).version)) },
   plugins: [react()],
   worker: { format: 'es' },
   build: {

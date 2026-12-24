@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import skill from '../../skills/reading-order/SKILL.md?raw'
 import { textSizes, themes, type ProjectChoice } from '../shared/settings'
 import type { Login, Person, Problem } from '../shared/types'
+import { versionText, type Build } from '../shared/version'
 import { CopyButton } from './CopyButton'
 import { tellLogin } from './facts'
 import { chooseTextSize, chooseTheme, useLook } from './look'
@@ -19,6 +20,10 @@ function useStored<T extends string>(key: string, values: readonly T[], fallback
   }
   return [value, choose] as const
 }
+
+/** The build fills this in. */
+declare const __BUILD__: Build
+const build = versionText(__BUILD__)
 
 /** Every choice on one page. Each change works at once. */
 export function Settings() {
@@ -69,6 +74,9 @@ export function Settings() {
       <Part title="Accounts"><Account /></Part>
       <Part title="Projects" note="Merge requests from these projects show up in your list."><Projects /></Part>
       <Part title="Reading order from your agent"><Skill /></Part>
+      <Part title="Version">
+        <div><strong>{build.name}</strong><p className="muted">{build.note}</p></div>
+      </Part>
     </main>
   )
 }
