@@ -201,6 +201,8 @@ function listen(updater: Updater) {
   on('updates', () => updater.updates())
   tell('checkForUpdates', () => updater.check(true))
   tell('restartNow', () => updater.restartNow())
+  // macOS shows this beside the page while the user makes the window larger. Another color looks like a flash.
+  tell('windowColor', (color) => window?.setBackgroundColor(check.color(color)))
   tell('openReleases', () => void shell.openExternal(releasePage))
 }
 
@@ -217,7 +219,8 @@ function createWindow() {
     minHeight: 400,
     show: false,
     paintWhenInitiallyHidden: true,
-    backgroundColor: '#1f1f1f',
+    // The theme Black. The screen gives the color of another theme as soon as it has one.
+    backgroundColor: '#000000',
     title: 'cairn',
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/preload.cjs'),

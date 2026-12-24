@@ -59,6 +59,7 @@ const api = {
   checkForUpdates: tell('checkForUpdates'),
   restartNow: tell('restartNow'),
   openReleases: tell('openReleases'),
+  windowColor: tell('windowColor'),
   projects: ask('projects'),
   chooseProject: ask('chooseProject'),
   checkConnection: ask('checkConnection'),

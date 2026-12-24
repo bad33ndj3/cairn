@@ -37,7 +37,8 @@ never         ─▶ @pierre/diffs and Shiki: by hand
 ```
 
 - A week of waiting: a stolen package is mostly found and removed within days.
-- Electron does not wait. It brings the security fixes of Chrome.
+- Electron does not wait. It brings the security fixes of Chrome. It stays at 44 until
+  [a window can get another size on a second screen of a Mac](https://github.com/electron/electron/issues/55518) in a newer one.
 - cairn has code around `@pierre/diffs`, and the viewer picks the Shiki it works
   with. GitHub does not run the speed tests, so a pull request cannot
   show that a new viewer is as fast. A person moves these two.
