@@ -1,0 +1,61 @@
+import { expect, test } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+
+// scripts/ratchet.mjs on an invented repository: `known` is what scripts/ratchet.json allows.
+function ratchet(files: Record<string, string>, known: object, ...args: string[]) {
+  const root = mkdtempSync(join(tmpdir(), 'cairn-ratchet-'))
+  for (const [path, text] of Object.entries({ ...files, 'scripts/ratchet.json': JSON.stringify(known) })) {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    writeFileSync(join(root, path), text)
+  }
+  const run = spawnSync(process.execPath, ['scripts/ratchet.mjs', root, ...args], { encoding: 'utf8' })
+  return { status: run.status, said: run.stderr, known: JSON.parse(readFileSync(join(root, 'scripts/ratchet.json'), 'utf8')) }
+}
+const effect = 'useEffect(() => load(), [])\n'
+
+test('cairn as it is: no message', () => {
+  const run = spawnSync(process.execPath, ['scripts/ratchet.mjs'], { encoding: 'utf8' })
+  expect({ status: run.status, said: run.stderr }).toEqual({ status: 0, said: '' })
+})
+
+test.each([
+  ['an effect', 'src/renderer/New.tsx', `\n${effect}`, 'work it out while drawing'],
+  ['a layout effect', 'src/renderer/New.tsx', '\nuseLayoutEffect(() => {})\n', 'work it out while drawing'],
+  ['an any', 'src/main/new.ts', '\nconst a = answer as any\n', 'take unknown'],
+  ['a list of any', 'src/shared/new.ts', '\nconst read = (rows: any[]) => rows\n', 'take unknown'],
+  ['a fixed wait', 'tests/new.spec.ts', '\nawait page.waitForTimeout(400)\n', 'expect.poll'],
+  ['a fixed wait in other words', 'tests/new.spec.ts', '\nawait new Promise((done) => setTimeout(done, 400))\n', 'expect.poll'],
+])('One more, %s: the check names the file, the line and what to use', (_, path, text, says) => {
+  const { status, said } = ratchet({ [path]: text }, {})
+  expect(status).toBe(1)
+  expect(said).toContain(`${path}: 1 times`)
+  expect(said).toContain('(lines 2)')
+  expect(said).toContain(says)
+})
+
+test('What was there may stay, and one more in the same file fails', () => {
+  const known = { useEffect: { 'src/renderer/Old.tsx': 1 } }
+  expect(ratchet({ 'src/renderer/Old.tsx': effect }, known).status).toBe(0)
+  expect(ratchet({ 'src/renderer/Old.tsx': effect + effect }, known).said).toContain('2 times useEffect, and 1 is the most (lines 1, 2)')
+})
+
+test('One fewer, or a file that is gone: the number goes down, and --lower never raises one', () => {
+  const known = { useEffect: { 'src/renderer/Old.tsx': 2, 'src/renderer/Gone.tsx': 1 } }
+  const files = { 'src/renderer/Old.tsx': effect, 'src/renderer/New.tsx': effect }
+  expect(ratchet(files, known).said).toContain('1 times useEffect, down from 2')
+  const after = ratchet(files, known, '--lower')
+  expect(after.status).toBe(1)
+  expect(after.said).toContain('src/renderer/New.tsx: 1 times useEffect, and 0 is the most')
+  expect(after.known.useEffect).toEqual({ 'src/renderer/Old.tsx': 1 })
+})
+
+test('A comment, a test and the speed tests do not count', () => {
+  expect(ratchet({
+    'src/renderer/New.tsx': '// useEffect(() => {})\n/* a: any */\nimport { useEffect } from "react"\n',
+    'src/main/new.test.ts': 'const a: any = 1\n',
+    'tests/speed.spec.ts': 'await page.waitForTimeout(400)\n',
+  }, {})).toMatchObject({ status: 0, said: '' })
+})
