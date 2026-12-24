@@ -70,14 +70,14 @@ details:not([open]) > .mr-head > .mr-inside { display: flex; }
 .mr-risk { display: flex; flex: none; align-items: center; gap: var(--space-4); color: var(--attention); font-variant-numeric: tabular-nums; }
 .mr-risk svg { width: var(--size-icon-small); height: var(--size-icon-small); fill: none; stroke: currentColor; stroke-linejoin: round; }
 /* The one status of a row. Waiting is the usual state, so it stays quiet. The others stand on a tint of their own colour. No edge: that is for a control. */
-.mr-status { display: flex; align-items: center; gap: var(--space-6); overflow: hidden; color: var(--text-muted); }
-.mr-status svg { flex: none; width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
-.mr-status.is-ready { color: var(--success); }
-.mr-status.is-pipeline-failed, .mr-status.is-conflict { color: var(--danger); }
-.mr-status.is-threads { color: var(--attention); }
-.mr-status.none { color: var(--text-muted); }
-.mr-row > .mr-status { height: var(--size-target); padding: 0 var(--space-8); border-radius: var(--radius-small); }
-.mr-row > .mr-status:is(.is-ready, .is-pipeline-failed, .is-conflict, .is-threads) { background: color-mix(in srgb, currentColor 14%, var(--bg)); font-weight: var(--weight-strong); }
+.mr-status, .mr-count { display: flex; align-items: center; gap: var(--space-6); overflow: hidden; color: var(--text-muted); }
+.mr-status svg, .mr-count svg { flex: none; width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+:is(.mr-status, .mr-count).is-ready { color: var(--success); }
+:is(.mr-status, .mr-count):is(.is-pipeline-failed, .is-conflict) { color: var(--danger); }
+:is(.mr-status, .mr-count).is-threads { color: var(--attention); }
+.mr-count.none { color: var(--text-muted); }
+.mr-status { height: var(--size-target); padding: 0 var(--space-8); border-radius: var(--radius-small); }
+.mr-status:is(.is-ready, .is-pipeline-failed, .is-conflict, .is-threads) { background: color-mix(in srgb, currentColor 14%, var(--bg)); font-weight: var(--weight-strong); }
 .mr-age { color: var(--text-muted); font-size: var(--text-small); font-variant-numeric: tabular-nums; text-align: right; }
 .mr-age.long { color: var(--text); }
 

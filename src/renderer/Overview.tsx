@@ -236,7 +236,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
             <div className="seg" role="group" aria-label="Status">
               {filters.map((f) => (
                 <button key={f.id} aria-pressed={filter === f.id} onClick={() => remember('filter', filter === f.id ? undefined : f.id, setFilter)}>
-                  <span className={`mr-status is-${f.has[0]}${counts[f.id] ? '' : ' none'}`}><Mark status={f.has[0]} /></span>
+                  <span className={`mr-count is-${f.has[0]}${counts[f.id] ? '' : ' none'}`}><Mark status={f.has[0]} /></span>
                   {f.name} <span className="count">{counting ? '…' : counts[f.id]}</span>
                 </button>
               ))}
@@ -305,7 +305,7 @@ const Mark = ({ status }: { status: Status }) => <svg viewBox="0 0 24 24" aria-h
 const Inside = ({ found }: { found: (Status | undefined)[] }) => (
   <span className="mr-inside">
     {statuses.map((status) => ({ status, n: found.filter((s) => s === status).length })).filter(({ n }) => n).map(({ status, n }) => (
-      <span key={status} className={`mr-status is-${status}`}><Mark status={status} />{n} {statusWords[status].toLowerCase()}</span>
+      <span key={status} className={`mr-count is-${status}`}><Mark status={status} />{n} {statusWords[status].toLowerCase()}</span>
     ))}
   </span>
 )
