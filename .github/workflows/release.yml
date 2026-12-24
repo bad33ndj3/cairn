@@ -110,3 +110,5 @@ jobs:
         env:
           # Only to read the list of releases. This job has no right to write.
           GH_TOKEN: ${{ github.token }}
+      # The way of docs/install-for-agents.md: it takes the place of the cairn that is there.
+      - run: sh install.sh && codesign --verify --deep --strict /Applications/cairn.app && open /Applications/cairn.app && sleep 10 && pgrep -f '^/Applications/cairn.app/Contents/MacOS/cairn'

@@ -2,6 +2,12 @@
 
 A desktop app for reviewing GitLab.com merge requests on macOS.
 
+Paste this to your coding agent, or [install it yourself](#install-on-macos):
+
+```text
+Install cairn: follow https://raw.githubusercontent.com/bad33ndj3/cairn/main/docs/install-for-agents.md
+```
+
 ![A side-by-side diff. A scenario of the spec is pinned above the code, and a comment stands on the line that the reading order names](docs/screenshots/diff.png)
 
 - See which merge requests need your review, which are blocked and which are ready to merge.

@@ -61,3 +61,5 @@ jobs:
           package-manager-cache: false
       - run: ./setup
       - run: node scripts/real-update.mjs "$GITHUB_REPOSITORY"
+      # The way of docs/install-for-agents.md: it takes the place of the cairn that is there.
+      - run: sh install.sh && codesign --verify --deep --strict /Applications/cairn.app && open /Applications/cairn.app && sleep 10 && pgrep -f '^/Applications/cairn.app/Contents/MacOS/cairn'
