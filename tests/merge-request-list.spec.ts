@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { newFolder, oauthOf, picture, start, test } from './app'
+import { close, newFolder, oauthOf, picture, start, test } from './app'
 import { facePath, facePng, faceUrl } from './faces'
 import { createFake, fifty, inOneProject, other, people, sha } from './fake-gitlab'
 import { sample } from './sample'
@@ -324,6 +324,48 @@ test.describe('Sections by status and by turn', () => {
     })
     await page.getByRole('searchbox').first().focus()
     await expect(group(page, 'Ready to merge').locator('.mr-row')).toHaveCount(4)
+  })
+
+  test('With a reading order: a quiet mark after the author, that never contradicts the risk, and stays after a restart', async () => {
+    const fake = createFake(sample)
+    const order = (level: string, name = 'now') => `Why.\n\n<!-- cairn:v2 head=${sha(name)} -->\n### Before: Why.\n1. **${level}** \`src/a.ts\`\n<!-- /cairn -->\n`
+    fake.change((s) => {
+      s.graphql = true
+      s.others = [
+        other(30, { reviewers: mine, updated: at(1), head: sha('now'), description: order('high') }),
+        other(31, { reviewers: mine, updated: at(2), head: sha('now'), description: order('low') }),
+        other(32, { reviewers: mine, updated: at(3), head: sha('now'), description: order('low', 'before') }),
+        other(33, { reviewers: mine, updated: at(4), head: sha('now'), description: order('high').replace('<!-- /cairn -->', '') }),
+        other(34, { reviewers: mine, updated: at(5), head: sha('now') }),
+      ]
+    })
+    const folder = newFolder()
+    const see = async (page: Page) => {
+      const found = await rows(page).evaluateAll((all) => all.map((r) => {
+        const mark = r.querySelector('.mr-order')
+        return [r.querySelector('.mr-ref')!.textContent, mark?.getAttribute('title') ?? '', mark?.textContent ?? '', r.querySelector('.mr-risk')?.textContent ?? '']
+      }))
+      expect(found).toEqual([
+        ['web!30', 'With a reading order', 'With a reading order', '1 high'],
+        ['web!31', 'With a reading order', 'With a reading order', ''],
+        ['web!32', 'With a reading order, written for an older commit', 'With a reading order', ''],
+        ['web!33', '', '', ''],
+        ['web!34', '', '', ''],
+      ])
+      // As quiet as the author beside it, and not a status.
+      const color = (selector: string) => rows(page).first().locator(selector).evaluate((e) => getComputedStyle(e).color)
+      expect(await color('.mr-order')).toBe(await color('.mr-by'))
+    }
+    const first = await start(folder, fake, wide, { keepLogin: true })
+    await expect(rows(first.page)).toHaveCount(5)
+    await see(first.page)
+    await picture(first.page, 'list-reading-order')
+    await close(first.app)
+    fake.change((s) => (s.hold = 'graphql'))
+    const { page } = await start(folder, fake, wide, { keepLogin: true })
+    await expect(rows(page)).toHaveCount(5)
+    await see(page)
+    fake.change((s) => delete s.hold)
   })
 
   test('Faces: letters first, then the pictures in the same place, and no question to GitLab for them', async () => {

@@ -280,6 +280,8 @@ export type OverviewItem = {
   next: string
   /** Steps with level high. Undefined without a reading order. */
   high?: number
+  /** The reading order was written for another commit than the latest. */
+  olderOrder?: true
   viewed?: number
   files?: number
 }

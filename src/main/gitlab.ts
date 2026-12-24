@@ -4,7 +4,7 @@ import { findBlocks, sameCommit } from '../shared/reading-order'
 import type { RemoteDraft } from '../shared/pending'
 import type { MergeFacts } from '../shared/checks'
 import { newerCommit } from '../shared/merge'
-import { highSteps, type Facts } from '../shared/overview'
+import { orderOf, type Facts } from '../shared/overview'
 import { lastDecision } from '../shared/since'
 import { toPerson, toThread } from '../shared/threads'
 import type { ChangedFile, Commit, CommitChanges, Job, MrRef, Person, PipelineDetail, PipelineRow, Refs, Side, Snapshot, Standing, Thread } from '../shared/types'
@@ -130,10 +130,9 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     const rows = list.nodes.map((mr: any): OverviewRow => {
       hear({ id: id(mr.author?.id), avatar_url: mr.author?.avatarUrl })
       const state = (mr.reviewers?.nodes ?? []).find((r: any) => id(r.id) === me.id)?.mergeRequestInteraction?.reviewState
-      const high = highSteps(String(mr.description ?? ''))
       return {
         ref: { host, project: String(mr.reference).split('!')[0], iid: Number(mr.iid) }, projectId: Number(mr.projectId), title: String(mr.title ?? ''), author: personOf(mr.author), draft: mr.draft === true, updated: String(mr.updatedAt ?? ''), head: String(mr.diffHeadSha ?? ''),
-        ...(high !== undefined && { high }), reviewer, mine: id(mr.author?.id) === me.id,
+        ...orderOf(String(mr.description ?? '')), reviewer, mine: id(mr.author?.id) === me.id,
         // The same words as the other API, in small letters. With very many reviewers the user may not be in this part, and then cairn asks.
         ...(typeof state === 'string' && { state: state.toLowerCase() }), asked: !reviewer || typeof state === 'string',
         facts: {

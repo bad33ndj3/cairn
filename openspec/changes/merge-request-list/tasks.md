@@ -27,3 +27,4 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 - [x] 4.3 "Updates from bots" and the drafts are one closed line each. Verify "Updates from bots".
 - [x] 4.4 Nothing moves under the pointer or takes the focus away. Verify "Status arrives while the list is in use".
 - [x] 4.5 Faces from the lists that cairn asks for anyway. Verify "Faces".
+- [x] 4.6 The mark of a reading order, from the same reading as the risk. Verify "With a reading order", "Without a reading order" and "Order for an older commit".

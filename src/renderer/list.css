@@ -69,6 +69,8 @@ details:not([open]) > .mr-head > .mr-inside { display: flex; }
 .track { display: block; width: var(--size-track); height: var(--size-progress); border-radius: var(--radius-full); background: var(--border); overflow: hidden; }
 /* No name of its own: `.bar` is the marker of a changed block in a document, which stands loose over the page. */
 .track > span { display: block; height: 100%; background: var(--accent); }
+.mr-order { display: flex; flex: none; }
+.mr-order svg { width: var(--size-icon-small); height: var(--size-icon-small); fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .mr-risk { display: flex; flex: none; align-items: center; gap: var(--space-4); color: var(--attention); font-variant-numeric: tabular-nums; }
 .mr-risk svg { width: var(--size-icon-small); height: var(--size-icon-small); fill: none; stroke: currentColor; stroke-linejoin: round; }
 /* The one status of a row. Waiting is the usual state, so it stays quiet. The others stand on a tint of their own colour. No edge: that is for a control. */
@@ -84,7 +86,7 @@ details:not([open]) > .mr-head > .mr-inside { display: flex; }
 .mr-age.long { color: var(--text); }
 
 /* In a narrow window the words are enough: "Continue, 2 files left". */
-@media (max-width: 860px) { .mr-progress { display: none; } }
+@media (max-width: 860px) { .mr-progress { display: none; } .mr-facts { gap: var(--space-8); } }
 /* An empty list keeps its title where the title of a full list stands. */
 .list-empty { display: grid; gap: var(--space-8); margin-top: var(--space-8); }
 .start .list-empty h1 { margin: 0; font-size: var(--text-title-2); line-height: var(--leading-tight); font-weight: var(--weight-strong); }

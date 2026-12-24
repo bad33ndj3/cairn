@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { ago, arrange, countFilters, filters, fits, groupOf, groups, highSteps, inScope, isBot, listLine, needsYou, needWords, nextStep, projectsOf, retryIn, scopeNames, scopes, sectionOf, shortRef, statuses, statusOf, statusWords, type Facts, type Group, type Standing, type Status, waited } from './overview'
+import { ago, arrange, countFilters, filters, fits, groupOf, groups, inScope, isBot, listLine, needsYou, needWords, nextStep, orderOf, projectsOf, retryIn, scopeNames, scopes, sectionOf, shortRef, statuses, statusOf, statusWords, type Facts, type Group, type Standing, type Status, waited } from './overview'
 
 const head = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
 const reviewer = (more: Partial<Standing> = {}): Standing => ({ reviewer: true, mine: false, head, ...more })
@@ -44,12 +44,19 @@ describe('Next step in words', () => {
 describe('State at a glance', () => {
   const block = (...steps: string[]) => `Why.\n\n<!-- cairn:v1 head=${head} -->\n${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n<!-- /cairn -->\n`
   test('counts the steps with level high', () => {
-    expect(highSteps(block('**high** `a.go`: One.', '**low** `b.go`: Two.', '**high** `c.go:3`: Three.'))).toBe(2)
-    expect(highSteps(block('**low** `b.go`: Two.'))).toBe(0)
+    expect(orderOf(block('**high** `a.go`: One.', '**low** `b.go`: Two.', '**high** `c.go:3`: Three.')).high).toBe(2)
+    expect(orderOf(block('**low** `b.go`: Two.')).high).toBe(0)
+  })
+  test('With a reading order: the commit goes along, also with the block that the skill writes', () => {
+    expect(orderOf(block('**low** `b.go`: Two.'))).toEqual({ high: 0, orderHead: head })
+    expect(orderOf(`<!-- cairn:v2 head=${head} -->\n### Before: Why.\n1. **high** \`a.go\`\n<!-- /cairn -->`)).toEqual({ high: 1, orderHead: head })
+    expect(orderOf(block('**low** `b.go`: Two.').replace(` head=${head}`, ''))).toEqual({ high: 0 })
+    // Nothing that cairn can read is not an order, so there is no mark and no risk.
+    expect(orderOf(block('nothing'))).toEqual({})
   })
   test('No reading order: no number, and not "low"', () => {
-    expect(highSteps('Why we do this.')).toBeUndefined()
-    expect(highSteps(`<!-- cairn:v1 head=${head} -->\n1. **high** \`a.go\`: Never finished.`)).toBeUndefined()
+    expect(orderOf('Why we do this.')).toEqual({})
+    expect(orderOf(`<!-- cairn:v1 head=${head} -->\n1. **high** \`a.go\`: Never finished.`)).toEqual({})
   })
 })
 

@@ -76,6 +76,23 @@ The system SHALL show the picture of the author on each row, or the letter while
 - **THEN** the letters show at once, and the pictures take their place without moving anything
 - **AND** cairn asks the API of GitLab nothing more for them
 
+### Requirement: Mark of a reading order
+The system SHALL show a quiet icon after the author when the description holds a reading order that cairn can read, with "With a reading order" as its tooltip and for a screen reader. It SHALL come from the same reading of the description as the risk, and SHALL be stored with the row.
+
+#### Scenario: With a reading order
+- **WHEN** the description has a reading order of the skill
+- **THEN** the row has the mark, also when the order has no step with level high
+- **AND** it is there after a restart before GitLab answers
+
+#### Scenario: Without a reading order
+- **WHEN** the description has no reading order, or one that cairn cannot read
+- **THEN** the row has no mark, no risk and no empty place
+
+#### Scenario: Order for an older commit
+- **WHEN** the reading order was written for another commit than the latest of the merge request
+- **THEN** only the tooltip says so: "With a reading order, written for an older commit"
+- **AND** cairn asks GitLab nothing for it
+
 ### Requirement: Scope and status filters
 The system SHALL offer a scope switch (All, To review, Mine) and four status filters with counts in a fixed order: Ready to merge, Blocked, Waiting for approval, Open threads. Blocked SHALL count a failed pipeline and a conflict.
 

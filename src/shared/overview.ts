@@ -1,4 +1,4 @@
-import { stepLevels } from './reading-order'
+import { stepsOf } from './reading-order'
 import type { Problem } from './types'
 import { pauseAfter } from './watch'
 
@@ -45,10 +45,13 @@ export function nextStep(group: Group, p: Progress): string {
   return 'Continue'
 }
 
-/** The number of steps with level high in the reading order. Undefined without a reading order: that is not "low". */
-export function highSteps(description: string): number | undefined {
-  const levels = stepLevels(description)
-  return levels?.length ? levels.filter((level) => level === 'high').length : undefined
+/**
+ * What the list says about the reading order in a description: how many steps have level high, and the commit that it was written for.
+ * Without `high` there is no order. That is not "low".
+ */
+export function orderOf(description: string): { high?: number; orderHead?: string } {
+  const { levels, head } = stepsOf(description) ?? {}
+  return levels?.length ? { high: levels.filter((level) => level === 'high').length, ...(head && { orderHead: head }) } : {}
 }
 
 /** Does the merge request fit every word? Title, number, project and author count. */

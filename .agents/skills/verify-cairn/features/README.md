@@ -17,6 +17,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Updates from bots](merge-request-list.md) | merge-request-list | Updates from bots | [List](../../../../src/renderer/Overview.tsx) | `npm run test:app -- tests/merge-request-list.spec.ts -g 'Updates from bots:'` |
 | [List in use](merge-request-list.md) | merge-request-list | Status arrives while the list is in use | [List](../../../../src/renderer/Overview.tsx) | `npm run test:app -- tests/merge-request-list.spec.ts -g 'A new status does not move'` |
 | [Faces in the list](merge-request-list.md) | merge-request-list | Faces | [Pictures](../../../../src/main/faces.ts) | `npm run test:app -- tests/merge-request-list.spec.ts -g 'Faces: letters first'` |
+| [Mark of a reading order](merge-request-list.md) | merge-request-list | With a reading order | [Rules](../../../../src/shared/overview.ts) | `npm run test:app -- tests/merge-request-list.spec.ts -g 'With a reading order:'` |
 | [Merge request header](merge-request-header.md) | merge-request-header | Your turn | [Header](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/merge-request-header.spec.ts -g 'Your turn, then You approved'` |
 | [Copy links](copy-links.md) | copy-links | Copy the link of a comment | [Button](../../../../src/renderer/CopyButton.tsx) | `npm run test:app -- tests/copy-links.spec.ts -g 'Copy the link of a comment:'` |
 | [Overview](overview.md) | overview | Your review is needed | [Overview](../../../../src/renderer/Overview.tsx) | `npm run test:app -- tests/overview.spec.ts -g 'your own that can be merged'` |

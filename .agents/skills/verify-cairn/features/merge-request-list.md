@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-The start screen shows the merge requests as rows of 48 px on two lines: the title, and below it `project!number · author`, risk, viewed files and the next step in bold. The face of the author, one status and the age stand in columns. The usual steps ("Start reading", "Open", "Merge") are only for a screen reader and in the tooltip of the row.
+The start screen shows the merge requests as rows of 48 px on two lines: the title, and below it `project!number · author`, risk, viewed files and the next step in bold. The face of the author, one status and the age stand in columns. A small icon of numbered steps after the author (`.mr-order`) says that the description has a reading order; it and the risk come from one `orderOf()`. The usual steps ("Start reading", "Open", "Merge") are only for a screen reader and in the tooltip of the row.
 
 The groups follow the status and whose turn it is: "Ready to merge", "Yours to fix", "Waiting for your review", "Waiting for others", "Updates from bots" and the drafts. `arrange()` in `src/shared/overview.ts` decides the group and the order, for the window and for what main reads ahead. Reviews that the user began come first, a failed pipeline or a conflict last. The last two groups start folded; a folded group says which statuses are in it.
 

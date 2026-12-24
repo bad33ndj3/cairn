@@ -343,6 +343,12 @@ const Item = memo(function Item({ item, status, waits, now, busy, onOpen }: { it
           <span className="mr-title" title={item.title}>{kind && <span className="muted">{kind}</span>}{item.title.slice(kind.length)}</span>
           <span className="mr-facts">
             <span className="mr-meta" title={`${shortRef(item.ref)} · ${item.author.name}`}><span className="mr-ref">{shortRef(item.ref)}</span><span className="mr-by"> · {item.author.name}</span></span>
+            {item.high !== undefined && (
+              <span className="mr-order" title={item.olderOrder ? 'With a reading order, written for an older commit' : 'With a reading order'}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h11M10 12h11M10 18h11M4 4h1v5m-1 0h2M4 14.5c.5-1 2-.5 2 .5 0 1-2 2-2 3.5h2.3" /></svg>
+                <span className="sr-only">With a reading order</span>
+              </span>
+            )}
             {!!item.high && <span className="mr-risk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h12l-3 4.5 3 4.5H6" /></svg>{item.high} high</span>}
             {files !== undefined && viewed !== undefined && (
               <span className="mr-viewed" title={`${viewed} of ${files} viewed`}>

@@ -1,6 +1,7 @@
 import { keyOf } from '../shared/link'
-import { arrange, groupOf, highSteps, nextStep, statusOf, type Facts, type Status } from '../shared/overview'
+import { arrange, groupOf, nextStep, orderOf, statusOf, type Facts, type Status } from '../shared/overview'
 import { afterCheck, isOn } from '../shared/settings'
+import { sameCommit } from '../shared/reading-order'
 import { toPerson } from '../shared/threads'
 import { countViewed } from '../shared/viewed'
 import type { MrRef, Overview, OverviewItem, Person } from '../shared/types'
@@ -18,7 +19,10 @@ export type OverviewRow = {
   draft: boolean
   updated: string
   head: string
+  /** Only with a reading order in the description. */
   high?: number
+  /** The commit that the reading order was written for. */
+  orderHead?: string
   reviewer: boolean
   mine: boolean
   /** The state of the user as a reviewer. `asked` is false until GitLab said it, or did not answer. */
@@ -73,6 +77,7 @@ export function createOverview(gitlab: GitLab, store: Store) {
       ...(checking && { checking }),
       next: checking || (group === 'yours' && row.mergeable === undefined) ? 'Checking…' : nextStep(group, { opened: !!brief, files, viewed, newCommits, mergeable: row.mergeable }),
       ...(row.high !== undefined && { high: row.high }),
+      ...(row.orderHead && row.head && !sameCommit(row.orderHead, row.head) && { olderOrder: true as const }),
       ...(brief && { viewed, files }),
     }
   }
@@ -85,11 +90,10 @@ export function createOverview(gitlab: GitLab, store: Store) {
   const rowOf = (mr: any, me: Person, reviewing: Set<string>): OverviewRow | undefined => {
     const project = String(mr.references?.full ?? '').split('!')[0]
     if (!project || !Number.isInteger(mr.iid)) return
-    const high = highSteps(String(mr.description ?? ''))
     const reviewer = reviewing.has(`${mr.project_id}!${mr.iid}`)
     return {
       ref: { host, project, iid: mr.iid }, projectId: mr.project_id, title: String(mr.title ?? ''), author: toPerson(mr.author), draft: !!mr.draft, updated: String(mr.updated_at ?? ''), head: String(mr.sha ?? ''),
-      ...(high !== undefined && { high }), reviewer, mine: mr.author?.id === me.id, asked: false,
+      ...orderOf(String(mr.description ?? '')), reviewer, mine: mr.author?.id === me.id, asked: false,
     }
   }
   /** Both lists. The merge requests come without the state of the user and without their pipelines. */

@@ -84,6 +84,15 @@ describe('Next step in words', () => {
     const [one, two] = (await overview()).items
     expect([one.high, two.high]).toEqual([1, undefined])
   })
+  test.each([true, false])('an order for another commit is known without a request, and also from the stored list (in one question: %s)', async (graphql) => {
+    const { fake, overview } = setup()
+    const order = (name: string) => `<!-- cairn:v2 head=${sha(name).slice(0, 12)} -->\n### Before: Why.\n1. **low** \`src/a.ts\`\n<!-- /cairn -->\n`
+    fake.change((s) => Object.assign(s, { graphql, others: [other(30, { author: people.robin, description: order('now'), head: sha('now') }), other(31, { author: people.robin, description: order('before'), head: sha('now') }), other(32, { author: people.robin })] }))
+    await overview()
+    const found = overview.last()!.items.map((i) => [i.ref.iid, i.high, i.olderOrder]).sort()
+    expect(found).toEqual([[30, 0, undefined], [31, 0, true], [32, undefined, undefined]])
+    expect(fake.log().filter((l) => /commits|versions/.test(l.path))).toEqual([])
+  })
 })
 
 describe('Part cannot be fetched', () => {
