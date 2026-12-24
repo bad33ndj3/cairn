@@ -28,7 +28,14 @@ const appRoot = () => (packaged ? join(dirname(realpathSync(packaged)), '../Reso
 export async function picture(page: Page, name: string) {
   const info = test.info()
   const path = info.outputPath(name + '.png')
-  await page.screenshot({ path, timeout: 5000 })
+  try {
+    await page.screenshot({ path, timeout: 5000 })
+  } catch (error) {
+    // The Intel Macs of GitHub have no graphics card, so a picture sometimes fails there. It is evidence for people, not what a test checks.
+    if (!(process.env.CI && process.platform === 'darwin' && process.arch === 'x64' && String(error).includes('Unable to capture screenshot'))) throw error
+    info.annotations.push({ type: 'window', description: `no picture of ${name}: this Mac could not make one` })
+    return
+  }
   const size = await page.evaluate(() => [innerWidth, innerHeight].join('x'))
   info.annotations.push({ type: 'window', description: `${relative(info.project.outputDir, path)} · ${size} · oled` })
 }

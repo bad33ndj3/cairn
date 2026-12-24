@@ -20,11 +20,16 @@ A desktop app for reviewing GitLab.com merge requests on macOS.
 
 ## Install on macOS
 
-1. Download `cairn-mac-arm64.dmg` for Apple silicon or `cairn-mac-x64.dmg` for Intel from [Releases](https://github.com/bad33ndj3/cairn/releases).
-2. Open the disk image and drag `cairn.app` to `/Applications` for automatic updates.
-3. Open cairn. The app has no Apple developer certificate. If macOS blocks it, choose **Done**, then **System Settings → Privacy & Security → Open Anyway**.
+You need macOS 13 Ventura or later and an account on GitLab.com.
 
-Choose **Sign in with GitLab** and authorize cairn in your browser. Open a merge request from the list or paste its GitLab.com link.
+1. Choose **About This Mac** in the Apple menu. If you see **Chip** with an Apple name, download [cairn for Apple silicon](https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-mac-arm64.dmg). If you see **Processor** with an Intel name, download [cairn for Intel](https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-mac-x64.dmg).
+2. Open the downloaded file and drag cairn to **Applications**.
+3. Open cairn from **Applications**, not from the window with the download. cairn has no Apple developer certificate, so macOS blocks it the first time. Close the message with **Done**. Do not move cairn to the Trash.
+4. Open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** beside cairn. Is it not there? Open cairn again first.
+
+You allow cairn once. After that, cairn in **Applications** downloads new versions by itself and installs them when you quit.
+
+Choose **Sign in with GitLab** and authorize cairn in your browser. GitLab asks to give cairn full access to its API: cairn reads your merge requests with it and sends what you choose to send. Open a merge request from the list or paste its GitLab.com link.
 
 ## Add the skill to your agent
 

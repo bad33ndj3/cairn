@@ -1,6 +1,6 @@
 {
   "name": "cairn",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -14,7 +14,8 @@
     "measure": "CAIRN_CHECK=1 npm run build && CAIRN_MEASURE=${CAIRN_MEASURE:-1} playwright test tests/speed.spec.ts",
     "types": "tsc --noEmit",
     "mac": "npm run build && node scripts/mac-app.mjs",
-    "test:mac": "npm run mac && CAIRN_PACKAGED=1 playwright test tests/mac-app.spec.ts"
+    "test:mac": "npm run mac && CAIRN_PACKAGED=1 playwright test tests/mac-app.spec.ts",
+    "test:release": "npm run test:rules && npm run mac && CAIRN_PACKAGED=1 playwright test tests/app-updates.spec.ts tests/login.spec.ts tests/mac-app.spec.ts"
   },
   "devDependencies": {
     "@electron/fuses": "2.1.3",

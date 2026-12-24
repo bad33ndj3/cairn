@@ -1,13 +1,13 @@
 import { app, session } from 'electron'
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { accessSync, constants, createWriteStream, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { accessSync, constants, createWriteStream, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
-import { firstCheck, newer, nextCheck, readFeed, type Release, type UpdateState, type Updates } from '../shared/updates'
+import { firstCheck, gaveUp, newer, nextCheck, readFeed, type Release, type Tried, type UpdateState, type Updates } from '../shared/updates'
 
 /** The own updater of the change `app-updates`: look, download, check, and swap the app when cairn quits. Only on a Mac. */
 
@@ -58,6 +58,15 @@ function first(where: Where): UpdateState {
   return { kind: 'idle' }
 }
 
+function readTried(file: string): Tried | undefined {
+  try {
+    const { version, times } = JSON.parse(readFileSync(file, 'utf8')) as Partial<Tried>
+    if (typeof version === 'string' && typeof times === 'number') return { version, times }
+  } catch {
+    // No file, or a broken one: nothing was tried.
+  }
+}
+
 export type Updater = { updates(): Updates; check(asked: boolean): void; restartNow(): void }
 
 /**
@@ -70,12 +79,17 @@ export function createUpdater(where: Where, folder: string, send: (updates: Upda
   let checks = 0
   let busy = false
   let ready: string | undefined
+  let readyVersion = ''
   let restart = false
   let timer: NodeJS.Timeout | undefined
   /** Every address the updater asked for. The tests read this. */
   const asks: string[] = []
   ;(globalThis as any).__updateRequests = asks
   rmSync(folder, { recursive: true, force: true })
+  // The last swap worked when the version of it runs now. If not, the file stays and counts.
+  const triedFile = `${folder}-tried`
+  const tried = readTried(triedFile)
+  if (tried && !newer(tried.version, app.getVersion())) rmSync(triedFile, { force: true })
 
   // Its own session in memory: no cookies on disk, no login, and the filter of the window that blocks every address stays as it is.
   const ses = session.fromPartition('cairn-updates')
@@ -155,7 +169,10 @@ export function createUpdater(where: Where, folder: string, send: (updates: Upda
       try {
         const release = await find()
         if (!release) return set({ kind: 'up-to-date', version: app.getVersion() })
+        // The user can still try it once more with "Check for Updates…".
+        if (!ask && gaveUp(tried, release.version)) return set({ kind: 'stuck', version: release.version })
         set({ kind: 'downloading', version: release.version })
+        readyVersion = release.version
         when = 'install'
         ready = await download(release)
         set({ kind: 'ready', version: release.version })
@@ -195,6 +212,7 @@ exit 0
   app.on('will-quit', () => {
     clearTimeout(timer)
     if (!ready || !where.target) return
+    writeFileSync(triedFile, JSON.stringify({ version: readyVersion, times: tried?.version === readyVersion ? tried.times + 1 : 1 } satisfies Tried), { mode: 0o600 })
     const log = where.test ? join(dirname(folder), 'update-swap') : ''
     spawn('/bin/sh', ['-c', swap, 'cairn-update', String(process.pid), where.target, ready, restart ? '1' : '', log], { detached: true, stdio: 'ignore' }).unref()
   })

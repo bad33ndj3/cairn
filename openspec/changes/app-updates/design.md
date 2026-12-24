@@ -214,8 +214,8 @@ A new workflow, `.github/workflows/release.yml`, starts on a tag `v*`:
 tag v0.2.1
 build (read-only)
   ├─ check: tag equals the version in package.json, and the commit is on main, else stop
-  ├─ ./setup                     (after the full check on a Mac, in `mac.yml`)
-  ├─ npm run mac  with CAIRN_UPDATE_FEED   (ad hoc, as today)
+  ├─ ./setup
+  ├─ npm run test:release  with CAIRN_UPDATE_FEED   (rule tests, `npm run mac`, then the window tests that need a Mac)
   ├─ codesign --verify --deep --strict, ditto -c -k --keepParent  ─▶ zip;  write the feed
   └─ upload zip + feed as an artifact
 publish (contents: write, no code of the repository)
@@ -226,6 +226,7 @@ publish (contents: write, no code of the repository)
 - It needs no secret besides the token GitHub gives every job.
 - Only the publish job of this workflow has `contents: write`. It runs no npm and no script of the repository. `check.yml` stays read-only.
 - `npm run mac` without `CAIRN_UPDATE_FEED` works as today: no feed.
+- The page of the release starts with a short install text for people, and then the notes that GitHub makes. The text stands in the workflow, because the publish job reads no file of the repository. A rule test compares it with the README.
 
 ### 10. Versions
 

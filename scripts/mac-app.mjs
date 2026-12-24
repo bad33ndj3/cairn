@@ -15,7 +15,8 @@ const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
 const inspectable = process.env.CAIRN_MAC_INSPECT === '1'
 const app = join('out', inspectable ? 'inspect' : '', `${name}.app`)
 const contents = join(app, 'Contents')
-const run = (command, ...args) => execFileSync(command, args, { stdio: ['ignore', 'ignore', 'inherit'] })
+// No step takes minutes. One that hangs stops the build.
+const run = (command, ...args) => execFileSync(command, args, { stdio: ['ignore', 'ignore', 'inherit'], timeout: 180_000, killSignal: 'SIGKILL' })
 const plist = (file, values) => {
   for (const [key, value] of Object.entries(values)) run('plutil', '-replace', key, '-string', value, file)
 }

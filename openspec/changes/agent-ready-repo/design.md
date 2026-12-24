@@ -39,7 +39,7 @@ never         ─▶ @pierre/diffs and Shiki: by hand
 - A week of waiting: a stolen package is mostly found and removed within days.
 - Electron does not wait. It brings the security fixes of Chrome.
 - cairn has code around `@pierre/diffs`, and the viewer picks the Shiki it works
-  with. The speed tests run only on a Mac at night, so a pull request cannot
+  with. GitHub does not run the speed tests, so a pull request cannot
   show that a new viewer is as fast. A person moves these two.
 - `@types/node` follows the Node.js inside Electron, so its big versions are skipped.
 - `.npmrc` turns off the scripts that a package may run at install. No package
@@ -47,7 +47,7 @@ never         ─▶ @pierre/diffs and Shiki: by hand
 
 The window tests on Linux cover the screens and so most packages. They do not
 cover the packaged app, the Intel build, the speed, or what only macOS does.
-The Mac run at night shows the last two a day later.
+The Mac jobs of a release, and their rehearsal "Disk image", are the first to show the last two.
 
 ## Proof and cost
 
@@ -88,8 +88,9 @@ Twelve is 16 seconds slower alone, and the fastest from three pull requests on.
 Eight is 48 seconds slower alone and never clearly faster than twelve.
 
 The speed tests are not in there: on a shared
-computer the times differ too much. The full command runs on a Mac every
-night, before a release, and by hand from Actions for a branch.
+computer the times differ too much. They run in `./check` on a computer of a developer. A release tests on a Mac
+only what needs one: `npm run test:release`. "Disk image" in Actions does the
+same for a branch.
 Use [concurrency](https://docs.github.com/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 to cancel old runs. The repository owner requires `Quick` and
 `Window tests (Linux)` before merge.

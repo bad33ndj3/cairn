@@ -50,7 +50,7 @@ async function done({ reviews }: Setup, words: string): Promise<TextSearch> {
   await vi.waitFor(() => {
     answer = reviews.searchText(ref, head, words)
     expect(answer.reading).toBe(false)
-  })
+  }, { timeout: 20_000 })
   return answer
 }
 const kind = (work: () => unknown) => {

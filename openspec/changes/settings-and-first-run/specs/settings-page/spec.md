@@ -7,7 +7,7 @@ One page for every choice the user can make in cairn: how it looks, how a review
 ## ADDED Requirements
 
 ### Requirement: A page for settings
-The system SHALL show "Merge requests" and "Settings" in the band outside a merge request. Settings SHALL open a page with Theme, Text size, Open files in, Code changes, Accounts, Projects and Reading order from your agent.
+The system SHALL show "Merge requests" and "Settings" in the band outside a merge request. Settings SHALL open a page with Theme, Text size, Open files in, Code changes, Accounts, Projects, Reading order from your agent and Version.
 
 #### Scenario: Open settings
 - **WHEN** the user chooses Settings in the band
@@ -97,3 +97,14 @@ The system SHALL say that cairn uses no AI itself, and SHALL offer the reading o
 #### Scenario: Copy
 - **WHEN** the user chooses "Copy skill"
 - **THEN** the text of the skill is on the clipboard, and the button shows a check mark for a moment
+
+### Requirement: Which cairn this is
+The system SHALL show at the end of the settings page which build of cairn runs: the version tag when it was built from exactly that tag, and the commit in every other case.
+
+#### Scenario: Release
+- **WHEN** cairn was built from the tag `v0.3.1` without changes
+- **THEN** the page shows `v0.3.1` and says that it is a release
+
+#### Scenario: Other build
+- **WHEN** cairn was built from another commit, or files were changed after the commit
+- **THEN** the page shows the commit, says that it is not a release, and names changes that are not in a commit

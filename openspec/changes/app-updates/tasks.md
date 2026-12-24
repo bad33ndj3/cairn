@@ -71,6 +71,8 @@ The riskiest part comes first. If 1.1 or 1.2 shows a question from macOS, stop a
 
 ## 5. A real update
 
+- [ ] 5.0 Let two Macs of GitHub do a real update after every release and in every rehearsal: `scripts/real-update.mjs` puts an old cairn in `/Applications`, waits for the download from GitHub, quits it, and opens the new one.
+  - Verify: the job "Real update" passes for Apple silicon and Intel against a published release. It does not cover the login, or questions that macOS shows only to a person: 5.1 does.
 - [ ] 5.1 **Owner.** Publish `0.2.1`. Leave `0.2.0` open until the quiet line appears, then quit and open cairn ("Next start", "No question from macOS", "No prompt after update").
   - Verify: "About cairn" shows `0.2.1`, the owner is still signed in, pending comments are still there, and macOS asked nothing: no keychain question and no App Management question.
 - [ ] 5.2 **Owner.** With `0.2.1` open, turn off Wi-Fi and choose "Check for Updates…" ("No connection", "Could not check").

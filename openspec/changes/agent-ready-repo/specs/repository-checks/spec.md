@@ -105,7 +105,7 @@ The quick check SHALL count, per file, the React effects, the uses of `any` and 
 - **THEN** the quick check asks to write the lower number down, and gives the command that does it
 
 ### Requirement: Spend CI time on the latest change
-CI SHALL run the quick checks and the window tests on Linux on every pull request update, including drafts. It SHALL run the full check on a Mac every night on main and before every release.
+CI SHALL run the quick checks and the window tests on Linux on every pull request update, including drafts. Before every release it SHALL test on a Mac what only a Mac has: the updater, the keychain and the built app itself.
 
 #### Scenario: Another push
 - **WHEN** a new commit arrives on a pull request
@@ -120,14 +120,13 @@ CI SHALL run the quick checks and the window tests on Linux on every pull reques
 - **WHEN** the quick checks or one part of the window tests fails, stops or does not run
 - **THEN** the pull request cannot merge
 
-#### Scenario: Every night
-- **WHEN** the night comes
-- **THEN** CI runs the full check on a Mac on main, with the speed tests
-- **AND** a developer can ask for the same check of a branch
+#### Scenario: Rehearsal
+- **WHEN** a developer starts "Disk image" for a branch
+- **THEN** CI runs the tests and the build of a release on both kinds of Mac, and publishes nothing
 
 #### Scenario: Release
 - **WHEN** someone pushes a version tag
-- **THEN** CI runs the full check on a Mac first, and makes no release when it fails
+- **THEN** each Mac builds the app and tests the updater, the login and that app, and CI makes no release when one fails
 
 #### Scenario: A pull request changes the checks themselves
 - **WHEN** CI runs code from a pull request

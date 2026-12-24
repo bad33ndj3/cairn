@@ -7,7 +7,7 @@ if (!process.env.TEST_WORKER_INDEX || !/^[0-9a-f-]{36}$/.test(process.env.CAIRN_
 }
 export default defineConfig({
   testDir: 'tests',
-  // Measuring time only makes sense on a computer that does nothing else. On GitHub the Mac does it.
+  // Measuring time only makes sense on a computer that does nothing else. GitHub does not run it.
   testIgnore: process.env.CAIRN_SPEED === 'off' ? 'speed.spec.ts' : undefined,
   globalSetup: './tests/temporary.ts',
   workers: 1,

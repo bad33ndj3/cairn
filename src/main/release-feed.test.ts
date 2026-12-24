@@ -49,12 +49,37 @@ test('No certificate: the release workflow names no secret, and only its publish
   // The comments may say that there is no certificate.
   const release = readFileSync('.github/workflows/release.yml', 'utf8').replace(/^\s*#.*$/gm, '')
   expect(release).not.toMatch(/secrets\.|CSC_|APPLE_|certificate|p12/i)
-  const publish = release.slice(release.indexOf('  publish:'))
+  const publish = release.slice(release.indexOf('  publish:'), release.indexOf('  update:'))
   expect(publish).toContain('contents: write')
   expect(publish).not.toMatch(/checkout|npm|\.\/|node /)
   expect(release.slice(0, release.indexOf('  publish:'))).not.toContain('contents: write')
   expect(release).toContain('Tag and version differ')
   expect(release).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main')
+})
+
+test('Release page: it starts with the install steps, and its links and macOS version are those of the README', () => {
+  const publish = job(readFileSync('.github/workflows/release.yml', 'utf8'), 'publish')
+  // gh puts --notes above the notes that GitHub makes.
+  expect(publish).toMatch(/- run: gh release create .* --notes "\$INSTALL" --generate-notes\n/)
+  const notes = /^ {10}INSTALL: \|\n((?: {12}.*\n|\n)+)/m.exec(publish)?.[1].replace(/^ {12}/gm, '') ?? ''
+  expect(notes).toMatch(/^## Install on macOS\n/)
+  // The text is fixed: nothing of GitHub, such as the title of a pull request, is filled in.
+  expect(notes).not.toContain('${{')
+  const readme = readFileSync('README.md', 'utf8')
+  const install = /^## Install on macOS\n[^]*?(?=^## )/m.exec(readme)?.[0] ?? ''
+  // The README of Electron names the oldest macOS. A new Electron can raise it.
+  const oldest = /^\* macOS \((.+) and up\)/m.exec(readFileSync('node_modules/electron/README.md', 'utf8'))?.[1]
+  expect(oldest).toBeTruthy()
+  // The disk images get these names from the script.
+  expect(readFileSync('scripts/release-feed.mjs', 'utf8')).toContain('`cairn-mac-${arch}.dmg`')
+  for (const text of [notes, install]) {
+    for (const [name, arch] of [['Apple silicon', 'arm64'], ['Intel', 'x64']]) {
+      expect(text).toContain(`[cairn for ${name}](https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-mac-${arch}.dmg)`)
+    }
+    expect(text, 'Name the oldest macOS of this Electron, with its number').toMatch(new RegExp(`macOS \\d+ ${oldest} or later`))
+    for (const words of ['**Applications**', '**Done**', '**System Settings → Privacy & Security**', '**Open Anyway**']) expect(text).toContain(words)
+  }
+  expect(notes).toContain('(https://github.com/bad33ndj3/cairn#install-on-macos)')
 })
 
 test('New versions come once a week and wait first, the diff viewer moves by hand, and no package runs a script at install', () => {
@@ -77,15 +102,24 @@ test('New versions come once a week and wait first, the diff viewer moves by han
   expect(readFileSync('.npmrc', 'utf8')).toBe('ignore-scripts=true\n')
 })
 
-test('No release without the tests on a Mac: the build waits for them, and publishing waits for the build', () => {
+test('No release without the tests that need a Mac: each Mac runs them on the app it built, and publishing waits for both', () => {
   const release = readFileSync('.github/workflows/release.yml', 'utf8')
   const job = (name: string) => release.slice(release.indexOf(`\n  ${name}:\n`) + 1).split(/\n(?=  \S)/)[0]
-  expect(job('mac')).toContain('uses: ./.github/workflows/mac.yml')
-  expect(job('mac')).toContain('needs: tag')
-  expect(job('build')).toContain('needs: mac')
+  expect(job('build')).toContain('needs: tag')
   expect(job('publish')).toContain('needs: build')
+  // The real update needs a published release, so it comes last.
+  expect(job('update')).toMatch(/needs: publish\n[^]*real-update\.mjs/)
   expect(release).not.toMatch(/always\(\)|continue-on-error/)
-  expect(readFileSync('.github/workflows/mac.yml', 'utf8')).toMatch(/runs-on: macos-latest[^]*- run: \.\/check\n/)
+  // The disk image of a branch is the rehearsal of a release: the same tests, before the same packing.
+  for (const text of [job('build'), readFileSync('.github/workflows/dmg.yml', 'utf8')]) {
+    expect(text).toMatch(/arch: arm64, runner: macos-latest[^]*arch: x64, runner: macos-15-intel[^]*- run: npm run test:release\n[^]*- run: node scripts\/release-feed\.mjs/)
+  }
+  const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'))
+  expect(scripts['test:release']).toMatch(/test:rules && npm run mac && CAIRN_PACKAGED=1 /)
+  // Every window test that is skipped away from a Mac, or without the packaged app, is in there.
+  const needsMac = readdirSync('tests').filter((name) => name.endsWith('.spec.ts') && /test\.skip\((process\.platform !== 'darwin'|!process\.env\.CAIRN_PACKAGED)/.test(readFileSync(join('tests', name), 'utf8')))
+  expect(needsMac.length).toBeGreaterThan(2)
+  for (const name of needsMac) expect(scripts['test:release']).toContain(`tests/${name}`)
 })
 
 const workflows = readdirSync('.github/workflows').map((name) => ({ name, text: readFileSync(join('.github/workflows', name), 'utf8') }))
@@ -101,7 +135,7 @@ test('Every action is one of GitHub itself, at a full commit hash with its versi
 })
 
 test('Every workflow starts with read rights, and none runs for a pull request with the rights of main', () => {
-  expect(workflows.map((workflow) => workflow.name).sort()).toEqual(['check.yml', 'dmg.yml', 'mac.yml', 'release.yml'])
+  expect(workflows.map((workflow) => workflow.name).sort()).toEqual(['check.yml', 'dmg.yml', 'release.yml'])
   for (const { name, text } of workflows) {
     expect(text, name).toContain('\npermissions:\n  contents: read\n\n')
     expect(text, name).not.toMatch(/pull_request_target|workflow_run|issue_comment|write-all/)

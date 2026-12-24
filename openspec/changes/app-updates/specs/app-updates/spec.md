@@ -114,6 +114,12 @@ The system SHALL install a downloaded version itself when the user quits cairn, 
 - **THEN** the old version stays in `/Applications` and opens as normal
 - **AND** the next check tries again
 
+#### Scenario: Swap keeps failing
+- **WHEN** the same version could not take the place of the old one twice
+- **THEN** cairn does not download it again by itself
+- **AND** a quiet line says that it could not be installed, with a link to the release page
+- **AND** "Check for Updates…" tries again, and so does a newer version
+
 ### Requirement: Login key in the keychain through security
 On macOS, the system SHALL keep the key of the stored login as an item in the login keychain that `/usr/bin/security` creates and reads. The login itself SHALL stay a file in the data folder, encrypted with that key. The key and the tokens SHALL never appear in the arguments of a process or in a log.
 
@@ -166,9 +172,14 @@ A check for updates SHALL ask only `github.com` for the feed file and the zip. I
 - **AND** they hold no token, cookie, GitLab address or review data
 
 ### Requirement: First install is explained
-The system SHALL explain in the README how to install a release the first time, and what macOS asks then.
+The system SHALL explain in the README and on the page of each release how to install a release the first time, and what macOS asks then.
 
 #### Scenario: First download
 - **WHEN** a user downloads the first release in the browser and opens it
 - **THEN** the README says to move it to Applications first, that macOS blocks it once, and how to allow it in System Settings, Privacy & Security
 - **AND** later updates install without this step
+
+#### Scenario: Release page
+- **WHEN** a user opens the page of a release
+- **THEN** it starts with a link to the newest disk image for Apple silicon and for Intel, how to see which Mac it is, the oldest macOS that works, and how to allow cairn once
+- **AND** the list of changes follows
