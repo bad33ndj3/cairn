@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createFake, fifty, handle, link, other, people, sha, type Fake, type Files } from '../../tests/fake-gitlab'
 import { keyOf } from '../shared/link'
+import { arrange } from '../shared/overview'
 import { createGitLab, type SendRequest } from './gitlab'
 import { createOverview } from './overview'
 import { fail } from './problem'
@@ -199,5 +200,24 @@ describe('Projects', () => {
     expect(projectChoices(store.projects()).find((p) => p.name === 'parcels/api')).toEqual({ name: 'parcels/api', open: 4, on: false })
     store.putProjects(choose(store.projects(), 'parcels/api', true))
     expect((await overview()).items).toHaveLength(50)
+  })
+})
+
+describe('Read ahead', () => {
+  const mine = [{ user: people.robin, state: 'unreviewed' }]
+  const others = [
+    other(30, { reviewers: mine, updated: '2026-01-09T10:00:00Z' }), other(31, { reviewers: mine, updated: '2026-01-02T10:00:00Z', pipeline: 'failed' }), other(32, { reviewers: mine, updated: '2026-01-07T10:00:00Z' }),
+    other(33, { author: people.robin, mergeable: true }), other(34, { author: people.robin, draft: true, merge: 'draft_status' }),
+  ]
+  test.each([true, false])('what stands on top of the list, with its statuses (in one question: %s)', async (graphql) => {
+    const { fake, overview } = setup()
+    fake.change((s) => Object.assign(s, { graphql, others }))
+    const { items } = await overview()
+    const states = await overview.states()
+    const top = overview.top().map((t) => t.ref.iid)
+    expect(top).toEqual([33, 32, 30, 31])
+    expect(top).toEqual(arrange(items.filter((i) => !i.draft), (i) => states[keyOf(i.ref)]).map(({ item }) => item.ref.iid))
+    overview.forget()
+    expect(overview.top()).toEqual([])
   })
 })

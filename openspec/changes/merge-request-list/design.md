@@ -50,6 +50,20 @@ The scope, the filter, the project, the folds and the scroll position live in on
 
 For `offline` and `too-many` the line says "GitLab does not answer." or "GitLab asks cairn to wait.", then "The list is from 3 min ago." and "cairn tries again by itself.". The bar says the same in a few words and says it out loud; the line is not a live region, so nothing is said twice. After a failure the next try waits `pauseAfter()` of `src/shared/watch.ts` (30 s, doubling to 5 min), or longer when GitLab asks.
 
+### 7. Two lines, and groups that follow the status (2026-12-24)
+
+Rows on one line cut a title after about 25 letters in a window of 1000 px, and the title is how the user knows the work. So the title has its own line, and a row is 48 px instead of 40. About 10 rows fit where 15 did, and the groups put the ones that matter there.
+
+`sectionOf()` and `arrange()` in `src/shared/overview.ts` decide the group and the order. The window and main use the same function, so what cairn reads ahead is what stands on top. The groups of `groupOf()` stay: they say who has to act.
+
+- A failed pipeline or a conflict of somebody else stays with the reviews. The user can still read it, so the heading counts it. It comes after the reviews that are fine.
+- GitLab does not say in the lists who is a bot, so the username does: `renovate-bot`, `dependabot[bot]`. A bot with another name stands between the people. The other way round costs more: a person in a closed group.
+- What stands still under the pointer or the focus is the place of a row and the status that a filter looks at. The words of the status are always the newest.
+
+### 8. Faces come with the lists
+
+The question to GraphQL has `avatarUrl` of the author, and the plain lists have `avatar_url`. Both go to `faces.hear()`. That is one point per list of 250 more, and no request more.
+
 ## Measured
 
 `overviewStates()` for 50 merge requests in 14 projects, 100 ms per request on the fake: 985 ms, at most 6 requests at once (`src/main/overview.test.ts`). `overview()` for 70 merge requests: 1,532 ms, unchanged.

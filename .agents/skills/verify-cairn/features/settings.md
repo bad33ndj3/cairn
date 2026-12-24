@@ -14,4 +14,4 @@ The page is `main.settings`; each part is a `region` named after its heading (`T
 
 ## Gotchas
 
-Projects only list what the last overview saw, so open Settings after the list arrived. The text size multiplies every text token and `leading-code`; control heights stay, so a test of row heights still sees 40 px. In a merge request the band shows the way back instead of the places. A banner that asks to sign in again hides the first run card, so there is one "Sign in with GitLab" button at a time.
+Projects only list what the last overview saw, so open Settings after the list arrived. The text size multiplies every text token and `leading-code`; control heights stay, so a test of row heights still sees 48 px. In a merge request the band shows the way back instead of the places. A banner that asks to sign in again hides the first run card, so there is one "Sign in with GitLab" button at a time.

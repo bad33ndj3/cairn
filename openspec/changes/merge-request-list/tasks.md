@@ -19,3 +19,11 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 ## 3. Check in the running app
 
 - [x] 3.1 Screenshots with `verify-cairn` of 50 rows scrolled, a long title, the filters, the picker, one project and GitLab not answering. Verify that the next step stays on each row and no text is hard to read.
+
+## 4. Two lines, and groups that follow the status
+
+- [x] 4.1 `sectionOf()` and `arrange()` in `src/shared/overview.ts`, used by the window and by what main reads ahead. Verify "Something is wrong with a merge request of somebody else", "What to open first" and "Read ahead" in `src/shared/overview.test.ts` and `src/main/overview.test.ts`.
+- [x] 4.2 Rows of 48 px on two lines, with the status, the age and the face in columns. This takes the place of the rows of task 2.1. Verify "Fifty rows", "Long title", "What every row has is quiet" and "Narrow window".
+- [x] 4.3 "Updates from bots" and the drafts are one closed line each. Verify "Updates from bots".
+- [x] 4.4 Nothing moves under the pointer or takes the focus away. Verify "Status arrives while the list is in use".
+- [x] 4.5 Faces from the lists that cairn asks for anyway. Verify "Faces".

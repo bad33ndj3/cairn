@@ -75,8 +75,8 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
       return found ? { ...found, group: item.group, draft: item.draft, checking: item.checking } : item
     }) })
   }
-  /** Where each row stands. A status that arrives later moves its row to another section, but not under the pointer. */
-  const places = useRef<Map<string, { section: Section; at: number }>>(undefined)
+  /** Where each row stands, and the status that a filter looks at. A status that arrives later moves or hides its row, but not while the list is in use. */
+  const places = useRef<Map<string, { section: Section; at: number; status?: Status | null }>>(undefined)
   const [, settle] = useState(0)
   const letGo = () => void setTimeout(() => {
     if (inUse()) return
@@ -168,7 +168,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
   const searching = !link && !!words.trim()
   const other = link && link.host !== 'gitlab.com'
   const placed = arrange(answer?.items ?? [], (item) => states[keyOf(item.ref)])
-  const fresh = new Map(placed.map(({ item, section }, at) => [keyOf(item.ref), { section, at }]))
+  const fresh = new Map(placed.map(({ item, section }, at) => [keyOf(item.ref), { section, at, status: states[keyOf(item.ref)] }]))
   if (!places.current || !inUse()) places.current = fresh
   const placeOf = (item: OverviewItem) => places.current!.get(keyOf(item.ref)) ?? fresh.get(keyOf(item.ref))!
   const all = placed.map(({ item }) => item).sort((a, b) => placeOf(a).at - placeOf(b).at)
@@ -186,7 +186,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
   const counts = countFilters(items.map(statusOf))
   const counting = items.some(waits)
   const chosen = filters.find((f) => f.id === filter)
-  const visible = chosen ? items.filter((item) => (chosen.has as readonly (Status | undefined)[]).includes(statusOf(item))) : items
+  const visible = chosen ? items.filter((item) => (chosen.has as readonly (Status | undefined)[]).includes(placeOf(item).status ?? undefined)) : items
   const checked = visible.filter((item) => item.checking && !item.draft)
   const parts = sections.map((section) => ({ section, items: visible.filter((item) => placeOf(item).section === section && !checked.includes(item)) })).filter((part) => part.items.length)
   const first = parts[0]?.items[0] ?? checked[0]
@@ -270,7 +270,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
         return (
           <section key={section} aria-label={sectionNames[section]} className={`mr-group is-${section}`}>
             <details open={forced || !folded[section]} onToggle={(event) => !forced && fold(section, !event.currentTarget.open)}>
-              <summary className="mr-head" data-row>{sectionNames[section]} <span className="count">{items.length}</span><Inside found={items.map(statusOf)} /></summary>
+              <summary className="mr-head" data-row>{section === 'drafts' ? `${items.length} ${items.length === 1 ? 'draft' : 'drafts'}` : <>{sectionNames[section]} <span className="count">{items.length}</span><Inside found={items.map(statusOf)} /></>}</summary>
               <ul className="mr-list">{items.map(row)}</ul>
             </details>
           </section>

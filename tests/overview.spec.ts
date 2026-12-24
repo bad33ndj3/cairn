@@ -21,7 +21,7 @@ const group = (page: Page, name: string) => overview(page).getByRole('region', {
 const rows = (page: Page, name: string) => group(page, name).getByRole('listitem')
 
 test.describe('Groups by who has to act', () => {
-  test('your review first, then your own merge requests, each with the next step', async () => {
+  test('your own that can be merged, then your review, each with the next step', async () => {
     const order = `Why.\n\n<!-- cairn:v1 head=${sha('x')} -->\n1. **high** \`src/a.ts\`: Look.\n2. **high** \`src/b.ts\`: Look.\n<!-- /cairn -->\n`
     const fake = createFake(sample)
     fake.change((s) => (s.others = [
@@ -34,10 +34,10 @@ test.describe('Groups by who has to act', () => {
     await expect(rows(page, 'Waiting for your review').first()).toContainText('Count parcels per day')
     await expect(rows(page, 'Waiting for your review').first()).toContainText('Start reading')
     await expect(rows(page, 'Waiting for your review').first()).toContainText('2 high')
-    await expect(rows(page, 'Your merge requests').first()).toContainText('Merge')
+    await expect(rows(page, 'Ready to merge').first()).toContainText('Merge')
     await expect(overview(page)).not.toContainText('Done already')
     // No reading order: no risk, and not "low".
-    await expect(rows(page, 'Your merge requests').first()).not.toContainText(/high|low/)
+    await expect(rows(page, 'Ready to merge').first()).not.toContainText(/high|low/)
     await picture(page, 'overview-groups')
   })
 
@@ -118,13 +118,13 @@ test.describe('Search or paste', () => {
 
   test('Search: only what fits stays', async () => {
     const { page } = await start(newFolder(), withList())
-    await expect(rows(page, 'Your merge requests')).toHaveCount(1)
+    await expect(rows(page, 'Waiting for others')).toHaveCount(1)
     await field(page).fill('courier')
     await expect(group(page, 'Waiting for your review')).toHaveCount(0)
-    await expect(rows(page, 'Your merge requests')).toHaveCount(1)
+    await expect(rows(page, 'Waiting for others')).toHaveCount(1)
     await field(page).fill('per day')
     await expect(rows(page, 'Waiting for your review')).toContainText('Count parcels per day')
-    await expect(group(page, 'Your merge requests')).toHaveCount(0)
+    await expect(group(page, 'Waiting for others')).toHaveCount(0)
     await picture(page, 'overview-search')
   })
 
@@ -140,7 +140,7 @@ test.describe('Search or paste', () => {
 
   test('Link: a merge request that is not in the list can be opened', async () => {
     const { page } = await start(newFolder(), withList())
-    await expect(rows(page, 'Your merge requests')).toHaveCount(1)
+    await expect(rows(page, 'Waiting for others')).toHaveCount(1)
     await field(page).fill(link)
     await expect(overview(page)).toContainText('!12 in parcels/api')
     await expect(overview(page)).toContainText('This merge request is not in your list.')
@@ -150,7 +150,7 @@ test.describe('Search or paste', () => {
 
   test('Link to another server: the same message as the start screen', async () => {
     const { page } = await start(newFolder(), withList())
-    await expect(rows(page, 'Your merge requests')).toHaveCount(1)
+    await expect(rows(page, 'Waiting for others')).toHaveCount(1)
     await field(page).fill('https://gitlab.example.com/parcels/api/-/merge_requests/12')
     await expect(overview(page)).toContainText('cairn works with gitlab.com only for now')
     await expect(overview(page).getByRole('listitem')).toHaveCount(0)
@@ -158,12 +158,12 @@ test.describe('Search or paste', () => {
 
   test('Nothing found: it says so, and the search can be cleared', async () => {
     const { page } = await start(newFolder(), withList())
-    await expect(rows(page, 'Your merge requests')).toHaveCount(1)
+    await expect(rows(page, 'Waiting for others')).toHaveCount(1)
     await field(page).fill('zebra')
     await expect(overview(page)).toContainText('Nothing matches “zebra”.')
     await overview(page).getByRole('button', { name: 'Clear the search' }).click()
     await expect(field(page)).toHaveValue('')
-    await expect(rows(page, 'Your merge requests')).toHaveCount(1)
+    await expect(rows(page, 'Waiting for others')).toHaveCount(1)
   })
 })
 
@@ -174,11 +174,11 @@ test('Drafts wait closed at the bottom, and Refresh asks GitLab again', async ()
     { ...other(31, { title: 'Half a plan', author: people.robin }), mr: { ...other(31, { title: 'Half a plan', author: people.robin }).mr, draft: true } },
   ]))
   const { page } = await start(newFolder(), fake)
-  await expect(rows(page, 'Your merge requests')).toHaveCount(1)
+  await expect(rows(page, 'Ready to merge')).toHaveCount(1)
   // The list says "unchecked". The merge request on its own says it can be merged.
-  await expect(rows(page, 'Your merge requests').first()).toContainText('Merge')
-  await expect(rows(page, 'Your merge requests').first()).toContainText('web!30 · Sam'.replace('Sam', 'Robin'))
-  const drafts = overview(page).getByRole('group', { name: 'Drafts' })
+  await expect(rows(page, 'Ready to merge').first()).toContainText('Merge')
+  await expect(rows(page, 'Ready to merge').first()).toContainText('web!30 · Sam'.replace('Sam', 'Robin'))
+  const drafts = overview(page).getByRole('region', { name: 'Drafts' })
   await expect(drafts.locator('summary')).toHaveText('1 draft')
   await expect(drafts.getByText('Half a plan')).toBeHidden()
   await picture(page, 'overview-lessons')
@@ -202,7 +202,7 @@ test('Come back: the last list is there at once, while cairn checks again', asyn
   // GitLab is slow now: the lists wait until the test lets them go.
   fake.change((s) => void (s.hold = 'merge_requests?'))
   await page.getByRole('button', { name: 'Merge requests', exact: true }).click()
-  await expect(rows(page, 'Your merge requests')).toContainText('Show the courier')
+  await expect(rows(page, 'Waiting for others')).toContainText('Show the courier')
   // A check by itself: the bar says it in the tooltip of Refresh and with the turning icon, not in words.
   const check = page.locator('.status-bar .sb-check')
   await expect(check).not.toHaveAttribute('data-check', 'confirmed')

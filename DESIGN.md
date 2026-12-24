@@ -61,7 +61,8 @@ The check missed 8 of 15 planted mistakes. [The test](src/main/look-rules.test.t
 ## What must never get worse
 
 - No information goes away. No action moves. No click is added.
-- No row gets higher: the user came to read code.
+- No row gets higher where the user reads code or files.
+  A row in the list of merge requests has two lines of 48 px: there the user looks for a title, and it needs the full width.
 - No name for a screen reader and no key changes, unless the task says so.
 - Nothing gets slower: no blur, and animate only `opacity` and `transform`.
 

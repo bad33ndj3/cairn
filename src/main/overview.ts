@@ -45,7 +45,8 @@ export function createOverview(gitlab: GitLab, store: Store) {
   /** The rows of the last list, for their states. */
   let shown: OverviewRow[] = []
   let generation = 0
-  let top: { ref: MrRef; updated: string }[] = []
+  /** Their statuses, as far as GitLab said them. */
+  let known: Record<string, Status | null> = {}
   /** The rows of the newest check, before their details are there. */
   let soon: Promise<Overview | null> = Promise.resolve(null)
   /** How many merge requests to ask in one question. */
@@ -170,9 +171,8 @@ export function createOverview(gitlab: GitLab, store: Store) {
     const answer = answerOf(on, missing)
     if (request === generation) {
       shown = on.filter((row) => itemOf(row))
+      known = answer.states ?? {}
       keep(answer)
-      // As the rows stand on the screen.
-      top = arrange(answer.items.filter((item) => !item.draft), (item) => answer.states?.[keyOf(item.ref)]).map(({ item: { ref, updated } }) => ({ ref, updated }))
     }
     return answer
   }
@@ -196,10 +196,10 @@ export function createOverview(gitlab: GitLab, store: Store) {
   async function states(): Promise<Record<string, Status | null>> {
     const request = generation
     const own = shown
-    const known = statesOf(own)
+    const there = statesOf(own)
     const answers = await gitlab.details(() => Promise.all(own.map(async (row) => {
       const key = keyOf(row.ref)
-      if (key in known) return [key, known[key]] as const
+      if (key in there) return [key, there[key]] as const
       try {
         return [key, statusOf(await gitlab.facts(host, row.projectId, row.ref.iid)) ?? null] as const
       } catch (error) {
@@ -209,13 +209,14 @@ export function createOverview(gitlab: GitLab, store: Store) {
     })))
     const found = Object.fromEntries(answers)
     const stored = store.overview()
+    if (request === generation) known = found
     if (request === generation && stored) keep({ ...stored, states: found })
     return found
   }
   return Object.assign(overview, {
     states,
-    /** The merge requests of the last list that GitLab confirmed, the first row first. */
-    top: () => top,
+    /** The merge requests of the last list that GitLab confirmed, as the rows stand on the screen. Without the drafts, which are closed. */
+    top: () => arrange(shown.map(itemOf).filter((item) => item !== undefined).filter((item) => !item.draft), (item) => known[keyOf(item.ref)]).map(({ item: { ref, updated } }) => ({ ref, updated })),
     /** The first rows of the check that runs now, before the details of each merge request. Null when it ended without them. */
     soon: () => soon,
     /** The last list that GitLab confirmed, with what the user did in cairn since. */
@@ -229,7 +230,7 @@ export function createOverview(gitlab: GitLab, store: Store) {
     forget() {
       generation++
       shown = []
-      top = []
+      known = {}
       commitsSince.clear()
       store.dropOverview()
     },

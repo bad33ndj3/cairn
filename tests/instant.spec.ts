@@ -221,7 +221,8 @@ test.describe('The last list', () => {
     expect(await order()).toEqual(was)
     await page.mouse.move(5, 5)
     await expect(row(page, 'New here')).toHaveCount(1)
-    expect((await order())[0]).toBe('web!32')
+    // Two that can be merged, and then the reviews: the failed pipeline comes last.
+    expect(await order()).toEqual(['api!12', 'web!31', 'web!32', 'web!30'])
   })
 })
 

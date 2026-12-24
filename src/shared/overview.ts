@@ -151,7 +151,7 @@ export function projectsOf(items: { ref: { project: string }; group: Group; draf
 /** Your review or your own merge request, and not a draft. "Waiting for the author" does not need you. */
 export const needsYou = (item: { group: Group; draft: boolean }) => !item.draft && item.group !== 'author'
 
-/** The parts of the list, from top to bottom. The first three need the user. A merge request is in one of them, by its status and by whose turn it is. */
+/** The parts of the list, from top to bottom. A merge request is in one of them, by its status and by whose turn it is. */
 export const sections = ['ready', 'yours', 'review', 'others', 'bots', 'drafts'] as const
 export type Section = (typeof sections)[number]
 export const sectionNames: Record<Section, string> = {
@@ -172,19 +172,23 @@ type Placed = { group: Group; draft: boolean; updated: string; author: { usernam
 export function sectionOf(item: Placed, status: Status | null | undefined): Section {
   if (item.draft) return 'drafts'
   if (status === 'ready') return 'ready'
-  const stuck = status === 'pipeline-failed' || status === 'conflict'
-  // GitLab blocks the merge for a reason that cairn has no word for: better one look too many.
-  if (item.group === 'yours') return stuck || status === 'threads' || status === null ? 'yours' : 'others'
-  if (isBot(item.author)) return 'bots'
-  return item.group === 'author' || stuck ? 'others' : 'review'
+  // Null: GitLab blocks the merge for a reason that cairn has no word for. Better one look too many.
+  if (item.group === 'yours') return stuck(status) || status === 'threads' || status === null ? 'yours' : 'others'
+  if (item.group === 'author') return 'others'
+  return isBot(item.author) ? 'bots' : 'review'
 }
+const stuck = (status: Status | null | undefined) => status === 'pipeline-failed' || status === 'conflict'
 
-/** Lower stands higher. What the user began comes first, the one with the fewest files left on top. */
+/**
+ * Lower stands higher. A review that the user began comes first, the one with the fewest files left on top.
+ * A failed pipeline or a conflict comes after all that are fine: it still waits for the review, but it is not the best one to start with.
+ */
 function weight(item: Placed, section: Section, status: Status | null | undefined): number {
   if (section === 'yours') return status ? statuses.indexOf(status) : statuses.length
-  if (section !== 'review') return 0
-  if (item.next.startsWith('Look at')) return -1
-  return item.next.startsWith('Continue') ? (item.files ?? 0) - (item.viewed ?? 0) : Infinity
+  if (section !== 'review' && section !== 'bots') return 0
+  const unread = 1_000_000
+  const left = item.next.startsWith('Look at') ? -1 : item.next.startsWith('Continue') ? (item.files ?? 0) - (item.viewed ?? 0) : unread
+  return left + (stuck(status) ? 10 * unread : 0)
 }
 
 /** Every merge request with its section, as they stand on the screen. In a section, what waits longest comes first. */
@@ -195,7 +199,7 @@ export function arrange<T extends Placed>(items: T[], statusOf: (item: T) => Sta
       const section = sectionOf(item, status)
       return { item, section, at: sections.indexOf(section), weight: weight(item, section, status) }
     })
-    .sort((a, b) => a.at - b.at || (a.weight === b.weight ? 0 : a.weight - b.weight) || (a.item.updated < b.item.updated ? -1 : a.item.updated > b.item.updated ? 1 : 0))
+    .sort((a, b) => a.at - b.at || a.weight - b.weight || (a.item.updated < b.item.updated ? -1 : a.item.updated > b.item.updated ? 1 : 0))
     .map(({ item, section }) => ({ item, section }))
 }
 

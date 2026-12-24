@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { ago, arrange, countFilters, filters, fits, groupOf, groups, highSteps, inScope, isBot, listLine, needsYou, needWords, nextStep, projectsOf, retryIn, scopeNames, scopes, shortRef, statuses, statusOf, statusWords, type Facts, type Group, type Standing, type Status, waited } from './overview'
+import { ago, arrange, countFilters, filters, fits, groupOf, groups, highSteps, inScope, isBot, listLine, needsYou, needWords, nextStep, projectsOf, retryIn, scopeNames, scopes, sectionOf, shortRef, statuses, statusOf, statusWords, type Facts, type Group, type Standing, type Status, waited } from './overview'
 
 const head = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
 const reviewer = (more: Partial<Standing> = {}): Standing => ({ reviewer: true, mine: false, head, ...more })
@@ -123,13 +123,27 @@ describe('Where a merge request stands', () => {
     expect(order(
       item('draft', 'yours', 'draft', { draft: true }), item('update', 'review', 'approval', { author: { username: 'update-bot' } }), item('their conflict', 'review', 'conflict'), item('mine waits', 'yours', 'approval'),
       item('new', 'review', 'approval'), item('my threads', 'yours', 'threads'), item('my pipeline', 'yours', 'pipeline-failed'), item('go', 'review', 'ready'), item('no word for it', 'yours', null),
-    )).toEqual(['ready: go', 'yours: my pipeline', 'yours: my threads', 'yours: no word for it', 'review: new', 'others: their conflict', 'others: mine waits', 'bots: update', 'drafts: draft'])
+    )).toEqual(['ready: go', 'yours: my pipeline', 'yours: my threads', 'yours: no word for it', 'review: new', 'review: their conflict', 'others: mine waits', 'bots: update', 'drafts: draft'])
   })
   test('a review that was begun comes first, the shortest on top, and then what waits longest', () => {
     expect(order(
       item('today', 'review', 'approval', { updated: '2026-01-07T10:00:00Z' }), item('old', 'review', 'approval'), item('long', 'review', 'approval', { next: 'Continue, 9 files left', viewed: 1, files: 10 }),
       item('short', 'review', 'approval', { next: 'Continue, 2 files left', viewed: 4, files: 6 }), item('pushed', 'review', 'approval', { next: 'Look at 2 new commits' }),
     ).map((s) => s.slice(8))).toEqual(['pushed', 'short', 'long', 'old', 'today'])
+  })
+  test('a failed pipeline or a conflict comes after all reviews that are fine, also one that was begun', () => {
+    expect(order(
+      item('failed', 'review', 'pipeline-failed', { updated: '2026-01-01T10:00:00Z' }), item('conflict begun', 'review', 'conflict', { next: 'Continue, 1 file left', viewed: 1, files: 2 }),
+      item('new', 'review', 'approval'), item('threads', 'review', 'threads', { updated: '2026-01-02T10:00:00Z' }), item('asked', 'review', undefined, { updated: '2026-01-09T10:00:00Z' }),
+    )).toEqual(['review: threads', 'review: new', 'review: asked', 'review: conflict begun', 'review: failed'])
+  })
+  test('waiting for others: only when the user reviewed it, or it is their own and waits', () => {
+    for (const status of statuses.filter((s) => s !== 'ready')) {
+      expect(sectionOf(item('a', 'review', status), status)).toBe('review')
+      expect(sectionOf(item('a', 'author', status), status)).toBe('others')
+    }
+    expect((['approval', 'running', undefined] as const).map((status) => sectionOf(item('a', 'yours', status), status))).toEqual(['others', 'others', 'others'])
+    expect(sectionOf(item('a', 'author', 'approval', { author: { username: 'update-bot' } }), 'approval')).toBe('others')
   })
   test('a bot by its name', () => {
     expect(['renovate-bot', 'update-bot', 'dependabot[bot]', 'project_12_bot_a1b2'].every((username) => isBot({ username }))).toBe(true)

@@ -7,15 +7,15 @@ Answers one question at the start of the day: which merge request needs me now?
 ## ADDED Requirements
 
 ### Requirement: Groups by who has to act
-The system SHALL show open merge requests in the groups "Waiting for your review", "Your merge requests", "Waiting for the author" and "No reviewer yet". A merge request is in one group only, the first one that fits.
+The system SHALL know for each open merge request who has to act: the user as a reviewer, the user as the author, or somebody else. The groups on the screen follow from that and from the status: see "Groups by status and by turn" in `merge-request-list`. A merge request is in one group only.
 
 #### Scenario: Your review is needed
 - **WHEN** the user is a reviewer and has not reviewed the latest version
-- **THEN** the merge request is in "Waiting for your review"
+- **THEN** the merge request is in "Waiting for your review", or in "Ready to merge" when nothing blocks it
 
 #### Scenario: Author has to act
 - **WHEN** the user reviewed the latest version and has open threads without a new answer, or requested changes
-- **THEN** the merge request is in "Waiting for the author"
+- **THEN** the merge request is in "Waiting for others", or in "Ready to merge" when nothing blocks it
 
 #### Scenario: Nothing left to do for the user
 - **WHEN** the user approved and has no open threads
@@ -57,7 +57,7 @@ The system SHALL say for each merge request what the user can do next.
 #### Scenario: Own merge request is ready
 - **WHEN** nothing blocks merging of the user's own merge request
 - **THEN** the next step is "Merge", and it opens the merge request without merging it
-- **AND** it has a green line at its side
+- **AND** it is in "Ready to merge", with that status on a green tint
 
 ### Requirement: State at a glance
 The system SHALL show for each merge request the number of files with level high, viewed files, open threads, approvals, the state of the pipeline and the time of the last change.

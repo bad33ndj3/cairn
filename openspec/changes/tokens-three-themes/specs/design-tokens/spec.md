@@ -71,7 +71,7 @@ The system SHALL reach these contrast ratios in each of the three themes, and `.
 - **THEN** `./check` fails and names the theme, both tokens and the ratio it reached
 
 ### Requirement: Sizes of the new design
-The system SHALL offer size tokens for the new layout: list row 40 px, file row 48 px, status bar 32 px, file list 360 px and header 44 px.
+The system SHALL offer size tokens for the new layout: list row 40 px, list row on two lines 48 px, file row 48 px, status bar 32 px, file list 360 px and header 44 px.
 
 #### Scenario: Header
 - **WHEN** the user opens any screen
