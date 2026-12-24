@@ -112,7 +112,7 @@ export function createGitLab(sendNow: SendRequest) {
     const reviewer = name === 'reviewRequestedMergeRequests'
     const id = (gid: unknown) => Number(/\/(\d+)$/.exec(String(gid))?.[1] ?? 0)
     const personOf = (u: any) => toPerson({ ...u, id: id(u?.id) })
-    const fields = `iid projectId title description draft updatedAt diffHeadSha reference(full: true) author { id name username } detailedMergeStatus conflicts mergeableDiscussionsState headPipeline { status }${reviewer ? ' reviewers(first: 20) { nodes { id mergeRequestInteraction { reviewState } } }' : ''}`
+    const fields = `iid projectId title description draft updatedAt diffHeadSha reference(full: true) author { id name username } detailedMergeStatus conflicts mergeableDiscussionsState headPipeline { status } diffStatsSummary { fileCount }${reviewer ? ' reviewers(first: 20) { nodes { id mergeRequestInteraction { reviewState } } }' : ''}`
     const query = `query { queryComplexity { score limit } currentUser { id name username ${name}(state: opened, first: ${first}${after ? `, after: ${JSON.stringify(after)}` : ''}) { pageInfo { hasNextPage endCursor } nodes { ${fields} } } } }`
     const answer = json(await get(host, `graphql?query=${encodeURIComponent(query)}`))
     const user = answer?.data?.currentUser
@@ -125,7 +125,7 @@ export function createGitLab(sendNow: SendRequest) {
       const high = highSteps(String(mr.description ?? ''))
       return {
         ref: { host, project: String(mr.reference).split('!')[0], iid: Number(mr.iid) }, projectId: Number(mr.projectId), title: String(mr.title ?? ''), author: personOf(mr.author), draft: mr.draft === true, updated: String(mr.updatedAt ?? ''), head: String(mr.diffHeadSha ?? ''),
-        ...(high !== undefined && { high }), reviewer, mine: id(mr.author?.id) === me.id,
+        ...(high !== undefined && { high }), ...(Number.isInteger(mr.diffStatsSummary?.fileCount) && { size: mr.diffStatsSummary.fileCount }), reviewer, mine: id(mr.author?.id) === me.id,
         // The same words as the other API, in small letters. With very many reviewers the user may not be in this part, and then cairn asks.
         ...(typeof state === 'string' && { state: state.toLowerCase() }), asked: !reviewer || typeof state === 'string',
         facts: {

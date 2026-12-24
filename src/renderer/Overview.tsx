@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { keyOf, linkOf, onlyGitLabCom, parseLink } from '../shared/link'
 import {
-  ago, countFilters, filters, fits, groupNames, inScope, listLine, needsYou, needWords, projectsOf, retryIn, scopeNames, scopes, shortRef, statusWords,
-  type Filter, type Group, type Scope, type Status,
+  age, ago, arrange, changesOf, countFilters, filters, fits, groupNames, inScope, isBot, kindOf, listLine, needWords, places, placeWords, projectsOf, retryIn, scopeNames, scopes, shortRef, statusWords, workWords,
+  type Filter, type Place, type Scope, type Slot, type Status,
   listEvery,
 } from '../shared/overview'
 import type { Overview as Answer, OverviewItem, Problem } from '../shared/types'
 import { StateCard } from './StateCard'
 import { useScreenFacts } from './facts'
+import { Avatar } from './Threads'
 
-const shown: Group[] = ['review', 'yours', 'author']
 // The last list stays while the user reads a review. With 50 merge requests a check takes seconds, so the start screen shows it at once.
 let last: Answer | undefined
 let lastStates: Record<string, Status | null> = {}
@@ -23,16 +23,19 @@ export const storedList = window.cairn.lastOverview().then((a) => {
   stored = true
 }, () => {})
 export const hasList = () => !!last
+/** The user turned a project on or off: the next list is a new one, so its rows take their places at once. */
+let askedAnew = false
+export const nextListIsNew = () => void (askedAnew = true)
 /** What the user chose in the list. It stays while a review is open, so coming back finds the same place. */
-const view: { scope: Scope; filter?: Filter; project: string; folded: Partial<Record<Group | 'drafts', boolean>>; scroll: number } = {
-  scope: 'all', project: '', folded: { drafts: true }, scroll: 0,
+const view: { scope: Scope; filter?: Filter; project: string; folded: Partial<Record<Place, boolean>>; scroll: number } = {
+  scope: 'all', project: '', folded: { drafts: true, bots: true }, scroll: 0,
 }
 /** After signing out, the next login can be someone else. */
 export const forgetOverview = () => {
   last = undefined
   lastStates = {}
   stored = false
-  Object.assign(view, { scope: 'all', filter: undefined, project: '', folded: { drafts: true }, scroll: 0 })
+  Object.assign(view, { scope: 'all', filter: undefined, project: '', folded: { drafts: true, bots: true }, scroll: 0 })
 }
 /** For ArrowDown in the field above the list: the first merge request, not the head of its group. */
 export const focusFirstRow = () => rowsOnScreen().find((el) => el.classList.contains('mr-row'))?.focus()
@@ -61,32 +64,40 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
   const [folded, setFolded] = useState(view.folded)
   /** The statuses of this check are not all there. */
   const [asking, setAsking] = useState(true)
-  /** The newest list, while the user points at the list or walks through it. The rows stand still until the user lets go. */
-  const held = useRef<Answer>(undefined)
+  /**
+   * The rows in the order of the screen. It is a state of its own: a row that moves while the user looks for it is worse than a row in an old place.
+   * What a row says is always the newest. Where it stands changes only when the user asks, comes back or looks at another window.
+   */
+  const [order, setOrder] = useState<Slot[]>(() => arrange(last?.items ?? [], lastStates, true))
+  const newest = useRef({ order, free: false })
   const inUse = () => !!list.current?.querySelector('.mr-group:hover, .mr-group:focus-within')
-  const take = (next: Answer) => {
-    if (!inUse()) {
-      held.current = undefined
-      return setAnswer(next)
-    }
-    held.current = next
-    setAnswer((now) => now && { ...next, items: now.items.map((item) => {
-      const found = next.items.find((i) => keyOf(i.ref) === keyOf(item.ref))
-      return found ? { ...found, group: item.group, draft: item.draft, checking: item.checking } : item
-    }) })
+  const settle = () => {
+    const { order: next, free } = newest.current
+    if (inUse()) return
+    const keys = new Set(next.map((slot) => slot.key))
+    setOrder((now) => (free || !now.length || !document.hasFocus() ? next : now.filter((slot) => keys.has(slot.key))))
   }
-  const letGo = () => void setTimeout(() => {
-    if (held.current && !inUse()) take(held.current)
-  })
-  const ask = useRef<() => Promise<void>>(async () => {})
+  /** `free`: the user asked for this list, or saw no list of today yet. Then the rows take their new places. */
+  const show = (next: Answer, states: Record<string, Status | null>, settled: boolean, free: boolean) => {
+    newest.current = { order: arrange(next.items, states, settled), free }
+    setAnswer(next)
+    setStates(states)
+    if (inUse()) setOrder((now) => (now.length ? now : newest.current.order))
+    else settle()
+  }
+  const showNewOrder = () => setOrder(newest.current.order)
+  const letGo = () => void setTimeout(settle)
+  const ask = useRef<(byUser?: boolean) => Promise<void>>(async () => {})
   const list = useRef<HTMLElement>(null)
   useEffect(() => {
     let generation = 0
     let fails = 0
     let retry: ReturnType<typeof setTimeout> | undefined
     let timer: ReturnType<typeof setInterval> | undefined
-    ask.current = async () => {
+    ask.current = async (byUser = false) => {
       const request = ++generation
+      const free = byUser || !last || stored || askedAnew
+      askedAnew = false
       clearTimeout(retry)
       // The next check by itself comes a while after this one, whoever asked for it.
       clearInterval(timer)
@@ -97,8 +108,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
       // Nothing to show yet: the rows come first, and what GitLab says about each of them later.
       if (!last) void window.cairn.overviewSoon().then((soon) => {
         if (request !== generation || last || !soon.ok || !soon.value) return
-        take(soon.value)
-        setStates(soon.value.states ?? {})
+        show(soon.value, soon.value.states ?? {}, false, true)
       })
       const answer = await asked
       if (request !== generation) return
@@ -106,10 +116,11 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
       setNow(Date.now())
       let problem: Problem
       if (answer.ok) {
-        take((last = answer.value))
+        last = answer.value
         setUnsure((stored = false))
         // Statuses that came with the list are new. The others stay until the new ones arrive.
-        setStates((lastStates = { ...lastStates, ...answer.value.states }))
+        lastStates = { ...lastStates, ...answer.value.states }
+        show(last, lastStates, false, free)
         setProblem(undefined)
         // The list does not know the pipeline. Keep the last states until the new ones arrive.
         const found = await window.cairn.overviewStates()
@@ -117,7 +128,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
         setAsking(false)
         if (found.ok) {
           fails = 0
-          setStates((lastStates = found.value))
+          show(last, (lastStates = found.value), true, free)
           if (document.visibilityState === 'visible') window.cairn.listShown()
           return
         }
@@ -133,6 +144,12 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
       retry = setTimeout(again, retryIn(fails++, problem))
     }
     const again = () => void ask.current()
+    // What the user did in the review changes the place of its row. This computer knows that, so it needs no answer of GitLab.
+    if (last && !stored) void window.cairn.lastOverview().then((a) => {
+      if (!a.ok || !a.value || !last || a.value.checked !== last.checked) return
+      last = a.value
+      show(last, lastStates, true, true)
+    }, () => {})
     again()
     // "12 s ago" stays true.
     const clock = setInterval(() => setNow(Date.now()), 10_000)
@@ -157,17 +174,24 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
   }, [])
 
   // The time of the check and Refresh are in the status bar. The words of a problem stay here too, because they are not said out loud.
-  useScreenFacts({ checked: answer?.checked, checking, stored: unsure, problem, background: true, refresh: () => void ask.current() })
+  useScreenFacts({ checked: answer?.checked, checking, stored: unsure, problem, background: true, refresh: () => void ask.current(true) })
 
   const link = parseLink(words)
   const searching = !link && !!words.trim()
   const other = link && link.host !== 'gitlab.com'
-  const all = answer?.items ?? []
-  const projects = projectsOf(all)
+  const latest = new Map((answer?.items ?? []).map((item) => [keyOf(item.ref), item]))
+  const slots = order.map((slot) => ({ ...slot, item: latest.get(slot.key) ?? slot.item }))
+  const all = slots.map((slot) => slot.item)
+  const placeOf = new Map(slots.map((slot) => [slot.item, slot.place]))
+  const needs = (item: OverviewItem) => !['wait', 'drafts'].includes(placeOf.get(item)!)
+  const changes = changesOf(order, newest.current.order)
+  const projects = projectsOf(all, needs)
   const picked = projects.length > 1 && projects.some((p) => p.name === project) ? project : ''
   const statusOf = (item: OverviewItem) => states[keyOf(item.ref)] ?? undefined
   /** GitLab did not say it yet. That is not the same as nothing to say. */
   const waits = (item: OverviewItem) => asking && !(keyOf(item.ref) in states)
+  const here = all.filter((item) => !picked || item.ref.project === picked)
+  const waiting = here.filter((item) => placeOf.get(item) === 'wait').length
   const items = all.filter((item) =>
     (other ? false : link ? item.ref.project === link.project && item.ref.iid === link.iid : !searching || fits(item, words))
     && (!picked || item.ref.project === picked) && inScope(scope, item.group),
@@ -176,18 +200,19 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
   const counting = items.some(waits)
   const chosen = filters.find((f) => f.id === filter)
   const visible = chosen ? items.filter((item) => (chosen.has as readonly (Status | undefined)[]).includes(statusOf(item))) : items
-  const ready = visible.filter((item) => !item.draft)
-  const drafts = visible.filter((item) => item.draft)
-  const checked = ready.filter((item) => item.checking)
-  const inGroupOf = (group: Group) => ready.filter((item) => item.group === group && !item.checking)
-  const first = [...shown.flatMap(inGroupOf), ...checked, ...drafts][0]
+  const inPlace = (place: Place) => visible.filter((item) => placeOf.get(item) === place)
+  const first = visible.find((item) => needs(item) && placeOf.get(item) !== 'bots') ?? visible[0]
+  /** The colleague who waits longest for the user, as far as cairn knows: the last change is the longest ago. With a few rows the user sees that alone. */
+  const people = visible.filter((item) => needs(item) && item.group === 'review' && !isBot(item.author))
+  const oldest = people.length > 3 ? people.reduce((a, b) => (b.updated < a.updated ? b : a)) : undefined
   useEffect(() => onFirst(first && !link ? linkOf(first.ref) : undefined), [first, link])
-  const row = (item: OverviewItem) => <Item key={linkOf(item.ref)} item={item} status={statusOf(item)} waits={waits(item)} now={now} busy={busy} onOpen={onOpen} />
+  const row = (item: OverviewItem) => <Item key={linkOf(item.ref)} item={item} place={placeOf.get(item)!} first={item === first && needs(item)} oldest={item === oldest} status={statusOf(item)} waits={waits(item)} now={now} busy={busy} onOpen={onOpen} />
   const remember = <K extends 'scope' | 'filter' | 'project'>(name: K, value: (typeof view)[K], set: (value: (typeof view)[K]) => void) => {
     view[name] = value
     set(value)
+    showNewOrder()
   }
-  const fold = (group: Group | 'drafts', closed: boolean) => setFolded((view.folded = { ...view.folded, [group]: closed }))
+  const fold = (group: Place, closed: boolean) => setFolded((view.folded = { ...view.folded, [group]: closed }))
   const narrowed = scope !== 'all' || !!filter || !!picked
   const line = problem && problem.kind !== 'sign-in' && listLine(problem, answer && ago(answer.checked, now))
 
@@ -217,7 +242,15 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
       {!!all.length && !link && (
         <>
           <div className="list-head">
-            <h1>{all.some((item) => item.checking) ? 'Checking which merge requests need you' : needWords(all.filter((item) => (!picked || item.ref.project === picked) && needsYou(item)).length)}</h1>
+            <h1>{all.some((item) => item.checking) ? 'Checking which merge requests need you' : needWords(here.filter(needs).length)}</h1>
+            {!!waiting && <span className="muted">{waiting} {waiting === 1 ? 'waits' : 'wait'} for someone else</span>}
+            <span role="status" className="new-order">
+              {!!(changes.moved + changes.added) && (
+                <button className="btn-small" title="Show the new order. The rows stay in their place until you ask." onClick={showNewOrder}>
+                  {[changes.moved && `${changes.moved} moved`, changes.added && `${changes.added} new`].filter(Boolean).join(', ')}. Show
+                </button>
+              )}
+            </span>
             {projects.length > 1 && <Picker projects={projects} picked={picked} onPick={(name) => remember('project', name, setProject)} />}
           </div>
           <div className="list-filters">
@@ -235,7 +268,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
         </>
       )}
       {line && (problem?.kind === 'too-many' ? (
-        <StateCard icon="wait" tone="attention" head="Too many requests" actions={<button className="btn" disabled={checking} onClick={() => void ask.current()}>Retry</button>}>
+        <StateCard icon="wait" tone="attention" head="Too many requests" actions={<button className="btn" disabled={checking} onClick={() => void ask.current(true)}>Retry</button>}>
           <p className="list-line">{line.text}</p>
         </StateCard>
       ) : <p className={line.quiet ? 'list-line' : 'problem'}>{line.text}</p>)}
@@ -253,41 +286,27 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
         }}>Show all</button></p>
       )}
       {answer && !answer.items.length && !words.trim() && <div className="list-empty"><h1>Nothing waits for you</h1><p className="muted">A merge request that needs you shows up here.</p></div>}
-      {!!visible.length && (
-        <div className="mr-labels" aria-hidden="true"><span>Merge request</span><span>Next step</span><span>Viewed</span><span>Risk</span><span>Status</span><span>Updated</span></div>
-      )}
-      {shown.map((group) => {
-        const inGroup = inGroupOf(group)
-        if (!inGroup.length) return null
+      {places.map((place) => {
+        const inside = inPlace(place)
+        if (!inside.length) return null
+        const { name, why } = placeWords[place]
+        // A search and a filter show everything they found, also what is closed. The fold itself stays as it was.
+        const forced = searching || !!link || (!!filter && (place === 'bots' || place === 'drafts'))
+        const machines = place === 'bots' ? [...new Set(inside.map((item) => item.author.name))].join(', ') : ''
         return (
-          <section key={group} aria-label={groupNames[group]} className="mr-group">
-            <details open={searching || !!link || !folded[group]} onToggle={(event) => !searching && !link && fold(group, !event.currentTarget.open)}>
-              <summary className="mr-head" data-row>{groupNames[group]} <span className="count">{inGroup.length}</span></summary>
-              <ul className="mr-list">{inGroup.map(row)}</ul>
+          <section key={place} aria-label={name} className={`mr-group in-${place}`}>
+            <details open={forced || !folded[place]} onToggle={(event) => !forced && fold(place, !event.currentTarget.open)}>
+              <summary className="mr-head" data-row>
+                {place === 'bots' ? `${inside.length === 1 ? 'Update' : 'Updates'} from ${machines}` : name} <span className="count">{inside.length}</span>
+                <span className="mr-why">{place === 'merge' && <StatusMark status="ready" words={`${statusWords.ready}.`} />}{why}</span>
+                {/* A closed line still says what is wrong inside, and what can be merged. */}
+                {place === 'bots' && <Exceptions found={inside.map(statusOf)} />}
+              </summary>
+              <ul className="mr-list">{inside.map(row)}</ul>
             </details>
           </section>
         )
       })}
-      {!!checked.length && (
-        <section aria-label="Your reviews" className="mr-group">
-          <details open>
-            <summary className="mr-head" data-row>Your reviews, cairn checks whose turn it is <span className="count">{checked.length}</span></summary>
-            <ul className="mr-list">{checked.map(row)}</ul>
-          </details>
-        </section>
-      )}
-      {!!drafts.length && (
-        // Drafts are not ready yet, so they wait closed at the bottom. A search opens them, without changing the fold.
-        <details
-          className="mr-group drafts"
-          open={searching || !!link || !folded.drafts}
-          aria-label="Drafts"
-          onToggle={(event) => !searching && !link && fold('drafts', !event.currentTarget.open)}
-        >
-          <summary className="mr-head" data-row>{drafts.length} {drafts.length === 1 ? 'draft' : 'drafts'}</summary>
-          <ul className="mr-list">{drafts.map(row)}</ul>
-        </details>
-      )}
       {!!answer?.missing.length && <p className="muted small">{answer.missing.join(', ')} did not answer. Their merge requests can be missing here.</p>}
     </section>
   )
@@ -303,34 +322,51 @@ const icons: Record<Status, string> = {
   draft: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 12h8',
 }
 
-function Item({ item, status, waits, now, busy, onOpen }: { item: OverviewItem; status?: Status; waits: boolean; now: number; busy: string; onOpen(address: string): void }) {
+const StatusMark = ({ status, words }: { status: Status; words: string }) => (
+  <span className={`mr-status is-${status}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[status]} /></svg>{words}</span>
+)
+
+/** Only what differs: waiting for approval is what every update does. */
+function Exceptions({ found }: { found: (Status | undefined)[] }) {
+  const some = (['ready', 'pipeline-failed', 'conflict', 'threads', 'running'] as const).map((status) => ({ status, n: found.filter((s) => s === status).length })).filter(({ n }) => n)
+  return <span className="mr-exceptions">{some.map(({ status, n }) => <StatusMark key={status} status={status} words={`${n} ${statusWords[status].toLowerCase()}`} />)}</span>
+}
+
+/** The normal state of a group has no words on the screen: its name says it. A screen reader still hears it. */
+const isNormal = (status: Status, place: Place) => (status === 'approval' && place !== 'wait') || (status === 'ready' && place === 'merge') || status === 'draft'
+
+function Item({ item, place, first, oldest, status, waits, now, busy, onOpen }: { item: OverviewItem; place: Place; first: boolean; oldest: boolean; status?: Status; waits: boolean; now: number; busy: string; onOpen(address: string): void }) {
   const address = linkOf(item.ref)
   const { viewed, files } = item
+  const kind = kindOf(item.title)
+  const by = item.group === 'yours' ? 'You' : item.author.name
+  const work = workWords(item)
+  const old = now - Date.parse(item.updated) > 7 * 86_400_000
+  const read = files !== undefined && !!viewed
   return (
-    <li className={item.next === 'Merge' ? 'ready' : undefined}>
+    <li className={[status === 'ready' && place === 'merge' && 'ready', first && 'first'].filter(Boolean).join(' ') || undefined}>
       <button className="mr-row" data-row disabled={!!busy} onClick={() => onOpen(address)}>
-        {/* A long title is cut, so the next step always stays on the row. The full title is in the tooltip. */}
-        <span className="mr-main" title={item.title}><span className="mr-title">{item.title}</span><span className="mr-meta muted" title={`${shortRef(item.ref)} · ${item.author.name}`}><span className="mr-ref">{shortRef(item.ref)}</span><span className="mr-by"> · {item.author.name}</span></span></span>
-        <span className="mr-next">{busy === address ? 'Opening' : item.next}</span>
-        <span className="mr-viewed muted">
-          {files !== undefined && viewed !== undefined && (
-            <>
-              <span aria-hidden="true" className="mr-progress">
-                {files <= 10
-                  ? <span className="dots">{Array.from({ length: files }, (_, i) => <i key={i} className={i < viewed ? 'on' : undefined} />)}</span>
-                  : <span className="track"><span style={{ width: `${Math.round((100 * viewed) / files)}%` }} /></span>}
-                {viewed}/{files}
-              </span>
-              <span className="sr-only">{viewed} of {files} viewed</span>
-            </>
-          )}
+        <span className="mr-face" title={item.author.name}><Avatar person={item.author} /></span>
+        {/* The title gets the room: it is how the user knows the work. The full title is in the tooltip. */}
+        <span className="mr-title" title={item.title}>{kind && <span className="muted">{kind}</span>}{item.title.slice(kind.length)}</span>
+        <span className="mr-ref muted" title={`${shortRef(item.ref)} · ${item.author.name}`}>{shortRef(item.ref)}</span>
+        <span className="mr-by muted"><span className="sr-only"> · </span>{by}</span>
+        <span className="mr-notes">
+          <span className="mr-state">
+            {status && (isNormal(status, place) ? <span className="sr-only">{statusWords[status]}</span> : <StatusMark status={status} words={statusWords[status]} />)}
+            {item.group === 'author' && (!status || status === 'approval') && <span className="muted">{groupNames.author}</span>}
+            {!status && waits && <span className="muted">Checking…</span>}
+          </span>
+          <span className="mr-work" title={files !== undefined && viewed !== undefined ? `${viewed} of ${files} viewed` : undefined}>
+            {busy === address ? 'Opening' : work && <span className={read || item.newCommits ? 'mr-next' : 'muted'}>{work}</span>}
+            {read && <><span aria-hidden="true" className="track"><span style={{ width: `${Math.round((100 * viewed) / files)}%` }} /></span><span className="sr-only">{viewed} of {files} viewed</span></>}
+            {!!item.high && <span className="mr-risk">{item.high} high risk</span>}
+          </span>
         </span>
-        <span className="mr-risk">{item.high ? `${item.high} high` : ''}</span>
-        <span className={`mr-status${status ? ` is-${status}` : ''}`}>
-          {status && <><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[status]} /></svg>{statusWords[status]}</>}
-          {!status && waits && <span className="muted">Checking…</span>}
+        <span className={oldest ? 'mr-age oldest' : old ? 'mr-age old' : 'mr-age muted'} title={`${oldest ? 'Waits longest for you. ' : ''}Last change: ${ago(item.updated, now)}`}>
+          {oldest && <><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.approval} /></svg><span className="sr-only">Waits longest for you: </span></>}
+          {age(item.updated, now)}
         </span>
-        <span className="mr-age muted">{ago(item.updated, now)}</span>
       </button>
     </li>
   )

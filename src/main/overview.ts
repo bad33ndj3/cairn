@@ -1,5 +1,5 @@
 import { keyOf } from '../shared/link'
-import { groupOf, groups, highSteps, nextStep, statusOf, type Facts, type Status } from '../shared/overview'
+import { arrange, groupOf, highSteps, nextStep, statusOf, type Facts, type Status } from '../shared/overview'
 import { afterCheck, isOn } from '../shared/settings'
 import { toPerson } from '../shared/threads'
 import { countViewed } from '../shared/viewed'
@@ -19,6 +19,8 @@ export type OverviewRow = {
   updated: string
   head: string
   high?: number
+  /** The number of changed files. Only the one question for the whole list says it. */
+  size?: number
   reviewer: boolean
   mine: boolean
   /** The state of the user as a reviewer. `asked` is false until GitLab said it, or did not answer. */
@@ -72,6 +74,8 @@ export function createOverview(gitlab: GitLab, store: Store) {
       ...(checking && { checking }),
       next: checking || (group === 'yours' && row.mergeable === undefined) ? 'Checking…' : nextStep(group, { opened: !!brief, files, viewed, newCommits, mergeable: row.mergeable }),
       ...(row.high !== undefined && { high: row.high }),
+      ...(row.size !== undefined && { size: row.size }),
+      ...(newCommits && { newCommits }),
       ...(brief && { viewed, files }),
     }
   }
@@ -172,7 +176,7 @@ export function createOverview(gitlab: GitLab, store: Store) {
       shown = on.filter((row) => itemOf(row))
       keep(answer)
       // As the rows stand on the screen.
-      top = groups.flatMap((group) => answer.items.filter((item) => item.group === group && !item.draft)).map(({ ref, updated }) => ({ ref, updated }))
+      top = arrange(answer.items, answer.states ?? {}, true).filter(({ place }) => place !== 'bots' && place !== 'drafts').map(({ item: { ref, updated } }) => ({ ref, updated }))
     }
     return answer
   }

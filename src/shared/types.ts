@@ -282,6 +282,10 @@ export type OverviewItem = {
   high?: number
   viewed?: number
   files?: number
+  /** Changed files, as GitLab counts them. It is also there for a merge request that the user never opened. */
+  size?: number
+  /** Commits since the review of the user. */
+  newCommits?: number
 }
 /** `missing` names the projects that did not answer. */
 export type Overview = {

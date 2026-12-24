@@ -72,6 +72,8 @@ export type OtherMore = {
   conflict?: boolean
   /** GitLab blocks the merge on threads that are not resolved. */
   threads?: boolean
+  /** The number of changed files. Only GraphQL says it for a list. */
+  files?: number
   draft?: boolean
   /** `detailed_merge_status` when it is not `mergeable` or `not_approved`. */
   merge?: string
@@ -84,7 +86,7 @@ export function other(iid: number, more: OtherMore = {}): Other {
       author: more.author ?? people.sam, sha: more.head ?? sha(`other ${iid}`), references: { full: `${at.path}!${iid}` },
       web_url: `https://gitlab.com/${at.path}/-/merge_requests/${iid}`, updated_at: more.updated ?? '2026-01-05T10:00:00Z',
       detailed_merge_status: more.merge ?? (more.mergeable ? 'mergeable' : 'not_approved'), reviewers: (more.reviewers ?? []).map((r) => r.user),
-      has_conflicts: !!more.conflict, blocking_discussions_resolved: !more.threads, ...(more.draft && { draft: true }),
+      ...(more.files && { changes_count: String(more.files) }), has_conflicts: !!more.conflict, blocking_discussions_resolved: !more.threads, ...(more.draft && { draft: true }),
       ...(more.pipeline && { head_pipeline: { id: 9000 + iid, status: more.pipeline } }),
     },
     reviewers: more.reviewers ?? [],
@@ -586,7 +588,7 @@ const pointsOf = (fields: Field[]): number => fields.reduce((sum, f) => {
   const own = 1 + pointsOf(f.fields)
   return sum + (connections.has(f.name) ? own * (1 + Math.min(f.first ?? 100, 100) / 100) : own)
 }, 0)
-const knownFields = new Set(['query', 'queryComplexity', 'score', 'limit', 'currentUser', ...connections, 'pageInfo', 'hasNextPage', 'endCursor', 'nodes', 'iid', 'projectId', 'title', 'description', 'draft', 'updatedAt', 'diffHeadSha', 'reference', 'author', 'id', 'name', 'username', 'mergeRequestInteraction', 'reviewState', 'detailedMergeStatus', 'conflicts', 'mergeableDiscussionsState', 'headPipeline', 'status'])
+const knownFields = new Set(['query', 'queryComplexity', 'score', 'limit', 'currentUser', ...connections, 'pageInfo', 'hasNextPage', 'endCursor', 'nodes', 'iid', 'projectId', 'title', 'description', 'draft', 'updatedAt', 'diffHeadSha', 'reference', 'author', 'id', 'name', 'username', 'mergeRequestInteraction', 'reviewState', 'detailedMergeStatus', 'conflicts', 'mergeableDiscussionsState', 'headPipeline', 'status', 'diffStatsSummary', 'fileCount'])
 
 /** The lists of the overview, with what GitLab knows about each merge request. It has the limits and the errors of the real one: https://docs.gitlab.com/api/graphql/ */
 function graphql(state: State, all: Other[], url: URL, project: string): Answer {
@@ -605,7 +607,7 @@ function graphql(state: State, all: Other[], url: URL, project: string): Answer 
   const node = ({ mr, reviewers }: Other) => ({
     iid: String(mr.iid), projectId: mr.project_id, title: mr.title, description: mr.description, draft: mr.draft === true, updatedAt: mr.updated_at, diffHeadSha: mr.sha,
     reference: mr.references.full, author: person(mr.author), detailedMergeStatus: String(mr.detailed_merge_status ?? 'mergeable').toUpperCase(), conflicts: mr.has_conflicts === true,
-    mergeableDiscussionsState: mr.blocking_discussions_resolved !== false, headPipeline: mr.head_pipeline ? { status: mr.head_pipeline.status.toUpperCase() } : null,
+    mergeableDiscussionsState: mr.blocking_discussions_resolved !== false, headPipeline: mr.head_pipeline ? { status: mr.head_pipeline.status.toUpperCase() } : null, diffStatsSummary: mr.changes_count ? { fileCount: Number(mr.changes_count) } : null,
     reviewers: { nodes: reviewers.slice(0, 20).map((r) => ({ ...person(r.user), mergeRequestInteraction: { reviewState: r.state.toUpperCase() } })) },
   })
   const user = fields[0].fields.find((f) => f.name === 'currentUser')

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { ago, countFilters, filters, fits, groupOf, groups, highSteps, inScope, listLine, needsYou, needWords, nextStep, projectsOf, retryIn, scopeNames, scopes, shortRef, statuses, statusOf, statusWords, type Facts, type Group, type Standing } from './overview'
+import { age, ago, arrange, changesOf, countFilters, filters, fits, groupOf, groups, highSteps, inScope, isBot, kindOf, listLine, needsYou, needWords, nextStep, projectsOf, retryIn, scopeNames, scopes, shortRef, statuses, statusOf, statusWords, workWords, type Facts, type Group, type Standing, type Status } from './overview'
+import type { OverviewItem } from './types'
 
 const head = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
 const reviewer = (more: Partial<Standing> = {}): Standing => ({ reviewer: true, mine: false, head, ...more })
@@ -144,4 +145,41 @@ describe('GitLab does not answer', () => {
     expect(retryIn(9, {})).toBe(300_000)
   })
   test('another problem keeps its own words', () => expect(listLine({ kind: 'other', message: 'Something went wrong in cairn itself.' }, '1 min ago')).toEqual({ text: 'The list could not be loaded. Something went wrong in cairn itself.', quiet: false }))
+})
+
+describe('What the user does next', () => {
+  const item = (iid: number, more: Partial<OverviewItem> = {}): OverviewItem => ({ ref: { host: 'gitlab.com', project: 'parcels/web', iid }, title: 'Count parcels', author: { id: 2, name: 'Sam', username: 'sam' }, draft: false, updated: `2026-01-${String(iid).padStart(2, '0')}T10:00:00Z`, group: 'review', next: '', ...more })
+  const states = (all: Record<number, Status | null>) => Object.fromEntries(Object.entries(all).map(([iid, status]) => [`gitlab.com/parcels/web!${iid}`, status]))
+  const places = (items: OverviewItem[], known: Record<number, Status | null>, settled = true) => arrange(items, states(known), settled).map(({ item, place }) => `${place} ${item.ref.iid}`)
+  const bot = { id: 9, name: 'update-bot', username: 'update-bot' }
+  test('one place for each, and what is nearest to done comes first', () => {
+    const items = [item(1, { draft: true }), item(2, { group: 'author' }), item(3, { author: bot }), item(4), item(5, { group: 'yours' }), item(6, { group: 'yours' }), item(7), item(8, { viewed: 1, files: 4 }), item(9), item(10, { group: 'yours' })]
+    expect(places(items, { 4: 'approval', 5: 'threads', 6: 'ready', 7: 'ready', 8: 'ready', 9: 'conflict', 10: 'approval' })).toEqual(['continue 8', 'merge 6', 'merge 7', 'fix 5', 'read 4', 'bots 3', 'wait 2', 'wait 9', 'wait 10', 'drafts 1'])
+  })
+  test('least left first, smallest first, an unknown size last, and then the oldest', () => {
+    expect(places([item(1, { viewed: 1, files: 9 }), item(2, { viewed: 7, files: 9 })], {})).toEqual(['continue 2', 'continue 1'])
+    expect(places([item(1), item(2, { size: 9 }), item(4, { size: 2 }), item(3, { size: 2 })], {})).toEqual(['read 3', 'read 4', 'read 2', 'read 1'])
+  })
+  test('without an answer of GitLab, an own one has no place yet', () => {
+    expect(places([item(1, { group: 'yours' })], {}, false)).toEqual(['checking 1'])
+    expect(places([item(1, { group: 'yours' })], {})).toEqual(['wait 1'])
+  })
+  test('what a new order changes', () => {
+    const old = arrange([item(1), item(2)], {}, true)
+    expect(changesOf(old, arrange([item(1), item(2), item(3)], states({ 1: 'ready' }), true))).toEqual({ moved: 1, added: 1 })
+    expect(changesOf(old, old)).toEqual({ moved: 0, added: 0 })
+  })
+  test('a machine, and people whose name only looks like one', () => {
+    for (const username of ['update-bot', 'project_12_bot_a1b2', 'renovate', 'dependabot']) expect(isBot({ username })).toBe(true)
+    for (const username of ['sam', 'talbot', 'botha', 'j.abbott']) expect(isBot({ username })).toBe(false)
+  })
+  test('words', () => {
+    expect(workWords({ group: 'review', viewed: 4, files: 6 })).toBe('2 files left')
+    expect(workWords({ group: 'review', viewed: 6, files: 6 })).toBe('All files viewed')
+    expect(workWords({ group: 'review', viewed: 6, files: 6, newCommits: 1 })).toBe('1 new commit')
+    expect(workWords({ group: 'review', size: 14 })).toBe('14 files')
+    expect(workWords({ group: 'yours', size: 14 })).toBe('')
+    expect([kindOf('fix(parcels): store it'), kindOf('feat!: store it'), kindOf('OPS-143: store it')]).toEqual(['fix(parcels): ', 'feat!: ', ''])
+    expect(age('2026-01-01T10:00:00Z', Date.parse('2026-01-21T11:00:00Z'))).toBe('20 d')
+  })
 })

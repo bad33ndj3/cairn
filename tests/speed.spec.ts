@@ -99,7 +99,7 @@ for (const [load, make] of loads) {
       await settled(fake)
       fps = await frameRate(first.page)
       const listed = await first.page.locator('.mr-row').count()
-      const statuses = await first.page.locator('.mr-status').evaluateAll((all) => all.filter((e) => e.textContent!.trim()).length)
+      const statuses = await first.page.locator('.mr-state').evaluateAll((all) => all.filter((e) => e.textContent!.trim()).length)
       await close(first.app)
       const oauth = await oauthOf(fake)
       const electron = createRequire(import.meta.url)('electron') as unknown as string
@@ -168,7 +168,7 @@ for (const [load, make] of loads) {
         const rows = performance.now() - from
         await w.timed(() => {}, row)
         const list = performance.now() - from
-        await w.timed(() => {}, () => row()?.querySelector('.mr-status')?.textContent!.includes(status))
+        await w.timed(() => {}, () => row()?.querySelector('.mr-state')?.textContent!.includes(status))
         return [rows, list, performance.now() - from]
       }, [selector, ...words] as const)
       const refreshed: number[][] = []

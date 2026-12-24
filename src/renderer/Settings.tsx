@@ -1,3 +1,4 @@
+import { nextListIsNew } from './Overview'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import skill from '../../skills/reading-order/SKILL.md?raw'
 import { textSizes, themes, type ProjectChoice } from '../shared/settings'
@@ -147,6 +148,7 @@ function Projects() {
   const [problem, setProblem] = useState<Problem>()
   useEffect(() => void window.cairn.projects().then((r) => (r.ok ? setProjects(r.value) : setProblem(r.problem))), [])
   const turn = async (name: string, on: boolean) => {
+    nextListIsNew()
     setProjects((all) => all?.map((p) => (p.name === name ? { ...p, on } : p)))
     const r = await window.cairn.chooseProject(name, on)
     if (r.ok) setProjects(r.value)

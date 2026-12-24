@@ -12,8 +12,8 @@ app.on('browser-window-created', (_, window) => {
       const all = (selector) => [...document.querySelectorAll(selector)].filter((e) => e.textContent.trim() && !e.textContent.includes('Checking'))
       const looks = {
         rows: () => document.querySelector('.mr-row'),
-        list: () => document.querySelectorAll('.mr-row').length === ${number('CAIRN_PROBE_ROWS')} && all('.mr-next').length === ${number('CAIRN_PROBE_ROWS')},
-        statuses: () => seen.has('list') && all('.mr-status').length >= ${number('CAIRN_PROBE_STATUSES')},
+        list: () => document.querySelectorAll('.mr-row').length === ${number('CAIRN_PROBE_ROWS')} && all('.mr-title').length === ${number('CAIRN_PROBE_ROWS')},
+        statuses: () => seen.has('list') && all('.mr-state').length >= ${number('CAIRN_PROBE_STATUSES')},
         // The bar has no words while all is well. Its sign that GitLab confirmed the list: not stored, not checking, not failed.
         confirmed: () => document.querySelector('.status-bar .sb-check')?.dataset.check === 'confirmed',
       }
