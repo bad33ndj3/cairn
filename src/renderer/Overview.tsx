@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { keyOf, linkOf, onlyGitLabCom, parseLink } from '../shared/link'
 import {
   ago, arrange, countFilters, filters, fits, inScope, listLine, needsYou, needWords, projectsOf, retryIn, scopeNames, scopes, sectionNames, sections, shortRef, statuses, statusWords, waited,
@@ -191,7 +191,11 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
   const parts = sections.map((section) => ({ section, items: visible.filter((item) => placeOf(item).section === section && !checked.includes(item)) })).filter((part) => part.items.length)
   const first = parts[0]?.items[0] ?? checked[0]
   useEffect(() => onFirst(first && !link ? linkOf(first.ref) : undefined), [first, link])
-  const row = (item: OverviewItem) => <Item key={linkOf(item.ref)} item={item} status={statusOf(item)} waits={waits(item)} now={now} busy={busy} onOpen={onOpen} />
+  // The same function in every draw, so a row that did not change is not drawn again.
+  const opens = useRef(onOpen)
+  opens.current = onOpen
+  const openRow = useCallback((address: string) => opens.current(address), [])
+  const row = (item: OverviewItem) => <Item key={linkOf(item.ref)} item={item} status={statusOf(item)} waits={waits(item)} now={now} busy={busy} onOpen={openRow} />
   const remember = <K extends 'scope' | 'filter' | 'project'>(name: K, value: (typeof view)[K], set: (value: (typeof view)[K]) => void) => {
     view[name] = value
     set(value)
@@ -314,10 +318,17 @@ const Inside = ({ found }: { found: (Status | undefined)[] }) => (
 const kindOf = (title: string) => /^[a-z]+(\([^)]*\))?!?: (?=\S)/.exec(title)?.[0] ?? ''
 /** Made once: making it for every row took most of the time of the list. */
 const moment = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+const changes = new WeakMap<OverviewItem, string>()
+function changedAt(item: OverviewItem) {
+  const at = Date.parse(item.updated)
+  const text = changes.get(item) ?? (Number.isNaN(at) ? '' : `Last change: ${moment.format(at)}`)
+  changes.set(item, text)
+  return text
+}
 /** A step that every new row has says nothing. The row says it to a screen reader and in its tooltip. */
 const usual = new Set(['Start reading', 'Open', 'Merge'])
 
-function Item({ item, status, waits, now, busy, onOpen }: { item: OverviewItem; status?: Status; waits: boolean; now: number; busy: string; onOpen(address: string): void }) {
+const Item = memo(function Item({ item, status, waits, now, busy, onOpen }: { item: OverviewItem; status?: Status; waits: boolean; now: number; busy: string; onOpen(address: string): void }) {
   const address = linkOf(item.ref)
   const { viewed, files } = item
   const next = busy === address ? 'Opening' : item.next
@@ -350,11 +361,11 @@ function Item({ item, status, waits, now, busy, onOpen }: { item: OverviewItem; 
           {status && <><Mark status={status} />{statusWords[status]}</>}
           {!status && waits && <span className="muted">Checking…</span>}
         </span>
-        <span className={`mr-age${age.long ? ' long' : ''}`} title={`Last change: ${Number.isNaN(Date.parse(item.updated)) ? '' : moment.format(Date.parse(item.updated))}`}>{age.text}</span>
+        <span className={`mr-age${age.long ? ' long' : ''}`} title={changedAt(item)}>{age.text}</span>
       </button>
     </li>
   )
-}
+})
 
 /** Only with more than one project. The number is how many merge requests need the user there. */
 function Picker({ projects, picked, onPick }: { projects: { name: string; need: number }[]; picked: string; onPick(name: string): void }) {

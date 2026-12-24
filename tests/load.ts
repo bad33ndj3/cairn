@@ -49,8 +49,8 @@ function overview(fake: Fake) {
   fake.change((s) => {
     s.graphql = true
     s.reviewers = reviewer('unreviewed')
-    // The newest, so it is the first row.
-    s.mr.created_at = '2026-02-01T10:00:00Z'
+    // It can be merged and changed longest ago, so it is the first row.
+    s.mr.created_at = '2026-01-01T10:00:00Z'
     s.others = [
       ...Array.from({ length: 49 }, (_, i) => other(100 + i, { title: `Move shelf ${i} to the new room`, reviewers: reviewer('unreviewed'), pipeline: i % 5 ? 'success' : 'running', description: 'Why we do this. '.repeat(40) })),
       ...Array.from({ length: 20 }, (_, i) => other(200 + i, { title: `Count parcels on floor ${i}`, author: people.robin, mergeable: i % 3 === 1, pipeline: i % 4 ? 'success' : 'failed', ...(i === 3 && { merge: 'unchecked' }), description: 'Why we do this. '.repeat(40) })),
