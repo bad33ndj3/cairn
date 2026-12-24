@@ -93,6 +93,17 @@ The checks SHALL apply the `appearance` requirements to the app using one token 
 - **WHEN** the quick check runs on the app without a change
 - **THEN** the rules of the look report nothing
 
+### Requirement: Let old habits only shrink
+The quick check SHALL count, per file, the React effects, the uses of `any` and the fixed waits in window tests, and SHALL allow no more than the repository already has.
+
+#### Scenario: One more
+- **WHEN** a file gets one more of them than `scripts/ratchet.json` allows
+- **THEN** the quick check fails with the file, the lines and what to use instead
+
+#### Scenario: One fewer
+- **WHEN** a file has fewer than the number allows
+- **THEN** the quick check asks to write the lower number down, and gives the command that does it
+
 ### Requirement: Spend CI time on the latest change
 CI SHALL run the quick checks and the window tests on Linux on every pull request update, including drafts. Before every release it SHALL test on a Mac what only a Mac has: the updater, the keychain and the built app itself.
 

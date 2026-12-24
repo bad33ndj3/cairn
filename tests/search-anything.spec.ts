@@ -879,8 +879,8 @@ test.describe('Quick with many results', () => {
     await open(page)
     await page.keyboard.press('ControlOrMeta+k')
     await page.keyboard.type('part-8')
+    // The old and the new text are on their way. Another question for them would wait.
     await expect.poll(() => fake.log().filter((l) => decodeURIComponent(l.path).includes('part-8.ts/raw')).length).toBe(2)
-    await page.waitForTimeout(300)
     fake.change((s) => void (s.hold = 'part-8'))
     await page.keyboard.press('Enter')
     await expect(page.locator('[data-line]', { hasText: 'courier(7)' })).toBeVisible()
