@@ -126,7 +126,7 @@ CI SHALL run the quick checks and the window tests on Linux on every pull reques
 
 #### Scenario: Release
 - **WHEN** someone pushes a version tag
-- **THEN** each Mac builds the app and tests the updater, the login and that app, and CI makes no release when one fails
+- **THEN** a Mac builds the app and tests the updater, the login and that app, and CI makes no release when one fails
 
 #### Scenario: A pull request changes the checks themselves
 - **WHEN** CI runs code from a pull request

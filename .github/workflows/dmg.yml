@@ -15,14 +15,8 @@ concurrency:
 
 jobs:
   dmg:
-    name: Disk image (macOS ${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: arm64, runner: macos-latest }
-          - { arch: x64, runner: macos-15-intel }
-    runs-on: ${{ matrix.runner }}
+    name: Disk image (Apple silicon)
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,14 +27,12 @@ jobs:
           node-version: '22.22.0'
           cache: npm
       - run: ./setup
-      - run: test "$(node -p process.arch)" = "$ARCH" || { echo "This Mac is not $ARCH."; exit 1; }
-        env:
-          ARCH: ${{ matrix.arch }}
+      - run: test "$(node -p process.arch)" = arm64 || { echo "This Mac has no Apple silicon."; exit 1; }
       - run: npm run test:release
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: desktop-evidence-${{ matrix.arch }}
+          name: desktop-evidence
           path: .verify/evidence/
           include-hidden-files: true
           retention-days: 5
@@ -49,21 +41,15 @@ jobs:
       - run: node scripts/release-feed.mjs out/cairn.app out/release "https://github.com/$GITHUB_REPOSITORY/releases/download/v$(node -p 'require("./package.json").version')"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cairn-mac-${{ matrix.arch }}-dmg
-          path: out/release/cairn-mac-${{ matrix.arch }}.dmg
+          name: cairn-mac-arm64-dmg
+          path: out/release/cairn-mac-arm64.dmg
           if-no-files-found: error
           retention-days: 7
 
   # An old cairn in /Applications updates itself to the newest release, from the real addresses. It tests the updater of this branch.
   update:
-    name: Real update (macOS ${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: arm64, runner: macos-latest }
-          - { arch: x64, runner: macos-15-intel }
-    runs-on: ${{ matrix.runner }}
+    name: Real update (Apple silicon)
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

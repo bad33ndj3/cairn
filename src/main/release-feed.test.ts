@@ -73,9 +73,8 @@ test('Release page: it starts with the install steps, and its links and macOS ve
   // The disk images get these names from the script.
   expect(readFileSync('scripts/release-feed.mjs', 'utf8')).toContain('`cairn-mac-${arch}.dmg`')
   for (const text of [notes, install]) {
-    for (const [name, arch] of [['Apple silicon', 'arm64'], ['Intel', 'x64']]) {
-      expect(text).toContain(`[cairn for ${name}](https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-mac-${arch}.dmg)`)
-    }
+    expect(text).toContain('[cairn for Apple silicon](https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-mac-arm64.dmg)')
+    expect(text).toContain('no cairn for a Mac with Intel')
     expect(text, 'Name the oldest macOS of this Electron, with its number').toMatch(new RegExp(`macOS \\d+ ${oldest} or later`))
     for (const words of ['**Applications**', '**Done**', '**System Settings → Privacy & Security**', '**Open Anyway**']) expect(text).toContain(words)
   }
@@ -102,7 +101,7 @@ test('New versions come once a week and wait first, the diff viewer moves by han
   expect(readFileSync('.npmrc', 'utf8')).toBe('ignore-scripts=true\n')
 })
 
-test('No release without the tests that need a Mac: each Mac runs them on the app it built, and publishing waits for both', () => {
+test('No release without the tests that need a Mac: the Mac runs them on the app it built, and publishing waits for it', () => {
   const release = readFileSync('.github/workflows/release.yml', 'utf8')
   const job = (name: string) => release.slice(release.indexOf(`\n  ${name}:\n`) + 1).split(/\n(?=  \S)/)[0]
   expect(job('build')).toContain('needs: tag')
@@ -112,7 +111,7 @@ test('No release without the tests that need a Mac: each Mac runs them on the ap
   expect(release).not.toMatch(/always\(\)|continue-on-error/)
   // The disk image of a branch is the rehearsal of a release: the same tests, before the same packing.
   for (const text of [job('build'), readFileSync('.github/workflows/dmg.yml', 'utf8')]) {
-    expect(text).toMatch(/arch: arm64, runner: macos-latest[^]*arch: x64, runner: macos-15-intel[^]*- run: npm run test:release\n[^]*- run: node scripts\/release-feed\.mjs/)
+    expect(text).toMatch(/runs-on: macos-latest[^]*- run: npm run test:release\n[^]*- run: node scripts\/release-feed\.mjs/)
   }
   const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'))
   expect(scripts['test:release']).toMatch(/test:rules && npm run mac && CAIRN_PACKAGED=1 /)

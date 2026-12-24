@@ -89,7 +89,7 @@ Not covered by this proof, and therefore owner tasks: a first copy that came fro
 
 The feed is one flat object: the version, the address of the zip, its SHA-256 and its size. Squirrel is not used, so its nested format brings nothing.
 
-Every release gets three files per processor, `arm64` (Apple silicon) and `x64` (Intel). Each is built on a GitHub Mac of that kind:
+Every release gets three files for `arm64` (Apple silicon), built on a GitHub Mac of that kind:
 
 ```text
 cairn-0.2.1-darwin-arm64.zip
@@ -222,7 +222,7 @@ publish (contents: write, no code of the repository)
   └─ download the artifact, gh release create v0.2.1  zip + feed
 ```
 
-- The build runs twice: on `macos-latest`, which is [Apple silicon (arm64)](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), and on `macos-15-intel` (x64). GitHub plans to [end its Intel Macs in fall 2027](https://github.com/actions/runner-images/issues/13045); then the Intel build goes. Standard runners are [free in public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+- The build runs on `macos-latest`, which is [Apple silicon (arm64)](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). Only 0.3.1 was also made for Intel. The owner stopped that on 24 December: the Intel Macs of GitHub are slow and have no graphics, and nobody asked for it. Standard runners are [free in public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 - It needs no secret besides the token GitHub gives every job.
 - Only the publish job of this workflow has `contents: write`. It runs no npm and no script of the repository. `check.yml` stays read-only.
 - `npm run mac` without `CAIRN_UPDATE_FEED` works as today: no feed.

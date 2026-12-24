@@ -16,7 +16,7 @@ const appWith = (json: object) => {
 test('a release build ignores every CAIRN_TEST_*: its own feed, the running app, one minute', () => {
   const settings = updateSettings({ ...testing, CAIRN_TEST_TARGET: '/Applications/cairn.app' }, appWith({ updateFeed: release }))
   expect(settings).toEqual({ feed: release, target: undefined, test: false, first: firstCheck })
-  // A Mac with Intel has its own feed. Another file name is no feed of cairn.
+  // Only 0.3.1 was made for Intel, with its own feed. Another file name is no feed of cairn.
   const intel = release.replace('arm64', 'x64')
   expect(updateSettings({}, appWith({ updateFeed: intel }))).toMatchObject({ feed: intel, test: false })
   expect(updateSettings({}, appWith({ updateFeed: release.replace('arm64', 'universal') }))).not.toHaveProperty('feed')

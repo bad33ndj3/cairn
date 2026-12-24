@@ -20,9 +20,9 @@ A desktop app for reviewing GitLab.com merge requests on macOS.
 
 ## Install on macOS
 
-You need macOS 13 Ventura or later and an account on GitLab.com.
+You need a Mac with Apple silicon, macOS 13 Ventura or later, and an account on GitLab.com.
 
-1. Choose **About This Mac** in the Apple menu. If you see **Chip** with an Apple name, download [cairn for Apple silicon](https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-mac-arm64.dmg). If you see **Processor** with an Intel name, download [cairn for Intel](https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-mac-x64.dmg).
+1. Choose **About This Mac** in the Apple menu. If you see **Chip** with an Apple name, download [cairn for Apple silicon](https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-mac-arm64.dmg). There is no cairn for a Mac with Intel.
 2. Open the downloaded file and drag cairn to **Applications**.
 3. Open cairn from **Applications**, not from the window with the download. cairn has no Apple developer certificate, so macOS blocks it the first time. Close the message with **Done**. Do not move cairn to the Trash.
 4. Open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** beside cairn. Is it not there? Open cairn again first.
