@@ -81,6 +81,17 @@ test('Release page: it starts with the install steps, and its links and macOS ve
   expect(notes).toContain('(https://github.com/bad33ndj3/cairn#install-on-macos)')
 })
 
+test('Install with an agent: the README, the instructions and the script name files that exist, and a Mac runs the script', () => {
+  const instructions = readFileSync('docs/install-for-agents.md', 'utf8')
+  const raw = 'https://raw.githubusercontent.com/bad33ndj3/cairn/main/'
+  const named = [...(readFileSync('README.md', 'utf8') + instructions).matchAll(/raw\.githubusercontent\.com\/bad33ndj3\/cairn\/main\/([\w./-]+)/g)].map((match) => match[1])
+  expect(named).toEqual(expect.arrayContaining(['docs/install-for-agents.md', 'install.sh', 'skills/reading-order/SKILL.md']))
+  for (const file of named) expect(readFileSync(file, 'utf8'), raw + file).not.toBe('')
+  // The feed that the script reads has the name that the release gives it.
+  expect(readFileSync('install.sh', 'utf8')).toContain('/latest/download/cairn-darwin-arm64.json')
+  for (const name of ['release.yml', 'dmg.yml']) expect(readFileSync(join('.github/workflows', name), 'utf8')).toMatch(/real-update\.mjs[^]*- run: sh install\.sh && /)
+})
+
 test('New versions come once a week and wait first, the diff viewer moves by hand, and no package runs a script at install', () => {
   const [npm, actions, ...more] = readFileSync('.github/dependabot.yml', 'utf8').split('  - package-ecosystem: ').slice(1)
   expect(more).toEqual([])
