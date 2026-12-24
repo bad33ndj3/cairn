@@ -47,8 +47,6 @@ details:not([open]) > .mr-head::before { transform: rotate(-45deg); margin-botto
 .mr-inside { display: none; gap: var(--space-16); margin-left: var(--space-8); overflow: hidden; font-size: var(--text-small); font-weight: var(--weight-regular); }
 details:not([open]) > .mr-head > .mr-inside { display: flex; }
 .mr-list { list-style: none; }
-/* A row outside the window keeps its height, and is laid out when it comes near. */
-.mr-list li { content-visibility: auto; contain-intrinsic-height: var(--size-list-row-double); }
 .mr-list li + li { border-top: 1px solid var(--border); }
 .mr-row { width: 100%; height: var(--size-list-row-double); border: 0; background: transparent; text-align: left; white-space: nowrap; scroll-margin-top: var(--size-list-row); }
 .mr-row:hover:enabled { background: var(--bg-hover); }
