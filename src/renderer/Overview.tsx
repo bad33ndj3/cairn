@@ -312,6 +312,8 @@ const Inside = ({ found }: { found: (Status | undefined)[] }) => (
 
 /** `fix(parcels): ` says what kind of change it is. It is quieter, because many titles begin with the same one. */
 const kindOf = (title: string) => /^[a-z]+(\([^)]*\))?!?: (?=\S)/.exec(title)?.[0] ?? ''
+/** Made once: making it for every row took most of the time of the list. */
+const moment = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 /** A step that every new row has says nothing. The row says it to a screen reader and in its tooltip. */
 const usual = new Set(['Start reading', 'Open', 'Merge'])
 
@@ -348,7 +350,7 @@ function Item({ item, status, waits, now, busy, onOpen }: { item: OverviewItem; 
           {status && <><Mark status={status} />{statusWords[status]}</>}
           {!status && waits && <span className="muted">Checking…</span>}
         </span>
-        <span className={`mr-age${age.long ? ' long' : ''}`} title={`Last change: ${new Date(item.updated).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`}>{age.text}</span>
+        <span className={`mr-age${age.long ? ' long' : ''}`} title={`Last change: ${Number.isNaN(Date.parse(item.updated)) ? '' : moment.format(Date.parse(item.updated))}`}>{age.text}</span>
       </button>
     </li>
   )

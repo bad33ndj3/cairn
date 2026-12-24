@@ -65,6 +65,7 @@ for (const [name, width, height, theme, count] of [['1000', 1000, 880, 'Black', 
     }
     await page.locator('.status-bar').getByRole('button', { name: 'Refresh' }).click()
     await expect(page.locator('.mr-row').filter({ hasText: 'Continue, 2 files left' })).toHaveCount(1)
+    await expect(page.getByText('Checking GitLab')).toBeHidden()
     await page.mouse.move(2, height - 60)
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
     await page.screenshot({ path: join(out, `${name}.png`) })
