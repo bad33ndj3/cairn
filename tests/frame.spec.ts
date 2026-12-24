@@ -51,6 +51,18 @@ const open = async (page: Page) => {
 }
 
 test.describe('the frame of every screen', () => {
+  test('Window gets another size: the band and the status bar stay at its edges, and the color behind the page is the one of the theme', async () => {
+    const { app, page } = await start(newFolder(), createFake(sample, description))
+    const behind = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor().toLowerCase())
+    await expect.poll(behind).toBe('#000000')
+    for (const [width, height] of [[1000, 420], [700, 1300], [1440, 600]]) {
+      await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(size[0], size[1]), [width, height])
+      await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, document.querySelector('.band')!.getBoundingClientRect().top, document.querySelector('.status-bar')!.getBoundingClientRect().bottom])).toEqual([width, height, 0, height])
+    }
+    await page.locator('.band').getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('region', { name: 'Theme', exact: true }).getByRole('button', { name: /^Light/ }).click()
+    await expect.poll(behind).toBe('#fbfbfa')
+  })
   test('Start screen, In a merge request, Pending comments: the same band and bar on every screen', async () => {
     const { page } = await start(newFolder(), createFake(sample, description))
     await test.step('Start screen', async () => {
