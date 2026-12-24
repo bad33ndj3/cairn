@@ -194,7 +194,8 @@ test('Restart: the text is still pinned, and nothing went to GitLab', async () =
   await pinScenario(first.page)
   await file(first.page, 'retry.ts')
   await button(first.page, 'Show all of the pinned text').click()
-  await first.page.waitForTimeout(300)
+  // cairn stores the pin before it reads this file.
+  await line(first.page, 60).waitFor()
   await close(first.app)
   const { page } = await launch(fake, { at: first.at })
   await file(page, 'retry.ts')
@@ -216,8 +217,7 @@ test('Another commit changes the text: cairn says it, and shows old words only a
   await button(page, 'Show the old text').click()
   await expect(strip(page)).toContainText(`Old text, from version ${sha('head').slice(0, 8)}`)
   await expect(strip(page)).toContainText(words[1])
-  // It stays old after a restart.
-  await page.waitForTimeout(300)
+  // It stays old after a restart. cairn stored the pin before it read the text of the new version.
   await close(app)
   const again = await launch(fake, { at })
   await file(again.page, 'retry.ts')

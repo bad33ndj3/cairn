@@ -27,34 +27,31 @@
     "src/renderer/render.tsx": 5
   },
   "any": {
-    "src/main/gitlab.ts": 19,
+    "src/main/gitlab.ts": 14,
     "src/main/main.ts": 1,
     "src/main/overview.ts": 1,
     "src/main/updates.ts": 2,
     "src/renderer/draw.ts": 1,
-    "src/renderer/highlight.ts": 1,
-    "src/shared/files.ts": 1,
     "src/shared/pending.ts": 3,
     "src/shared/since.ts": 1,
-    "src/shared/threads.ts": 11,
     "src/shared/updates.ts": 1
   },
   "wait": {
     "tests/app-updates.spec.ts": 2,
     "tests/app.spec.ts": 4,
-    "tests/code.spec.ts": 13,
+    "tests/code.spec.ts": 12,
     "tests/frame.spec.ts": 1,
-    "tests/instant.spec.ts": 8,
+    "tests/instant.spec.ts": 7,
     "tests/mac-app.spec.ts": 1,
     "tests/merge-request-list.spec.ts": 1,
     "tests/offline.spec.ts": 1,
     "tests/overview.spec.ts": 2,
-    "tests/pinned-requirement.spec.ts": 5,
+    "tests/pinned-requirement.spec.ts": 3,
     "tests/reading-order.spec.ts": 5,
     "tests/return.spec.ts": 7,
-    "tests/search-anything.spec.ts": 6,
+    "tests/search-anything.spec.ts": 5,
     "tests/search.spec.ts": 4,
-    "tests/settings.spec.ts": 4,
+    "tests/settings.spec.ts": 2,
     "tests/watch.spec.ts": 9
   }
 }

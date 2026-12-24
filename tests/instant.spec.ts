@@ -115,9 +115,8 @@ test('Fast through the files: the last one is on the screen, all are viewed, and
   await expect(page.locator('.sheet-head .path')).toHaveText(name(10))
   await expect(page.locator('[data-line]', { hasText: 'now(10)' }).first()).toBeVisible()
   await expect(page.locator('.rail .progress')).toHaveText('9 of 12 viewed')
-  // The next file was read already, so a slow GitLab does not matter.
-  await expect.poll(() => fake.log().some((l) => l.path.includes('file-11.ts'))).toBe(true)
-  await page.waitForTimeout(300)
+  // The old and the new text of the next file are on their way already, so a slow GitLab does not matter.
+  await expect.poll(() => fake.log().filter((l) => l.path.includes('file-11.ts/raw')).length).toBe(2)
   fake.change((s) => void (s.hold = '/raw'))
   await page.keyboard.press('v')
   await expect(page.locator('[data-line]', { hasText: 'now(11)' }).first()).toBeVisible()
