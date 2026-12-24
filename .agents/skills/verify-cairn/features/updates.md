@@ -6,7 +6,7 @@ Look for a new version quietly, download and check it, say only when asked, and 
 
 ## How to get to it (user POV)
 
-A release build in `/Applications` looks by itself one minute after the start. Choose "Check for Updates…" in the cairn menu to look at once and see the state in the quiet line in the lower left corner.
+A release build in `/Applications` looks by itself one minute after the start. Choose "Check for Updates…" in the cairn menu, or "Check for updates" beside the version in Settings, to look at once and see the state in the quiet line in the lower left corner.
 
 ## Driving it with Playwright
 

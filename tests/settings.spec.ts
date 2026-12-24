@@ -202,6 +202,9 @@ test('Which cairn this is: the last part of the page shows the tag or the commit
   await version.scrollIntoViewIfNeeded()
   await expect(version.locator('strong')).toHaveText(/^(v\d+\.\d+\.\d+|Commit [0-9a-f]{8})$/)
   await expect(version).toContainText(/release/)
+  // The same as "Check for Updates…" in the menu of a Mac. The build of a test has no feed, so it asks nothing.
+  await version.getByRole('button', { name: 'Check for updates' }).click()
+  await expect(page.getByRole('status', { name: 'Updates' })).toContainText('This build of cairn gets no updates.')
   await picture(page, 'settings-and-first-run-version')
 })
 

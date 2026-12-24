@@ -193,6 +193,7 @@ function listen(updater: Updater) {
   on('pipeline', (ref, id) => gitlab.pipeline(check.ref(ref), check.number(id)))
   on('jobLog', (ref, job, before) => jobLog(check.ref(ref), check.number(job), check.maybeLine(before)))
   on('updates', () => updater.updates())
+  tell('checkForUpdates', () => updater.check(true))
   tell('restartNow', () => updater.restartNow())
   tell('openReleases', () => void shell.openExternal(releasePage))
 }
