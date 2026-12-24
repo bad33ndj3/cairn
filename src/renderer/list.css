@@ -1,4 +1,4 @@
-/* The list of merge requests on the start screen. Rows of 40 px on one line. Only names from design/tokens.json. */
+/* The list of merge requests on the start screen. Rows of 48 px on two lines. Only names from design/tokens.json. */
 .sr-only { position: absolute; width: var(--size-rule); height: var(--size-rule); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Signed in, the list is at most 1200 px wide, with any number of rows: it does not get wider at the eleventh merge request. */
@@ -33,58 +33,56 @@
 .picker-menu p { padding: var(--space-8) var(--space-12) var(--space-4); }
 .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
-/* Columns: merge request, next step, viewed, risk, status, updated. The labels stand once above the first group. */
-.mr-labels, .mr-row { display: grid; grid-template-columns: minmax(0, 1fr) 240px 112px 64px 184px 88px; align-items: center; gap: var(--space-12); padding: 0 var(--space-16) 0 var(--space-12); }
-.mr-labels { padding-bottom: var(--space-8); color: var(--text-muted); }
-.mr-labels > :last-child, .mr-age { text-align: right; }
-.mr-group { border-bottom: 1px solid var(--border); }
-.mr-group details > summary, .mr-group > summary { list-style: none; }
+/* A row has two lines: the title, and the quiet facts below it. The face, the status and the age stand in columns, so the eye can go down one of them.
+   In a wide window the status stays near the title, and the empty room goes after it. */
+.mr-row { display: grid; grid-template-columns: var(--size-avatar) minmax(0, 640px) 168px minmax(72px, 1fr); align-items: center; gap: var(--space-12); padding: 0 var(--space-12); }
+.mr-group + .mr-group { margin-top: var(--space-16); }
+.mr-group details > summary { list-style: none; }
 /* The group head stays in place while its rows scroll under it. It sticks to the edge of the window, not of the padding of .start.home. */
-.mr-head { position: sticky; top: calc(-1 * var(--space-16)); z-index: 1; display: flex; align-items: center; gap: var(--space-8); height: var(--size-control-large); padding: 0 var(--space-12); border-top: 1px solid var(--border); background: var(--bg-bar); font-weight: var(--weight-strong); cursor: pointer; }
+.mr-head { position: sticky; top: calc(-1 * var(--space-16)); z-index: 1; display: flex; align-items: center; gap: var(--space-8); height: var(--size-control-large); padding: 0 var(--space-12); border-bottom: 1px solid var(--border); background: var(--bg-bar); font-weight: var(--weight-strong); white-space: nowrap; cursor: pointer; }
 .mr-head::-webkit-details-marker { display: none; }
 .mr-head::before { content: ''; width: var(--space-6); height: var(--space-6); border-right: var(--size-icon-stroke) solid var(--text-muted); border-bottom: var(--size-icon-stroke) solid var(--text-muted); transform: rotate(45deg); margin: 0 var(--space-4) var(--space-2) var(--space-2); }
 details:not([open]) > .mr-head::before { transform: rotate(-45deg); margin-bottom: 0; }
 .mr-head:focus-visible { outline-offset: -2px; }
+.mr-inside { display: none; gap: var(--space-16); margin-left: var(--space-8); overflow: hidden; font-size: var(--text-small); font-weight: var(--weight-regular); }
+details:not([open]) > .mr-head > .mr-inside { display: flex; }
 .mr-list { list-style: none; }
-.mr-list li { border-top: 1px solid var(--border); }
-.mr-list li.ready { border-left: 3px solid var(--success); }
-.mr-row { width: 100%; height: var(--size-list-row); border: 0; background: transparent; text-align: left; white-space: nowrap; scroll-margin-top: var(--size-list-row); }
+.mr-list li + li { border-top: 1px solid var(--border); }
+.mr-row { width: 100%; height: var(--size-list-row-double); border: 0; background: transparent; text-align: left; white-space: nowrap; scroll-margin-top: var(--size-list-row); }
 .mr-row:hover:enabled { background: var(--bg-hover); }
 .mr-row:focus-visible { outline-offset: -2px; }
-.mr-main { display: flex; min-width: 0; }
-.mr-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.mr-meta { flex: none; margin-left: var(--space-12); }
-.mr-by { white-space: pre; }
-.mr-next { overflow: hidden; text-overflow: ellipsis; font-weight: var(--weight-strong); }
-.mr-viewed, .mr-progress { display: flex; align-items: center; gap: var(--space-6); font-variant-numeric: tabular-nums; }
+.mr-main { display: grid; gap: var(--space-2); min-width: 0; }
+.mr-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; line-height: var(--leading-tight); }
+.mr-facts { display: flex; align-items: center; gap: var(--space-12); min-width: 0; color: var(--text-muted); font-size: var(--text-small); line-height: var(--leading-tight); }
+/* Without room, the name of the author gives way. The face still says who it is. */
+.mr-meta { display: flex; min-width: 0; }
+.mr-ref { flex: none; }
+.mr-by { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.mr-next { flex: none; color: var(--text); font-weight: var(--weight-strong); }
+.mr-viewed, .mr-progress { display: flex; flex: none; align-items: center; }
+.mr-viewed + .mr-next { margin-left: calc(-1 * var(--space-4)); }
 .dots { display: flex; gap: var(--space-2); }
 .dots i { width: var(--size-dot); height: var(--size-dot); border: 1px solid var(--text-muted); border-radius: var(--radius-full); }
 .dots i.on { border-color: var(--accent); background: var(--accent); }
 .track { display: block; width: var(--size-track); height: var(--size-progress); border-radius: var(--radius-full); background: var(--border); overflow: hidden; }
 /* No name of its own: `.bar` is the marker of a changed block in a document, which stands loose over the page. */
 .track > span { display: block; height: 100%; background: var(--accent); }
-.mr-risk { color: var(--attention); font-variant-numeric: tabular-nums; }
+.mr-risk { display: flex; flex: none; align-items: center; gap: var(--space-4); color: var(--attention); font-variant-numeric: tabular-nums; }
+.mr-risk svg { width: var(--size-icon-small); height: var(--size-icon-small); fill: none; stroke: currentColor; stroke-linejoin: round; }
+/* The one status of a row. Waiting is the usual state, so it stays quiet. The others stand on a tint of their own colour. No edge: that is for a control. */
 .mr-status { display: flex; align-items: center; gap: var(--space-6); overflow: hidden; color: var(--text-muted); }
 .mr-status svg { flex: none; width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .mr-status.is-ready { color: var(--success); }
 .mr-status.is-pipeline-failed, .mr-status.is-conflict { color: var(--danger); }
 .mr-status.is-threads { color: var(--attention); }
-.overview .drafts { margin-top: var(--space-24); border-bottom: 0; }
-.overview .drafts > .mr-head { color: var(--text-muted); }
+.mr-status.none { color: var(--text-muted); }
+.mr-row > .mr-status { height: var(--size-target); padding: 0 var(--space-8); border-radius: var(--radius-small); }
+.mr-row > .mr-status:is(.is-ready, .is-pipeline-failed, .is-conflict, .is-threads) { background: color-mix(in srgb, currentColor 14%, var(--bg)); font-weight: var(--weight-strong); }
+.mr-age { color: var(--text-muted); font-size: var(--text-small); font-variant-numeric: tabular-nums; text-align: right; }
+.mr-age.long { color: var(--text); }
 
-/* A narrow window keeps title, next step, risk and status. */
-@media (max-width: 1180px) {
-  .mr-labels, .mr-row { grid-template-columns: minmax(0, 1fr) 200px 64px 168px; }
-  .mr-labels > :nth-child(3), .mr-viewed, .mr-labels > :nth-child(6), .mr-age { display: none; }
-}
-/* Narrower still: the title of a merge request gets the room. Its number always stays; the name of the author gives way first. */
-@media (max-width: 860px) {
-  .mr-labels, .mr-row { grid-template-columns: minmax(0, 1fr) 112px 32px 152px; gap: var(--space-8); }
-  .mr-title { flex: 0 1 auto; }
-  .mr-meta { flex: 0 0 auto; display: flex; min-width: 0; max-width: 55%; }
-  .mr-ref { flex: none; }
-  .mr-by { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-}
+/* In a narrow window the words are enough: "Continue, 2 files left". */
+@media (max-width: 860px) { .mr-progress { display: none; } }
 /* An empty list keeps its title where the title of a full list stands. */
 .list-empty { display: grid; gap: var(--space-8); margin-top: var(--space-8); }
 .start .list-empty h1 { margin: 0; font-size: var(--text-title-2); line-height: var(--leading-tight); font-weight: var(--weight-strong); }

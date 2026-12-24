@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { ago, countFilters, filters, fits, groupOf, groups, highSteps, inScope, listLine, needsYou, needWords, nextStep, projectsOf, retryIn, scopeNames, scopes, shortRef, statuses, statusOf, statusWords, type Facts, type Group, type Standing } from './overview'
+import { ago, arrange, countFilters, filters, fits, groupOf, groups, highSteps, inScope, isBot, listLine, needsYou, needWords, nextStep, projectsOf, retryIn, scopeNames, scopes, shortRef, statuses, statusOf, statusWords, type Facts, type Group, type Standing, type Status, waited } from './overview'
 
 const head = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
 const reviewer = (more: Partial<Standing> = {}): Standing => ({ reviewer: true, mine: false, head, ...more })
@@ -113,6 +113,32 @@ describe('Filters with counts', () => {
     expect(groups.filter((g) => inScope('mine', g))).toEqual(['yours'])
     expect(groups.filter((g) => inScope('all', g))).toEqual(['review', 'yours', 'author'])
     expect(scopes.map((s) => scopeNames[s])).toEqual(['All', 'To review', 'Mine'])
+  })
+})
+
+describe('Where a merge request stands', () => {
+  const item = (name: string, group: Group, status: Status | null | undefined, more = {}) => ({ name, group, status, draft: false, updated: '2026-01-05T10:00:00Z', author: { username: 'sam' }, next: 'Start reading', ...more })
+  const order = (...items: ReturnType<typeof item>[]) => arrange(items, (i) => i.status).map(({ item, section }) => `${section}: ${item.name}`)
+  test('by its status and by whose turn it is', () => {
+    expect(order(
+      item('draft', 'yours', 'draft', { draft: true }), item('update', 'review', 'approval', { author: { username: 'update-bot' } }), item('their conflict', 'review', 'conflict'), item('mine waits', 'yours', 'approval'),
+      item('new', 'review', 'approval'), item('my threads', 'yours', 'threads'), item('my pipeline', 'yours', 'pipeline-failed'), item('go', 'review', 'ready'), item('no word for it', 'yours', null),
+    )).toEqual(['ready: go', 'yours: my pipeline', 'yours: my threads', 'yours: no word for it', 'review: new', 'others: their conflict', 'others: mine waits', 'bots: update', 'drafts: draft'])
+  })
+  test('a review that was begun comes first, the shortest on top, and then what waits longest', () => {
+    expect(order(
+      item('today', 'review', 'approval', { updated: '2026-01-07T10:00:00Z' }), item('old', 'review', 'approval'), item('long', 'review', 'approval', { next: 'Continue, 9 files left', viewed: 1, files: 10 }),
+      item('short', 'review', 'approval', { next: 'Continue, 2 files left', viewed: 4, files: 6 }), item('pushed', 'review', 'approval', { next: 'Look at 2 new commits' }),
+    ).map((s) => s.slice(8))).toEqual(['pushed', 'short', 'long', 'old', 'today'])
+  })
+  test('a bot by its name', () => {
+    expect(['renovate-bot', 'update-bot', 'dependabot[bot]', 'project_12_bot_a1b2'].every((username) => isBot({ username }))).toBe(true)
+    expect(['abbott', 'botha', 'robin', 'talbot'].some((username) => isBot({ username }))).toBe(false)
+  })
+  test('the age after a week stays in days', () => {
+    const now = Date.parse('2026-01-20T10:00:00Z')
+    expect(waited('2026-01-05T10:00:00Z', now)).toEqual({ text: '15 d ago', long: true })
+    expect(waited('2026-01-19T10:00:00Z', now)).toEqual({ text: '1 d ago', long: false })
   })
 })
 

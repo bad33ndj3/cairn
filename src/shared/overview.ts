@@ -6,12 +6,6 @@ import { pauseAfter } from './watch'
 export const groups = ['review', 'yours', 'author'] as const
 export type Group = (typeof groups)[number]
 
-export const groupNames: Record<Group, string> = {
-  review: 'Waiting for your review',
-  yours: 'Your merge requests',
-  author: 'Waiting for the author',
-}
-
 /** What GitLab and the store of cairn know about one merge request, for the user. */
 export type Standing = {
   reviewer: boolean
@@ -156,6 +150,60 @@ export function projectsOf(items: { ref: { project: string }; group: Group; draf
 
 /** Your review or your own merge request, and not a draft. "Waiting for the author" does not need you. */
 export const needsYou = (item: { group: Group; draft: boolean }) => !item.draft && item.group !== 'author'
+
+/** The parts of the list, from top to bottom. The first three need the user. A merge request is in one of them, by its status and by whose turn it is. */
+export const sections = ['ready', 'yours', 'review', 'others', 'bots', 'drafts'] as const
+export type Section = (typeof sections)[number]
+export const sectionNames: Record<Section, string> = {
+  ready: 'Ready to merge',
+  yours: 'Yours to fix',
+  review: 'Waiting for your review',
+  others: 'Waiting for others',
+  bots: 'Updates from bots',
+  drafts: 'Drafts',
+}
+
+/** GitLab has no word for it in these lists, so the name says it: `renovate-bot`, `dependabot[bot]`, `project_12_bot_a1b2`. */
+export const isBot = (person: { username: string }) => /(^|[^a-z])bot($|[^a-z])|^(renovate|dependabot)/i.test(person.username)
+
+type Placed = { group: Group; draft: boolean; updated: string; author: { username: string }; next: string; viewed?: number; files?: number }
+
+/** `status` is undefined while cairn asks for it, and null when GitLab has nothing to say. */
+export function sectionOf(item: Placed, status: Status | null | undefined): Section {
+  if (item.draft) return 'drafts'
+  if (status === 'ready') return 'ready'
+  const stuck = status === 'pipeline-failed' || status === 'conflict'
+  // GitLab blocks the merge for a reason that cairn has no word for: better one look too many.
+  if (item.group === 'yours') return stuck || status === 'threads' || status === null ? 'yours' : 'others'
+  if (isBot(item.author)) return 'bots'
+  return item.group === 'author' || stuck ? 'others' : 'review'
+}
+
+/** Lower stands higher. What the user began comes first, the one with the fewest files left on top. */
+function weight(item: Placed, section: Section, status: Status | null | undefined): number {
+  if (section === 'yours') return status ? statuses.indexOf(status) : statuses.length
+  if (section !== 'review') return 0
+  if (item.next.startsWith('Look at')) return -1
+  return item.next.startsWith('Continue') ? (item.files ?? 0) - (item.viewed ?? 0) : Infinity
+}
+
+/** Every merge request with its section, as they stand on the screen. In a section, what waits longest comes first. */
+export function arrange<T extends Placed>(items: T[], statusOf: (item: T) => Status | null | undefined): { item: T; section: Section }[] {
+  return items
+    .map((item) => {
+      const status = statusOf(item)
+      const section = sectionOf(item, status)
+      return { item, section, at: sections.indexOf(section), weight: weight(item, section, status) }
+    })
+    .sort((a, b) => a.at - b.at || (a.weight === b.weight ? 0 : a.weight - b.weight) || (a.item.updated < b.item.updated ? -1 : a.item.updated > b.item.updated ? 1 : 0))
+    .map(({ item, section }) => ({ item, section }))
+}
+
+/** How long ago, for a column that the eye compares: also after a week in days, not as a date. */
+export function waited(iso: string, now = Date.now()): { text: string; long: boolean } {
+  const days = Math.floor((now - Date.parse(iso)) / 86_400_000)
+  return { text: days >= 7 && days < 100 ? `${days} d ago` : ago(iso, now), long: days >= 7 }
+}
 
 /** The heading above the list. */
 export const needWords = (n: number) => (n === 0 ? 'No merge request needs you' : n === 1 ? '1 merge request needs you' : `${n} merge requests need you`)

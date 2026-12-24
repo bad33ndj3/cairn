@@ -1,5 +1,5 @@
 import { keyOf } from '../shared/link'
-import { groupOf, groups, highSteps, nextStep, statusOf, type Facts, type Status } from '../shared/overview'
+import { arrange, groupOf, highSteps, nextStep, statusOf, type Facts, type Status } from '../shared/overview'
 import { afterCheck, isOn } from '../shared/settings'
 import { toPerson } from '../shared/threads'
 import { countViewed } from '../shared/viewed'
@@ -172,7 +172,7 @@ export function createOverview(gitlab: GitLab, store: Store) {
       shown = on.filter((row) => itemOf(row))
       keep(answer)
       // As the rows stand on the screen.
-      top = groups.flatMap((group) => answer.items.filter((item) => item.group === group && !item.draft)).map(({ ref, updated }) => ({ ref, updated }))
+      top = arrange(answer.items.filter((item) => !item.draft), (item) => answer.states?.[keyOf(item.ref)]).map(({ item: { ref, updated } }) => ({ ref, updated }))
     }
     return answer
   }

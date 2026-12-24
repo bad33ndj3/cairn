@@ -133,7 +133,8 @@ export function launchOptions(folder: string, fake: Fake | undefined, oauth: Fak
     executablePath: packaged,
     args: ['-r', join(import.meta.dirname, 'no-dialog.cjs'), ...(keepLogin ? ['-r', join(import.meta.dirname, 'keep-login.cjs')] : []), ...(packaged ? [] : ['.']), '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--use-mock-keychain',
       // Linux draws on Chromium's headless platform: no screen is needed and nobody can see a window.
-      ...(linux ? ['--ozone-platform=headless'] : [])],
+      ...(linux ? ['--ozone-platform=headless'] : []),
+      ...(process.env.CAIRN_SCALE ? [`--force-device-scale-factor=${process.env.CAIRN_SCALE}`] : [])],
     env: {
       // The size of a big Mac screen. The screen of a CI Mac is smaller and would give the narrow layout.
       CAIRN_WIDTH: '1440', CAIRN_HEIGHT: '1000',
