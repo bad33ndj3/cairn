@@ -5,6 +5,7 @@ import type { CairnApi, Result } from '../shared/types'
 import { choose, projectChoices } from '../shared/settings'
 import { releasePage } from '../shared/updates'
 import * as check from './check'
+import { createFaces, type Faces } from './faces'
 import { createGitLab } from './gitlab'
 import { createJobLogs } from './logs'
 import { clientId, createOAuth, oauthHost } from './oauth'
@@ -88,10 +89,12 @@ const testKeychain = () => {
 function listen(updater: Updater) {
   const store = openStore(app.getPath('userData'))
   const vault = openVault(app.getPath('userData'), testKeychain())
+  const server = testServer()
   // A test can give its own client id. Empty means the built-in one: the login of cairn is the only way to GitLab.
-  const oauth = createOAuth({ clientId: env.CAIRN_CLIENT_ID || clientId, vault, openBrowser: (url) => shell.openExternal(url), server: testServer() })
+  const oauth = createOAuth({ clientId: env.CAIRN_CLIENT_ID || clientId, vault, openBrowser: (url) => shell.openExternal(url), server })
   // It refuses every host other than gitlab.com before a request goes out.
-  const gitlab = createGitLab(oauth.send)
+  const gitlab = createGitLab(oauth.send, (person) => faces.hear(person))
+  const faces: Faces = createFaces({ store, last: gitlab.last, server, show: (person, picture) => window?.webContents.send('face:changed', person, picture) })
   const reviews = createReviews(gitlab, store)
   const overview = createOverview(gitlab, store)
   // The key of the login can take a moment. Ask for it now, while the window is made.
@@ -124,6 +127,7 @@ function listen(updater: Updater) {
     overview.forget()
     reviews.forgetAhead()
     reviews.signedIn()
+    faces.signedIn()
     if (!quiet) {
       app.focus({ steal: true })
       window?.show()
@@ -132,6 +136,7 @@ function listen(updater: Updater) {
   })
   tell('stopSignIn', () => oauth.stopSignIn())
   on('signOut', async () => {
+    faces.forget()
     overview.forget()
     reviews.forgetAhead()
     const sure = await oauth.signOut()
@@ -161,6 +166,7 @@ function listen(updater: Updater) {
   on('sizes', (ref, head, path) => reviews.sizes(check.ref(ref), check.id(head), check.text(path)))
   on('image', (ref, head, path, side, source) => reviews.image(check.ref(ref), check.id(head), check.text(path), check.side(side), check.text(source)))
   on('outsideImage', (url) => reviews.outsideImage(check.website(url)))
+  on('face', (person) => faces.picture(check.number(person)))
   on('saveDraft', (ref, draft) => reviews.saveDraft(check.ref(ref), check.draft(draft)))
   on('deleteDraft', (ref, id) => reviews.deleteDraft(check.ref(ref), check.id(id)))
   on('send', (ref, id, asFile) => reviews.send(check.ref(ref), check.id(id), check.yes(asFile)))

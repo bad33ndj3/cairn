@@ -28,6 +28,8 @@ const api = {
   sizes: ask('sizes'),
   image: ask('image'),
   outsideImage: ask('outsideImage'),
+  face: ask('face'),
+  onFace: (listener: (person: unknown, picture: unknown) => void) => void ipcRenderer.on('face:changed', (_, person, picture) => listener(person, picture)),
   saveDraft: ask('saveDraft'),
   deleteDraft: ask('deleteDraft'),
   send: ask('send'),

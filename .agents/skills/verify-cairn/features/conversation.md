@@ -4,6 +4,8 @@
 
 The conversation tab: the description as a page ("Sam opened this …", reading size, at most 76 characters wide), threads and comments on cards, and a side column with the reading order card ("0 of 8 viewed", "Start with 1. …"), warnings about that order, and the Checks card. There is no list of files here: that is only in the Files tab. The Checks card says "Ready to merge" or "Not ready to merge" with one reason, in the order of RULES.md (rule: `verdictOf()` in `src/shared/checks.ts`), and folds. Finish review is a dialog in the middle with Close and "N files not viewed yet". Comments that GitLab refused show as a card in the dialog ("1 of 3 comments was not sent", Try again) and in the conversation ("1 comment was not sent", Open Finish review).
 
+Where the letter of a person stands, their picture from gitlab.com takes its place: at the description, in threads and at pending comments. The Commits tab keeps its letters: GitLab gives no picture there.
+
 ## How to get to it (user POV)
 
 Open the parcel link: the conversation opens. Write three comments with "Write a comment" and Ctrl+Enter, then Finish review and Comment. When GitLab refuses one, it stays pending and a card says so; Try again sends only that one.
@@ -19,3 +21,5 @@ Without `detailed_merge_status` the fake says nothing, so the card says "Checkin
 For “Checks after a push”, switch the fake from failed to passing and refresh. Check the verdict and pipeline before showing the newer files.
 
 For “Thread with a diff” run `tests/conversation.spec.ts`. Check the two centred columns, the reading order card in the right column, no file list, the old and new lines in the thread and the reply draft. Only an explicit send may write.
+
+For “Pictures of people”, give a person an `avatar_url` as `https://gitlab.com/uploads/-/system/user/avatar/2/sam.png`, and put the picture in `oauth.faces` under its path (`facePng` in `tests/faces.ts` draws one). `oauth.faceLog` holds every request for a picture, and `oauth.holdFaces` keeps them waiting. The rules are in `src/main/faces.test.ts`.

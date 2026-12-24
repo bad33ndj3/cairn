@@ -104,6 +104,12 @@ The change `remove-glab` takes `glab` out of cairn. Then cairn works with gitlab
 - One status names only one blocker. cairn combines it with the approvals, pipeline, threads and conflict to name them all.
 - To know whether a path in a text exists, cairn lists its folder once per commit. It starts at the top folder, so a folder that does not exist is never asked for.
 - Pictures of people load only from the GitLab host of the merge request. For another host, such as Gravatar, cairn shows the first letter. Otherwise that host sees what you read and when.
+  - GitLab gives the address of the picture with every person in the answers above, so knowing it costs no request. The main process reads the address. A screen asks by the number of the person and gets data, never an address.
+  - An uploaded picture on gitlab.com is public: it comes without a login, without a redirect, and at most 200 KB ([its controller](https://gitlab.com/gitlab-org/gitlab/-/blob/master/app/controllers/uploads_controller.rb), tried on 24 December 2026). So the login never goes along, cairn follows no redirect, and asks for `width=64`, which GitLab makes small itself.
+  - Only `https://gitlab.com/uploads/-/system/user/avatar/…` counts. The first bytes must be of a PNG, JPEG, GIF or WebP.
+  - One request for each person that is on the screen, two at once, when nobody else asks GitLab anything. Not again for a day. Without an answer or after "too many requests", all pictures wait at least 5 minutes.
+  - The pictures stand in the table `face`, for at most 1,000 people. They go when the user signs out.
+  - The picture of a commit is not there: GitLab gives only the name and the mail address of its author.
 
 #### Looking for news
 

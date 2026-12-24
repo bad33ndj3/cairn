@@ -22,6 +22,30 @@ The system SHALL show the description as a page to read, with who opened the mer
 - **THEN** the text stays in its column and never runs under the reading order or the Checks card
 - **AND** only that code or that table scrolls sideways
 
+### Requirement: Pictures of people
+The system SHALL show the picture that somebody uploaded to gitlab.com where the first letter of the name stands. The letter SHALL show at once, and stay when there is no picture. The system SHALL ask no other host than gitlab.com, SHALL send no login with that request, and SHALL let nothing else wait for it.
+
+#### Scenario: Pictures of people
+- **WHEN** the user opens a merge request with people who have a picture on GitLab
+- **THEN** their letters show at once, and the pictures take their place without moving anything
+- **AND** cairn asks once for each person, however many comments they wrote
+
+#### Scenario: No picture to show
+- **WHEN** somebody has a picture on another host such as Gravatar, or the picture does not load, is too large, or is no PNG, JPEG, GIF or WebP
+- **THEN** the letter stays, and no request goes to another host
+
+#### Scenario: Pictures without internet
+- **WHEN** the user starts cairn again without a connection and opens a stored merge request
+- **THEN** the pictures that were there before show again
+
+#### Scenario: Pictures seen today
+- **WHEN** the user opens the merge request again on the same day
+- **THEN** cairn asks for no picture again
+
+#### Scenario: Pictures after signing out
+- **WHEN** the user signs out
+- **THEN** all pictures are gone from this computer
+
 ### Requirement: Checks card
 The system SHALL show in the Checks card whether an open merge request can be merged. When it cannot, it SHALL give one reason, the first in this order: pipeline failed, conflict, behind the target branch, waiting for approval, open threads, pipeline running, draft. The card SHALL NOT merge.
 
