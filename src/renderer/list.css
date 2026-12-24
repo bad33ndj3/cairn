@@ -1,4 +1,4 @@
-/* The list of merge requests on the start screen. Rows of 40 px on one line. Only names from design/tokens.json. */
+/* The list of merge requests on the start screen. Rows of 28 px on one line, in blocks per person. Only names from design/tokens.json. */
 .sr-only { position: absolute; width: var(--size-rule); height: var(--size-rule); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Signed in, the list is at most 1200 px wide, with any number of rows: it does not get wider at the eleventh merge request. */
@@ -6,9 +6,9 @@
 .start.home > * { max-width: 1200px; }
 .login-notice { margin-top: var(--space-24); }
 
-.list-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); margin-top: var(--space-8); }
+.list-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
 .start .list-head h1 { margin: 0; font-size: var(--text-title-2); line-height: var(--leading-tight); font-weight: var(--weight-strong); }
-.list-filters { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-16); margin: var(--space-16) 0 var(--space-12); }
+.list-filters { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-16); margin: var(--space-12) 0 var(--space-8); }
 /* Pick one of a few: the same control everywhere. It is as high as a button, edge included. */
 .seg, .choice { display: flex; flex-wrap: wrap; width: fit-content; border: 1px solid var(--outline); border-radius: var(--radius-medium); overflow: hidden; }
 .seg button, .choice > .btn-small { display: inline-flex; align-items: center; gap: var(--space-6); min-height: calc(var(--size-control) - 2 * var(--size-rule)); padding: 0 var(--space-12); border: 0; border-radius: 0; background: transparent; color: var(--text-muted); font-size: var(--text-small); font-weight: var(--weight-regular); white-space: nowrap; }
@@ -33,57 +33,80 @@
 .picker-menu p { padding: var(--space-8) var(--space-12) var(--space-4); }
 .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
-/* Columns: merge request, next step, viewed, risk, status, updated. The labels stand once above the first group. */
-.mr-labels, .mr-row { display: grid; grid-template-columns: minmax(0, 1fr) 240px 112px 64px 184px 88px; align-items: center; gap: var(--space-12); padding: 0 var(--space-16) 0 var(--space-12); }
-.mr-labels { padding-bottom: var(--space-8); color: var(--text-muted); }
-.mr-labels > :last-child, .mr-age { text-align: right; }
-.mr-group { border-bottom: 1px solid var(--border); }
+/*
+ * Columns: person, kind, sign, title with what is special about the row, risk, number, changed.
+ * The words of every title start on the same line; the kind hangs in the margin before it. The list sets --kind, --ref and --risk.
+ */
+.mr-row { display: grid; grid-template-columns: var(--kind) var(--size-icon) minmax(0, 1fr) var(--risk) var(--ref) var(--size-age); align-items: center; column-gap: var(--space-8); width: 100%; height: var(--size-control-small); padding: 0 var(--space-12) 0 calc(var(--space-12) + var(--size-person)); border: 0; border-radius: 0; background: transparent; text-align: left; white-space: nowrap; scroll-margin-top: var(--size-list-row); }
+.mr-row:hover:enabled { background: var(--bg-hover); }
+.mr-row:focus-visible { outline-offset: -2px; }
 .mr-group details > summary, .mr-group > summary { list-style: none; }
 /* The group head stays in place while its rows scroll under it. It sticks to the edge of the window, not of the padding of .start.home. */
-.mr-head { position: sticky; top: calc(-1 * var(--space-16)); z-index: 1; display: flex; align-items: center; gap: var(--space-8); height: var(--size-control-large); padding: 0 var(--space-12); border-top: 1px solid var(--border); background: var(--bg-bar); font-weight: var(--weight-strong); cursor: pointer; }
+.mr-head { position: sticky; top: calc(-1 * var(--space-16)); z-index: 1; display: flex; align-items: center; gap: var(--space-8); height: var(--size-control); padding: 0 var(--space-12); border-top: 1px solid var(--border); background: var(--bg-bar); font-weight: var(--weight-strong); cursor: pointer; }
 .mr-head::-webkit-details-marker { display: none; }
 .mr-head::before { content: ''; width: var(--space-6); height: var(--space-6); border-right: var(--size-icon-stroke) solid var(--text-muted); border-bottom: var(--size-icon-stroke) solid var(--text-muted); transform: rotate(45deg); margin: 0 var(--space-4) var(--space-2) var(--space-2); }
 details:not([open]) > .mr-head::before { transform: rotate(-45deg); margin-bottom: 0; }
 .mr-head:focus-visible { outline-offset: -2px; }
-.mr-list { list-style: none; }
-.mr-list li { border-top: 1px solid var(--border); }
-.mr-list li.ready { border-left: 3px solid var(--success); }
-.mr-row { width: 100%; height: var(--size-list-row); border: 0; background: transparent; text-align: left; white-space: nowrap; scroll-margin-top: var(--size-list-row); }
-.mr-row:hover:enabled { background: var(--bg-hover); }
-.mr-row:focus-visible { outline-offset: -2px; }
-.mr-main { display: flex; min-width: 0; }
-.mr-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.mr-meta { flex: none; margin-left: var(--space-12); }
-.mr-by { white-space: pre; }
-.mr-next { overflow: hidden; text-overflow: ellipsis; font-weight: var(--weight-strong); }
-.mr-viewed, .mr-progress { display: flex; align-items: center; gap: var(--space-6); font-variant-numeric: tabular-nums; }
+.mr-labels { display: grid; grid-template-columns: var(--risk) var(--ref) var(--size-age); column-gap: var(--space-8); margin-left: auto; overflow: hidden; color: var(--text-muted); font-size: var(--text-ui); font-weight: var(--weight-regular); }
+.mr-labels > * { overflow: hidden; font-size: var(--text-small); }
+.mr-labels > .mr-risk { color: inherit; }
+details:not([open]) > .mr-head > .mr-labels { visibility: hidden; }
+.mr-block > ul { list-style: none; }
+
+/* One person, one block: a line around it, and none inside. */
+.mr-block { display: grid; grid-template-columns: minmax(0, 1fr); padding: var(--space-4) 0; border-top: 1px solid var(--border); }
+.mr-block > * { grid-area: 1 / 1; min-width: 0; }
+/* The rows lie under the face, so a click there opens the row too. */
+.mr-person { position: sticky; top: var(--space-20); align-self: start; display: flex; align-items: center; gap: var(--space-8); width: var(--size-person); height: var(--size-avatar); margin-left: var(--space-12); font-size: var(--text-small); line-height: var(--leading-tight); pointer-events: none; }
+.mr-person > :last-child { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; min-width: 0; word-break: break-word; }
+.many > .mr-person > :last-child { -webkit-line-clamp: 2; }
+
+.mr-kind { display: flex; justify-content: flex-end; align-items: center; align-self: stretch; min-width: 0; padding-right: var(--space-8); margin-right: calc(-1 * var(--space-2)); position: relative; color: var(--text-muted); font-size: var(--text-small); }
+/* Rows about one subject hang on one line, beside the subject. */
+.mr-kind.together::after { content: ''; position: absolute; inset: 0 0 0 auto; width: var(--size-rule); background: var(--outline); }
+.mr-first .mr-kind.together::after { top: var(--space-6); }
+.mr-kind b { color: var(--text); font-weight: var(--weight-regular); }
+.mr-sign { display: flex; }
+.mr-icon { flex: none; width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; color: var(--text-muted); }
+.mr-main, .mr-now { display: flex; align-items: center; min-width: 0; gap: var(--space-12); }
+.mr-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; font-weight: var(--weight-strong); }
+.machine .mr-title { font-weight: var(--weight-regular); }
+.mr-ticket, .mr-risk, .mr-meta, .mr-age, .mr-now { flex: none; font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.mr-now { margin-left: auto; }
+/* With room to spare, what is special about a row starts on one line, closer to the title. */
+@media (min-width: 1181px) { .mr-now { min-width: var(--size-column); } }
+.mr-now:not(:has(> :not(.sr-only):not(:empty))) { display: contents; }
+.mr-meta { overflow: hidden; text-overflow: ellipsis; }
+.mr-next { font-weight: var(--weight-strong); }
+.mr-viewed:not(:has(.mr-progress)) { display: contents; }
+.mr-progress { display: flex; align-items: center; }
 .dots { display: flex; gap: var(--space-2); }
 .dots i { width: var(--size-dot); height: var(--size-dot); border: 1px solid var(--text-muted); border-radius: var(--radius-full); }
 .dots i.on { border-color: var(--accent); background: var(--accent); }
 .track { display: block; width: var(--size-track); height: var(--size-progress); border-radius: var(--radius-full); background: var(--border); overflow: hidden; }
 /* No name of its own: `.bar` is the marker of a changed block in a document, which stands loose over the page. */
 .track > span { display: block; height: 100%; background: var(--accent); }
-.mr-risk { color: var(--attention); font-variant-numeric: tabular-nums; }
-.mr-status { display: flex; align-items: center; gap: var(--space-6); overflow: hidden; color: var(--text-muted); }
-.mr-status svg { flex: none; width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
-.mr-status.is-ready { color: var(--success); }
-.mr-status.is-pipeline-failed, .mr-status.is-conflict { color: var(--danger); }
-.mr-status.is-threads { color: var(--attention); }
+.mr-risk { text-align: right; color: var(--attention); }
+.mr-status { color: var(--text-muted); font-weight: var(--weight-strong); }
+.is-ready { color: var(--success); }
+.is-pipeline-failed, .is-conflict { color: var(--danger); }
+.is-threads { color: var(--attention); }
+.mr-age { text-align: right; }
+.mr-age.old { font-weight: var(--weight-strong); }
 .overview .drafts { margin-top: var(--space-24); border-bottom: 0; }
 .overview .drafts > .mr-head { color: var(--text-muted); }
 
-/* A narrow window keeps title, next step, risk and status. */
+/* The bar beside it says that these are files. The letters go to the title. */
 @media (max-width: 1180px) {
-  .mr-labels, .mr-row { grid-template-columns: minmax(0, 1fr) 200px 64px 168px; }
-  .mr-labels > :nth-child(3), .mr-viewed, .mr-labels > :nth-child(6), .mr-age { display: none; }
+  .mr-files { position: absolute; width: var(--size-rule); overflow: hidden; clip-path: inset(50%); }
+  .mr-main .track { width: var(--space-32); }
+  .mr-main, .mr-now { gap: var(--space-8); }
 }
-/* Narrower still: the title of a merge request gets the room. Its number always stays; the name of the author gives way first. */
+/* Narrower still: only the face, and no ticket and bar. The tooltip of the title has the ticket. */
 @media (max-width: 860px) {
-  .mr-labels, .mr-row { grid-template-columns: minmax(0, 1fr) 112px 32px 152px; gap: var(--space-8); }
-  .mr-title { flex: 0 1 auto; }
-  .mr-meta { flex: 0 0 auto; display: flex; min-width: 0; max-width: 55%; }
-  .mr-ref { flex: none; }
-  .mr-by { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .mr-row { padding-left: calc(var(--space-12) + var(--size-control-large)); }
+  .mr-person { width: var(--size-control-large); }
+  .mr-person > :last-child, .mr-main .mr-ticket, .mr-main .mr-progress { display: none; }
 }
 /* An empty list keeps its title where the title of a full list stands. */
 .list-empty { display: grid; gap: var(--space-8); margin-top: var(--space-8); }

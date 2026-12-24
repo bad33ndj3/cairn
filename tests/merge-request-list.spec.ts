@@ -3,7 +3,7 @@ import { newFolder, picture, start, test } from './app'
 import { createFake, fifty, inOneProject, people, sha } from './fake-gitlab'
 import { sample } from './sample'
 
-// The list of merge requests on the start screen: rows of 40 px, filters with counts, a project picker and the keyboard. Invented data only.
+// The list of merge requests on the start screen: rows of 28 px, filters with counts, a project picker and the keyboard. Invented data only.
 const wide = { CAIRN_WIDTH: '1440', CAIRN_HEIGHT: '1000' }
 const overview = (page: Page) => page.getByRole('region', { name: 'Merge requests that need you' })
 const group = (page: Page, name: string) => overview(page).getByRole('region', { name })
@@ -45,11 +45,11 @@ test('Overlapping refreshes: the newest list stays when the first reply arrives 
 })
 
 test.describe('Rows on one line', () => {
-  test('50 rows scroll with the group heads in place, and each row is 40 px high', async () => {
-    const { page } = await start(newFolder(), fiftyAnd12(), wide)
+  test('50 rows scroll with the group heads in place, and each row is 28 px high', async () => {
+    const { page } = await start(newFolder(), fiftyAnd12(), { ...wide, CAIRN_HEIGHT: '700' })
     await expect(rows(page)).toHaveCount(51)
     await expect(overview(page).getByRole('heading', { level: 1 })).toHaveText('46 merge requests need you')
-    for (const box of await rows(page).evaluateAll((all) => all.slice(0, 5).map((r) => r.getBoundingClientRect().height))) expect(box).toBe(40)
+    for (const box of await rows(page).evaluateAll((all) => all.slice(0, 5).map((r) => r.getBoundingClientRect().height))) expect(box).toBe(28)
     const view = (await scroller(page).boundingBox())!
     await test.step('scrolled into the first group: its head stays on top', async () => {
       await scroller(page).evaluate((el) => void (el.scrollTop = 600))
@@ -89,7 +89,7 @@ test.describe('Rows on one line', () => {
     const title = first.locator('.mr-title')
     await expect(title).toHaveText(/^.{120}$/)
     const [row, name, next, status] = await Promise.all([first, title, first.locator('.mr-next'), first.locator('.mr-status')].map(async (l) => (await l.boundingBox())!))
-    expect(row.height).toBe(40)
+    expect(row.height).toBe(28)
     expect(name.x + name.width).toBeLessThanOrEqual(next.x)
     expect(next.x + next.width).toBeLessThanOrEqual(row.x + row.width)
     expect(next.y).toBeGreaterThanOrEqual(row.y)
@@ -103,20 +103,21 @@ test.describe('Rows on one line', () => {
     await picture(page, 'list-long-title')
   })
 
-  test('Narrow window: at 700 pixels the title keeps its room, the number stays whole and the name of the author gives way', async () => {
+  test('Narrow window: at 700 pixels the title keeps its room, the number stays whole and only the face of the author stays', async () => {
     const { page } = await start(newFolder(), fiftyAnd12(), { CAIRN_WIDTH: '700', CAIRN_HEIGHT: '900' })
     const first = rows(page).first()
     await expect(first.locator('.mr-title')).toHaveText(/^.{120}$/)
     const [row, title, ref, next, status] = await Promise.all([first, first.locator('.mr-title'), first.locator('.mr-ref'), first.locator('.mr-next'), first.locator('.mr-status')].map(async (l) => (await l.boundingBox())!))
-    expect(row.height).toBe(40)
+    expect(row.height).toBe(28)
     expect(title.width).toBeGreaterThanOrEqual(100)
-    // The number of the merge request is whole. The author is cut, and the tooltip has both.
+    // The number of the merge request is whole. The author is a face, and the tooltip has both.
     expect(await first.locator('.mr-ref').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     expect(ref.x).toBeGreaterThanOrEqual(title.x + title.width)
     await expect(first.locator('.mr-meta')).toHaveAttribute('title', 'api!100 · Sam')
     await expect(first).toContainText('api!100 · Sam')
-    // Next step and status stay on the row.
-    expect(next.x).toBeGreaterThanOrEqual(ref.x + ref.width)
+    // Next step and status stay on the row, between the title and the number.
+    expect(next.x).toBeGreaterThanOrEqual(title.x + title.width)
+    expect(ref.x).toBeGreaterThanOrEqual(status.x + status.width)
     expect(status.x + status.width).toBeLessThanOrEqual(row.x + row.width)
     await expect(first.locator('.mr-next')).toHaveText('Start reading')
     await expect(first.locator('.mr-status')).toHaveText('Pipeline failed')

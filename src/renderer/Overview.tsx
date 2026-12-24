@@ -1,12 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { keyOf, linkOf, onlyGitLabCom, parseLink } from '../shared/link'
 import {
   ago, countFilters, filters, fits, groupNames, inScope, listLine, needsYou, needWords, projectsOf, retryIn, scopeNames, scopes, shortRef, statusWords,
   type Filter, type Group, type Scope, type Status,
   listEvery,
 } from '../shared/overview'
+import { blocksOf, inBlocks, isOld, since, splitTitle, type Block, type Row } from '../shared/list-rows'
 import type { Overview as Answer, OverviewItem, Problem } from '../shared/types'
 import { StateCard } from './StateCard'
+import { Avatar } from './Threads'
 import { useScreenFacts } from './facts'
 
 const shown: Group[] = ['review', 'yours', 'author']
@@ -150,10 +152,25 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
   useLayoutEffect(() => {
     const box = list.current?.closest<HTMLElement>('.start')
     if (!box) return
-    if (last) box.scrollTop = view.scroll
+    // "Recently opened" below the list comes a moment later. Until then the page can be too short for this place.
+    const place = last ? view.scroll : 0
+    const taller = new ResizeObserver(() => {
+      box.scrollTop = place
+      if (box.scrollTop >= place) taller.disconnect()
+    })
+    const stop = () => taller.disconnect()
+    if (last) box.scrollTop = place
+    if (box.scrollTop < place) for (const part of box.children) taller.observe(part)
+    box.addEventListener('wheel', stop, { passive: true })
+    box.addEventListener('keydown', stop)
     const keep = () => void (view.scroll = box.scrollTop)
     box.addEventListener('scroll', keep, { passive: true })
-    return () => box.removeEventListener('scroll', keep)
+    return () => {
+      stop()
+      box.removeEventListener('wheel', stop)
+      box.removeEventListener('keydown', stop)
+      box.removeEventListener('scroll', keep)
+    }
   }, [])
 
   // The time of the check and Refresh are in the status bar. The words of a problem stay here too, because they are not said out loud.
@@ -180,9 +197,14 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
   const drafts = visible.filter((item) => item.draft)
   const checked = ready.filter((item) => item.checking)
   const inGroupOf = (group: Group) => ready.filter((item) => item.group === group && !item.checking)
-  const first = [...shown.flatMap(inGroupOf), ...checked, ...drafts][0]
+  const first = [...shown.map(inGroupOf), checked, drafts].flatMap(inBlocks)[0]
   useEffect(() => onFirst(first && !link ? linkOf(first.ref) : undefined), [first, link])
-  const row = (item: OverviewItem) => <Item key={linkOf(item.ref)} item={item} status={statusOf(item)} waits={waits(item)} now={now} busy={busy} onOpen={onOpen} />
+  const blocks = (of: OverviewItem[]) => blocksOf(of).map((block) => (
+    <Together key={block.author.id} block={block}>
+      {block.rows.map((row) => <Item key={linkOf(row.item.ref)} row={row} status={statusOf(row.item)} waits={waits(row.item)} now={now} busy={busy} onOpen={onOpen} />)}
+    </Together>
+  ))
+  const columns = widths(visible)
   const remember = <K extends 'scope' | 'filter' | 'project'>(name: K, value: (typeof view)[K], set: (value: (typeof view)[K]) => void) => {
     view[name] = value
     set(value)
@@ -202,7 +224,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
   }
 
   return (
-    <section ref={list} aria-label="Merge requests that need you" className="overview" onKeyDown={move} onPointerLeave={letGo} onBlur={letGo}>
+    <section ref={list} aria-label="Merge requests that need you" className="overview" style={columns} onKeyDown={move} onPointerLeave={letGo} onBlur={letGo}>
       {other && <p className="problem">{onlyGitLabCom}</p>}
       {link && !other && !items.length && (
         <ul className="recent">
@@ -227,6 +249,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
             <div className="seg" role="group" aria-label="Status">
               {filters.map((f) => (
                 <button key={f.id} aria-pressed={filter === f.id} onClick={() => remember('filter', filter === f.id ? undefined : f.id, setFilter)}>
+                  {f.has.map((status) => <Icon key={status} status={status} />)}
                   {f.name} <span className="count">{counting ? '…' : counts[f.id]}</span>
                 </button>
               ))}
@@ -253,17 +276,14 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
         }}>Show all</button></p>
       )}
       {answer && !answer.items.length && !words.trim() && <div className="list-empty"><h1>Nothing waits for you</h1><p className="muted">A merge request that needs you shows up here.</p></div>}
-      {!!visible.length && (
-        <div className="mr-labels" aria-hidden="true"><span>Merge request</span><span>Next step</span><span>Viewed</span><span>Risk</span><span>Status</span><span>Updated</span></div>
-      )}
       {shown.map((group) => {
         const inGroup = inGroupOf(group)
         if (!inGroup.length) return null
         return (
           <section key={group} aria-label={groupNames[group]} className="mr-group">
             <details open={searching || !!link || !folded[group]} onToggle={(event) => !searching && !link && fold(group, !event.currentTarget.open)}>
-              <summary className="mr-head" data-row>{groupNames[group]} <span className="count">{inGroup.length}</span></summary>
-              <ul className="mr-list">{inGroup.map(row)}</ul>
+              <summary className="mr-head" data-row>{groupNames[group]} <span className="count">{inGroup.length}</span>{labels}</summary>
+              <div className="mr-list">{blocks(inGroup)}</div>
             </details>
           </section>
         )
@@ -271,8 +291,8 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
       {!!checked.length && (
         <section aria-label="Your reviews" className="mr-group">
           <details open>
-            <summary className="mr-head" data-row>Your reviews, cairn checks whose turn it is <span className="count">{checked.length}</span></summary>
-            <ul className="mr-list">{checked.map(row)}</ul>
+            <summary className="mr-head" data-row>Your reviews, cairn checks whose turn it is <span className="count">{checked.length}</span>{labels}</summary>
+            <div className="mr-list">{blocks(checked)}</div>
           </details>
         </section>
       )}
@@ -285,7 +305,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
           onToggle={(event) => !searching && !link && fold('drafts', !event.currentTarget.open)}
         >
           <summary className="mr-head" data-row>{drafts.length} {drafts.length === 1 ? 'draft' : 'drafts'}</summary>
-          <ul className="mr-list">{drafts.map(row)}</ul>
+          <div className="mr-list">{blocks(drafts)}</div>
         </details>
       )}
       {!!answer?.missing.length && <p className="muted small">{answer.missing.join(', ')} did not answer. Their merge requests can be missing here.</p>}
@@ -303,34 +323,75 @@ const icons: Record<Status, string> = {
   draft: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 12h8',
 }
 
-function Item({ item, status, waits, now, busy, onOpen }: { item: OverviewItem; status?: Status; waits: boolean; now: number; busy: string; onOpen(address: string): void }) {
+const Icon = ({ status }: { status: Status }) => <svg className={`mr-icon is-${status}`} viewBox="0 0 24 24" aria-hidden="true"><path d={icons[status]} /></svg>
+
+/** Every column is as wide as its longest text needs, so the words of the title get the rest. In em: a letter is a little less than half of one. */
+function widths(items: OverviewItem[]): CSSProperties {
+  const longest = (of: (item: OverviewItem) => string | undefined, most: number, letter = 0.5) => `${Math.min(most, Math.max(0, ...items.map((item) => of(item)?.length ?? 0))) * letter}em`
+  return {
+    '--kind': longest((item) => splitTitle(item.title).kind, 19, 0.46),
+    '--ref': longest((item) => shortRef(item.ref), 18),
+    '--risk': items.some((item) => item.high) ? '3em' : '0em',
+  } as CSSProperties
+}
+/** The names of the columns stand in the head of a group, which stays in view. They take no row of their own. */
+const labels = <span className="mr-labels" aria-hidden="true"><span className="mr-risk">Risk</span><span>Number</span><span className="mr-age">Changed</span></span>
+
+/** The rows of one person. The face and the name stand once, beside the first row, and stay in view while a long block scrolls. */
+function Together({ block: { author, machine, rows }, children }: { block: Block; children: ReactNode }) {
+  const mine = rows[0].item.group === 'yours'
+  return (
+    <div className={`mr-block${machine ? ' machine' : ''}${rows.length > 1 ? ' many' : ''}`}>
+      <span className="mr-person" aria-hidden="true" title={author.name}><Avatar person={author} /><span>{mine ? 'You' : author.name}</span></span>
+      <ul aria-label={author.name}>{children}</ul>
+    </div>
+  )
+}
+
+/** These words stand on almost every row. The icon says them, and a screen reader and the tooltip have the words. */
+const usual = new Set(['Start reading', 'Open', 'Merge'])
+
+function Item({ row: { item, parts, same, together }, status, waits, now, busy, onOpen }: { row: Row; status?: Status; waits: boolean; now: number; busy: string; onOpen(address: string): void }) {
   const address = linkOf(item.ref)
   const { viewed, files } = item
+  const begun = files !== undefined && viewed !== undefined && viewed > 0
+  const next = busy === address ? 'Opening' : item.next
+  // "Continue, 2 files left": the bar says that it goes on, so the number is what the eye needs.
+  const [, lead = '', rest] = /^(Continue, |Look at )?(.*)$/.exec(next)!
+  const left = begun ? /^(\d+) (files?) left$/.exec(rest) : null
+  const words = status ? statusWords[status] : waits ? 'Checking…' : ''
+  const [kind, scope] = parts.scope ? parts.kind!.split(/(?<=\()/) : [parts.kind ?? '', '']
   return (
-    <li className={item.next === 'Merge' ? 'ready' : undefined}>
+    <li className={same || !together ? undefined : 'mr-first'}>
       <button className="mr-row" data-row disabled={!!busy} onClick={() => onOpen(address)}>
-        {/* A long title is cut, so the next step always stays on the row. The full title is in the tooltip. */}
-        <span className="mr-main" title={item.title}><span className="mr-title">{item.title}</span><span className="mr-meta muted" title={`${shortRef(item.ref)} · ${item.author.name}`}><span className="mr-ref">{shortRef(item.ref)}</span><span className="mr-by"> · {item.author.name}</span></span></span>
-        <span className="mr-next">{busy === address ? 'Opening' : item.next}</span>
-        <span className="mr-viewed muted">
-          {files !== undefined && viewed !== undefined && (
-            <>
-              <span aria-hidden="true" className="mr-progress">
-                {files <= 10
-                  ? <span className="dots">{Array.from({ length: files }, (_, i) => <i key={i} className={i < viewed ? 'on' : undefined} />)}</span>
-                  : <span className="track"><span style={{ width: `${Math.round((100 * viewed) / files)}%` }} /></span>}
-                {viewed}/{files}
-              </span>
-              <span className="sr-only">{viewed} of {files} viewed</span>
-            </>
-          )}
+        <span className={`mr-kind${together ? ' together' : ''}`}>
+          <span className={same ? 'sr-only' : 'ell'}>{parts.scope ? <>{kind}<b>{parts.scope}</b>{scope.slice(parts.scope.length)}</> : kind}{kind && <span className="sr-only">: </span>}</span>
+        </span>
+        <span className="mr-sign" title={[words, next].filter(Boolean).join(' · ')}>{status ? <Icon status={status} /> : waits && <span className="muted" aria-hidden="true">…</span>}</span>
+        {/* A long title is cut, so what is special about this row always stays on it. The full title is in the tooltip. */}
+        <span className="mr-main" title={item.title}>
+          <span className="mr-title">{parts.words}</span>
+          {parts.ticket && <span className="mr-ticket muted">{parts.ticket}</span>}
+          <span className="mr-now">
+            <span className="mr-viewed muted">
+              {files !== undefined && viewed !== undefined && (
+                <>
+                  {begun && <span aria-hidden="true" className="mr-progress">
+                    {files <= 10
+                      ? <span className="dots">{Array.from({ length: files }, (_, i) => <i key={i} className={i < viewed ? 'on' : undefined} />)}</span>
+                      : <span className="track"><span style={{ width: `${Math.round((100 * viewed) / files)}%` }} /></span>}
+                  </span>}
+                  <span className="sr-only">{viewed} of {files} viewed</span>
+                </>
+              )}
+            </span>
+            <span className={usual.has(next) ? 'mr-next sr-only' : 'mr-next'}>{lead && <span className="sr-only">{lead}</span>}{left ? <>{left[1]}<span className="mr-files"> {left[2]}</span> left</> : rest}</span>
+            <span className={`mr-status${status ? ` is-${status}` : ''}${!status || status === 'approval' ? ' sr-only' : ''}`}>{words}</span>
+          </span>
         </span>
         <span className="mr-risk">{item.high ? `${item.high} high` : ''}</span>
-        <span className={`mr-status${status ? ` is-${status}` : ''}`}>
-          {status && <><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[status]} /></svg>{statusWords[status]}</>}
-          {!status && waits && <span className="muted">Checking…</span>}
-        </span>
-        <span className="mr-age muted">{ago(item.updated, now)}</span>
+        <span className="mr-meta muted" title={`${shortRef(item.ref)} · ${item.author.name}`}><span className="mr-ref">{shortRef(item.ref)}</span><span className="sr-only"> · {item.author.name}</span></span>
+        <span className={isOld(item.updated, now) ? 'mr-age old' : 'mr-age muted'} title={`Changed ${ago(item.updated, now)}`}>{since(item.updated, now)}</span>
       </button>
     </li>
   )
