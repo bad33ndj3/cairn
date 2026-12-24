@@ -9,6 +9,7 @@ import { lastDecision } from '../shared/since'
 import { toPerson, toThread } from '../shared/threads'
 import type { ChangedFile, Commit, CommitChanges, Job, MrRef, Person, PipelineDetail, PipelineRow, Refs, Side, Snapshot, Standing, Thread } from '../shared/types'
 import { lineCounts } from '../shared/header'
+import type { Faces } from './faces'
 import type { OverviewRow } from './overview'
 import { fail, ProblemError } from './problem'
 import { createHash } from 'node:crypto'
@@ -64,7 +65,8 @@ const nothing = (error: unknown) => (error instanceof ProblemError && error.prob
 
 export type Version = { id: number; created: string; refs: Refs }
 
-export function createGitLab(sendNow: SendRequest) {
+/** `hear` gets the people in these answers as GitLab gave them, with the address of their picture. */
+export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {}) {
   const people = new Map<string, Promise<Person>>()
   const budget = createBudget(sendNow)
   const { send } = budget
@@ -96,7 +98,11 @@ export function createGitLab(sendNow: SendRequest) {
   }
 
   const me = (host: string) => {
-    const known = people.get(host) ?? get(host, 'user').then((a) => toPerson(json(a)))
+    const known = people.get(host) ?? get(host, 'user').then((a) => {
+      const user = json(a)
+      hear(user)
+      return toPerson(user)
+    })
     people.set(host, known)
     known.catch(() => people.delete(host))
     return known
@@ -113,13 +119,14 @@ export function createGitLab(sendNow: SendRequest) {
     const id = (gid: unknown) => Number(/\/(\d+)$/.exec(String(gid))?.[1] ?? 0)
     const personOf = (u: any) => toPerson({ ...u, id: id(u?.id) })
     const fields = `iid projectId title description draft updatedAt diffHeadSha reference(full: true) author { id name username } detailedMergeStatus conflicts mergeableDiscussionsState headPipeline { status }${reviewer ? ' reviewers(first: 20) { nodes { id mergeRequestInteraction { reviewState } } }' : ''}`
-    const query = `query { queryComplexity { score limit } currentUser { id name username ${name}(state: opened, first: ${first}${after ? `, after: ${JSON.stringify(after)}` : ''}) { pageInfo { hasNextPage endCursor } nodes { ${fields} } } } }`
+    const query = `query { queryComplexity { score limit } currentUser { id name username avatarUrl ${name}(state: opened, first: ${first}${after ? `, after: ${JSON.stringify(after)}` : ''}) { pageInfo { hasNextPage endCursor } nodes { ${fields} } } } }`
     const answer = json(await get(host, `graphql?query=${encodeURIComponent(query)}`))
     const user = answer?.data?.currentUser
     const list = user?.[name]
     const known = answer?.errors === undefined && user && Array.isArray(list?.nodes) && typeof list.pageInfo?.hasNextPage === 'boolean' && list.nodes.every((mr: any) => mr && Number.isInteger(Number(mr.iid)) && String(mr.reference ?? '').includes('!'))
     if (!known) return fail('other', 'GitLab does not answer this question.', host)
     const me = personOf(user)
+    hear({ id: me.id, avatar_url: user.avatarUrl })
     const rows = list.nodes.map((mr: any): OverviewRow => {
       const state = (mr.reviewers?.nodes ?? []).find((r: any) => id(r.id) === me.id)?.mergeRequestInteraction?.reviewState
       const high = highSteps(String(mr.description ?? ''))
@@ -161,7 +168,11 @@ export function createGitLab(sendNow: SendRequest) {
     return { me: review.me, rows: [...found.values()], cost }
   }
 
-  const discussions = (ref: MrRef) => list(ref.host, `${mergeRequest(ref)}/discussions`)
+  const discussions = async (ref: MrRef) => {
+    const all = await list(ref.host, `${mergeRequest(ref)}/discussions`)
+    for (const { notes } of all) for (const note of notes ?? []) hear(note?.author)
+    return all
+  }
   function toThreads(items: any[]): Thread[] {
     const found = new Map<string, Thread>()
     // A new comment can push a thread to the next page while we read. Then it comes twice.
@@ -273,6 +284,9 @@ export function createGitLab(sendNow: SendRequest) {
       if (error instanceof ProblemError && error.problem.kind === 'no-access') await me(ref.host)
       throw error
     })
+    // A version that an older cairn stored has no pictures yet. So these two get theirs without a question.
+    hear(mr.author)
+    hear(notes[0]?.author)
     return markOf(mr, String(notes[0]?.updated_at ?? ''))
   }
 
@@ -299,6 +313,7 @@ export function createGitLab(sendNow: SendRequest) {
         await me(ref.host)
         throw error
       })
+      hear(mr.author)
       const r = mr.diff_refs
       if (!r?.head_sha || !r.base_sha || !r.start_sha) fail('other', 'GitLab is still preparing this merge request. Try again in a moment.')
       const reviewed = lastDecision(talk, person)
@@ -505,6 +520,8 @@ export function createGitLab(sendNow: SendRequest) {
     ahead: <T>(work: () => Promise<T>, lane: Lane = { kind: 'ahead' }): Promise<T> => budget.inLane(lane, work),
     /** The details of a list. The user sees the list already, so a click goes first. */
     details: <T>(work: () => Promise<T>): Promise<T> => budget.inLane({ kind: 'list' }, work),
+    /** Only when nobody asks GitLab anything. */
+    last: budget.last,
     hurry: budget.hurry,
     onlyAhead: budget.onlyAhead,
     threads: (ref: MrRef) => discussions(ref).then(toThreads),

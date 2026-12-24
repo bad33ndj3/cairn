@@ -586,7 +586,7 @@ const pointsOf = (fields: Field[]): number => fields.reduce((sum, f) => {
   const own = 1 + pointsOf(f.fields)
   return sum + (connections.has(f.name) ? own * (1 + Math.min(f.first ?? 100, 100) / 100) : own)
 }, 0)
-const knownFields = new Set(['query', 'queryComplexity', 'score', 'limit', 'currentUser', ...connections, 'pageInfo', 'hasNextPage', 'endCursor', 'nodes', 'iid', 'projectId', 'title', 'description', 'draft', 'updatedAt', 'diffHeadSha', 'reference', 'author', 'id', 'name', 'username', 'mergeRequestInteraction', 'reviewState', 'detailedMergeStatus', 'conflicts', 'mergeableDiscussionsState', 'headPipeline', 'status'])
+const knownFields = new Set(['query', 'queryComplexity', 'score', 'limit', 'currentUser', ...connections, 'pageInfo', 'hasNextPage', 'endCursor', 'nodes', 'iid', 'projectId', 'title', 'description', 'draft', 'updatedAt', 'diffHeadSha', 'reference', 'author', 'id', 'name', 'username', 'avatarUrl', 'mergeRequestInteraction', 'reviewState', 'detailedMergeStatus', 'conflicts', 'mergeableDiscussionsState', 'headPipeline', 'status'])
 
 /** The lists of the overview, with what GitLab knows about each merge request. It has the limits and the errors of the real one: https://docs.gitlab.com/api/graphql/ */
 function graphql(state: State, all: Other[], url: URL, project: string): Answer {
@@ -620,7 +620,7 @@ function graphql(state: State, all: Other[], url: URL, project: string): Answer 
     const nodes = items.slice(after, after + size).map(node)
     return [name, { pageInfo: { hasNextPage: items.length > after + size, endCursor: String(after + size) }, nodes: late ? nodes.map((n, i) => (i < nodes.length / 2 ? n : null)) : nodes }]
   })
-  const data = { queryComplexity: { score, limit }, currentUser: { ...person(state.me), ...Object.fromEntries(pages) } }
+  const data = { queryComplexity: { score, limit }, currentUser: { ...person(state.me), avatarUrl: state.me.avatar_url ?? null, ...Object.fromEntries(pages) } }
   return late ? refuse('Timeout on MergeRequest.reviewers', data) : json({ data })
 }
 
