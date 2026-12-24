@@ -49,7 +49,8 @@ jobs:
   # An old cairn in /Applications updates itself to the newest release, from the real addresses. It tests the updater of this branch.
   update:
     name: Real update (Apple silicon)
-    runs-on: macos-latest
+    # Not macos-latest: GitHub often had none free for a second job. This one is Apple silicon too, with the macOS before it.
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
