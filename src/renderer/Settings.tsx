@@ -76,6 +76,7 @@ export function Settings() {
       <Part title="Reading order from your agent"><Skill /></Part>
       <Part title="Version">
         <div><strong>{build.name}</strong><p className="muted">{build.note}</p></div>
+        <button className="btn" onClick={() => window.cairn.checkForUpdates()}>Check for updates</button>
       </Part>
     </main>
   )

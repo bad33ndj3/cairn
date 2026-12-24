@@ -444,6 +444,8 @@ export type CairnApi = {
   updates(): Promise<Result<Updates>>
   /** Calls `listener` at every change of the state. Gives back the function that stops it. */
   onUpdates(listener: (updates: Updates) => void): () => void
+  /** What "Check for Updates…" in the menu does. The quiet line says what it finds. */
+  checkForUpdates(): void
   /** Quits, puts the ready version in place, and opens cairn again. */
   restartNow(): void
   /** The release page of cairn in the browser. The screen never gets the address. */
