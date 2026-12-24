@@ -8,15 +8,39 @@ import type { ChangedFile, Draft, FileText, Note, Person, Side, Thread, ThreadPl
 const number = (value: unknown) => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0)
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 
-export const toPerson = (a: any): Person => ({ id: number(a?.id), name: text(a?.name) || text(a?.username) || 'Unknown', username: text(a?.username) })
+// What GitLab says about a discussion. Nobody checked it yet, so a field can be missing or hold something else.
+type GitLabPerson = { id?: unknown; name?: unknown; username?: unknown }
+type GitLabLine = { type?: unknown; old_line?: unknown; new_line?: unknown }
+type GitLabPlace = GitLabLine & {
+  position_type?: unknown
+  old_path?: unknown
+  new_path?: unknown
+  base_sha?: unknown
+  head_sha?: unknown
+  line_range?: { start?: GitLabLine | null; end?: GitLabLine | null } | null
+}
+type GitLabNote = {
+  id?: unknown
+  body?: unknown
+  created_at?: unknown
+  author?: GitLabPerson | null
+  system?: unknown
+  resolvable?: unknown
+  resolved?: unknown
+  resolved_by?: GitLabPerson | null
+  position?: GitLabPlace | null
+}
+type GitLabDiscussion = { id?: unknown; notes?: GitLabNote[] | null }
 
-export function toPlace(p: any): ThreadPlace | undefined {
+export const toPerson = (a: GitLabPerson | null | undefined): Person => ({ id: number(a?.id), name: text(a?.name) || text(a?.username) || 'Unknown', username: text(a?.username) })
+
+export function toPlace(p: GitLabPlace | null | undefined): ThreadPlace | undefined {
   if (!p || typeof p !== 'object') return
-  const at = { oldPath: text(p.old_path) || text(p.new_path), newPath: text(p.new_path) || text(p.old_path), head: text(p.head_sha), ...(p.base_sha && { base: text(p.base_sha) }) }
+  const at = { oldPath: text(p.old_path) || text(p.new_path), newPath: text(p.new_path) || text(p.old_path), head: text(p.head_sha), ...(!!p.base_sha && { base: text(p.base_sha) }) }
   const from = p.line_range?.start
   // Lines that start at a removed line and end at an unchanged one only stand together in the old version.
   // Lines between two unchanged ones can hold removed lines too. Then the types tell that they are old.
-  const old = number(p.old_line) && number(from?.old_line) && (!number(from?.new_line) || (from.type === 'old' && p.line_range?.end?.type === 'old'))
+  const old = number(p.old_line) && number(from?.old_line) && (!number(from?.new_line) || (from?.type === 'old' && p.line_range?.end?.type === 'old'))
   const side: Side = number(p.new_line) && !old ? 'new' : 'old'
   const end = number(side === 'new' ? p.new_line : p.old_line)
   if (p.position_type !== 'text' || !end) return { type: 'file', ...at, side: 'new', start: 0, end: 0 }
@@ -27,20 +51,21 @@ export function toPlace(p: any): ThreadPlace | undefined {
 const linesChanged = /^changed this (line|file) in \[?version /
 
 /** Reads a discussion of GitLab. Undefined when it only tells what happened, such as "added 1 commit". */
-export function toThread(d: any): Thread | undefined {
-  const notes: Note[] = (Array.isArray(d?.notes) ? d.notes : [])
-    .filter((n: any) => !n.system)
-    .map((n: any) => ({ id: number(n.id), author: toPerson(n.author), body: text(n.body), created: text(n.created_at) }))
-  if (!notes.length) return
-  const first = d.notes.find((n: any) => !n.system)
-  const resolvable = d.notes.some((n: any) => n.resolvable)
+export function toThread(d: GitLabDiscussion | null | undefined): Thread | undefined {
+  const all = Array.isArray(d?.notes) ? d.notes : []
+  const notes: Note[] = all
+    .filter((n) => !n.system)
+    .map((n) => ({ id: number(n.id), author: toPerson(n.author), body: text(n.body), created: text(n.created_at) }))
+  const first = all.find((n) => !n.system)
+  if (!first) return
+  const resolvable = all.some((n) => n.resolvable)
   const place = toPlace(first.position)
-  const changed = Math.max(0, ...d.notes.filter((n: any) => n.system && linesChanged.test(text(n.body))).map((n: any) => number(n.id)))
+  const changed = Math.max(0, ...all.filter((n) => n.system && linesChanged.test(text(n.body))).map((n) => number(n.id)))
   return {
-    id: text(d.id),
+    id: text(d?.id),
     resolvable,
-    resolved: resolvable && d.notes.every((n: any) => !n.resolvable || n.resolved),
-    resolvedBy: text(d.notes.find((n: any) => n.resolved_by)?.resolved_by?.name) || undefined,
+    resolved: resolvable && all.every((n) => !n.resolvable || n.resolved),
+    resolvedBy: text(all.find((n) => n.resolved_by)?.resolved_by?.name) || undefined,
     notes,
     ...(place && { place }),
     ...(changed && { changed }),

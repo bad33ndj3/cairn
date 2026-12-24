@@ -20,6 +20,12 @@ export type ReadBody = (response: Response) => Promise<Pick<Answer, 'body' | 'cu
 /** Sends one request with the login of the user. It fails with the problem `offline` when there is no answer. */
 export type SendRequest = (host: string, method: Method, path: string, body?: object, read?: ReadBody) => Promise<Answer>
 
+// Answers of GitLab. Nobody checked them yet, so a field can be missing or hold something else.
+type GitLabCommit = { id?: unknown; title?: unknown; message?: unknown; authored_date?: unknown; author_name?: unknown }
+type GitLabJob = { id?: unknown; name?: unknown; stage?: unknown; status?: unknown; allow_failure?: unknown; duration?: unknown; started_at?: unknown }
+type GitLabApprovals = { approvals_required?: unknown; approvals_left?: unknown; approved_by?: { user?: { name?: unknown; username?: unknown } | null }[] | null }
+type GitLabDraft = { id?: unknown; note?: unknown; resolve_discussion?: unknown; discussion_id?: unknown; position?: unknown; line_code?: unknown }
+
 const project = (ref: MrRef) => `projects/${encodeURIComponent(ref.project)}`
 const mergeRequest = (ref: MrRef) => `${project(ref)}/merge_requests/${ref.iid}`
 const json = (answer: Answer): any => {
@@ -166,7 +172,7 @@ export function createGitLab(sendNow: SendRequest) {
     return [...found.values()]
   }
 
-  const toCommit = (c: any): Commit => ({ id: String(c.id), title: String(c.title ?? ''), message: String(c.message ?? ''), written: String(c.authored_date ?? ''), ...(typeof c.author_name === 'string' && { author: c.author_name }) })
+  const toCommit = (c: GitLabCommit): Commit => ({ id: String(c.id), title: String(c.title ?? ''), message: String(c.message ?? ''), written: String(c.authored_date ?? ''), ...(typeof c.author_name === 'string' && { author: c.author_name }) })
   /** The commits of the merge request, newest first. Those of the target branch are not in it. */
   const commits = (ref: MrRef): Promise<Commit[]> => list(ref.host, `${mergeRequest(ref)}/commits`).then((all) => all.map(toCommit))
 
@@ -189,7 +195,7 @@ export function createGitLab(sendNow: SendRequest) {
    */
   async function pipeline(ref: MrRef, id: number): Promise<PipelineDetail> {
     const [p, jobs] = await Promise.all([get(ref.host, `${project(ref)}/pipelines/${id}`).then(json), list(ref.host, `${project(ref)}/pipelines/${id}/jobs`)])
-    const toJob = (j: any): Job => ({
+    const toJob = (j: GitLabJob): Job => ({
       id: Number(j.id),
       name: String(j.name ?? ''),
       stage: String(j.stage ?? ''),
@@ -236,9 +242,9 @@ export function createGitLab(sendNow: SendRequest) {
   }
 
   /** How many approvals are needed and who gave one. Undefined when GitLab does not say it. */
-  function approvalsOf(a: any): MergeFacts['approvals'] {
+  function approvalsOf(a: GitLabApprovals | null | undefined): MergeFacts['approvals'] {
     if (typeof a?.approvals_required !== 'number' || typeof a.approvals_left !== 'number') return
-    return { required: a.approvals_required, left: a.approvals_left, by: (a.approved_by ?? []).map((x: any) => String(x.user?.name ?? x.user?.username ?? '')).filter(Boolean) }
+    return { required: a.approvals_required, left: a.approvals_left, by: (a.approved_by ?? []).map((x) => String(x.user?.name ?? x.user?.username ?? '')).filter(Boolean) }
   }
 
   /** The last commit of a branch. Undefined when the branch is gone. */
@@ -447,11 +453,11 @@ export function createGitLab(sendNow: SendRequest) {
     return answer.status === 204 ? undefined : json(answer)
   }
 
-  const toDraft = (d: any): RemoteDraft => ({
+  const toDraft = (d: GitLabDraft): RemoteDraft => ({
     id: Number(d.id),
     body: String(d.note ?? ''),
     resolve: d.resolve_discussion === true,
-    ...(d.discussion_id && { threadId: String(d.discussion_id) }),
+    ...(!!d.discussion_id && { threadId: String(d.discussion_id) }),
     position: d.position,
     placed: !!d.line_code,
   })

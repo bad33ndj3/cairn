@@ -196,11 +196,11 @@ test.describe('read code', () => {
       await page.waitForTimeout(200)
       expect(Math.abs((await top(page, 'new', 46)) - high)).toBeLessThan(1)
       // Up to the whole file.
-      for (const n of [1, 2, 3]) {
-        const all = page.getByRole('button', { name: /^Show (all )?\d+ unchanged lines$/ }).first()
-        await all.scrollIntoViewIfNeeded()
-        await all.click()
-        await page.waitForTimeout(200 + n)
+      for (const left of [2, 1, 0]) {
+        const all = page.getByRole('button', { name: /^Show (all )?\d+ unchanged lines$/ })
+        await all.first().scrollIntoViewIfNeeded()
+        await all.first().click()
+        await expect(all).toHaveCount(left)
       }
       await expect(page.getByRole('button', { name: /^Show .*lines/ })).toHaveCount(0)
     })

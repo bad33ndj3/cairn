@@ -116,7 +116,7 @@ test.describe('Review choices', () => {
     await page.getByRole('button', { name: 'Reading order', exact: true }).click()
     await openFile(page, 'send.ts')
     await page.getByRole('button', { name: 'Inline' }).click()
-    await page.waitForTimeout(200)
+    await expect(page.getByRole('button', { name: 'Inline' })).toHaveAttribute('aria-pressed', 'true')
     await band(page).getByRole('button', { name: 'Merge requests', exact: true }).click()
     await goSettings(page)
     await expect(part(page, 'Code changes').getByRole('button', { name: 'Inline' })).toHaveAttribute('aria-pressed', 'true')
@@ -173,8 +173,8 @@ test.describe('Projects', () => {
     await picture(page, 'settings-and-first-run-projects')
     await goList(page)
     const rows = page.locator('.overview .mr-row')
+    // cairn stores the choice before it makes this shorter list.
     await expect(rows).toHaveCount(46)
-    await page.waitForTimeout(300)
     await close(run.app)
     // The choice stays after a restart.
     run = await start(at, fake, screen)
