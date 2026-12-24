@@ -18,6 +18,9 @@ export const number = (value: unknown): number => whole(value, 1, Number.MAX_SAF
 /** A place in a list, or nothing. */
 export const maybeLine = (value: unknown): number | undefined => (value === undefined ? undefined : whole(value, 0, Number.MAX_SAFE_INTEGER))
 
+/** A color of a theme. */
+export const color = (value: unknown): string => (/^#([0-9a-f]{3}){1,2}$/i.test(text(value)) ? (value as string) : bad())
+
 /** The words of a search. */
 export const words = (value: unknown): string => text(value, 1000)
 

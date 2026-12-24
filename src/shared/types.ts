@@ -454,6 +454,8 @@ export type CairnApi = {
   restartNow(): void
   /** The release page of cairn in the browser. The screen never gets the address. */
   openReleases(): void
+  /** The color behind the page. */
+  windowColor(color: string): void
   /** The projects of the last list of merge requests, with the ones that are off. */
   projects(): Promise<Result<ProjectChoice[]>>
   /** Turns a project on or off. Its merge requests leave or join the list at the next check. */
