@@ -1,6 +1,7 @@
 import { keyOf } from '../shared/link'
-import { groupOf, groups, highSteps, nextStep, statusOf, type Facts, type Status } from '../shared/overview'
+import { arrange, groupOf, nextStep, orderOf, statusOf, type Facts, type Status } from '../shared/overview'
 import { afterCheck, isOn } from '../shared/settings'
+import { sameCommit } from '../shared/reading-order'
 import { toPerson } from '../shared/threads'
 import { countViewed } from '../shared/viewed'
 import type { MrRef, Overview, OverviewItem, Person } from '../shared/types'
@@ -18,7 +19,10 @@ export type OverviewRow = {
   draft: boolean
   updated: string
   head: string
+  /** Only with a reading order in the description. */
   high?: number
+  /** The commit that the reading order was written for. */
+  orderHead?: string
   reviewer: boolean
   mine: boolean
   /** The state of the user as a reviewer. `asked` is false until GitLab said it, or did not answer. */
@@ -45,7 +49,8 @@ export function createOverview(gitlab: GitLab, store: Store) {
   /** The rows of the last list, for their states. */
   let shown: OverviewRow[] = []
   let generation = 0
-  let top: { ref: MrRef; updated: string }[] = []
+  /** Their statuses, as far as GitLab said them. */
+  let known: Record<string, Status | null> = {}
   /** The rows of the newest check, before their details are there. */
   let soon: Promise<Overview | null> = Promise.resolve(null)
   /** How many merge requests to ask in one question. */
@@ -72,6 +77,7 @@ export function createOverview(gitlab: GitLab, store: Store) {
       ...(checking && { checking }),
       next: checking || (group === 'yours' && row.mergeable === undefined) ? 'Checking…' : nextStep(group, { opened: !!brief, files, viewed, newCommits, mergeable: row.mergeable }),
       ...(row.high !== undefined && { high: row.high }),
+      ...(row.orderHead && row.head && !sameCommit(row.orderHead, row.head) && { olderOrder: true as const }),
       ...(brief && { viewed, files }),
     }
   }
@@ -84,11 +90,10 @@ export function createOverview(gitlab: GitLab, store: Store) {
   const rowOf = (mr: any, me: Person, reviewing: Set<string>): OverviewRow | undefined => {
     const project = String(mr.references?.full ?? '').split('!')[0]
     if (!project || !Number.isInteger(mr.iid)) return
-    const high = highSteps(String(mr.description ?? ''))
     const reviewer = reviewing.has(`${mr.project_id}!${mr.iid}`)
     return {
       ref: { host, project, iid: mr.iid }, projectId: mr.project_id, title: String(mr.title ?? ''), author: toPerson(mr.author), draft: !!mr.draft, updated: String(mr.updated_at ?? ''), head: String(mr.sha ?? ''),
-      ...(high !== undefined && { high }), reviewer, mine: mr.author?.id === me.id, asked: false,
+      ...orderOf(String(mr.description ?? '')), reviewer, mine: mr.author?.id === me.id, asked: false,
     }
   }
   /** Both lists. The merge requests come without the state of the user and without their pipelines. */
@@ -170,9 +175,8 @@ export function createOverview(gitlab: GitLab, store: Store) {
     const answer = answerOf(on, missing)
     if (request === generation) {
       shown = on.filter((row) => itemOf(row))
+      known = answer.states ?? {}
       keep(answer)
-      // As the rows stand on the screen.
-      top = groups.flatMap((group) => answer.items.filter((item) => item.group === group && !item.draft)).map(({ ref, updated }) => ({ ref, updated }))
     }
     return answer
   }
@@ -196,10 +200,10 @@ export function createOverview(gitlab: GitLab, store: Store) {
   async function states(): Promise<Record<string, Status | null>> {
     const request = generation
     const own = shown
-    const known = statesOf(own)
+    const there = statesOf(own)
     const answers = await gitlab.details(() => Promise.all(own.map(async (row) => {
       const key = keyOf(row.ref)
-      if (key in known) return [key, known[key]] as const
+      if (key in there) return [key, there[key]] as const
       try {
         return [key, statusOf(await gitlab.facts(host, row.projectId, row.ref.iid)) ?? null] as const
       } catch (error) {
@@ -209,13 +213,21 @@ export function createOverview(gitlab: GitLab, store: Store) {
     })))
     const found = Object.fromEntries(answers)
     const stored = store.overview()
+    if (request === generation) known = found
     if (request === generation && stored) keep({ ...stored, states: found })
     return found
   }
   return Object.assign(overview, {
     states,
-    /** The merge requests of the last list that GitLab confirmed, the first row first. */
-    top: () => top,
+    /**
+     * The merge requests of the last list that GitLab confirmed, as the rows stand on the screen. Without the drafts, which are closed.
+     * Only the first review goes before all: the user opens that to read, also when many others above it can be merged.
+     */
+    top() {
+      const all = arrange(shown.map(itemOf).filter((item) => item !== undefined).filter((item) => !item.draft), (item) => known[keyOf(item.ref)])
+      const review = all.find(({ section }) => section === 'review')
+      return [...(review ? [review] : []), ...all.filter((one) => one !== review)].map(({ item: { ref, updated } }) => ({ ref, updated }))
+    },
     /** The first rows of the check that runs now, before the details of each merge request. Null when it ended without them. */
     soon: () => soon,
     /** The last list that GitLab confirmed, with what the user did in cairn since. */
@@ -229,7 +241,7 @@ export function createOverview(gitlab: GitLab, store: Store) {
     forget() {
       generation++
       shown = []
-      top = []
+      known = {}
       commitsSince.clear()
       store.dropOverview()
     },

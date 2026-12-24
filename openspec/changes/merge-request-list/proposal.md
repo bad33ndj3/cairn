@@ -6,7 +6,7 @@ The overview on the start screen shows each merge request as a card of three lin
 
 ## What Changes
 
-- Each merge request is one row of 40 px (`size-list-row`): title with `project!number · author`, the next step in bold, viewed files, risk, one status and the time of the last change. A long title is cut, so the next step always stays on the row.
+- Each merge request is one row of 48 px (`size-list-row-double`): the title on a line of its own, and below it `project!number · author`, risk, viewed files and the next step. The face of the author, one status and the age stand in columns. A long title is cut, so the status always stays on the row.
 - One status per row, chosen by the order of RULES.md: Ready to merge, Pipeline failed, Conflict, Waiting for approval, Open threads, Pipeline running, Draft. An icon pairs with the word.
 - A heading that says how many merge requests need the user.
 - A scope switch (All, To review, Mine) and four status filters with counts (Ready to merge, Blocked, Waiting for approval, Open threads). Blocked is a failed pipeline or a conflict. A filter with zero stays visible.

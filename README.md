@@ -22,7 +22,7 @@ Install cairn: follow https://raw.githubusercontent.com/bad33ndj3/cairn/main/doc
 
 | Merge requests | Conversation and checks |
 | --- | --- |
-| [![Merge requests grouped by whose turn it is](docs/screenshots/home.png)](docs/screenshots/home.png) | [![The description and the threads, beside the first step of the reading order and the checks before a merge](docs/screenshots/review.png)](docs/screenshots/review.png) |
+| [![Merge requests in groups: ready to merge, yours to fix, waiting for your review, waiting for others, and one line for updates from bots](docs/screenshots/home.png)](docs/screenshots/home.png) | [![The description and the threads, beside the first step of the reading order and the checks before a merge](docs/screenshots/review.png)](docs/screenshots/review.png) |
 
 ## Install on macOS
 

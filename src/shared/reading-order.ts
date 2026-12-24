@@ -215,12 +215,13 @@ export function readingOrder(description: string, files: ChangedFile[]): Reading
   }
 }
 
-/** The level of each usable step, without looking at the files. Undefined when there is no block that can be used. */
-export function stepLevels(description: string): Level[] | undefined {
+/** The level of each usable step and the commit of the order, without looking at the files. Undefined when there is no block that can be used. */
+export function stepsOf(description: string): { levels: Level[]; head?: string } | undefined {
   const [block] = findBlocks(description)
   if (!block || (block.version !== 1 && block.version !== 2) || !block.finished) return
-  return [...entries(block)].flatMap(({ step }) => ('why' in step ? [] : [step.level]))
+  return { levels: [...entries(block)].flatMap(({ step }) => ('why' in step ? [] : [step.level])), head: block.head }
 }
+export const stepLevels = (description: string) => stepsOf(description)?.levels
 
 /**
  * Where the reasons of one file belong. Every view of a file can use this.

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { ago, countFilters, filters, fits, groupOf, groups, highSteps, inScope, listLine, needsYou, needWords, nextStep, projectsOf, retryIn, scopeNames, scopes, shortRef, statuses, statusOf, statusWords, type Facts, type Group, type Standing } from './overview'
+import { ago, arrange, countFilters, filters, fits, groupOf, groups, inScope, isBot, listLine, needsYou, needWords, nextStep, orderOf, projectsOf, retryIn, scopeNames, scopes, sectionOf, shortRef, statuses, statusOf, statusWords, type Facts, type Group, type Standing, type Status, waited } from './overview'
 
 const head = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
 const reviewer = (more: Partial<Standing> = {}): Standing => ({ reviewer: true, mine: false, head, ...more })
@@ -44,12 +44,19 @@ describe('Next step in words', () => {
 describe('State at a glance', () => {
   const block = (...steps: string[]) => `Why.\n\n<!-- cairn:v1 head=${head} -->\n${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n<!-- /cairn -->\n`
   test('counts the steps with level high', () => {
-    expect(highSteps(block('**high** `a.go`: One.', '**low** `b.go`: Two.', '**high** `c.go:3`: Three.'))).toBe(2)
-    expect(highSteps(block('**low** `b.go`: Two.'))).toBe(0)
+    expect(orderOf(block('**high** `a.go`: One.', '**low** `b.go`: Two.', '**high** `c.go:3`: Three.')).high).toBe(2)
+    expect(orderOf(block('**low** `b.go`: Two.')).high).toBe(0)
+  })
+  test('With a reading order: the commit goes along, also with the block that the skill writes', () => {
+    expect(orderOf(block('**low** `b.go`: Two.'))).toEqual({ high: 0, orderHead: head })
+    expect(orderOf(`<!-- cairn:v2 head=${head} -->\n### Before: Why.\n1. **high** \`a.go\`\n<!-- /cairn -->`)).toEqual({ high: 1, orderHead: head })
+    expect(orderOf(block('**low** `b.go`: Two.').replace(` head=${head}`, ''))).toEqual({ high: 0 })
+    // Nothing that cairn can read is not an order, so there is no mark and no risk.
+    expect(orderOf(block('nothing'))).toEqual({})
   })
   test('No reading order: no number, and not "low"', () => {
-    expect(highSteps('Why we do this.')).toBeUndefined()
-    expect(highSteps(`<!-- cairn:v1 head=${head} -->\n1. **high** \`a.go\`: Never finished.`)).toBeUndefined()
+    expect(orderOf('Why we do this.')).toEqual({})
+    expect(orderOf(`<!-- cairn:v1 head=${head} -->\n1. **high** \`a.go\`: Never finished.`)).toEqual({})
   })
 })
 
@@ -113,6 +120,46 @@ describe('Filters with counts', () => {
     expect(groups.filter((g) => inScope('mine', g))).toEqual(['yours'])
     expect(groups.filter((g) => inScope('all', g))).toEqual(['review', 'yours', 'author'])
     expect(scopes.map((s) => scopeNames[s])).toEqual(['All', 'To review', 'Mine'])
+  })
+})
+
+describe('Where a merge request stands', () => {
+  const item = (name: string, group: Group, status: Status | null | undefined, more = {}) => ({ name, group, status, draft: false, updated: '2026-01-05T10:00:00Z', author: { username: 'sam' }, next: 'Start reading', ...more })
+  const order = (...items: ReturnType<typeof item>[]) => arrange(items, (i) => i.status).map(({ item, section }) => `${section}: ${item.name}`)
+  test('by its status and by whose turn it is', () => {
+    expect(order(
+      item('draft', 'yours', 'draft', { draft: true }), item('update', 'review', 'approval', { author: { username: 'update-bot' } }), item('their conflict', 'review', 'conflict'), item('mine waits', 'yours', 'approval'),
+      item('new', 'review', 'approval'), item('my threads', 'yours', 'threads'), item('my pipeline', 'yours', 'pipeline-failed'), item('go', 'review', 'ready'), item('no word for it', 'yours', null),
+    )).toEqual(['ready: go', 'yours: my pipeline', 'yours: my threads', 'yours: no word for it', 'review: new', 'review: their conflict', 'others: mine waits', 'bots: update', 'drafts: draft'])
+  })
+  test('a review that was begun comes first, the shortest on top, and then what waits longest', () => {
+    expect(order(
+      item('today', 'review', 'approval', { updated: '2026-01-07T10:00:00Z' }), item('old', 'review', 'approval'), item('long', 'review', 'approval', { next: 'Continue, 9 files left', viewed: 1, files: 10 }),
+      item('short', 'review', 'approval', { next: 'Continue, 2 files left', viewed: 4, files: 6 }), item('pushed', 'review', 'approval', { next: 'Look at 2 new commits' }),
+    ).map((s) => s.slice(8))).toEqual(['pushed', 'short', 'long', 'old', 'today'])
+  })
+  test('a failed pipeline or a conflict comes after all reviews that are fine, also one that was begun', () => {
+    expect(order(
+      item('failed', 'review', 'pipeline-failed', { updated: '2026-01-01T10:00:00Z' }), item('conflict begun', 'review', 'conflict', { next: 'Continue, 1 file left', viewed: 1, files: 2 }),
+      item('new', 'review', 'approval'), item('threads', 'review', 'threads', { updated: '2026-01-02T10:00:00Z' }), item('asked', 'review', undefined, { updated: '2026-01-09T10:00:00Z' }),
+    )).toEqual(['review: threads', 'review: new', 'review: asked', 'review: conflict begun', 'review: failed'])
+  })
+  test('waiting for others: only when the user reviewed it, or it is their own and waits', () => {
+    for (const status of statuses.filter((s) => s !== 'ready')) {
+      expect(sectionOf(item('a', 'review', status), status)).toBe('review')
+      expect(sectionOf(item('a', 'author', status), status)).toBe('others')
+    }
+    expect((['approval', 'running', undefined] as const).map((status) => sectionOf(item('a', 'yours', status), status))).toEqual(['others', 'others', 'others'])
+    expect(sectionOf(item('a', 'author', 'approval', { author: { username: 'update-bot' } }), 'approval')).toBe('others')
+  })
+  test('a bot by its name', () => {
+    expect(['renovate-bot', 'update-bot', 'dependabot[bot]', 'project_12_bot_a1b2'].every((username) => isBot({ username }))).toBe(true)
+    expect(['abbott', 'botha', 'robin', 'talbot'].some((username) => isBot({ username }))).toBe(false)
+  })
+  test('the age after a week stays in days', () => {
+    const now = Date.parse('2026-01-20T10:00:00Z')
+    expect(waited('2026-01-05T10:00:00Z', now)).toEqual({ text: '15 d ago', long: true })
+    expect(waited('2026-01-19T10:00:00Z', now)).toEqual({ text: '1 d ago', long: false })
   })
 })
 

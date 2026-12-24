@@ -1,16 +1,10 @@
-import { stepLevels } from './reading-order'
+import { stepsOf } from './reading-order'
 import type { Problem } from './types'
 import { pauseAfter } from './watch'
 
 /** The groups of the overview, in the order that decides: a merge request is in the first one that fits. */
 export const groups = ['review', 'yours', 'author'] as const
 export type Group = (typeof groups)[number]
-
-export const groupNames: Record<Group, string> = {
-  review: 'Waiting for your review',
-  yours: 'Your merge requests',
-  author: 'Waiting for the author',
-}
 
 /** What GitLab and the store of cairn know about one merge request, for the user. */
 export type Standing = {
@@ -51,10 +45,13 @@ export function nextStep(group: Group, p: Progress): string {
   return 'Continue'
 }
 
-/** The number of steps with level high in the reading order. Undefined without a reading order: that is not "low". */
-export function highSteps(description: string): number | undefined {
-  const levels = stepLevels(description)
-  return levels?.length ? levels.filter((level) => level === 'high').length : undefined
+/**
+ * What the list says about the reading order in a description: how many steps have level high, and the commit that it was written for.
+ * Without `high` there is no order. That is not "low".
+ */
+export function orderOf(description: string): { high?: number; orderHead?: string } {
+  const { levels, head } = stepsOf(description) ?? {}
+  return levels?.length ? { high: levels.filter((level) => level === 'high').length, ...(head && { orderHead: head }) } : {}
 }
 
 /** Does the merge request fit every word? Title, number, project and author count. */
@@ -156,6 +153,64 @@ export function projectsOf(items: { ref: { project: string }; group: Group; draf
 
 /** Your review or your own merge request, and not a draft. "Waiting for the author" does not need you. */
 export const needsYou = (item: { group: Group; draft: boolean }) => !item.draft && item.group !== 'author'
+
+/** The parts of the list, from top to bottom. A merge request is in one of them, by its status and by whose turn it is. */
+export const sections = ['ready', 'yours', 'review', 'others', 'bots', 'drafts'] as const
+export type Section = (typeof sections)[number]
+export const sectionNames: Record<Section, string> = {
+  ready: 'Ready to merge',
+  yours: 'Yours to fix',
+  review: 'Waiting for your review',
+  others: 'Waiting for others',
+  bots: 'Updates from bots',
+  drafts: 'Drafts',
+}
+
+/** GitLab has no word for it in these lists, so the name says it: `renovate-bot`, `dependabot[bot]`, `project_12_bot_a1b2`. */
+export const isBot = (person: { username: string }) => /(^|[^a-z])bot($|[^a-z])|^(renovate|dependabot)/i.test(person.username)
+
+type Placed = { group: Group; draft: boolean; updated: string; author: { username: string }; next: string; viewed?: number; files?: number }
+
+/** `status` is undefined while cairn asks for it, and null when GitLab has nothing to say. */
+export function sectionOf(item: Placed, status: Status | null | undefined): Section {
+  if (item.draft) return 'drafts'
+  if (status === 'ready') return 'ready'
+  // Null: GitLab blocks the merge for a reason that cairn has no word for. Better one look too many.
+  if (item.group === 'yours') return stuck(status) || status === 'threads' || status === null ? 'yours' : 'others'
+  if (item.group === 'author') return 'others'
+  return isBot(item.author) ? 'bots' : 'review'
+}
+const stuck = (status: Status | null | undefined) => status === 'pipeline-failed' || status === 'conflict'
+
+/**
+ * Lower stands higher. A review that the user began comes first, the one with the fewest files left on top.
+ * A failed pipeline or a conflict comes after all that are fine: it still waits for the review, but it is not the best one to start with.
+ */
+function weight(item: Placed, section: Section, status: Status | null | undefined): number {
+  if (section === 'yours') return status ? statuses.indexOf(status) : statuses.length
+  if (section !== 'review' && section !== 'bots') return 0
+  const unread = 1_000_000
+  const left = item.next.startsWith('Look at') ? -1 : item.next.startsWith('Continue') ? (item.files ?? 0) - (item.viewed ?? 0) : unread
+  return left + (stuck(status) ? 10 * unread : 0)
+}
+
+/** Every merge request with its section, as they stand on the screen. In a section, what waits longest comes first. */
+export function arrange<T extends Placed>(items: T[], statusOf: (item: T) => Status | null | undefined): { item: T; section: Section }[] {
+  return items
+    .map((item) => {
+      const status = statusOf(item)
+      const section = sectionOf(item, status)
+      return { item, section, at: sections.indexOf(section), weight: weight(item, section, status) }
+    })
+    .sort((a, b) => a.at - b.at || a.weight - b.weight || (a.item.updated < b.item.updated ? -1 : a.item.updated > b.item.updated ? 1 : 0))
+    .map(({ item, section }) => ({ item, section }))
+}
+
+/** How long ago, for a column that the eye compares: also after a week in days, not as a date. */
+export function waited(iso: string, now = Date.now()): { text: string; long: boolean } {
+  const days = Math.floor((now - Date.parse(iso)) / 86_400_000)
+  return { text: days >= 7 && days < 100 ? `${days} d ago` : ago(iso, now), long: days >= 7 }
+}
 
 /** The heading above the list. */
 export const needWords = (n: number) => (n === 0 ? 'No merge request needs you' : n === 1 ? '1 merge request needs you' : `${n} merge requests need you`)

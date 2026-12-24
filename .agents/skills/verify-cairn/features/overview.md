@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-The start screen lists the open merge requests that wait for the user: "Waiting for your review" and "Your merge requests", each with the next step. Drafts wait closed at the bottom. The same field searches the list or opens a pasted link. Refresh in the status bar has the time of the last check in its tooltip, and the bar says "10 min behind" when GitLab has not answered for 10 minutes.
+The start screen lists the open merge requests of the user and the ones to review, each with the next step. The [merge request list](merge-request-list.md) has the groups and their order. Drafts wait closed at the bottom. The same field searches the list or opens a pasted link. Refresh in the status bar has the time of the last check in its tooltip, and the bar says "10 min behind" when GitLab has not answered for 10 minutes.
 
 ## How to get to it (user POV)
 

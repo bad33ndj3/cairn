@@ -1,15 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { keyOf, linkOf, onlyGitLabCom, parseLink } from '../shared/link'
 import {
-  ago, countFilters, filters, fits, groupNames, inScope, listLine, needsYou, needWords, projectsOf, retryIn, scopeNames, scopes, shortRef, statusWords,
-  type Filter, type Group, type Scope, type Status,
+  ago, arrange, countFilters, filters, fits, inScope, listLine, needsYou, needWords, projectsOf, retryIn, scopeNames, scopes, sectionNames, sections, shortRef, statuses, statusWords, waited,
+  type Filter, type Scope, type Section, type Status,
   listEvery,
 } from '../shared/overview'
 import type { Overview as Answer, OverviewItem, Problem } from '../shared/types'
 import { StateCard } from './StateCard'
+import { Avatar } from './Threads'
 import { useScreenFacts } from './facts'
 
-const shown: Group[] = ['review', 'yours', 'author']
 // The last list stays while the user reads a review. With 50 merge requests a check takes seconds, so the start screen shows it at once.
 let last: Answer | undefined
 let lastStates: Record<string, Status | null> = {}
@@ -24,15 +24,15 @@ export const storedList = window.cairn.lastOverview().then((a) => {
 }, () => {})
 export const hasList = () => !!last
 /** What the user chose in the list. It stays while a review is open, so coming back finds the same place. */
-const view: { scope: Scope; filter?: Filter; project: string; folded: Partial<Record<Group | 'drafts', boolean>>; scroll: number } = {
-  scope: 'all', project: '', folded: { drafts: true }, scroll: 0,
+const view: { scope: Scope; filter?: Filter; project: string; folded: Partial<Record<Section, boolean>>; scroll: number } = {
+  scope: 'all', project: '', folded: { bots: true, drafts: true }, scroll: 0,
 }
 /** After signing out, the next login can be someone else. */
 export const forgetOverview = () => {
   last = undefined
   lastStates = {}
   stored = false
-  Object.assign(view, { scope: 'all', filter: undefined, project: '', folded: { drafts: true }, scroll: 0 })
+  Object.assign(view, { scope: 'all', filter: undefined, project: '', folded: { bots: true, drafts: true }, scroll: 0 })
 }
 /** For ArrowDown in the field above the list: the first merge request, not the head of its group. */
 export const focusFirstRow = () => rowsOnScreen().find((el) => el.classList.contains('mr-row'))?.focus()
@@ -75,8 +75,13 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
       return found ? { ...found, group: item.group, draft: item.draft, checking: item.checking } : item
     }) })
   }
+  /** Where each row stands, and the status that a filter looks at. A status that arrives later moves or hides its row, but not while the list is in use. */
+  const places = useRef<Map<string, { section: Section; at: number; status?: Status | null }>>(undefined)
+  const [, settle] = useState(0)
   const letGo = () => void setTimeout(() => {
-    if (held.current && !inUse()) take(held.current)
+    if (inUse()) return
+    if (held.current) take(held.current)
+    settle((n) => n + 1)
   })
   const ask = useRef<() => Promise<void>>(async () => {})
   const list = useRef<HTMLElement>(null)
@@ -162,8 +167,14 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
   const link = parseLink(words)
   const searching = !link && !!words.trim()
   const other = link && link.host !== 'gitlab.com'
-  const all = answer?.items ?? []
-  const projects = projectsOf(all)
+  const placed = arrange(answer?.items ?? [], (item) => states[keyOf(item.ref)])
+  const fresh = new Map(placed.map(({ item, section }, at) => [keyOf(item.ref), { section, at, status: states[keyOf(item.ref)] }]))
+  if (!places.current || !inUse()) places.current = fresh
+  const placeOf = (item: OverviewItem) => places.current!.get(keyOf(item.ref)) ?? fresh.get(keyOf(item.ref))!
+  const all = placed.map(({ item }) => item).sort((a, b) => placeOf(a).at - placeOf(b).at)
+  // What waits for others does not need the user, also when it is their own.
+  const needs = all.map((item) => (placeOf(item).section === 'others' ? { ...item, group: 'author' as const } : item))
+  const projects = projectsOf(needs)
   const picked = projects.length > 1 && projects.some((p) => p.name === project) ? project : ''
   const statusOf = (item: OverviewItem) => states[keyOf(item.ref)] ?? undefined
   /** GitLab did not say it yet. That is not the same as nothing to say. */
@@ -175,19 +186,21 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
   const counts = countFilters(items.map(statusOf))
   const counting = items.some(waits)
   const chosen = filters.find((f) => f.id === filter)
-  const visible = chosen ? items.filter((item) => (chosen.has as readonly (Status | undefined)[]).includes(statusOf(item))) : items
-  const ready = visible.filter((item) => !item.draft)
-  const drafts = visible.filter((item) => item.draft)
-  const checked = ready.filter((item) => item.checking)
-  const inGroupOf = (group: Group) => ready.filter((item) => item.group === group && !item.checking)
-  const first = [...shown.flatMap(inGroupOf), ...checked, ...drafts][0]
+  const visible = chosen ? items.filter((item) => (chosen.has as readonly (Status | undefined)[]).includes(placeOf(item).status ?? undefined)) : items
+  const checked = visible.filter((item) => item.checking && !item.draft)
+  const parts = sections.map((section) => ({ section, items: visible.filter((item) => placeOf(item).section === section && !checked.includes(item)) })).filter((part) => part.items.length)
+  const first = parts[0]?.items[0] ?? checked[0]
   useEffect(() => onFirst(first && !link ? linkOf(first.ref) : undefined), [first, link])
-  const row = (item: OverviewItem) => <Item key={linkOf(item.ref)} item={item} status={statusOf(item)} waits={waits(item)} now={now} busy={busy} onOpen={onOpen} />
+  // The same function in every draw, so a row that did not change is not drawn again.
+  const opens = useRef(onOpen)
+  opens.current = onOpen
+  const openRow = useCallback((address: string) => opens.current(address), [])
+  const row = (item: OverviewItem) => <Item key={linkOf(item.ref)} item={item} status={statusOf(item)} waits={waits(item)} now={now} busy={busy} onOpen={openRow} />
   const remember = <K extends 'scope' | 'filter' | 'project'>(name: K, value: (typeof view)[K], set: (value: (typeof view)[K]) => void) => {
     view[name] = value
     set(value)
   }
-  const fold = (group: Group | 'drafts', closed: boolean) => setFolded((view.folded = { ...view.folded, [group]: closed }))
+  const fold = (group: Section, closed: boolean) => setFolded((view.folded = { ...view.folded, [group]: closed }))
   const narrowed = scope !== 'all' || !!filter || !!picked
   const line = problem && problem.kind !== 'sign-in' && listLine(problem, answer && ago(answer.checked, now))
 
@@ -217,7 +230,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
       {!!all.length && !link && (
         <>
           <div className="list-head">
-            <h1>{all.some((item) => item.checking) ? 'Checking which merge requests need you' : needWords(all.filter((item) => (!picked || item.ref.project === picked) && needsYou(item)).length)}</h1>
+            <h1>{all.some((item) => item.checking) ? 'Checking which merge requests need you' : needWords(needs.filter((item) => (!picked || item.ref.project === picked) && needsYou(item)).length)}</h1>
             {projects.length > 1 && <Picker projects={projects} picked={picked} onPick={(name) => remember('project', name, setProject)} />}
           </div>
           <div className="list-filters">
@@ -227,6 +240,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
             <div className="seg" role="group" aria-label="Status">
               {filters.map((f) => (
                 <button key={f.id} aria-pressed={filter === f.id} onClick={() => remember('filter', filter === f.id ? undefined : f.id, setFilter)}>
+                  <span className={`mr-count is-${f.has[0]}${counts[f.id] ? '' : ' none'}`}><Mark status={f.has[0]} /></span>
                   {f.name} <span className="count">{counting ? '…' : counts[f.id]}</span>
                 </button>
               ))}
@@ -253,17 +267,15 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
         }}>Show all</button></p>
       )}
       {answer && !answer.items.length && !words.trim() && <div className="list-empty"><h1>Nothing waits for you</h1><p className="muted">A merge request that needs you shows up here.</p></div>}
-      {!!visible.length && (
-        <div className="mr-labels" aria-hidden="true"><span>Merge request</span><span>Next step</span><span>Viewed</span><span>Risk</span><span>Status</span><span>Updated</span></div>
-      )}
-      {shown.map((group) => {
-        const inGroup = inGroupOf(group)
-        if (!inGroup.length) return null
+      {parts.map(({ section, items }) => {
+        // Drafts and updates from bots wait closed at the bottom. A search or a filter opens them, without changing the fold.
+        const quiet = section === 'drafts' || section === 'bots'
+        const forced = searching || !!link || (quiet && !!chosen)
         return (
-          <section key={group} aria-label={groupNames[group]} className="mr-group">
-            <details open={searching || !!link || !folded[group]} onToggle={(event) => !searching && !link && fold(group, !event.currentTarget.open)}>
-              <summary className="mr-head" data-row>{groupNames[group]} <span className="count">{inGroup.length}</span></summary>
-              <ul className="mr-list">{inGroup.map(row)}</ul>
+          <section key={section} aria-label={sectionNames[section]} className={`mr-group is-${section}`}>
+            <details open={forced || !folded[section]} onToggle={(event) => !forced && fold(section, !event.currentTarget.open)}>
+              <summary className="mr-head" data-row>{section === 'drafts' ? `${items.length} ${items.length === 1 ? 'draft' : 'drafts'}` : <>{sectionNames[section]} <span className="count">{items.length}</span><Inside found={items.map(statusOf)} /></>}</summary>
+              <ul className="mr-list">{items.map(row)}</ul>
             </details>
           </section>
         )
@@ -275,18 +287,6 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
             <ul className="mr-list">{checked.map(row)}</ul>
           </details>
         </section>
-      )}
-      {!!drafts.length && (
-        // Drafts are not ready yet, so they wait closed at the bottom. A search opens them, without changing the fold.
-        <details
-          className="mr-group drafts"
-          open={searching || !!link || !folded.drafts}
-          aria-label="Drafts"
-          onToggle={(event) => !searching && !link && fold('drafts', !event.currentTarget.open)}
-        >
-          <summary className="mr-head" data-row>{drafts.length} {drafts.length === 1 ? 'draft' : 'drafts'}</summary>
-          <ul className="mr-list">{drafts.map(row)}</ul>
-        </details>
       )}
       {!!answer?.missing.length && <p className="muted small">{answer.missing.join(', ')} did not answer. Their merge requests can be missing here.</p>}
     </section>
@@ -303,38 +303,75 @@ const icons: Record<Status, string> = {
   draft: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 12h8',
 }
 
-function Item({ item, status, waits, now, busy, onOpen }: { item: OverviewItem; status?: Status; waits: boolean; now: number; busy: string; onOpen(address: string): void }) {
+const Mark = ({ status }: { status: Status }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[status]} /></svg>
+
+/** What a closed section holds, so nobody has to open it to know. */
+const Inside = ({ found }: { found: (Status | undefined)[] }) => (
+  <span className="mr-inside">
+    {statuses.map((status) => ({ status, n: found.filter((s) => s === status).length })).filter(({ n }) => n).map(({ status, n }) => (
+      <span key={status} className={`mr-count is-${status}`}><Mark status={status} />{n} {statusWords[status].toLowerCase()}</span>
+    ))}
+  </span>
+)
+
+/** `fix(parcels): ` says what kind of change it is. It is quieter, because many titles begin with the same one. */
+const kindOf = (title: string) => /^[a-z]+(\([^)]*\))?!?: (?=\S)/.exec(title)?.[0] ?? ''
+/** Made once: making it for every row took most of the time of the list. */
+const moment = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+const changes = new WeakMap<OverviewItem, string>()
+function changedAt(item: OverviewItem) {
+  const at = Date.parse(item.updated)
+  const text = changes.get(item) ?? (Number.isNaN(at) ? '' : `Last change: ${moment.format(at)}`)
+  changes.set(item, text)
+  return text
+}
+/** A step that every new row has says nothing. The row says it to a screen reader and in its tooltip. */
+const usual = new Set(['Start reading', 'Open', 'Merge'])
+
+const Item = memo(function Item({ item, status, waits, now, busy, onOpen }: { item: OverviewItem; status?: Status; waits: boolean; now: number; busy: string; onOpen(address: string): void }) {
   const address = linkOf(item.ref)
   const { viewed, files } = item
+  const next = busy === address ? 'Opening' : item.next
+  const kind = kindOf(item.title)
+  const age = waited(item.updated, now)
   return (
-    <li className={item.next === 'Merge' ? 'ready' : undefined}>
-      <button className="mr-row" data-row disabled={!!busy} onClick={() => onOpen(address)}>
-        {/* A long title is cut, so the next step always stays on the row. The full title is in the tooltip. */}
-        <span className="mr-main" title={item.title}><span className="mr-title">{item.title}</span><span className="mr-meta muted" title={`${shortRef(item.ref)} · ${item.author.name}`}><span className="mr-ref">{shortRef(item.ref)}</span><span className="mr-by"> · {item.author.name}</span></span></span>
-        <span className="mr-next">{busy === address ? 'Opening' : item.next}</span>
-        <span className="mr-viewed muted">
-          {files !== undefined && viewed !== undefined && (
-            <>
-              <span aria-hidden="true" className="mr-progress">
-                {files <= 10
-                  ? <span className="dots">{Array.from({ length: files }, (_, i) => <i key={i} className={i < viewed ? 'on' : undefined} />)}</span>
-                  : <span className="track"><span style={{ width: `${Math.round((100 * viewed) / files)}%` }} /></span>}
-                {viewed}/{files}
+    <li>
+      <button className="mr-row" data-row disabled={!!busy} title={next} onClick={() => onOpen(address)}>
+        <Avatar person={item.author} />
+        <span className="mr-main">
+          {/* A long title is cut, so the status always stays on the row. The full title is in the tooltip. */}
+          <span className="mr-title" title={item.title}>{kind && <span className="muted">{kind}</span>}{item.title.slice(kind.length)}</span>
+          <span className="mr-facts">
+            <span className="mr-meta" title={`${shortRef(item.ref)} · ${item.author.name}`}><span className="mr-ref">{shortRef(item.ref)}</span><span className="mr-by"> · {item.author.name}</span></span>
+            {item.high !== undefined && (
+              <span className="mr-order" title={item.olderOrder ? 'With a reading order, written for an older commit' : 'With a reading order'}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h11M10 12h11M10 18h11M4 4h1v5m-1 0h2M4 14.5c.5-1 2-.5 2 .5 0 1-2 2-2 3.5h2.3" /></svg>
+                <span className="sr-only">With a reading order</span>
               </span>
-              <span className="sr-only">{viewed} of {files} viewed</span>
-            </>
-          )}
+            )}
+            {!!item.high && <span className="mr-risk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h12l-3 4.5 3 4.5H6" /></svg>{item.high} high</span>}
+            {files !== undefined && viewed !== undefined && (
+              <span className="mr-viewed" title={`${viewed} of ${files} viewed`}>
+                <span aria-hidden="true" className="mr-progress">
+                  {files <= 10
+                    ? <span className="dots">{Array.from({ length: files }, (_, i) => <i key={i} className={i < viewed ? 'on' : undefined} />)}</span>
+                    : <span className="track"><span style={{ width: `${Math.round((100 * viewed) / files)}%` }} /></span>}
+                </span>
+                <span className="sr-only">{viewed} of {files} viewed</span>
+              </span>
+            )}
+            <span className={`mr-next${usual.has(next) ? ' sr-only' : ''}`}>{next}</span>
+          </span>
         </span>
-        <span className="mr-risk">{item.high ? `${item.high} high` : ''}</span>
         <span className={`mr-status${status ? ` is-${status}` : ''}`}>
-          {status && <><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[status]} /></svg>{statusWords[status]}</>}
+          {status && <><Mark status={status} />{statusWords[status]}</>}
           {!status && waits && <span className="muted">Checking…</span>}
         </span>
-        <span className="mr-age muted">{ago(item.updated, now)}</span>
+        <span className={`mr-age${age.long ? ' long' : ''}`} title={changedAt(item)}>{age.text}</span>
       </button>
     </li>
   )
-}
+})
 
 /** Only with more than one project. The number is how many merge requests need the user there. */
 function Picker({ projects, picked, onPick }: { projects: { name: string; need: number }[]; picked: string; onPick(name: string): void }) {

@@ -604,7 +604,7 @@ function graphql(state: State, all: Other[], url: URL, project: string): Answer 
   const person = (u: any) => ({ id: `gid://gitlab/User/${u.id}`, name: u.name, username: u.username })
   const node = ({ mr, reviewers }: Other) => ({
     iid: String(mr.iid), projectId: mr.project_id, title: mr.title, description: mr.description, draft: mr.draft === true, updatedAt: mr.updated_at, diffHeadSha: mr.sha,
-    reference: mr.references.full, author: person(mr.author), detailedMergeStatus: String(mr.detailed_merge_status ?? 'mergeable').toUpperCase(), conflicts: mr.has_conflicts === true,
+    reference: mr.references.full, author: { ...person(mr.author), avatarUrl: (mr.author.id === state.me.id ? state.me : mr.author).avatar_url ?? null }, detailedMergeStatus: String(mr.detailed_merge_status ?? 'mergeable').toUpperCase(), conflicts: mr.has_conflicts === true,
     mergeableDiscussionsState: mr.blocking_discussions_resolved !== false, headPipeline: mr.head_pipeline ? { status: mr.head_pipeline.status.toUpperCase() } : null,
     reviewers: { nodes: reviewers.slice(0, 20).map((r) => ({ ...person(r.user), mergeRequestInteraction: { reviewState: r.state.toUpperCase() } })) },
   })
