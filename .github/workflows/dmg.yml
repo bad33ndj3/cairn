@@ -46,21 +46,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # An old cairn in /Applications updates itself to the newest release, from the real addresses. It tests the updater of this branch.
-  update:
-    name: Real update (Apple silicon)
-    # Not macos-latest: GitHub often had none free for a second job. This one is Apple silicon too, with the macOS before it.
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '22.22.0'
-          package-manager-cache: false
-      - run: ./setup
+      # On the same Mac, because GitHub often has no second one free: an old cairn in /Applications updates itself to the newest release,
+      # from the real addresses. It tests the updater of this branch.
       - run: node scripts/real-update.mjs "$GITHUB_REPOSITORY"
       # The way of docs/install-for-agents.md: it takes the place of the cairn that is there.
       - run: sh install.sh && codesign --verify --deep --strict /Applications/cairn.app && open /Applications/cairn.app && sleep 10 && pgrep -f '^/Applications/cairn.app/Contents/MacOS/cairn'
