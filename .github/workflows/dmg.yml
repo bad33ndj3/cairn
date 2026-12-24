@@ -53,3 +53,25 @@ jobs:
           path: out/release/cairn-mac-${{ matrix.arch }}.dmg
           if-no-files-found: error
           retention-days: 7
+
+  # An old cairn in /Applications updates itself to the newest release, from the real addresses. It tests the updater of this branch.
+  update:
+    name: Real update (macOS ${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-latest }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.22.0'
+          package-manager-cache: false
+      - run: ./setup
+      - run: node scripts/real-update.mjs "$GITHUB_REPOSITORY"

@@ -49,7 +49,7 @@ test('No certificate: the release workflow names no secret, and only its publish
   // The comments may say that there is no certificate.
   const release = readFileSync('.github/workflows/release.yml', 'utf8').replace(/^\s*#.*$/gm, '')
   expect(release).not.toMatch(/secrets\.|CSC_|APPLE_|certificate|p12/i)
-  const publish = release.slice(release.indexOf('  publish:'))
+  const publish = release.slice(release.indexOf('  publish:'), release.indexOf('  update:'))
   expect(publish).toContain('contents: write')
   expect(publish).not.toMatch(/checkout|npm|\.\/|node /)
   expect(release.slice(0, release.indexOf('  publish:'))).not.toContain('contents: write')
@@ -82,6 +82,8 @@ test('No release without the tests that need a Mac: each Mac runs them on the ap
   const job = (name: string) => release.slice(release.indexOf(`\n  ${name}:\n`) + 1).split(/\n(?=  \S)/)[0]
   expect(job('build')).toContain('needs: tag')
   expect(job('publish')).toContain('needs: build')
+  // The real update needs a published release, so it comes last.
+  expect(job('update')).toMatch(/needs: publish\n[^]*real-update\.mjs/)
   expect(release).not.toMatch(/always\(\)|continue-on-error/)
   // The disk image of a branch is the rehearsal of a release: the same tests, before the same packing.
   for (const text of [job('build'), readFileSync('.github/workflows/dmg.yml', 'utf8')]) {
