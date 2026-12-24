@@ -1,5 +1,5 @@
 name: Release
-# A tag v<version> makes a release: per processor the app as a zip, the feed that the app reads, and a disk image for people.
+# A tag v<version> makes a release: the app as a zip, the feed that the app reads, and a disk image for people.
 # See openspec/changes/app-updates, design decision 9.
 # No certificate and no secret: the app is signed ad hoc, as `npm run mac` does.
 on:
@@ -24,17 +24,11 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')" || { echo "Tag and version differ: $GITHUB_REF_NAME does not match the version in package.json. Bump the version in a pull request first."; exit 1; }
       - run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "The tag $GITHUB_REF_NAME is not on main. Release only from main."; exit 1; }
 
-  # Pull requests are tested on Linux only. Each Mac first tests what only a Mac has: the updater, the keychain and the built app itself.
+  # Pull requests are tested on Linux only. The Mac first tests what only a Mac has: the updater, the keychain and the built app itself.
   build:
     needs: tag
-    name: Build (macOS ${{ matrix.arch }})
-    strategy:
-      matrix:
-        include:
-          # Apple silicon and Intel each build on a Mac of their own kind: https://docs.github.com/en/actions/reference/runners/github-hosted-runners
-          - { arch: arm64, runner: macos-latest }
-          - { arch: x64, runner: macos-15-intel }
-    runs-on: ${{ matrix.runner }}
+    name: Build (Apple silicon)
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,16 +41,14 @@ jobs:
           # No cache here: what this job makes is published, so every package comes fresh from npm and is checked against package-lock.json.
           package-manager-cache: false
       - run: ./setup
-      - run: test "$(node -p process.arch)" = "$ARCH" || { echo "This Mac is not $ARCH."; exit 1; }
-        env:
-          ARCH: ${{ matrix.arch }}
+      - run: test "$(node -p process.arch)" = arm64 || { echo "This Mac has no Apple silicon."; exit 1; }
       - run: npm run test:release
         env:
-          CAIRN_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/latest/download/cairn-darwin-${{ matrix.arch }}.json
+          CAIRN_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/latest/download/cairn-darwin-arm64.json
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: desktop-evidence-${{ matrix.arch }}
+          name: desktop-evidence
           path: .verify/evidence/
           include-hidden-files: true
           retention-days: 5
@@ -64,7 +56,7 @@ jobs:
       - run: node scripts/release-feed.mjs out/cairn.app out/release "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-${{ matrix.arch }}
+          name: release-arm64
           path: out/release/
           if-no-files-found: error
           retention-days: 5
@@ -91,10 +83,9 @@ jobs:
           INSTALL: |
             ## Install on macOS
 
-            You need macOS 13 Ventura or later. **About This Mac** in the Apple menu shows which Mac you have.
+            You need macOS 13 Ventura or later on a Mac with Apple silicon. **About This Mac** in the Apple menu must show a **Chip** with an Apple name. There is no cairn for a Mac with Intel.
 
-            - **Chip** with an Apple name: download [cairn for Apple silicon](https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-mac-arm64.dmg)
-            - **Processor** with an Intel name: download [cairn for Intel](https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-mac-x64.dmg)
+            Download [cairn for Apple silicon](https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-mac-arm64.dmg).
 
             Open the file, drag cairn to **Applications** and open it there. macOS blocks cairn the first time: close the message with **Done**, then choose **Open Anyway** in **System Settings → Privacy & Security**. [All steps](https://github.com/bad33ndj3/cairn#install-on-macos)
 
@@ -103,14 +94,8 @@ jobs:
   # After publishing: an old cairn in /Applications updates itself to this release, from the real addresses. It publishes nothing.
   update:
     needs: publish
-    name: Real update (macOS ${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: arm64, runner: macos-latest }
-          - { arch: x64, runner: macos-15-intel }
-    runs-on: ${{ matrix.runner }}
+    name: Real update (Apple silicon)
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -11,7 +11,7 @@ The system SHALL make a release from a version tag on GitHub, with no step on a 
 
 #### Scenario: Tag of a new version
 - **WHEN** a maintainer pushes the tag `v0.2.1` and `package.json` says `0.2.1`
-- **THEN** a GitHub Release `v0.2.1` appears with, for Apple silicon and for Intel, the zip, the feed file and a disk image
+- **THEN** a GitHub Release `v0.2.1` appears with, for Apple silicon, the zip, the feed file and a disk image
 - **AND** the size and checksum in each feed match its zip
 - **AND** each disk image holds cairn and a link to Applications, under a name without the version, so a link to the latest one stays the same
 
@@ -181,5 +181,5 @@ The system SHALL explain in the README and on the page of each release how to in
 
 #### Scenario: Release page
 - **WHEN** a user opens the page of a release
-- **THEN** it starts with a link to the newest disk image for Apple silicon and for Intel, how to see which Mac it is, the oldest macOS that works, and how to allow cairn once
+- **THEN** it starts with a link to the newest disk image, that it needs Apple silicon, how to see which Mac it is, the oldest macOS that works, and how to allow cairn once
 - **AND** the list of changes follows
