@@ -251,6 +251,29 @@ test('GitLab does not answer: a line above the list, the last list stays, and it
   await expect(line).toHaveCount(0)
 })
 
+test('Progress of a large merge request: the bar stays inside its own small track', async () => {
+  const paths = Array.from({ length: 12 }, (_, i) => `docs/route-${10 + i}.md`)
+  const fake = createFake(Object.fromEntries(paths.map((path, i) => [path, { new: `# Route ${i}\n` }])))
+  fake.change((s) => {
+    s.reviewers = [{ user: people.robin, state: 'unreviewed' }]
+    s.others = inOneProject()
+  })
+  const { page } = await start(newFolder(), fake, wide)
+  const row = rows(page).filter({ hasText: 'Send failed parcels again' })
+  await row.click()
+  await page.locator('.files-tab').click()
+  await expect(page.locator('.bar-line .path')).toHaveText(paths[0])
+  await page.getByRole('button', { name: 'Viewed, next' }).click()
+  await expect(page.locator('.bar-line .path')).toHaveText(paths[1])
+  await page.locator('.band').getByRole('button', { name: 'Merge requests' }).click()
+  await expect(row.locator('.mr-viewed')).toContainText('1 of 12 viewed')
+  await picture(page, 'home-large-progress')
+  const track = (await row.locator('.track').boundingBox())!
+  const fill = (await row.locator('.track > span').boundingBox())!
+  expect(fill).toMatchObject({ x: track.x, y: track.y, height: track.height })
+  expect(Math.abs(fill.width - track.width * 0.08)).toBeLessThan(1)
+})
+
 for (const theme of ['Black', 'Light', 'Lavender']) {
   test(`Progress after reading in ${theme}: the home row has 3 of 9 viewed and risk from the order`, async () => {
     const paths = Array.from({ length: 9 }, (_, i) => `docs/route-${i}.md`)
