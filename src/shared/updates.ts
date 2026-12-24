@@ -17,6 +17,8 @@ export type UpdateState =
   | { kind: 'ready'; version: string }
   | { kind: 'up-to-date'; version: string }
   | { kind: 'failed'; when: 'check' | 'install' }
+  /** This version was ready more than once, and the old one still runs: macOS or something else stops the swap. */
+  | { kind: 'stuck'; version: string }
 
 /** The state, and whether the user asked with "Check for Updates…". */
 export type Updates = { state: UpdateState; asked: boolean }
@@ -50,6 +52,12 @@ export function readFeed(json: unknown, feed: string): Release | undefined {
   return { version, url, sha256, size }
 }
 
+/** How often a version was put in place when cairn quit. It is stored, because only the next start can see that it did not work. */
+export type Tried = { version: string; times: number }
+
+/** Two swaps failed: a third download of the same version would end the same way. A newer version gets a new chance. */
+export const gaveUp = (tried: Tried | undefined, version: string) => tried?.version === version && tried.times >= 2
+
 /** How long until the next check in the background. Undefined: no more checks, because a version is ready or updates are off. */
 export function nextCheck(done: number, state: UpdateState) {
   if (state.kind === 'off' || state.kind === 'ready') return
@@ -61,6 +69,8 @@ export type Line = { text: string; restart?: boolean; link?: boolean; fades?: bo
 /** What the quiet line says. Only a ready version shows without asking. Everything else waits for "Check for Updates…". */
 export function lineOf({ state, asked }: Updates): Line | undefined {
   if (state.kind === 'ready') return { text: `cairn ${state.version} is ready. It starts the next time you open cairn.`, restart: true }
+  // The only way left is by hand, so the user must know it without asking.
+  if (state.kind === 'stuck') return { text: `cairn ${state.version} could not be installed. Download it from the release page.`, link: true }
   if (!asked) return
   switch (state.kind) {
     case 'checking':

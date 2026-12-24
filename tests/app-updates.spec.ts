@@ -314,6 +314,33 @@ test.describe('Own updater replaces the app when cairn quits', () => {
     await expect(line(page)).toContainText(readyText)
   })
 
+  test('Swap keeps failing: no third download, and the line gives the release page', async () => {
+    const feed = await newFeed()
+    const at = newFolder()
+    const target = installed(at)
+    feed.publish(higher)
+    for (const times of [1, 2]) {
+      const { app, page } = await launch(at, { feed, target, first: 0 })
+      await expect(line(page)).toContainText(readyText)
+      rmSync(join(at, 'update-swap'), { force: true })
+      chmodSync(join(target, '..'), 0o555)
+      try {
+        await close(app)
+        await expect.poll(() => swapResult(at), { timeout: 30_000 }).toBe('failed')
+      } finally {
+        chmodSync(join(target, '..'), 0o755)
+      }
+      expect(JSON.parse(readFileSync(join(at, 'update-tried'), 'utf8'))).toEqual({ version: higher, times })
+    }
+    const { app, page } = await launch(at, { feed, target, first: 0 })
+    await expect(line(page)).toContainText(`cairn ${higher} could not be installed. Download it from the release page.`)
+    await expect(line(page).getByRole('button', { name: 'Release page' })).toBeVisible()
+    expect(existsSync(join(at, 'update'))).toBe(false)
+    // The user can still try it again.
+    await checkForUpdates(app)
+    await expect(line(page)).toContainText(readyText)
+  })
+
   test('Swap fails after the old app moved: the script puts the old app back', async () => {
     const feed = await newFeed()
     const at = newFolder()

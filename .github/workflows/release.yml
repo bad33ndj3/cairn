@@ -121,4 +121,7 @@ jobs:
           node-version: '22.22.0'
           package-manager-cache: false
       - run: ./setup
-      - run: node scripts/real-update.mjs "$GITHUB_REPOSITORY"
+      - run: node scripts/real-update.mjs "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
+        env:
+          # Only to read the list of releases. This job has no right to write.
+          GH_TOKEN: ${{ github.token }}

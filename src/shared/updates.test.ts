@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { every, firstCheck, lineOf, newer, nextCheck, readFeed, sameReleases, type Release } from './updates'
+import { every, firstCheck, gaveUp, lineOf, newer, nextCheck, readFeed, sameReleases, type Release } from './updates'
 
 const feed = 'https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-darwin-arm64.json'
 const release: Release = {
@@ -67,6 +67,7 @@ describe('when to look', () => {
     expect(firstCheck).toBe(60_000)
     expect(nextCheck(1, { kind: 'up-to-date', version: '0.2.0' })).toBe(every)
     expect(every).toBe(6 * 60 * 60 * 1000)
+    expect(nextCheck(1, { kind: 'stuck', version: '0.2.1' })).toBe(every)
     expect(nextCheck(3, { kind: 'failed', when: 'check' })).toBe(every)
   })
   test('no more looking when a version is ready, or for a build without updates', () => {
@@ -78,6 +79,13 @@ describe('when to look', () => {
 describe('the quiet line', () => {
   test('Version ready shows without asking, with Restart now', () => {
     expect(lineOf({ state: { kind: 'ready', version: '0.2.1' }, asked: false })).toEqual({ text: 'cairn 0.2.1 is ready. It starts the next time you open cairn.', restart: true })
+  })
+  test('A version that cannot be installed shows without asking, with the release page', () => {
+    expect(lineOf({ state: { kind: 'stuck', version: '0.2.1' }, asked: false })).toEqual({ text: 'cairn 0.2.1 could not be installed. Download it from the release page.', link: true })
+    expect(gaveUp(undefined, '0.2.1')).toBe(false)
+    expect(gaveUp({ version: '0.2.1', times: 1 }, '0.2.1')).toBe(false)
+    expect(gaveUp({ version: '0.2.1', times: 2 }, '0.2.1')).toBe(true)
+    expect(gaveUp({ version: '0.2.1', times: 2 }, '0.2.2')).toBe(false)
   })
   test('in the background, nothing else shows: not looking, downloading, up to date, offline or off', () => {
     for (const state of [{ kind: 'idle' }, { kind: 'checking' }, { kind: 'downloading', version: '0.2.1' }, { kind: 'up-to-date', version: '0.2.0' }, { kind: 'failed', when: 'check' }, { kind: 'failed', when: 'install' }, { kind: 'off', why: 'local' }] as const) {

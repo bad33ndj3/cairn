@@ -114,6 +114,12 @@ The system SHALL install a downloaded version itself when the user quits cairn, 
 - **THEN** the old version stays in `/Applications` and opens as normal
 - **AND** the next check tries again
 
+#### Scenario: Swap keeps failing
+- **WHEN** the same version could not take the place of the old one twice
+- **THEN** cairn does not download it again by itself
+- **AND** a quiet line says that it could not be installed, with a link to the release page
+- **AND** "Check for Updates…" tries again, and so does a newer version
+
 ### Requirement: Login key in the keychain through security
 On macOS, the system SHALL keep the key of the stored login as an item in the login keychain that `/usr/bin/security` creates and reads. The login itself SHALL stay a file in the data folder, encrypted with that key. The key and the tokens SHALL never appear in the arguments of a process or in a log.
 
