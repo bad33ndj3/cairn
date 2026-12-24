@@ -195,6 +195,16 @@ test.describe('Projects', () => {
   })
 })
 
+test('Which cairn this is: the last part of the page shows the tag or the commit of the build', async () => {
+  const { page } = await start(newFolder(), createFake(sample), screen)
+  await goSettings(page)
+  const version = part(page, 'Version')
+  await version.scrollIntoViewIfNeeded()
+  await expect(version.locator('strong')).toHaveText(/^(v\d+\.\d+\.\d+|Commit [0-9a-f]{8})$/)
+  await expect(version).toContainText(/release/)
+  await picture(page, 'settings-and-first-run-version')
+})
+
 test.describe('First run', () => {
   test('First start, Signed in, Signed out: the card connects to GitLab, and comes back after signing out', async () => {
     const run = await start(newFolder(), createFake(sample), screen, { signedOut: true })

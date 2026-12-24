@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-The settings page: Theme (Lavender, Black, Light cards with a small diff preview), Text size (Normal, Large, Larger with an example sentence), Open files in, Code changes, Accounts with Check connection, Projects with a switch per project, and "Copy skill". The first run card "Connect to GitLab" on the signed-out start screen.
+The settings page: Theme (Lavender, Black, Light cards with a small diff preview), Text size (Normal, Large, Larger with an example sentence), Open files in, Code changes, Accounts with Check connection, Projects with a switch per project, "Copy skill", and Version: the tag of a release, or the commit of any other build. The first run card "Connect to GitLab" on the signed-out start screen.
 
 ## How to get to it (user POV)
 

@@ -15,6 +15,7 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 - [x] 2.3 Account. Verify "Check the connection" and "Connection fails".
 - [x] 2.4 Projects with the `setting` table. Verify "Turn off a project", "Turn it on again" and "No list yet", also in `src/main/overview.test.ts`.
 - [x] 2.5 Copy the skill. Verify "Copy".
+- [x] 2.6 Version. Verify "Release" and "Other build" in `src/shared/version.test.ts`, and that the page shows it with a window test.
 
 ## 3. First run
 
