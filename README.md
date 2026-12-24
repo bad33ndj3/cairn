@@ -2,6 +2,12 @@
 
 A desktop app for reviewing GitLab.com merge requests on macOS.
 
+Paste this to your coding agent, or [install it yourself](#install-on-macos):
+
+```text
+Install cairn: follow https://raw.githubusercontent.com/bad33ndj3/cairn/main/docs/install-for-agents.md
+```
+
 ![A side-by-side diff. A scenario of the spec is pinned above the code, and a comment stands on the line that the reading order names](docs/screenshots/diff.png)
 
 - See which merge requests need your review, which are blocked and which are ready to merge.
@@ -26,6 +32,12 @@ You need a Mac with Apple silicon, macOS 13 Ventura or later, and an account on 
 2. Open the downloaded file and drag cairn to **Applications**.
 3. Open cairn from **Applications**, not from the window with the download. cairn has no Apple developer certificate, so macOS blocks it the first time. Close the message with **Done**. Do not move cairn to the Trash.
 4. Open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** beside cairn. Is it not there? Open cairn again first.
+
+Do you prefer the terminal? After step 2, this does steps 3 and 4. It takes away the mark that macOS puts on a download, so macOS does not check cairn first. Only do this with a download from this page.
+
+```sh
+xattr -dr com.apple.quarantine /Applications/cairn.app && open /Applications/cairn.app
+```
 
 You allow cairn once. After that, cairn in **Applications** downloads new versions by itself and installs them when you quit.
 

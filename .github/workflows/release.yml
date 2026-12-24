@@ -95,7 +95,8 @@ jobs:
   update:
     needs: publish
     name: Real update (Apple silicon)
-    runs-on: macos-latest
+    # Not macos-latest: GitHub often had none free for a second job. This one is Apple silicon too, with the macOS before it.
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -110,3 +111,5 @@ jobs:
         env:
           # Only to read the list of releases. This job has no right to write.
           GH_TOKEN: ${{ github.token }}
+      # The way of docs/install-for-agents.md: it takes the place of the cairn that is there.
+      - run: sh install.sh && codesign --verify --deep --strict /Applications/cairn.app && open /Applications/cairn.app && sleep 10 && pgrep -f '^/Applications/cairn.app/Contents/MacOS/cairn'

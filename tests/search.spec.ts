@@ -431,9 +431,10 @@ test.describe('Honest about the result', () => {
   test('File that is loading: never "No matches", and then the matches', async () => {
     const fake = createFake(code)
     const { page } = await launch(fake)
-    await open(page)
     // The file waits until the test has seen the text. A fixed wait was over too soon on a busy computer.
+    // Before the merge request opens: cairn reads files ahead, so later it can have this one already.
     fake.change((s) => void (s.hold = '/raw'))
+    await open(page)
     await openFile(page, 'send.ts')
     await find(page, 'courier')
     await expect(count(page)).toHaveText('The file is loading.')
