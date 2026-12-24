@@ -61,7 +61,8 @@ details:not([open]) > .mr-head::before { transform: rotate(-45deg); margin-botto
 .dots i { width: var(--size-dot); height: var(--size-dot); border: 1px solid var(--text-muted); border-radius: var(--radius-full); }
 .dots i.on { border-color: var(--accent); background: var(--accent); }
 .track { display: block; width: var(--size-track); height: var(--size-progress); border-radius: var(--radius-full); background: var(--border); overflow: hidden; }
-.track .bar { display: block; height: 100%; background: var(--accent); }
+/* No name of its own: `.bar` is the marker of a changed block in a document, which stands loose over the page. */
+.track > span { display: block; height: 100%; background: var(--accent); }
 .mr-risk { color: var(--attention); font-variant-numeric: tabular-nums; }
 .mr-status { display: flex; align-items: center; gap: var(--space-6); overflow: hidden; color: var(--text-muted); }
 .mr-status svg { flex: none; width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
