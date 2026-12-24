@@ -318,7 +318,7 @@ function Item({ item, status, waits, now, busy, onOpen }: { item: OverviewItem; 
               <span aria-hidden="true" className="mr-progress">
                 {files <= 10
                   ? <span className="dots">{Array.from({ length: files }, (_, i) => <i key={i} className={i < viewed ? 'on' : undefined} />)}</span>
-                  : <span className="track"><span className="bar" style={{ width: `${Math.round((100 * viewed) / files)}%` }} /></span>}
+                  : <span className="track"><span style={{ width: `${Math.round((100 * viewed) / files)}%` }} /></span>}
                 {viewed}/{files}
               </span>
               <span className="sr-only">{viewed} of {files} viewed</span>
