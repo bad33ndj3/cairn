@@ -108,3 +108,7 @@ The system SHALL show at the end of the settings page which build of cairn runs:
 #### Scenario: Other build
 - **WHEN** cairn was built from another commit, or files were changed after the commit
 - **THEN** the page shows the commit, says that it is not a release, and names changes that are not in a commit
+
+#### Scenario: Check for updates
+- **WHEN** the user chooses "Check for updates" beside the version
+- **THEN** cairn does the same as "Check for Updates…" in the menu, and the quiet line says what it found

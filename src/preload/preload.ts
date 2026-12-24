@@ -54,6 +54,7 @@ const api = {
     ipcRenderer.on('updates:changed', hear)
     return () => void ipcRenderer.off('updates:changed', hear)
   },
+  checkForUpdates: tell('checkForUpdates'),
   restartNow: tell('restartNow'),
   openReleases: tell('openReleases'),
   projects: ask('projects'),
