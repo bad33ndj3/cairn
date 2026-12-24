@@ -142,7 +142,7 @@ The system SHALL show the merge requests in groups that follow what the user can
 
 #### Scenario: Read ahead
 - **WHEN** cairn reads the first merge requests ahead
-- **THEN** they are the ones that stand on top of the list
+- **THEN** they are the first one that waits for a review, and then the ones that stand on top of the list
 
 #### Scenario: Updates from bots
 - **WHEN** a bot wrote merge requests that wait for the review of the user

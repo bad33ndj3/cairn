@@ -219,8 +219,15 @@ export function createOverview(gitlab: GitLab, store: Store) {
   }
   return Object.assign(overview, {
     states,
-    /** The merge requests of the last list that GitLab confirmed, as the rows stand on the screen. Without the drafts, which are closed. */
-    top: () => arrange(shown.map(itemOf).filter((item) => item !== undefined).filter((item) => !item.draft), (item) => known[keyOf(item.ref)]).map(({ item: { ref, updated } }) => ({ ref, updated })),
+    /**
+     * The merge requests of the last list that GitLab confirmed, as the rows stand on the screen. Without the drafts, which are closed.
+     * Only the first review goes before all: the user opens that to read, also when many others above it can be merged.
+     */
+    top() {
+      const all = arrange(shown.map(itemOf).filter((item) => item !== undefined).filter((item) => !item.draft), (item) => known[keyOf(item.ref)])
+      const review = all.find(({ section }) => section === 'review')
+      return [...(review ? [review] : []), ...all.filter((one) => one !== review)].map(({ item: { ref, updated } }) => ({ ref, updated }))
+    },
     /** The first rows of the check that runs now, before the details of each merge request. Null when it ended without them. */
     soon: () => soon,
     /** The last list that GitLab confirmed, with what the user did in cairn since. */

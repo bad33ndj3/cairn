@@ -218,14 +218,15 @@ describe('Read ahead', () => {
     other(30, { reviewers: mine, updated: '2026-01-09T10:00:00Z' }), other(31, { reviewers: mine, updated: '2026-01-02T10:00:00Z', pipeline: 'failed' }), other(32, { reviewers: mine, updated: '2026-01-07T10:00:00Z' }),
     other(33, { author: people.robin, mergeable: true }), other(34, { author: people.robin, draft: true, merge: 'draft_status' }),
   ]
-  test.each([true, false])('what stands on top of the list, with its statuses (in one question: %s)', async (graphql) => {
+  test.each([true, false])('the first review, and then what stands on top of the list (in one question: %s)', async (graphql) => {
     const { fake, overview } = setup()
     fake.change((s) => Object.assign(s, { graphql, others }))
     const { items } = await overview()
     const states = await overview.states()
     const top = overview.top().map((t) => t.ref.iid)
-    expect(top).toEqual([33, 32, 30, 31])
-    expect(top).toEqual(arrange(items.filter((i) => !i.draft), (i) => states[keyOf(i.ref)]).map(({ item }) => item.ref.iid))
+    // Number 33 can be merged, so it stands above the first review.
+    expect(arrange(items.filter((i) => !i.draft), (i) => states[keyOf(i.ref)]).map(({ item }) => item.ref.iid)).toEqual([33, 32, 30, 31])
+    expect(top).toEqual([32, 33, 30, 31])
     overview.forget()
     expect(overview.top()).toEqual([])
   })
