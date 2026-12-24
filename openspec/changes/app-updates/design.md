@@ -226,6 +226,7 @@ publish (contents: write, no code of the repository)
 - It needs no secret besides the token GitHub gives every job.
 - Only the publish job of this workflow has `contents: write`. It runs no npm and no script of the repository. `check.yml` stays read-only.
 - `npm run mac` without `CAIRN_UPDATE_FEED` works as today: no feed.
+- The page of the release starts with a short install text for people, and then the notes that GitHub makes. The text stands in the workflow, because the publish job reads no file of the repository. A rule test compares it with the README.
 
 ### 10. Versions
 

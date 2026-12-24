@@ -166,9 +166,14 @@ A check for updates SHALL ask only `github.com` for the feed file and the zip. I
 - **AND** they hold no token, cookie, GitLab address or review data
 
 ### Requirement: First install is explained
-The system SHALL explain in the README how to install a release the first time, and what macOS asks then.
+The system SHALL explain in the README and on the page of each release how to install a release the first time, and what macOS asks then.
 
 #### Scenario: First download
 - **WHEN** a user downloads the first release in the browser and opens it
 - **THEN** the README says to move it to Applications first, that macOS blocks it once, and how to allow it in System Settings, Privacy & Security
 - **AND** later updates install without this step
+
+#### Scenario: Release page
+- **WHEN** a user opens the page of a release
+- **THEN** it starts with a link to the newest disk image for Apple silicon and for Intel, how to see which Mac it is, the oldest macOS that works, and how to allow cairn once
+- **AND** the list of changes follows

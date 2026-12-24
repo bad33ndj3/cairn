@@ -83,9 +83,22 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: release
-      - run: gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "cairn ${GITHUB_REF_NAME#v}" --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "cairn ${GITHUB_REF_NAME#v}" --notes "$INSTALL" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+          # gh puts this above the notes that GitHub makes: https://cli.github.com/manual/gh_release_create
+          # The text is fixed and stands here, because this job reads no file of the repository. The README has the same steps.
+          INSTALL: |
+            ## Install on macOS
+
+            You need macOS 13 Ventura or later. **About This Mac** in the Apple menu shows which Mac you have.
+
+            - **Chip** with an Apple name: download [cairn for Apple silicon](https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-mac-arm64.dmg)
+            - **Processor** with an Intel name: download [cairn for Intel](https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-mac-x64.dmg)
+
+            Open the file, drag cairn to **Applications** and open it there. macOS blocks cairn the first time: close the message with **Done**, then choose **Open Anyway** in **System Settings → Privacy & Security**. [All steps](https://github.com/bad33ndj3/cairn#install-on-macos)
+
+            Do you have cairn in **Applications** already? Then it updates itself. The other files below are for that.
 
   # After publishing: an old cairn in /Applications updates itself to this release, from the real addresses. It publishes nothing.
   update:

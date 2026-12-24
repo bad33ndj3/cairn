@@ -57,6 +57,31 @@ test('No certificate: the release workflow names no secret, and only its publish
   expect(release).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main')
 })
 
+test('Release page: it starts with the install steps, and its links and macOS version are those of the README', () => {
+  const publish = job(readFileSync('.github/workflows/release.yml', 'utf8'), 'publish')
+  // gh puts --notes above the notes that GitHub makes.
+  expect(publish).toMatch(/- run: gh release create .* --notes "\$INSTALL" --generate-notes\n/)
+  const notes = /^ {10}INSTALL: \|\n((?: {12}.*\n|\n)+)/m.exec(publish)?.[1].replace(/^ {12}/gm, '') ?? ''
+  expect(notes).toMatch(/^## Install on macOS\n/)
+  // The text is fixed: nothing of GitHub, such as the title of a pull request, is filled in.
+  expect(notes).not.toContain('${{')
+  const readme = readFileSync('README.md', 'utf8')
+  const install = /^## Install on macOS\n[^]*?(?=^## )/m.exec(readme)?.[0] ?? ''
+  // The README of Electron names the oldest macOS. A new Electron can raise it.
+  const oldest = /^\* macOS \((.+) and up\)/m.exec(readFileSync('node_modules/electron/README.md', 'utf8'))?.[1]
+  expect(oldest).toBeTruthy()
+  // The disk images get these names from the script.
+  expect(readFileSync('scripts/release-feed.mjs', 'utf8')).toContain('`cairn-mac-${arch}.dmg`')
+  for (const text of [notes, install]) {
+    for (const [name, arch] of [['Apple silicon', 'arm64'], ['Intel', 'x64']]) {
+      expect(text).toContain(`[cairn for ${name}](https://github.com/bad33ndj3/cairn/releases/latest/download/cairn-mac-${arch}.dmg)`)
+    }
+    expect(text, 'Name the oldest macOS of this Electron, with its number').toMatch(new RegExp(`macOS \\d+ ${oldest} or later`))
+    for (const words of ['**Applications**', '**Done**', '**System Settings → Privacy & Security**', '**Open Anyway**']) expect(text).toContain(words)
+  }
+  expect(notes).toContain('(https://github.com/bad33ndj3/cairn#install-on-macos)')
+})
+
 test('New versions come once a week and wait first, the diff viewer moves by hand, and no package runs a script at install', () => {
   const [npm, actions, ...more] = readFileSync('.github/dependabot.yml', 'utf8').split('  - package-ecosystem: ').slice(1)
   expect(more).toEqual([])
