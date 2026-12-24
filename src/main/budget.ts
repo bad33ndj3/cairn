@@ -26,6 +26,8 @@ const aheadEachMinute = { part: 0.3, most: 200, unknown: 40 }
 /** Below this part of what GitLab allows, only the user asks. Below the first one, nothing is fetched ahead. */
 const low = { ahead: 0.4, list: 0.15 }
 const minute = 60_000
+/** Pictures of people. They are not in the numbers above: they are no questions to the API, and nothing ever waits for them. */
+const lastAtOnce = 2
 
 const lanes = new AsyncLocalStorage<Lane>()
 
@@ -39,6 +41,9 @@ export function createBudget(sendNow: SendRequest) {
   /** After "too many requests", everything waits until then. */
   let stopped = 0
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** Work that waits until there is nothing else to do. */
+  const later: (() => void)[] = []
+  let runningLast = 0
 
   const kindOf = (lane: Lane | undefined) => (!lane || lane.urgent ? 'click' : lane.kind)
   const total = () => running.click + running.list + running.ahead
@@ -57,8 +62,13 @@ export function createBudget(sendNow: SendRequest) {
       waiting.splice(waiting.indexOf(next), 1)
       next.go()
     }
+    const nothingElse = !waiting.length && !total()
+    while (runningLast < lastAtOnce && later.length && nothingElse && !lowOn('ahead')) {
+      runningLast++
+      later.shift()!()
+    }
     // The list goes on when GitLab allows more again.
-    if (waiting.length && !total() && left) timer = setTimeout(pump, Math.max(100, left.until - Date.now() + 5))
+    if ((waiting.length || (later.length && lowOn('ahead'))) && !total() && left) timer = setTimeout(pump, Math.max(100, left.until - Date.now() + 5))
   }
 
   /** Why this must not go out for work ahead. */
@@ -124,6 +134,19 @@ export function createBudget(sendNow: SendRequest) {
     send,
     /** Everything that `work` asks goes in this lane. */
     inLane: <T>(lane: Lane, work: () => Promise<T>): Promise<T> => lanes.run(lane, work),
+    /** Does this work when nobody asks GitLab anything, and there is plenty left of what GitLab allows. Nothing else waits for it. */
+    async last<T>(work: () => Promise<T>): Promise<T> {
+      await new Promise<void>((go) => {
+        later.push(go)
+        pump()
+      })
+      try {
+        return await work()
+      } finally {
+        runningLast--
+        pump()
+      }
+    },
     /** The user asks for this work now. */
     hurry(lane: Lane) {
       lane.urgent = true

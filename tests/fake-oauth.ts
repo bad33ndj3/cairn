@@ -31,6 +31,11 @@ export async function createFakeOAuth(folder?: string) {
     api: [] as { path: string; authorization?: string }[],
     /** Requests to the GraphQL address. */
     graphql: [] as { path: string; authorization?: string }[],
+    /** The pictures of people, by their path, and everyone who asked for one. They need no login, as on gitlab.com. */
+    faces: {} as Record<string, { status?: number; headers?: Record<string, string>; body?: string | Buffer }>,
+    faceLog: [] as { path: string; authorization?: string; cookie?: string }[],
+    /** Pictures wait for this. */
+    holdFaces: undefined as Promise<unknown> | undefined,
     /** The most API requests that waited for an answer at the same time. */
     most: 0,
     /** Ends the login at GitLab, as when the user removes cairn there. */
@@ -85,6 +90,12 @@ export async function createFakeOAuth(folder?: string) {
       fake.revoked.push(token)
       if (pair && (token === pair.access || token === pair.refresh)) pair = undefined
       return json(200, {})
+    }
+    if (url.pathname.startsWith('/uploads/')) {
+      fake.faceLog.push({ path: request.url!, authorization: request.headers.authorization, cookie: request.headers.cookie })
+      await fake.holdFaces
+      const { status = 200, headers, body = '' } = fake.faces[url.pathname] ?? { status: 404 }
+      return answer.writeHead(status, headers).end(body)
     }
     const graphql = url.pathname === '/api/graphql'
     if (graphql || url.pathname.startsWith('/api/v4/')) {

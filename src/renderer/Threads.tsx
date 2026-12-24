@@ -5,6 +5,7 @@ import { readMarker } from '../shared/body'
 import { plainText, parseTree } from '../shared/blocks'
 import { hasRange } from '../shared/threads'
 import type { ChangedFile, Draft, Happened as What, Note, Person, Problem, Thread } from '../shared/types'
+import { useFace } from './faces'
 import { commentWords, holds } from './page-search'
 import { NearContext } from './near'
 import { Text } from './render'
@@ -13,11 +14,16 @@ import { NoteContext, useLive, useLivePart, useReview, when } from './review-con
 import { Happened } from './Since'
 
 const colors = ['purple', 'green', 'blue', 'pink', 'brown', 'grey']
-export const Avatar = ({ person }: { person: Person }) => (
-  <span className="avatar" style={{ background: `var(--avatar-${colors[person.id % colors.length]})` }} aria-hidden>
-    {[...person.name][0]?.toUpperCase()}
-  </span>
-)
+/** The picture of a person, or a letter while there is none. The name stands beside it. */
+export function Avatar({ person }: { person: Person }) {
+  const picture = useFace(person.id)
+  if (picture) return <span className="avatar" aria-hidden><img src={picture} alt="" decoding="sync" draggable={false} /></span>
+  return (
+    <span className="avatar" style={{ background: `var(--avatar-${colors[person.id % colors.length]})` }} aria-hidden>
+      {[...person.name][0]?.toUpperCase()}
+    </span>
+  )
+}
 
 /** The words of a comment, without the hidden line of cairn. */
 const ownWords = (body: string) => readMarker(body)?.rest ?? body

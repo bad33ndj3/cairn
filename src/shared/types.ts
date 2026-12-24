@@ -408,6 +408,10 @@ export type CairnApi = {
   sizes(ref: MrRef, head: string, path: string): Promise<Result<FileSizes>>
   image(ref: MrRef, head: string, path: string, side: Side, source: string): Promise<Result<string>>
   outsideImage(url: string): Promise<Result<string>>
+  /** The picture of a person that is on this computer, by the number of the person. It never waits for GitLab. */
+  face(person: number): Promise<Result<string | null>>
+  /** Calls `listener` when somebody has another picture now, or none. */
+  onFace(listener: (person: number, picture: string | null) => void): void
   saveDraft(ref: MrRef, draft: Draft): Promise<Result<null>>
   deleteDraft(ref: MrRef, id: string): Promise<Result<null>>
   send(ref: MrRef, id: string, asFile: boolean): Promise<Result<Sent>>
