@@ -35,6 +35,10 @@ updates:
           - minor
           - patch
     ignore:
+      # On macOS, a window of Electron 45 that moved to a second screen cannot get another size and flickers. Electron 44 still gets the fixes of Chrome.
+      # Take this away when it is fixed: https://github.com/electron/electron/issues/55518
+      - dependency-name: electron
+        versions: ['>=45']
       # cairn has code around the diff viewer, and the viewer picks the Shiki it works with. These two move by hand, with the speed tests.
       - dependency-name: '@pierre/diffs'
       - dependency-name: shiki

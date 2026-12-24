@@ -12,6 +12,7 @@ export function applyLook() {
   look = read()
   document.documentElement.dataset.theme = look.theme
   document.documentElement.dataset.text = look.textSize
+  window.cairn.windowColor(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())
   for (const listener of listeners) listener()
 }
 

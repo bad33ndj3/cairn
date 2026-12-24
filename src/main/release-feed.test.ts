@@ -104,6 +104,8 @@ test('New versions come once a week and wait first, the diff viewer moves by han
   // Electron alone, and without the week of waiting: it brings the security fixes of Chrome.
   expect(npm).toMatch(/exclude:\n\s+- electron\n/)
   expect(npm).toMatch(/groups:[^]*\n      electron:\n\s+patterns:\n\s+- electron\n/)
+  // Until its windows can get another size on a second screen of a Mac.
+  expect(npm).toMatch(/ignore:[^]*dependency-name: electron\n\s+versions: \['>=45'\]\n/)
   expect(npm).toMatch(/ignore:[^]*dependency-name: '@pierre\/diffs'\n[^]*dependency-name: shiki\n/)
   // An exact version changes only in a pull request, never at an install.
   const { devDependencies, dependencies } = JSON.parse(readFileSync('package.json', 'utf8'))

@@ -2,6 +2,7 @@ import { chmodSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { StoredDraft } from '../shared/pending'
+import type { StoredFace } from './faces'
 import type { StoredOverview } from './overview'
 import { storedProjects, type StoredProjects } from '../shared/settings'
 import type { ChangedFile, Mark, Marks, Progress, Recent, Refs, Snapshot } from '../shared/types'
@@ -10,6 +11,8 @@ import type { ChangedFile, Mark, Marks, Progress, Recent, Refs, Snapshot } from 
 export const targetOf = (s: Snapshot) => s.target ?? s.refs.start
 
 const keep = 20
+/** The pictures of this many people. */
+const keepFaces = 1000
 
 /** What the lists need of a stored version: enough to count the viewed files, without reading all its text. */
 export type Brief = { refs: Refs; files: Pick<ChangedFile, 'oldPath' | 'newPath' | 'kind' | 'print'>[] }
@@ -33,6 +36,7 @@ export function openStore(folder: string) {
     CREATE TABLE IF NOT EXISTS viewed (mr TEXT, path TEXT, value TEXT, PRIMARY KEY (mr, path));
     CREATE TABLE IF NOT EXISTS recent (mr TEXT PRIMARY KEY, value TEXT, opened INTEGER);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE IF NOT EXISTS face (person INTEGER PRIMARY KEY, value TEXT, written INTEGER);
   `)
   const read = <T>(row: unknown) => (row ? (JSON.parse((row as { value: string }).value) as T) : undefined)
   const sql = {
@@ -54,6 +58,11 @@ export function openStore(folder: string) {
     getSetting: db.prepare('SELECT value FROM setting WHERE name = ?'),
     dropSetting: db.prepare('DELETE FROM setting WHERE name = ?'),
     putSetting: db.prepare('INSERT OR REPLACE INTO setting VALUES (?, ?)'),
+    getFace: db.prepare('SELECT value FROM face WHERE person = ?'),
+    putFace: db.prepare('INSERT OR REPLACE INTO face VALUES (?, ?, ?)'),
+    dropFace: db.prepare('DELETE FROM face WHERE person = ?'),
+    trimFaces: db.prepare('DELETE FROM face WHERE person NOT IN (SELECT person FROM face ORDER BY written DESC LIMIT ?)'),
+    dropFaces: db.prepare('DELETE FROM face'),
   }
   const together = (work: () => void) => {
     db.exec('BEGIN')
@@ -124,6 +133,14 @@ export function openStore(folder: string) {
     /** Until then, GitLab does not answer the short question for the list. */
     onlyListsUntil: () => read<number>(sql.getSetting.get('only-lists-until')) ?? 0,
     putOnlyListsUntil: (until: number) => void sql.putSetting.run('only-lists-until', JSON.stringify(until)),
+    /** The picture of a person, and where it came from. All of them go when the user signs out. */
+    face: (person: number) => read<StoredFace>(sql.getFace.get(person)),
+    /** Many people, written to the disk together. Undefined takes one away. */
+    putFaces: (faces: [person: number, face: StoredFace | undefined][]) => together(() => {
+      for (const [person, face] of faces) face ? sql.putFace.run(person, JSON.stringify(face), Date.now()) : sql.dropFace.run(person)
+      sql.trimFaces.run(keepFaces)
+    }),
+    dropFaces: () => void sql.dropFaces.run(),
     close: () => db.close(),
   }
 }

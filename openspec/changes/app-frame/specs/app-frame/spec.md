@@ -39,6 +39,11 @@ The system SHALL show the same band of 44 px on top and the same status bar of 3
 - **WHEN** the latest pipeline of the version on the screen failed
 - **THEN** the bar shows "Pipeline failed", which opens the pipelines in GitLab
 
+#### Scenario: Window gets another size
+- **WHEN** the user makes the window lower, higher, narrower or wider, on any screen of the computer
+- **THEN** the band stays at the top edge and the status bar at the bottom edge
+- **AND** the color behind the page is the background of the theme, so nothing flashes
+
 ### Requirement: Connection in the status bar
 The system SHALL say in the status bar when the last check of the screen did not reach GitLab, and SHALL keep the last data on the screen with its time. It SHALL say a problem of a check in the background out loud once, and never the time of a check.
 
