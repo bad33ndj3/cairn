@@ -945,6 +945,20 @@ describe('Another target branch without a push: the same head commit, and other 
     expect((await reviews.file(ref, at('head'), 'src/b.ts')).old).toBe(ten('b'))
     expect((await reviews.file(ref, at('head', 'release'), 'src/b.ts')).old).toBeUndefined()
   })
+  test('While cairn reads the merge request: it never mixes two versions', async () => {
+    const { reviews, fake, during } = setup(createFake(two))
+    let changed = false
+    during.request = async (_, path) => {
+      if (changed || !path.includes('/diffs')) return
+      changed = true
+      // The merge request itself is read by then, with the old base.
+      await expect.poll(() => fake.log().some((l) => l.path.endsWith('/merge_requests/12'))).toBe(true)
+      retarget(fake)
+    }
+    const { snapshot } = await reviews.open(link)
+    expect(changed).toBe(true)
+    expect([snapshot.refs, snapshot.files.map((f) => f.newPath)]).toMatchObject([at('head', 'release'), ['src/a.ts']])
+  })
 
   describe('What a cairn from before this stored', () => {
     // The rows are copied from a store that it wrote: two texts without `base`, a summary and a mark.
