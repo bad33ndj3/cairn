@@ -18,6 +18,6 @@ A part is `page.getByRole("button", { name: "Comment on The shop" })`, see [the 
 
 ## Gotchas
 
-The unchanged line needs both old and new numbers. A pending comment stays private. Send now publishes only the current comment.
+The unchanged line needs both old and new numbers. A pending comment stays private. Send now publishes only the current comment. After a lost answer (`act: 'drop'` in the faults of the fake), a text is only done when it arrived in its own thread or at its own place.
 
 A part in the middle of a group lies over the group, so click the group at its name. A pie chart, a Gantt chart and a diagram in a comment have no parts. The parts arrive with the image, so wait for `getByAltText(/^Diagram/)` first.
