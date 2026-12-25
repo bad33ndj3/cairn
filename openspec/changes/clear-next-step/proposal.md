@@ -6,12 +6,14 @@ A user who reads, decides and comes back sometimes has to guess what comes next:
 
 - After the last file and the decision, the blue button still says "Finish review". The way back to the list is a small link at the top.
 - On a page that says "Nothing changed in this file", the key `v` marks the file as viewed, while its text is not on the screen.
+- Side by side, `n` stops at the line that is gone. A comment from there lands on the old line.
 - Signed out, the titles under "Recently opened" are cut to a few letters.
 
 ## What Changes
 
 - After the decision, the same place offers "Back to merge requests".
 - On a page without news, `v` goes to the next changed file and marks nothing.
+- Side by side, `n` stops at the new line of a change.
 - Signed out, "Recently opened" leaves out the project, so the title fits.
 
 ## Capabilities
@@ -24,6 +26,7 @@ None.
 
 - `finishing-a-review`: the next step after a decision.
 - `return-visit`: a file without news.
+- `code-diff`: where the next change is.
 - `start-and-connection`: the titles under "Recently opened".
 
 ## Impact

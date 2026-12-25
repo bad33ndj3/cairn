@@ -462,7 +462,10 @@ function Diff(props: Props & { first?: { hunks: Hunk[]; diff: FileDiffMetadata }
     const first = firstSeen()
     const from = rowOf(here()) ?? (rowOf(first && spotAt(first)) ?? 0) - 1
     const next = changes.find((i) => i > from) ?? changes[0]
-    if (next !== undefined) goTo(spotOf(next, rows[next].side), 'center')
+    if (next === undefined) return
+    // Side by side, a change starts with the line that is gone. The user reads and comments on the new one beside it.
+    const row = (split && pairs[rows[next].pair].new) || next
+    goTo(spotOf(row, rows[row].side), 'center')
   }
   useImperativeHandle(props.ref, () => ({
     nextChange,

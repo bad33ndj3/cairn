@@ -5,3 +5,4 @@ Names between quotes are scenarios in `specs/`. Tests use the fake GitLab with i
 - [x] 1. "Recently opened" leaves out the project when the user is signed out. Verify "Recently opened while signed out" in `tests/settings.spec.ts`.
 - [x] 2. A page without news marks nothing. Verify "Viewed on a page without news" in `tests/clear-next-step.spec.ts` ("File that is not new" and "A file without news").
 - [x] 3. After the decision, the card leads back to the list. Verify "Back to the list after a decision", "Back to the list beside Merge" and "Something new after the decision" in `tests/clear-next-step.spec.ts` (group "After the decision").
+- [x] 4. `n` goes to the new line. Verify "Next change side by side" and "Next change that only removes a line" in `tests/clear-next-step.spec.ts` ("Side by side: n goes to the new line").

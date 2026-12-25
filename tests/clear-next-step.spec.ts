@@ -150,3 +150,28 @@ test.describe('A file without news', () => {
     await expect(page.locator('.rail .progress')).toHaveText('1 of 3 viewed')
   })
 })
+
+test.describe('The next change', () => {
+  const gone = Array.from({ length: 60 }, (_, i) => `  step(${i + 1})\n`)
+  const changed: Files = { 'src/worker.ts': { old: gone.join(''), new: gone.map((l, i) => (i === 9 || i === 10 ? l.replace('step', 'retry') : i === 39 ? '' : l)).join('') } }
+
+  test('Side by side: n goes to the new line, and c comments on that line', async () => {
+    const fake = createFake(changed)
+    const { page } = await launch(fake)
+    await openFile(page, 'worker.ts')
+    await button(page, 'Side by side').click()
+    await expect(line(page, 'retry(10)')).toBeVisible()
+    await page.keyboard.press('n')
+    await page.keyboard.press('c')
+    await page.getByRole('textbox', { name: 'Comment on line 10' }).fill('Why again?')
+    await button(page, 'Send now').click()
+    await expect.poll(() => fake.state.discussions.length).toBe(1)
+    expect(fake.state.discussions[0].notes[0].position).toMatchObject({ new_line: 10 })
+    await test.step('A line that is only gone has no new line, so it stays the old one', async () => {
+      await line(page, 'retry(10)').click()
+      await page.keyboard.press('n')
+      await page.keyboard.press('c')
+      await expect(page.getByRole('textbox', { name: 'Comment on old line 40' })).toBeFocused()
+    })
+  })
+})
