@@ -898,7 +898,13 @@ export function createReviews(gitlab: GitLab, store: Store) {
           await gitlab.approve(s, at.head).catch(async (error) => {
             if (!(error instanceof ProblemError) || !['offline', 'other', 'newer'].includes(error.problem.kind)) throw error
             const now = await fresh()
-            if (error.problem.kind === 'newer') return fail('newer', `There is a newer version that you did not read. Your approval is not sent${ready.length ? ', but your comments are' : ''}.`)
+            if (error.problem.kind === 'newer') {
+              const notSent = `Your approval is not sent${ready.length ? ', but your comments are' : ''}.`
+              if (!sameRefs(now.refs, at)) return fail('newer', `There is a newer version that you did not read. ${notSent}`)
+              // The user did read this version. From 19.7, GitLab refuses the commit when an earlier version with it had other changes:
+              // https://docs.gitlab.com/api/merge_request_approvals/#approve-merge-request. It says to leave the commit out. Then nothing checks what the user read.
+              return fail('only-in-gitlab', `The target branch changed, and the last push is from before that. Until the next push, you can only approve on the website of GitLab. ${notSent}`)
+            }
             if (!now.standing?.approved) throw error
           })
         }

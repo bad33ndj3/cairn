@@ -11,3 +11,4 @@ Names between quotes are scenarios in `specs/`. Tests use the fake GitLab with i
 ## 2. Another target branch
 
 - [x] 2.1 Approve sends the head and the base that are on the screen, and stops when one of them is another. Verify "Another target branch just before approving" in `src/main/reviews.test.ts` and `tests/text-never-lost.spec.ts`.
+- [x] 2.2 The fake GitLab refuses an approval like 19.7, and cairn says what is going on. Verify "Approval that GitLab refuses until the next push" in the same two files.

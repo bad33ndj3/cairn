@@ -755,10 +755,29 @@ describe('a review', () => {
     expect(fake.state.approvals.by).toEqual([])
   })
   test('a commit that comes in between the comments and the approval: GitLab refuses the old commit', async () => {
-    const { fake, reviews } = await opened()
+    const { fake, reviews, during } = await opened()
     const list = seen((await reviews.refresh(ref)).drafts)
-    faults(fake, [{ method: 'POST', match: '/approve', times: 1, act: 409 }])
-    expect(await reviews.finish(ref, at('head'), 'approve', list, false)).toMatchObject({ decided: false, drafts: [], problem: { kind: 'newer', message: expect.stringContaining('but your comments are') } })
+    during.request = async (method, path) => void (method === 'POST' && path.endsWith('/approve') && fake.push('second', files))
+    expect(await reviews.finish(ref, at('head'), 'approve', list, false)).toMatchObject({ decided: false, drafts: [], problem: { kind: 'newer', message: expect.stringContaining('but your comments are') }, snapshot: { refs: at('second') } })
+    expect(fake.state.approvals.by).toEqual([])
+  })
+  test('Approval that GitLab refuses until the next push: the user did read the newest version, and hears what to do', async () => {
+    for (const list of [[], undefined]) {
+      const { fake, reviews } = await opened(list)
+      await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'Fine.', state: 'draft' })
+      const other: Files = { 'docs/plan.md': files['docs/plan.md'], 'src/a.ts': { old: 'other\n', new: files['src/a.ts'].new } }
+      fake.retarget('release', other)
+      const { drafts } = await reviews.refresh(ref)
+      const done = await reviews.finish(ref, at('head', 'release'), 'approve', seen(drafts), false)
+      expect(done).toMatchObject({ decided: false, drafts: [{ id: 'summary', text: 'Fine.' }], problem: { kind: 'only-in-gitlab', message: expect.stringContaining('on the website of GitLab') } })
+      expect(done.problem!.message.includes('but your comments are')).toBe(!list)
+      expect(done.problem!.message).not.toContain('newer version')
+      expect(fake.state.approvals.by).toEqual([])
+      // A push ends it.
+      fake.push('second', other)
+      await reviews.refresh(ref)
+      expect(await reviews.finish(ref, at('second', 'release'), 'approve', [], false)).toMatchObject({ decided: true, drafts: [] })
+    }
   })
   test('Another target branch just before approving: the same head commit, and changes that nobody read', async () => {
     for (const version of ['19.6.2', '19.8.0']) {

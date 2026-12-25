@@ -21,3 +21,9 @@ The system SHALL treat a merge request with another target branch as a newer ver
 - **WHEN** the target branch changed, so the changes are others at the same head commit, and the user chooses Approve on the version before
 - **THEN** no comment, no summary and no approval is sent, and all of them are kept
 - **AND** the system says that there is a newer version and offers to show it
+
+#### Scenario: Approval that GitLab refuses until the next push
+- **WHEN** the user read the newest version, and GitLab refuses the approval because an earlier version with the same head commit had other changes
+- **THEN** the system says that the user can only approve on the website of GitLab until the next push, and whether the comments are sent
+- **AND** a button opens the merge request in GitLab
+- **AND** the system does not say that there is a newer version

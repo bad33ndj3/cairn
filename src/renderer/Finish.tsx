@@ -1,4 +1,5 @@
 import { useReducer, useRef, useState } from 'react'
+import { linkOf } from '../shared/link'
 import { pathOf, shortName } from '../shared/order'
 import { choices } from '../shared/pending'
 import { isOpen } from '../shared/threads'
@@ -136,6 +137,7 @@ export function Finish({ total, viewed, onNewer }: { total: number; viewed: numb
             <div className="banner banner-danger" role="alert">
               <p>{problem.message}</p>
               {problem.kind === 'newer' && <button className="btn-small" onClick={() => (setProblem(undefined), panel.current?.hidePopover(), onNewer())}>Show the newer version</button>}
+              {problem.kind === 'only-in-gitlab' && <button className="btn-small" onClick={() => window.cairn.openLink(linkOf(snapshot.ref))}>Open in GitLab</button>}
             </div>
           )}
           {viewed < total && <p className="unread"><StateIcon icon="warn" tone="attention" />{total - viewed} {total - viewed === 1 ? 'file' : 'files'} not viewed yet</p>}

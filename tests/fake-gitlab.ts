@@ -272,6 +272,16 @@ function version(state: State, name: string, files: Files, how: Push = {}) {
   if (how.follow) for (const d of state.discussions) follow(state, d)
 }
 
+/**
+ * Did an earlier version with this head commit have other changes? Then GitLab from 19.7 refuses an approval with `sha` until the next push:
+ * https://docs.gitlab.com/api/merge_request_approvals/#approve-merge-request. Like a patch id, it does not look at the line numbers.
+ */
+function changedAtHead({ version, versions: [now, ...before] }: State) {
+  const [big, small] = version.split('.').map(Number)
+  const changes = (v: State['versions'][number]) => JSON.stringify(v.diffs.map((d) => [d.old_path, d.new_path, d.diff.replace(/^@@.*$/gm, '')]))
+  return (big > 19 || (big === 19 && small >= 7)) && before.some((v) => v.refs.head_sha === now.refs.head_sha && changes(v) !== changes(now))
+}
+
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
 /** GitLab also writes news between the comments, such as "approved this merge request". */
 const system = (author: any, body: string, at = ago(0)) => ({ id: ++noteId, body, author, created_at: at, system: true, resolvable: false })
@@ -540,6 +550,7 @@ function work(folder: string, state: State, method: string, path: string, body: 
       news(state, 'unapproved this merge request')
     } else {
       if (body?.sha && body.sha !== state.mr.diff_refs.head_sha) return json({ message: `SHA does not match HEAD of source branch: ${state.mr.diff_refs.head_sha}` }, 409)
+      if (body?.sha && changedAtHead(state)) return json({ message: 'Merge request diff changed since a version with this SHA. Approve after the next push, or without the SHA after reviewing the current diff.' }, 409)
       if (mine || (state.approvals.rules && !state.approvals.can)) return json({ message: '401 Unauthorized' }, 401)
       by.push(state.me)
       news(state, 'approved this merge request')
