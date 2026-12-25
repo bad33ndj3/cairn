@@ -366,9 +366,15 @@ export type Fake = ReturnType<typeof createFake>
 
 type Answer = { status: number; headers?: Record<string, string>; body: string | Buffer } | undefined
 
-/** Is this a line that GitLab knows? Unchanged lines need both numbers, and they must belong together. */
+/**
+ * Is this a line that GitLab knows? Unchanged lines need both numbers, and they must belong together.
+ * GitLab looks in the comparison of the three commits that the place names, so a line of an earlier version is good too:
+ * https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/lib/gitlab/diff/position.rb (`find_diff_file`)
+ * It takes any commits of the repository. This fake only knows the versions of the merge request.
+ */
 function validLine(state: State, p: any): boolean {
-  const d = state.diffs.find((x) => x.new_path === p.new_path && x.old_path === p.old_path)
+  const earlier = state.versions.slice(1).find(({ refs }) => refs.base_sha === p.base_sha && refs.start_sha === p.start_sha && refs.head_sha === p.head_sha)
+  const d = (earlier?.diffs ?? state.diffs).find((x) => x.new_path === p.new_path && x.old_path === p.old_path)
   if (!d || d.too_large || !d.diff) return false
   let [old, now, offset] = [0, 0, 0]
   const pairs = new Set<string>()

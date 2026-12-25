@@ -935,6 +935,18 @@ describe('Another target branch without a push: the same head commit, and other 
     // The screens hear which version it belongs to.
     expect((await reviews.refresh(ref)).drafts).toMatchObject([{ id: 'd1', ...at('head') }])
   })
+  test.each([[false, 5, 'a(5)', 5], [false, 4, 'a(4)', 4], [true, 5, 'a(5)', undefined]])('Send now on the version before: it goes to that version. On the whole file: %s, old line: %s', async (asFile, line, quote, old_line) => {
+    const { reviews, fake } = setup(createFake(two))
+    await reviews.open(link)
+    retarget(fake)
+    await reviews.refresh(ref)
+    await reviews.saveDraft(ref, old({ start: line, end: line, quote }))
+    expect(await kind(reviews.send(ref, 'd1', asFile))).toBe('fine')
+    expect((await reviews.refresh(ref)).drafts).toEqual([])
+    expect(fake.state.discussions).toHaveLength(1)
+    const { position } = fake.state.discussions[0].notes[0]
+    expect(position).toMatchObject({ position_type: asFile ? 'file' : 'text', base_sha: sha('base'), head_sha: sha('head'), ...(old_line && { old_line }) })
+  })
   test('Comment on a file that left the merge request: the words are stored', async () => {
     const { reviews, fake, folder } = setup(createFake(two))
     await reviews.open(link)

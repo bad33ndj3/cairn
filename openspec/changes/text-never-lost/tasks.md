@@ -18,3 +18,4 @@ Names between quotes are scenarios in `specs/`. Tests use the fake GitLab with i
 - [x] 2.4 The same for the marks. Verify "Viewed on the version before" in the same two files.
 - [x] 2.5 What an older cairn stored stays readable. Verify "Text from an older cairn" in `src/main/reviews.test.ts` ("What a cairn from before this stored").
 - [x] 2.6 A read that another target branch cuts through starts again. Verify "Another target branch while cairn reads" in `src/main/reviews.test.ts` ("While cairn reads the merge request").
+- [x] 2.7 "Send now" works on the version before too, and the fake GitLab takes a line of an earlier version. Verify "Send now on the version before" in `src/main/reviews.test.ts`.
