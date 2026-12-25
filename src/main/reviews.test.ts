@@ -1,4 +1,4 @@
-import { mkdtempSync, statSync } from 'node:fs'
+import { mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -961,40 +961,40 @@ describe('Another target branch without a push: the same head commit, and other 
   })
 
   describe('What a cairn from before this stored', () => {
-    // The rows are copied from a store that it wrote: two texts without `base`, a summary and a mark.
-    const own = { head: sha('head'), base: sha('base') }
-    const place = (path: string) => ({ base_sha: own.base, start_sha: own.base, head_sha: own.head, old_path: path, new_path: path })
-    const row = (id: string, path: string, more: object) => ({ id, kind: 'thread', path, start: 5, end: 5, head: own.head, state: 'draft', filePosition: { position_type: 'file', ...place(path) }, ...more })
-    async function before() {
-      const fake = createFake(two)
-      const first = setup(fake)
-      await first.reviews.open(link)
-      const db = new DatabaseSync(join(first.folder, 'cairn.db'))
-      const put = db.prepare('INSERT INTO draft VALUES (?, ?, ?)')
-      const rows = [
-        row('d1', 'src/a.ts', { text: 'Why?', side: 'old', quote: 'a(5)', position: { position_type: 'text', ...place('src/a.ts'), old_line: 5 } }),
-        row('d2', 'src/b.ts', { text: 'Not here', side: 'new', quote: 'c(5)', position: { position_type: 'text', ...place('src/b.ts'), new_line: 5 } }),
-        { id: 'summary', kind: 'summary', text: 'Nearly done.', state: 'draft' },
-      ]
-      for (const r of rows) put.run(keyOf(ref), r.id, JSON.stringify(r))
-      db.prepare('INSERT INTO viewed VALUES (?, ?, ?)').run(keyOf(ref), 'src/a.ts', JSON.stringify({ ...own, print: first.store.snapshot(keyOf(ref))!.files[0].print }))
+    const own = at('head')
+    /** The rows are a copy of what version 0.3.2 wrote for `two`: a version, a text, a pending comment, a summary and a mark. No text has a `base`. */
+    function before() {
+      const folder = mkdtempSync(join(tmpdir(), 'cairn-store-'))
+      openStore(folder)
+      const db = new DatabaseSync(join(folder, 'cairn.db'))
+      const rows: Record<string, Record<string, string | number>[]> = JSON.parse(readFileSync(new URL('rows-of-0.3.2.json', import.meta.url), 'utf8'))
+      for (const [table, list] of Object.entries(rows)) for (const row of list) db.prepare(`INSERT INTO ${table} (${Object.keys(row).join()}) VALUES (${Object.keys(row).map(() => '?').join()})`).run(...Object.values(row))
       db.close()
-      return { fake, folder: first.folder }
+      const fake = createFake(two)
+      const { remote, position } = JSON.parse(String(rows.draft[1].value))
+      fake.change((s) => s.drafts.push({ id: remote.id, author_id: s.me.id, note: remote.body, resolve_discussion: false, discussion_id: null, position: { old_line: null, new_line: null, ...position } }))
+      return { fake, folder }
     }
-    test('stays readable, also after another target branch', async () => {
-      const { fake, folder } = await before()
+    const texts = [{ id: 'd1', text: 'Why?', side: 'old', start: 5, ...own }, { id: 'd2', text: 'Pending', pending: true, ...own }, { id: 'summary', text: 'Nearly done.' }]
+    test.each([false, true])('stays readable, without a connection and with one. Another target branch: %s', async (moved) => {
+      const { fake, folder } = before()
       fake.change((s) => (s.cut = true))
-      const offline = await setup(fake, folder).reviews.open(link)
-      expect(offline).toMatchObject({ stale: { kind: 'offline' }, drafts: [{ id: 'd1', text: 'Why?', ...own }, { id: 'd2', ...own }, { id: 'summary', text: 'Nearly done.' }], marks: { 'src/a.ts': own } })
-      expect(viewState(offline.marks['src/a.ts'], offline.snapshot.files[0], offline.snapshot.refs)).toBe('viewed')
+      const offline = setup(fake, folder).reviews
+      const stored = await offline.open(link)
+      expect(stored).toMatchObject({ stale: { kind: 'offline' }, drafts: texts, marks: { 'src/a.ts': own } })
+      expect(viewState(stored.marks['src/a.ts'], stored.snapshot.files[0], stored.snapshot.refs)).toBe('viewed')
+      expect(offline.recent()).toMatchObject([{ viewed: 1, files: 2 }])
       fake.change((s) => (s.cut = false))
-      retarget(fake)
-      const now = await setup(fake, folder).reviews.open(link)
-      expect(now.drafts.map((d) => [d.id, d.text])).toEqual([['d1', 'Why?'], ['d2', 'Not here'], ['summary', 'Nearly done.']])
-      expect(viewState(now.marks['src/a.ts'], now.snapshot.files[0], now.snapshot.refs)).toBe('changed')
+      if (moved) retarget(fake)
+      const { reviews } = setup(fake, folder)
+      const now = await reviews.open(link)
+      expect(now.drafts).toMatchObject(texts)
+      expect(now.drafts).toHaveLength(3)
+      expect(viewState(now.marks['src/a.ts'], now.snapshot.files[0], now.snapshot.refs)).toBe(moved ? 'changed' : 'viewed')
+      expect(reviews.recent()).toMatchObject([moved ? { viewed: 0, files: 1 } : { viewed: 1, files: 2 }])
     })
     test('typing on keeps its place, with and without the base of the new cairn', async () => {
-      const { fake, folder } = await before()
+      const { fake, folder } = before()
       retarget(fake)
       const { reviews } = setup(fake, folder)
       const { drafts } = await reviews.open(link)
@@ -1004,7 +1004,7 @@ describe('Another target branch without a push: the same head commit, and other 
         expect((await reviews.refresh(ref)).drafts[0]).toMatchObject({ text, ...own })
       }
       await reviews.add(ref, 'd1', false)
-      expect(fake.state.drafts[0].position).toMatchObject({ base_sha: own.base, old_line: 5 })
+      expect(fake.state.drafts.at(-1).position).toMatchObject({ base_sha: own.base, old_line: 5 })
     })
   })
 })

@@ -130,6 +130,12 @@ test('Comment on the version before: it goes to the lines that the user read, al
   }
   const places = fake.state.drafts.map((d) => [d.position.new_path, d.position.base_sha, d.position.old_line ?? null, d.position.new_line ?? null])
   expect(places).toEqual([['src/a.ts', at('head').base, 5, null], ['src/b.ts', at('head').base, null, 5]])
+  // A text on that file that is not sent stays within reach in the newer version.
+  await page.locator('[data-line-type="change-deletion"][data-column-number="5"]').first().click()
+  await page.keyboard.type('Not sent yet')
+  await newer(page).getByRole('button', { name: 'Show the newer version' }).click()
+  await page.getByRole('button', { name: 'Conversation' }).click()
+  await expect(page.getByRole('region', { name: 'Comments on files that are gone' }).getByRole('textbox')).toHaveValue('Not sent yet')
 })
 
 test('Viewed on the version before: the newer version still has to be read', async () => {
