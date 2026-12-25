@@ -131,6 +131,19 @@ describe('Open first, then ask GitLab', () => {
     expect((await again.reviews.begin(link)).snapshot.title).toBe('Send failed parcels again')
     expect(await kind(again.reviews.confirm(ref))).toBe('offline')
   })
+  test('without a connection and without a stored version, it says that the merge request is not here', async () => {
+    const words = '!12 is not on this computer. You can open it when GitLab answers again.'
+    const own = setup()
+    own.fake.change((s) => (s.cut = true))
+    await expect(own.reviews.begin(link)).rejects.toMatchObject({ problem: { kind: 'offline', message: `GitLab did not answer. ${words}` } })
+    own.fake.change((s) => {
+      s.cut = false
+      s.faults = [{ match: 'merge_requests/12', times: 100, act: 503 }]
+    })
+    await expect(own.reviews.begin(link)).rejects.toMatchObject({ problem: { kind: 'offline', message: `GitLab has a problem (HTTP 503). ${words}` } })
+    own.fake.change((s) => (s.faults = [{ match: 'merge_requests/12', times: 100, act: 404 }]))
+    await expect(own.reviews.begin(link)).rejects.toMatchObject({ problem: { kind: 'no-access', message: 'It does not exist, or your account has no access to it.' } })
+  })
   test('a pending comment that GitLab does not have goes there once, after opening', async () => {
     const own = setup()
     await own.reviews.begin(link)

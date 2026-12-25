@@ -275,3 +275,33 @@ test.describe('Read on with the keyboard', () => {
     })
   })
 })
+
+test('Not on this computer: a merge request that was never opened says so when GitLab does not answer, and opens later', async () => {
+  const fake = createFake(files)
+  const { page } = await launch(fake)
+  const never = link.replace('/12', '/77')
+  const words = '!77 is not on this computer. You can open it when GitLab answers again.'
+  fake.change((s) => (s.cut = true))
+  await test.step('From Search anything', async () => {
+    await page.keyboard.press('ControlOrMeta+k')
+    const search = page.getByRole('dialog', { name: 'Search anything' })
+    await search.getByRole('combobox').fill(never)
+    await page.keyboard.press('Enter')
+    await expect(search.getByRole('alert')).toContainText(words)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await expect(search).toBeHidden()
+  })
+  await test.step('From the start screen', async () => {
+    await button(page, 'Merge requests').click()
+    await page.getByLabel('Link to a merge request').fill(never)
+    await button(page, 'Open').click()
+    const said = page.locator('.start .banner', { hasText: words })
+    await expect(said).toContainText('GitLab did not answer.')
+    await picture(page, 'next-step-9-not-here')
+    // !12 was opened before, so it is here.
+    await page.getByLabel('Link to a merge request').fill(link)
+    await button(page, 'Open').click()
+    await expect(page.locator('.top')).toContainText('Send failed parcels again')
+  })
+})

@@ -9,3 +9,4 @@
 - **A page without news.** `v` does what the filled button of that page does. A file that the user viewed before keeps its mark and the button to take it away.
 - **Next change.** Only side by side. With the lines below each other, the removed line comes first on the screen too, so `n` stays there.
 - **Recently opened.** The page is 720 px wide when the user is signed out, also in a wide window. It uses the columns that a narrow window already has.
+- **Not on this computer.** The main process knows that there is no stored version, so it writes the sentence. The start screen and Search anything both show it. What GitLab did comes first, because a server error is not a lost connection.

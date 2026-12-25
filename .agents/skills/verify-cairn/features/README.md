@@ -70,6 +70,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Settings](settings.md) | settings-page | Pick a theme | [Settings](../../../../src/renderer/Settings.tsx) | `npm run test:app -- tests/settings.spec.ts -g 'Open settings, Pick a theme'` |
 | [No access](states.md) | states-and-failures | Merge request that GitLab does not give | [State card](../../../../src/renderer/StateCard.tsx) | `npm run test:app -- tests/states.spec.ts -g 'No access:'` |
 | [Offline](states.md) | states-and-failures | Offline | [Status bar](../../../../src/renderer/Frame.tsx) | `npm run test:app -- tests/states.spec.ts -g 'Offline:'` |
+| [Not on this computer](states.md) | start-and-connection | Never opened, and GitLab does not answer | [Open](../../../../src/main/reviews.ts) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'Not on this computer:'` |
 | [Too many requests](states.md) | states-and-failures | Too many requests | [List](../../../../src/renderer/Overview.tsx) | `npm run test:app -- tests/states.spec.ts -g 'Too many requests:'` |
 | [Commits](commits-and-pipelines.md) | commits-and-pipelines | Commits by day | [Commits](../../../../src/renderer/Commits.tsx) | `npm run test:app -- tests/commits-and-pipelines.spec.ts -g 'Commits by day:'` |
 | [Pipelines](commits-and-pipelines.md) | commits-and-pipelines | 15 pipelines | [Pipelines](../../../../src/renderer/Pipelines.tsx) | `npm run test:app -- tests/commits-and-pipelines.spec.ts -g '15 pipelines:'` |
