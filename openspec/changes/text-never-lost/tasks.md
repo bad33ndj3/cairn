@@ -12,3 +12,6 @@ Names between quotes are scenarios in `specs/`. Tests use the fake GitLab with i
 
 - [x] 2.1 Approve sends the head and the base that are on the screen, and stops when one of them is another. Verify "Another target branch just before approving" in `src/main/reviews.test.ts` and `tests/text-never-lost.spec.ts`.
 - [x] 2.2 The fake GitLab refuses an approval like 19.7, and cairn says what is going on. Verify "Approval that GitLab refuses until the next push" in the same two files.
+- [x] 2.3 Head and base name a version in every message from the screens, and in the stored text. Verify "Comment after another target branch" and "Comment on a file that left the merge request" in `src/main/reviews.test.ts` and in `tests/text-never-lost.spec.ts` ("Comment on the version before").
+- [x] 2.4 The same for the marks. Verify "Viewed on the version before" in the same two files.
+- [x] 2.5 What an older cairn stored stays readable. Verify "Text from an older cairn" in `src/main/reviews.test.ts` ("What a cairn from before this stored").

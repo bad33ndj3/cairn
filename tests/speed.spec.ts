@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { cpus } from 'node:os'
 import { join } from 'node:path'
 import { close, launchOptions, newFolder, oauthOf, start, test } from './app'
-import { createFake, discussion, link, people, sha, type Fake } from './fake-gitlab'
+import { at, createFake, discussion, link, people, sha, type Fake } from './fake-gitlab'
 import { heavy, small } from './load'
 import { frameRate, load as computerLoad, measuring, memory, numbers, runs, scroll, tools } from './speed'
 import { setup } from './main-setup'
@@ -708,7 +708,7 @@ test('the rules: work on the heaviest inputs stays within its time', async () =>
       reasonsFor(order, 'go.sum', 10)
     }), 1000)
   }
-  const [ref, head] = [{ host: 'gitlab.com', project: 'parcels/api', iid: 12 }, sha('head')]
+  const [ref, head] = [{ host: 'gitlab.com', project: 'parcels/api', iid: 12 }, at('head')]
   const first = setup({}, 0, createFake(manyFiles()))
   await first.reviews.open(link)
   await expect.poll(() => first.reviews.searchText(ref, head, 'parcel').reading, { timeout: 60_000 }).toBe(false)

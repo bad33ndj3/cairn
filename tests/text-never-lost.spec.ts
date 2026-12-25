@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { close, newFolder, openFile, start, test } from './app'
-import { createFake, link, type Fake, type Files } from './fake-gitlab'
+import { at, createFake, link, type Fake, type Files } from './fake-gitlab'
 
 const ten = (word: string) => Array.from({ length: 10 }, (_, i) => `${word}(${i + 1})\n`).join('')
 const files: Files = { 'src/a.ts': { old: ten('a'), new: ten('a').replace('a(5)', 'b(5)') }, 'src/b.ts': { old: ten('b'), new: ten('b').replace('b(5)', 'c(5)') } }
@@ -112,4 +112,38 @@ test('Approval that GitLab refuses until the next push: cairn says why, and open
   await alert.getByRole('button', { name: 'Open in GitLab' }).click()
   await expect.poll(() => app.evaluate(() => (globalThis as any).opened)).toBe(link)
   expect(fake.state.approvals.by).toEqual([])
+})
+
+test('Comment on the version before: it goes to the lines that the user read, also of a file that left the merge request', async () => {
+  const fake = createFake(files)
+  const { page } = await launch(fake)
+  retarget(fake)
+  await refresh(page)
+  // The user reads on in the version before.
+  await expect(newer(page)).toBeVisible()
+  for (const [name, side, line, words] of [['a.ts', 'deletions', 5, 'Why is this gone?'], ['b.ts', 'additions', 5, 'And this?']] as const) {
+    await openFile(page, name)
+    await page.locator(`[data-${side}] [data-column-number="${line}"], [data-line-type="change-${side === 'deletions' ? 'deletion' : 'addition'}"][data-column-number="${line}"]`).first().click()
+    await page.keyboard.type(words)
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await expect.poll(() => fake.state.drafts.map((d) => d.note)).toContainEqual(expect.stringContaining(words))
+  }
+  const places = fake.state.drafts.map((d) => [d.position.new_path, d.position.base_sha, d.position.old_line ?? null, d.position.new_line ?? null])
+  expect(places).toEqual([['src/a.ts', at('head').base, 5, null], ['src/b.ts', at('head').base, null, 5]])
+})
+
+test('Viewed on the version before: the newer version still has to be read', async () => {
+  const fake = createFake(files)
+  const { page } = await launch(fake)
+  retarget(fake)
+  await refresh(page)
+  await expect(newer(page)).toBeVisible()
+  await openFile(page, 'a.ts')
+  await page.keyboard.press('v')
+  const row = page.getByRole('navigation', { name: 'Changed files' }).locator('.file[data-path="src/a.ts"]')
+  await expect(row).toContainText('Viewed, ')
+  await newer(page).getByRole('button', { name: 'Show the newer version' }).click()
+  await expect(newer(page)).toHaveCount(0)
+  await openFile(page, 'a.ts')
+  await expect(row).toContainText('Not viewed, ')
 })

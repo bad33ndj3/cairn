@@ -37,7 +37,7 @@ const decided = (files = first) => {
 const look = async (fake: Fake, folder?: string) => {
   const { reviews } = setup(fake, folder)
   const { snapshot } = await reviews.open(link)
-  return { reviews, snapshot, since: await reviews.since(ref, snapshot.refs.head) }
+  return { reviews, snapshot, since: await reviews.since(ref, snapshot.refs) }
 }
 const asked = (fake: Fake) => fake.log().map((l) => l.path.replace(/^projects\/[^/]+\//, '').replace(/[?].*/, ''))
 
@@ -47,8 +47,8 @@ describe('what is new since the review', () => {
     fake.push('second', second, { title: 'Send once' })
     const { since, reviews } = await look(fake)
     expect(since).toMatchObject({ commits: [{ id: sha('second'), title: 'Send once' }], files: ['src/worker.ts'], gone: [] })
-    expect(await reviews.file(ref, sha('second'), 'src/worker.ts', true)).toMatchObject({ old: first['src/worker.ts'].new, new: second['src/worker.ts'].new, reviewed: true })
-    expect((await reviews.file(ref, sha('second'), 'src/worker.ts', false)).old).toBe(base.worker)
+    expect(await reviews.file(ref, at('second'), 'src/worker.ts', true)).toMatchObject({ old: first['src/worker.ts'].new, new: second['src/worker.ts'].new, reviewed: true })
+    expect((await reviews.file(ref, at('second'), 'src/worker.ts', false)).old).toBe(base.worker)
   })
   test('never reviewed: cairn does not ask GitLab anything', async () => {
     const fake = createFake(first)
@@ -57,7 +57,7 @@ describe('what is new since the review', () => {
     const { reviews } = setup(fake)
     await reviews.open(link)
     const before = fake.log().length
-    expect(await reviews.since(ref, sha('head'))).toBeNull()
+    expect(await reviews.since(ref, at('head'))).toBeNull()
     expect(fake.log()).toHaveLength(before)
   })
   test('opening asks nothing more than before, and a second look asks nothing at all', async () => {
@@ -66,10 +66,10 @@ describe('what is new since the review', () => {
     const { reviews } = setup(fake)
     await reviews.open(link)
     expect(asked(fake).filter((p) => /versions|commits|files/.test(p))).toEqual([])
-    await reviews.since(ref, sha('second'))
+    await reviews.since(ref, at('second'))
     expect(asked(fake).filter((p) => /versions|commits|files/.test(p)).sort()).toEqual(['merge_requests/12/commits', 'merge_requests/12/versions', 'merge_requests/12/versions/700', ...['logo.png', 'logo.png', 'src%2Flarge.ts', 'src%2Flarge.ts'].map((p) => `repository/files/${p}/raw`)])
     const before = fake.log().length
-    await reviews.since(ref, sha('second'))
+    await reviews.since(ref, at('second'))
     expect(fake.log()).toHaveLength(before)
   })
   test('no new commit', async () => {
@@ -124,7 +124,7 @@ describe('after a rebase', () => {
     fake.push('third', { ...moved, 'src/worker.ts': { old: target.worker, new: now } }, { title: 'Send once' })
     const { since, reviews } = await look(fake)
     expect(since).toMatchObject({ commits: [{ title: 'Send once' }], files: ['src/worker.ts'] })
-    expect(await reviews.file(ref, sha('third'), 'src/worker.ts', true)).toMatchObject({ old: now.replace('once', 'twice'), new: now })
+    expect(await reviews.file(ref, at('third', 'newer main'), 'src/worker.ts', true)).toMatchObject({ old: now.replace('once', 'twice'), new: now })
   })
   test('the target branch has a part of the changes now: other lines in the diff, but the same text', async () => {
     const fake = decided({ 'a.ts': { old: text('a', 'b', 'c', 'd', 'e'), new: text('A', 'b', 'c', 'd', 'E') } })
@@ -144,7 +144,7 @@ describe('the version of the review', () => {
     work(fake)
     const { since, reviews } = await look(fake)
     expect(since).toMatchObject({ files: [], missing: expect.stringContaining('no longer has the version') })
-    await expect(reviews.file(ref, sha('second'), 'src/worker.ts', true)).rejects.toMatchObject({ problem: { kind: 'other' } })
+    await expect(reviews.file(ref, at('second'), 'src/worker.ts', true)).rejects.toMatchObject({ problem: { kind: 'other' } })
   })
   test('no answer is a problem, and not a version that is gone', async () => {
     const fake = decided()
@@ -152,8 +152,8 @@ describe('the version of the review', () => {
     const { reviews } = setup(fake)
     await reviews.open(link)
     fake.change((s) => void s.faults.push({ match: '/versions', times: 1, act: 'drop' }))
-    await expect(reviews.since(ref, sha('second'))).rejects.toMatchObject({ problem: { kind: 'offline' } })
-    expect(await reviews.since(ref, sha('second'))).toMatchObject({ files: ['src/worker.ts'] })
+    await expect(reviews.since(ref, at('second'))).rejects.toMatchObject({ problem: { kind: 'offline' } })
+    expect(await reviews.since(ref, at('second'))).toMatchObject({ files: ['src/worker.ts'] })
   })
 })
 
@@ -214,7 +214,7 @@ describe('what happened to the lines of a thread', () => {
     fake.change((s) => s.discussions.push(discussion(people.robin, 'Why?', fake.position('src/worker.ts', line))))
     work(fake)
     const { reviews, snapshot } = await look(fake)
-    return { thread: snapshot.threads[0], happened: await reviews.happened(ref, snapshot.refs.head, snapshot.threads[0].id), fake }
+    return { thread: snapshot.threads[0], happened: await reviews.happened(ref, snapshot.refs, snapshot.threads[0].id), fake }
   }
   const worker = (now: string, old = base.worker): Files => ({ ...first, 'src/worker.ts': { old, new: now } })
   test('changed, by the commit that did it and not a later one', async () => {
@@ -269,7 +269,7 @@ describe('what happened to the lines of a thread', () => {
     // After an answer of the user the lines stay there, but it is not news anymore.
     fake.change((s) => s.discussions[0].notes.push({ ...s.discussions[0].notes[0], id: 9000, created_at: new Date(Date.now() + 1000).toISOString(), position: undefined }))
     const { reviews, snapshot } = await look(fake)
-    const again = await reviews.happened(ref, snapshot.refs.head, snapshot.threads[0].id)
+    const again = await reviews.happened(ref, snapshot.refs, snapshot.threads[0].id)
     expect(again).toMatchObject({ kind: 'changed' })
     expect(again).not.toHaveProperty('unseen')
     const other = await ask(range, (fake) => fake.push('second', worker(first['src/worker.ts'].new + 'more\n'), { follow: true }))

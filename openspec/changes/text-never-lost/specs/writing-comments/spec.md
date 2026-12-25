@@ -17,3 +17,18 @@ The system SHALL remove a text from the user's own computer only when that same 
 - **WHEN** the user types on in the field while GitLab did not answer yet, such as after reading another page
 - **THEN** the words that were sent arrive once
 - **AND** the field keeps all its words as a text that is not sent
+
+### Requirement: Text on the version that was read
+The system SHALL keep a text with the version that was on the screen, also when the merge request goes to another target branch and the head commit stays the same.
+
+#### Scenario: Comment after another target branch
+- **WHEN** the target branch changed in the background, and the user comments on a line of the version that is still on the screen
+- **THEN** the comment goes to the line that the user read, in that version
+
+#### Scenario: Comment on a file that left the merge request
+- **WHEN** the target branch changed, and the user writes on a file that is not in the newer version
+- **THEN** the words are stored, also after a restart
+
+#### Scenario: Text from an older cairn
+- **WHEN** an older cairn stored a text without the version of the target branch, and the user updates cairn
+- **THEN** the text is still there, at the lines where it was written

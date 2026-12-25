@@ -1,6 +1,6 @@
 // What cairn can do, in one list. The Keys panel shows its keys, and Search anything offers the actions that a screen can do now.
 import { useLayoutEffect, useRef } from 'react'
-import type { MrRef } from '../shared/types'
+import type { MrRef, VersionId } from '../shared/types'
 
 export type ActionId =
   | 'next-change' | 'viewed-next' | 'next-thread' | 'comment' | 'pin' | 'pinned' | 'back' | 'old-text' | 'find'
@@ -60,7 +60,7 @@ export const actionList: Action[] = [...keyLines.flatMap((l) => (l.action ? [{ .
 /** The open merge request, for the files and the text in it. */
 export type OpenReview = {
   ref: MrRef
-  head: string
+  at: VersionId
   files: { path: string; viewed: boolean; deleted: boolean }[]
   /** GitLab does not list every file. */
   incomplete: boolean

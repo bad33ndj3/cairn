@@ -23,6 +23,7 @@ Not in this change:
 
 - Approving without the commit when GitLab refuses. Then nothing would check anymore that the approval is for what the user read.
 - Two general comments with the same words. Nothing tells them apart.
+- The row of a comment at old lines after another target branch: see `design.md`.
 
 ## Capabilities
 
@@ -33,6 +34,7 @@ None.
 ### Modified Capabilities
 
 - `writing-comments`: what counts as arrived, and text on a version that is not the newest.
+- `reading-order`: which version a viewed mark belongs to.
 - `finishing-a-review`: the summary that arrived, and approving after another target branch.
 
 ## Impact

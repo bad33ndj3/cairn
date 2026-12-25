@@ -120,7 +120,7 @@ function Binary({ file }: { file: ChangedFile }) {
   const [problem, setProblem] = useState<Problem>()
   const load = async () => {
     setProblem(undefined)
-    const answer = await window.cairn.sizes(snapshot.ref, snapshot.refs.head, path)
+    const answer = await window.cairn.sizes(snapshot.ref, snapshot.refs, path)
     if (answer.ok) setSizes(answer.value)
     else setProblem(answer.problem)
   }
@@ -149,7 +149,7 @@ function Picture({ side, path, at, name }: { side: Side; path: string; at: strin
   const [data, setData] = useState<string>()
   const [failed, setFailed] = useState('')
   useEffect(() => {
-    void window.cairn.image(snapshot.ref, snapshot.refs.head, path, side, `/${at.split('/').map(encodeURIComponent).join('/')}`).then((a) => (a.ok ? setData(a.value) : setFailed(a.problem.message)))
+    void window.cairn.image(snapshot.ref, snapshot.refs, path, side, `/${at.split('/').map(encodeURIComponent).join('/')}`).then((a) => (a.ok ? setData(a.value) : setFailed(a.problem.message)))
   }, [])
   if (failed) return <p className="no-picture">{failed}</p>
   return data ? <img className="picture" src={data} alt={name} /> : <p className="muted small" role="status">The picture is loading.</p>
@@ -163,7 +163,7 @@ function Loaded(props: Props) {
   const [problem, setProblem] = useState<Problem>()
   const load = useCallback(async () => {
     setProblem(undefined)
-    const answer = await window.cairn.file(snapshot.ref, snapshot.refs.head, path, reviewed)
+    const answer = await window.cairn.file(snapshot.ref, snapshot.refs, path, reviewed)
     if (answer.ok) setSource(answer.value)
     else setProblem(answer.problem)
   }, [])
@@ -176,7 +176,7 @@ function Loaded(props: Props) {
   useEffect(() => {
     if (!unknown) return
     asked.current.add(unknown)
-    void window.cairn.file(snapshot.ref, snapshot.refs.head, path, reviewed).then((a) => a.ok && setSource((s) => s && { ...s, since: a.value.since }))
+    void window.cairn.file(snapshot.ref, snapshot.refs, path, reviewed).then((a) => a.ok && setSource((s) => s && { ...s, since: a.value.since }))
   }, [unknown])
 
   if (source) return <Sheet {...props} source={source} />
@@ -262,7 +262,7 @@ function useLayout() {
 function Sheet({ file, reviewed, place, scroll, target, bar, together, onPlace, source }: Props & { source: FileText }) {
   const { snapshot, drafts, begin, write, words, order } = useReview()
   const path = pathOf(file)
-  const head = snapshot.refs.head
+  const { head, base } = snapshot.refs
   const before = source.old ?? ''
   const after = source.new ?? ''
   const [chosenLayout, setLayout] = useLayout()
@@ -346,10 +346,10 @@ function Sheet({ file, reviewed, place, scroll, target, bar, together, onPlace, 
   const comment = useCallback((lines: Lines) => {
     if (lines.side === 'old' && reviewed) return setSaid('You cannot comment on these old lines here. Choose All changes, or comment on a new line.')
     setSaid('')
-    begin({ kind: 'thread', path, ...lines, head })
-  }, [path, head, begin])
+    begin({ kind: 'thread', path, ...lines, head, base })
+  }, [path, head, base, begin])
   const extend = (row: number) => {
-    const draft = drafts.find((d) => d.id === writing.current && d.head === head && !d.pending)
+    const draft = drafts.find((d) => d.id === writing.current && d.head === head && d.base === base && !d.pending)
     if (!draft) return false
     const find = (line: number) => rows.findIndex((r) => r[draft.side!] === line)
     const [first, end] = [find(draft.start!), find(draft.end!)]

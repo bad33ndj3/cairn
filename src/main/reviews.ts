@@ -5,7 +5,7 @@ import { changesFromTexts, splitLines, textFromDiff } from '../shared/lines'
 import { keyOf, notALink, parseLink } from '../shared/link'
 import { currentSpecOf, isDelta } from '../shared/openspec'
 import { isMarkdown, pathOf } from '../shared/order'
-import { bodyFor, choices, isReady, noPlace, placeRefused, reconcile, resolves, sameList, toPush, type RemoteDraft, type StoredDraft } from '../shared/pending'
+import { baseOf, bodyFor, choices, isReady, noPlace, placeRefused, reconcile, resolves, sameList, toPush, type RemoteDraft, type StoredDraft } from '../shared/pending'
 import { newCommits, onNewBase, versionAt, whatHappened } from '../shared/since'
 import { bodyOf, findArrived, hasRange, isOpen, lastNote, toPerson } from '../shared/threads'
 import { changedLines, countViewed, viewState } from '../shared/viewed'
@@ -36,7 +36,7 @@ const dataUrl = (type: string, body: Uint8Array) => `data:${type};base64,${Buffe
 /** The merge requests that are open now, and everything the user can do with them. */
 export function createReviews(gitlab: GitLab, store: Store) {
   /** `asked` keeps the answers about a version that do not change anymore. `seen` is the mark that the last look found news at. */
-  type Open = { latest: Snapshot; versions: Map<string, Snapshot>; asked: Map<string, Promise<unknown>>; seen?: string; /** What the page did not wait for. */ extras?: () => Promise<Partial<Snapshot>>; pending?: ReturnType<typeof look> }
+  type Open = { latest: Snapshot; /** By `nameOf`. */ versions: Map<string, Snapshot>; asked: Map<string, Promise<unknown>>; seen?: string; /** What the page did not wait for. */ extras?: () => Promise<Partial<Snapshot>>; pending?: ReturnType<typeof look> }
   type Round = { since: Since | null; then?: { refs: Refs; files: ChangedFile[] } }
   const open = new Map<string, Open>()
   const sending = new Set<string>()
@@ -56,7 +56,9 @@ export function createReviews(gitlab: GitLab, store: Store) {
   }
 
   const opened = (ref: MrRef) => open.get(keyOf(ref)) ?? fail('other', 'This merge request is not open.')
-  const version = (ref: MrRef, head: string) => opened(ref).versions.get(head) ?? fail('other', 'cairn does not know this version.')
+  /** The head commit alone is not enough: after another target branch it is the same, and the changes are others. */
+  const nameOf = ({ head, base }: VersionId) => `${head} ${base}`
+  const version = (ref: MrRef, at: VersionId) => opened(ref).versions.get(nameOf(at)) ?? fail('other', 'cairn does not know this version.')
   const known = (s: Snapshot, path: string) => s.files.find((f) => pathOf(f) === path)
   const fileOf = (s: Snapshot, path: string) => known(s, path) ?? fail('other', 'This file is not in the merge request.')
 
@@ -64,7 +66,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
   const drafts = (key: string): Draft[] =>
     store.drafts(key).filter((d) => !d.gone).map((d) => {
       const { position, filePosition, remote, tried, whole, gone, ...draft } = d
-      return { ...draft, ...(d.pending && bodyFor(d) !== remote?.body && { here: true }) }
+      const base = baseOf(d)
+      return { ...draft, ...(base && { base }), ...(d.pending && bodyFor(d) !== remote?.body && { here: true }) }
     })
 
   /** `fresh` is false for a version that comes from this computer: that one is stored already. */
@@ -72,7 +75,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
     const key = keyOf(s.ref)
     const now = open.get(key) ?? { latest: s, versions: new Map(), asked: new Map() }
     now.latest = s
-    now.versions.set(s.refs.head, s)
+    now.versions.set(nameOf(s.refs), s)
     open.set(key, now)
     if (fresh) store.putSnapshot(key, s)
     // A comment that was on its way when cairn stopped.
@@ -242,10 +245,10 @@ export function createReviews(gitlab: GitLab, store: Store) {
     now.catch(() => asked.delete(id))
     return now
   }
-  const sameRefs = (a: VersionId, b: VersionId) => a.head === b.head && a.base === b.base
+  const sameRefs = (a: VersionId, b: VersionId) => nameOf(a) === nameOf(b)
   const textOrNothing = (ref: MrRef, path: string, commit: string) => text(ref, path, commit).catch((error) => (error instanceof ProblemError && error.problem.kind === 'no-access' ? undefined : Promise.reject(error)))
 
-  /** Only a push makes a new version. */
+  /** GitLab makes a version for a push and for another target branch. Both change the refs. */
   const versionsOf = (ref: MrRef) => once(ref, opened(ref).latest, 'versions', () => gitlab.versions(ref))
   /** The commits of one version, newest first. */
   const commitsOf = (ref: MrRef, s: Snapshot) => once(ref, s, 'commits', async () => {
@@ -509,8 +512,9 @@ export function createReviews(gitlab: GitLab, store: Store) {
     }
   }
 
-  async function fileText(ref: MrRef, head: string, path: string, reviewed = false): Promise<FileText> {
-    const s = version(ref, head)
+  async function fileText(ref: MrRef, at: VersionId, path: string, reviewed = false): Promise<FileText> {
+    const s = version(ref, at)
+    const { head } = at
     const file = known(s, path)
     // The merge request does not change it. There is nothing to compare, and no comment can be on it.
     if (!file) return { ...(await unchanged(ref, path, head)), since: {} }
@@ -616,18 +620,18 @@ export function createReviews(gitlab: GitLab, store: Store) {
     }),
 
     /** Reads these files before the user opens them. Texts that are not near the open file anymore go. */
-    readAhead(ref: MrRef, head: string, paths: string[]) {
+    readAhead(ref: MrRef, at: VersionId, paths: string[]) {
       const key = keyOf(ref)
-      const s = open.get(key)?.versions.get(head)
+      const s = open.get(key)?.versions.get(nameOf(at))
       if (!s) return
       const files = paths.flatMap((path) => known(s, path) ?? [])
       const near = new Set(files.flatMap((f) => [f.oldPath, f.newPath, currentSpecOf(f.newPath) ?? f.newPath]))
-      for (const id of aheadTexts.keys()) if (!id.startsWith(`${key} `) || !near.has(id.slice(key.length + 1 + head.length + 1))) aheadTexts.delete(id)
+      for (const id of aheadTexts.keys()) if (!id.startsWith(`${key} `) || !near.has(id.slice(key.length + 1 + at.head.length + 1))) aheadTexts.delete(id)
       // One after another, so that the next file comes before the one after it.
       const turn = ++aheadTurn
       void gitlab.ahead(async () => {
         // The user can be somewhere else before the last one.
-        for (const file of files) if (viewOf(file) !== 'binary' && turn === aheadTurn) await fileText(ref, head, pathOf(file), false).catch(() => {})
+        for (const file of files) if (viewOf(file) !== 'binary' && turn === aheadTurn) await fileText(ref, at, pathOf(file), false).catch(() => {})
       })
     },
 
@@ -691,11 +695,12 @@ export function createReviews(gitlab: GitLab, store: Store) {
 
     file: fileText,
 
-    since: async (ref: MrRef, head: string): Promise<Since | null> => (await lookBack(ref, version(ref, head))).since,
+    since: async (ref: MrRef, at: VersionId): Promise<Since | null> => (await lookBack(ref, version(ref, at))).since,
 
     /** The own threads whose lines changed while GitLab wrote nothing about it. One question for all of them. */
-    async unseen(ref: MrRef, head: string): Promise<string[]> {
-      const s = version(ref, head)
+    async unseen(ref: MrRef, at: VersionId): Promise<string[]> {
+      const s = version(ref, at)
+      const { head } = at
       const own = s.threads.filter((t) => isOpen(t) && t.notes[0].author.id === s.me.id && t.place?.type === 'text' && t.place.head === head && hasRange(t.place))
       if (!own.length) return []
       const versions = await versionsOf(ref)
@@ -705,8 +710,9 @@ export function createReviews(gitlab: GitLab, store: Store) {
       return found.flat()
     },
 
-    async happened(ref: MrRef, head: string, threadId: string): Promise<Happened | null> {
-      const s = version(ref, head)
+    async happened(ref: MrRef, at: VersionId, threadId: string): Promise<Happened | null> {
+      const s = version(ref, at)
+      const { head } = at
       const thread = s.threads.find((t) => t.id === threadId)
       const p = thread?.place
       if (!p || p.type !== 'text') return null
@@ -727,8 +733,9 @@ export function createReviews(gitlab: GitLab, store: Store) {
       return { kind, ...was, now: excerpt(lines, what.start, what.end), ...(by && { by }) }
     },
 
-    async find(ref: MrRef, head: string, paths: string[]): Promise<Record<string, 'file' | 'folder'>> {
-      const s = version(ref, head)
+    async find(ref: MrRef, at: VersionId, paths: string[]): Promise<Record<string, 'file' | 'folder'>> {
+      const s = version(ref, at)
+      const { head } = at
       const kindOf = async (path: string): Promise<'file' | 'folder' | undefined> => {
         if (s.files.some((f) => f.newPath === path && f.kind !== 'deleted')) return 'file'
         const parts = path.split('/')
@@ -743,8 +750,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
     },
 
     /** The size of each version in bytes, for a file that cairn does not show as text. */
-    async sizes(ref: MrRef, head: string, path: string): Promise<FileSizes> {
-      const s = version(ref, head)
+    async sizes(ref: MrRef, at: VersionId, path: string): Promise<FileSizes> {
+      const s = version(ref, at)
       const file = fileOf(s, path)
       const [old, now] = await Promise.all([
         file.kind === 'new' ? undefined : gitlab.size(ref, file.oldPath, s.refs.base),
@@ -753,8 +760,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
       return { old, new: now }
     },
 
-    async image(ref: MrRef, head: string, path: string, side: Side, source: string): Promise<string> {
-      const s = version(ref, head)
+    async image(ref: MrRef, at: VersionId, path: string, side: Side, source: string): Promise<string> {
+      const s = version(ref, at)
       const file = path ? known(s, path) : undefined
       let target: string
       try {
@@ -786,13 +793,13 @@ export function createReviews(gitlab: GitLab, store: Store) {
       const before = store.draft(key, draft.id)
       // The screens only give the words and the place. What was sent, only this process knows.
       let next: StoredDraft = { ...draft, state: before?.state ?? 'draft', sent: before?.sent }
-      if (before && before.path === draft.path && before.start === draft.start && before.end === draft.end && before.side === draft.side && before.head === draft.head) {
+      if (before && before.path === draft.path && before.start === draft.start && before.end === draft.end && before.side === draft.side && before.head === draft.head && (!draft.base || !baseOf(before) || baseOf(before) === draft.base)) {
         next = { ...before, text: draft.text, quote: draft.quote }
       } else if (draft.kind === 'thread') {
-        const s = version(ref, draft.head!)
-        const file = fileOf(s, draft.path!)
-        // First on disk, then the place: a crash must not take the words.
+        // First on disk, then the place: a crash must not take the words, and neither must a version that cairn does not have.
         store.putDraft(key, next)
+        const s = version(ref, { head: draft.head!, base: draft.base ?? opened(ref).latest.refs.base })
+        const file = fileOf(s, draft.path!)
         const { old = '', new: now = '' } = file.diff || file.noLines ? {} : await sides(s, file)
         const at = { side: draft.side!, start: draft.start!, end: draft.end! }
         next = {
@@ -850,7 +857,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
      */
     finish: (ref: MrRef, at: VersionId, decision: Decision, seen: Seen[], anyway: boolean): Promise<Finished> => inTurn(ref, async () => {
       const key = keyOf(ref)
-      version(ref, at.head)
+      version(ref, at)
       let refused: string[] = []
       const result = (more: Partial<Finished> = {}): Finished => ({ snapshot: opened(ref).latest, drafts: drafts(key), total: seen.length, refused, decided: false, ...more })
       const stop = (problem: Problem) => result({ problem })
@@ -912,7 +919,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
         if (summary?.text.trim()) await sendOne(ref, 'summary', false)
         // Without this, others see that the user started a review and never finished it. It also ends "requested changes", so then it stays away.
         if (decision === 'comment' && !s.standing?.requested) await gitlab.review(s, 'reviewed').catch(() => {})
-        const remember = () => store.putReview(key, { refs: version(ref, at.head).refs, after: opened(ref).latest.lastNote ?? 0 })
+        const remember = () => store.putReview(key, { refs: version(ref, at).refs, after: opened(ref).latest.lastNote ?? 0 })
         remember()
         // GitLab writes a note about this decision. With its number, cairn sees that it is not another review.
         await fresh().then(remember, () => {})
@@ -925,11 +932,12 @@ export function createReviews(gitlab: GitLab, store: Store) {
 
     /**
      * Merges after the user confirmed it in the dialog. It reads the merge request first, in the turn of this merge request,
-     * and does not merge when the head commit is not `head`, the one on screen. GitLab gets `head` too, for a push after this look.
+     * and does not merge when the head commit is not the one on screen. GitLab gets that commit too, for a push after this look.
      */
-    merge: (ref: MrRef, head: string, how: HowToMerge): Promise<Added> => inTurn(ref, async () => {
+    merge: (ref: MrRef, at: VersionId, how: HowToMerge): Promise<Added> => inTurn(ref, async () => {
       const key = keyOf(ref)
-      version(ref, head)
+      version(ref, at)
+      const { head } = at
       const fresh = async () => accept(await fetchNow(ref))
       const result = (problem?: Problem): Added => ({ snapshot: opened(ref).latest, drafts: drafts(key), ...(problem && { problem }) })
       const done = (s: Snapshot) => s.state === 'merged' || (how.whenReady && s.state === 'opened' && !!s.merge?.autoMerge)
@@ -978,9 +986,9 @@ export function createReviews(gitlab: GitLab, store: Store) {
       return withThreads(latest, latest.threads.map((t) => (t.id === threadId && thread ? thread : t)))
     }),
 
-    async mark(ref: MrRef, head: string, paths: string[], viewed: boolean, as?: string): Promise<Marks> {
+    async mark(ref: MrRef, at: VersionId, paths: string[], viewed: boolean, as?: string): Promise<Marks> {
       const key = keyOf(ref)
-      const s = version(ref, head)
+      const s = version(ref, at)
       const files = paths.map((path) => fileOf(s, path))
       if (!viewed) {
         store.dropMarks(key, paths)
@@ -1005,13 +1013,13 @@ export function createReviews(gitlab: GitLab, store: Store) {
     },
 
     /** Only after the user typed words, and only while the window of the search is open. */
-    searchText: (ref: MrRef, head: string, words: string): TextSearch => textSearch.ask(version(ref, head), words),
+    searchText: (ref: MrRef, at: VersionId, words: string): TextSearch => textSearch.ask(version(ref, at), words),
     stopSearch: (ref: MrRef) => textSearch.stop(ref),
     signedIn: () => textSearch.signedIn(),
 
-    knownText(ref: MrRef, head: string, path: string): string | null {
-      const s = version(ref, head)
-      const stored = store.file(keyOf(ref), head, path)
+    knownText(ref: MrRef, at: VersionId, path: string): string | null {
+      const s = version(ref, at)
+      const stored = store.file(keyOf(ref), at.head, path)
       const file = s.files.find((f) => f.newPath === path && f.kind !== 'deleted')
       if (stored !== undefined || !file || file.tooLarge || (!file.diff && !file.noLines)) return stored ?? null
       const before = file.kind === 'new' ? '' : store.file(keyOf(ref), s.refs.base, file.oldPath)

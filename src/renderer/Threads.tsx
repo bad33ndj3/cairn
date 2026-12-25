@@ -134,7 +134,7 @@ function Card({ thread, where, onPoint, lines }: CardProps) {
   useEffect(() => (close || !near ? undefined : near.watch(box.current!, () => setClose(true))), [near, close])
   useEffect(() => {
     let here = true
-    if (ask && shown && close) void window.cairn.happened(live.now().snapshot.ref, head, thread.id).then((a) => here && setWhat(a.ok ? a.value : null))
+    if (ask && shown && close) void window.cairn.happened(live.now().snapshot.ref, live.now().snapshot.refs, thread.id).then((a) => here && setWhat(a.ok ? a.value : null))
     return () => void (here = false)
   }, [thread.id, place?.head, head, ask && shown && close])
   const same = place?.type === 'text' && !thread.resolved && (!ask || what?.kind === 'same')

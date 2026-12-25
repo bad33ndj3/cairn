@@ -198,8 +198,9 @@ export type Draft = {
   side?: Side
   start?: number
   end?: number
-  /** The version these lines belong to. */
+  /** The version these lines belong to. A text that an older cairn stored can be without `base`. */
   head?: string
+  base?: string
   quote?: string
   /** `sending` means: it left this computer, and no answer came yet. */
   state: 'draft' | 'sending'
@@ -400,19 +401,19 @@ export type CairnApi = {
   /** Is there news? For looking in the background: it never writes to GitLab. */
   look(ref: MrRef): Promise<Result<Looked>>
   /** With `reviewed`, the old text is the one of the last review. Ask `since` first. */
-  file(ref: MrRef, head: string, path: string, reviewed: boolean): Promise<Result<FileText>>
+  file(ref: MrRef, at: VersionId, path: string, reviewed: boolean): Promise<Result<FileText>>
   /** What is new since the last review of the user. Null when there was none. */
-  since(ref: MrRef, head: string): Promise<Result<Since | null>>
+  since(ref: MrRef, at: VersionId): Promise<Result<Since | null>>
   /** Reads these files in the background, for when the user goes on. */
-  readAhead(ref: MrRef, head: string, paths: string[]): void
+  readAhead(ref: MrRef, at: VersionId, paths: string[]): void
   /** The own threads with changed lines that GitLab wrote nothing about. */
-  unseen(ref: MrRef, head: string): Promise<Result<string[]>>
+  unseen(ref: MrRef, at: VersionId): Promise<Result<string[]>>
   /** Null when cairn cannot read the version that the thread was written on. */
-  happened(ref: MrRef, head: string, threadId: string): Promise<Result<Happened | null>>
+  happened(ref: MrRef, at: VersionId, threadId: string): Promise<Result<Happened | null>>
   /** What stands at these paths in the repository. A path that does not exist is not in the answer. */
-  find(ref: MrRef, head: string, paths: string[]): Promise<Result<Record<string, 'file' | 'folder'>>>
-  sizes(ref: MrRef, head: string, path: string): Promise<Result<FileSizes>>
-  image(ref: MrRef, head: string, path: string, side: Side, source: string): Promise<Result<string>>
+  find(ref: MrRef, at: VersionId, paths: string[]): Promise<Result<Record<string, 'file' | 'folder'>>>
+  sizes(ref: MrRef, at: VersionId, path: string): Promise<Result<FileSizes>>
+  image(ref: MrRef, at: VersionId, path: string, side: Side, source: string): Promise<Result<string>>
   outsideImage(url: string): Promise<Result<string>>
   /** The picture of a person that is on this computer, by the number of the person. It never waits for GitLab. */
   face(person: number): Promise<Result<string | null>>
@@ -423,20 +424,20 @@ export type CairnApi = {
   send(ref: MrRef, id: string, asFile: boolean): Promise<Result<Sent>>
   /** Makes a text part of the review, or gives GitLab the new words of a pending comment. Without a connection it stays here. */
   add(ref: MrRef, id: string, asFile: boolean): Promise<Result<Added>>
-  /** Sends the comments in `seen`, and then the summary and the decision. `head` is the version on screen. */
+  /** Sends the comments in `seen`, and then the summary and the decision. `at` is the version on screen. */
   finish(ref: MrRef, at: VersionId, decision: Decision, seen: Seen[], anyway: boolean): Promise<Result<Finished>>
   takeBack(ref: MrRef): Promise<Result<Sent>>
-  /** Only after a click in the Merge dialog. `head` is the version on screen: with another head commit in GitLab, nothing merges. */
-  merge(ref: MrRef, head: string, how: HowToMerge): Promise<Result<Added>>
+  /** Only after a click in the Merge dialog. `at` is the version on screen: with another head commit in GitLab, nothing merges. */
+  merge(ref: MrRef, at: VersionId, how: HowToMerge): Promise<Result<Added>>
   copy(text: string): Promise<Result<null>>
   resolve(ref: MrRef, threadId: string, resolved: boolean): Promise<Result<Snapshot>>
   saveProgress(ref: MrRef, progress: Progress): void
   /** The new text of a changed file, only when this computer can tell. This never asks GitLab. */
-  knownText(ref: MrRef, head: string, path: string): Promise<Result<string | null>>
-  /** Marks files as viewed in the version `head`, or takes the marks away. `as`: the page with the same edit that the user read instead of these files. It gives the marks that count. */
-  mark(ref: MrRef, head: string, paths: string[], viewed: boolean, as?: string): Promise<Result<Marks>>
-  /** Lines with these words in all changed files of the version `head`. It reads the files that it does not have yet, in the background. */
-  searchText(ref: MrRef, head: string, words: string): Promise<Result<TextSearch>>
+  knownText(ref: MrRef, at: VersionId, path: string): Promise<Result<string | null>>
+  /** Marks files as viewed in this version, or takes the marks away. `as`: the page with the same edit that the user read instead of these files. It gives the marks that count. */
+  mark(ref: MrRef, at: VersionId, paths: string[], viewed: boolean, as?: string): Promise<Result<Marks>>
+  /** Lines with these words in all changed files of this version. It reads the files that it does not have yet, in the background. */
+  searchText(ref: MrRef, at: VersionId, words: string): Promise<Result<TextSearch>>
   /** Reads no more files for a text search. */
   stopSearch(ref: MrRef): void
   openLink(url: string): void

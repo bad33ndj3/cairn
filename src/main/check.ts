@@ -48,7 +48,7 @@ export function draft(value: unknown): Draft {
   if (d.kind !== 'thread') return bad()
   // 0 is the whole file.
   const start = whole(d.start)
-  return { ...own, kind: 'thread', path: text(d.path), side: side(d.side), start, end: whole(d.end, start), head: id(d.head), quote: text(d.quote ?? '', 1_000_000) }
+  return { ...own, kind: 'thread', path: text(d.path), side: side(d.side), start, end: whole(d.end, start), head: id(d.head), ...(d.base !== undefined && { base: id(d.base) }), quote: text(d.quote ?? '', 1_000_000) }
 }
 
 export function howToMerge(value: unknown): HowToMerge {

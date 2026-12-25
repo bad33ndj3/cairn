@@ -15,3 +15,5 @@ Install `page.clock` before opening. Run `page.clock.runFor(30_000)` and wait un
 ## Gotchas
 
 A look only reads, and never sends pending comments. It is skipped while the user refreshes or sends. Problems in the background are a few quiet words, not a banner, unless the user must act, such as an expired login. The time of the window is fake in the test, so scroll waits use the clock too.
+
+Another target branch is a newer version too, with the same head commit. In a test, call `fake.retarget("release", files)`. Its base is `sha("release")`, and `at("head", "release")` names that version.

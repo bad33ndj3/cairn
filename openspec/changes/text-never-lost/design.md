@@ -10,6 +10,10 @@ cairn keeps the place in the words of GitLab with the text. An unchanged line th
 
 GitLab makes a new version when the merge request goes to another target branch. The head commit stays the same then, and the base commit and the changes are others. So every message from the screens that is about a version has both. With the same head and base the changes are the same, so the start commit does not matter.
 
+A text that an older cairn stored has no base of its own. The place in the words of GitLab, stored next to it, has one. So nothing in the store changes, and no old row needs a guess.
+
+Threads and texts at old lines still find their row by the head commit only. After another target branch, one can stand at another row of the old text until the next push. What goes to GitLab is right. Parked.
+
 ### 3. No approval without the commit
 
 [GitLab from 19.7](https://docs.gitlab.com/api/merge_request_approvals/#approve-merge-request) answers 409 to an approval with `sha` when an earlier version with the same head had other changes, until the next push. It advises to approve without `sha`. cairn does not: a push between the last look and the approval would then be approved unread. The website of GitLab approves without `sha`, so that way is open to the user. cairn tells the two 409s apart by looking which version GitLab has, and not by the words of GitLab.
