@@ -25,6 +25,12 @@ Not in this change:
 - Two general comments with the same words. Nothing tells them apart.
 - The row of a comment at old lines after another target branch: see `design.md`.
 
+Known limits. Each needs a lost answer or another target branch, and something else at the same moment:
+
+- A comment on a new file arrives, its answer is lost, and a push gives the file another name. If GitLab moves the comment to the new name, cairn does not find it, and the user can send it twice. By its source, GitLab 19.7 leaves such a comment at its old place, where cairn does find it. Not tried on a real GitLab.
+- A comment does not arrive, the same words do arrive on another line of the same file, and then there is a push. GitLab can move the lines, so only the file and the words are left to compare. cairn takes the second comment for the first, and removes the first text.
+- A text on an old line of a file that GitLab shows without a diff, and then another target branch. cairn takes the quote from the screen when the user sends it. In the newer version that can be the text of another line. The line number is still the right one.
+
 ## Capabilities
 
 ### New Capabilities

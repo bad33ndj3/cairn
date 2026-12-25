@@ -12,7 +12,7 @@ GitLab makes a new version when the merge request goes to another target branch.
 
 A text that an older cairn stored has no base of its own. The place in the words of GitLab, stored next to it, has one. So nothing in the store changes, and no old row needs a guess.
 
-Threads and texts at old lines still find their row by the head commit only. After another target branch, one can stand at another row of the old text until the next push. What goes to GitLab is right. Parked.
+Threads and texts at old lines still find their row by the head commit only. After another target branch, one can stand at another row of the old text until the next push. The place that goes to GitLab is right, because cairn made it when the user chose the line. The quote is not always right: for a file without a diff, cairn takes it from the screen when the user sends the text, so it can be the text of another line. Parked.
 
 ### 3. No approval without the commit
 
