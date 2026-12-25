@@ -39,6 +39,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Pending comments](finish-review.md) | writing-comments | Add to review | [Pending](../../../../src/shared/pending.ts) | `npm run test:app -- tests/review.spec.ts -g 'Start a thread, and Add'` |
 | [Finish review](finish-review.md) | finishing-a-review | Everything is sent | [Finish](../../../../src/renderer/Finish.tsx) | `npm run test:app -- tests/review.spec.ts -g 'Everything is sent:'` |
 | [Summary after a lost answer](finish-review.md) | finishing-a-review | Summary that arrived after all | [Review](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/text-never-lost.spec.ts -g 'Summary that arrived'` |
+| [Approve after another target branch](finish-review.md) | finishing-a-review | Another target branch just before approving | [Reviews](../../../../src/main/reviews.ts) | `npm run test:app -- tests/text-never-lost.spec.ts -g 'Another target branch'` |
 | [Finish review button](finish-review.md) | finishing-a-review | Reading comes first | [Header](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/review.spec.ts -g 'Reading comes first:'` |
 | [Find on the page](find.md) | find-on-page | Next and previous | [Find](../../../../src/renderer/page-search.ts) | `npm run test:app -- tests/search.spec.ts -g 'Next and previous'` |
 | [Search anything](search-anything.md) | search-anything | Open at the line | [Window](../../../../src/renderer/SearchAnything.tsx) | `npm run test:app -- tests/search-anything.spec.ts -g 'Open at the line:'` |

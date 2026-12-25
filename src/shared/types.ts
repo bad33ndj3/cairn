@@ -10,6 +10,8 @@ export type MrRef = { host: string; project: string; iid: number }
 
 /** The three commits that GitLab uses for one version of a merge request. */
 export type Refs = { base: string; start: string; head: string }
+/** Names one version. When the merge request goes to another target branch, the head stays the same, and the base and the changes are others. */
+export type VersionId = Pick<Refs, 'head' | 'base'>
 
 export type Side = 'old' | 'new'
 
@@ -420,7 +422,7 @@ export type CairnApi = {
   /** Makes a text part of the review, or gives GitLab the new words of a pending comment. Without a connection it stays here. */
   add(ref: MrRef, id: string, asFile: boolean): Promise<Result<Added>>
   /** Sends the comments in `seen`, and then the summary and the decision. `head` is the version on screen. */
-  finish(ref: MrRef, head: string, decision: Decision, seen: Seen[], anyway: boolean): Promise<Result<Finished>>
+  finish(ref: MrRef, at: VersionId, decision: Decision, seen: Seen[], anyway: boolean): Promise<Result<Finished>>
   takeBack(ref: MrRef): Promise<Result<Sent>>
   /** Only after a click in the Merge dialog. `head` is the version on screen: with another head commit in GitLab, nothing merges. */
   merge(ref: MrRef, head: string, how: HowToMerge): Promise<Result<Added>>

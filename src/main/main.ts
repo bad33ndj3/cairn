@@ -171,7 +171,7 @@ function listen(updater: Updater) {
   on('deleteDraft', (ref, id) => reviews.deleteDraft(check.ref(ref), check.id(id)))
   on('send', (ref, id, asFile) => reviews.send(check.ref(ref), check.id(id), check.yes(asFile)))
   on('add', (ref, id, asFile) => reviews.add(check.ref(ref), check.id(id), check.yes(asFile)))
-  on('finish', (ref, head, decision, seen, anyway) => reviews.finish(check.ref(ref), check.id(head), check.decision(decision), check.seen(seen), check.yes(anyway)))
+  on('finish', (ref, at, decision, seen, anyway) => reviews.finish(check.ref(ref), check.version(at), check.decision(decision), check.seen(seen), check.yes(anyway)))
   on('takeBack', (ref) => reviews.takeBack(check.ref(ref)))
   on('merge', (ref, head, how) => reviews.merge(check.ref(ref), check.id(head), check.howToMerge(how)))
   // The screens have no right to use the clipboard themselves.

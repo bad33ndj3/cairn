@@ -22,6 +22,10 @@ const decide = (page: Page, name: 'Approve' | 'Comment') => panel(page).getByRol
 /** What people wrote, without the news of GitLab. */
 const bodies = (fake: Fake) => fake.state.discussions.flatMap((d) => d.notes.filter((n: any) => !n.system).map((n: any) => n.body))
 
+/** Another target branch: the same head commit, `b.ts` is not in the changes anymore, and the old `a.ts` has two more lines. */
+const retarget = (fake: Fake) => fake.retarget('release', { 'src/a.ts': { old: `extra\nextra\n${ten('a')}`, new: files['src/a.ts'].new } })
+const newer = (page: Page) => page.locator('.banner', { hasText: 'There is a newer version of this merge request' })
+
 test('Typing while a comment is on its way: the new words stay in the field', async () => {
   const fake = createFake(files)
   const { page } = await launch(fake)
@@ -72,4 +76,22 @@ test('Summary that arrived after all: it leaves the panel, and other words stay'
     expect(bodies(fake)).toEqual(more ? ['Fine.', `Fine.${more}`] : ['Fine.'])
     await close(app)
   }
+})
+
+test('Another target branch just before approving: nothing is sent, and the new changes are one click away', async () => {
+  const fake = createFake(files)
+  const { page } = await launch(fake)
+  retarget(fake)
+  await refresh(page)
+  await expect(newer(page)).toBeVisible()
+  await finish(page)
+  await panel(page).getByLabel('Summary (optional)').fill('Fine.')
+  await decide(page, 'Approve').click()
+  await expect(panel(page).getByRole('alert')).toContainText('There is a newer version that you did not read. Nothing is sent')
+  expect([fake.state.approvals.by, bodies(fake)]).toEqual([[], []])
+  await panel(page).getByRole('button', { name: 'Show the newer version' }).click()
+  await expect(newer(page)).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Changed files' }).getByText('b.ts')).toHaveCount(0)
+  await finish(page)
+  await expect(panel(page).getByLabel('Summary (optional)')).toHaveValue('Fine.')
 })

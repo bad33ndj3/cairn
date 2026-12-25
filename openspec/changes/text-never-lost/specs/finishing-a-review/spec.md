@@ -13,3 +13,11 @@ The system SHALL take the summary out of the panel as soon as it knows that GitL
 #### Scenario: Other words after a lost answer
 - **WHEN** the user changed the summary before cairn found the earlier one
 - **THEN** the changed summary stays in the field, and can be sent
+
+### Requirement: Approve only the changes that were read
+The system SHALL treat a merge request with another target branch as a newer version, also when the head commit is the same, and SHALL NOT send an approval that the user gave for the version before it.
+
+#### Scenario: Another target branch just before approving
+- **WHEN** the target branch changed, so the changes are others at the same head commit, and the user chooses Approve on the version before
+- **THEN** no comment, no summary and no approval is sent, and all of them are kept
+- **AND** the system says that there is a newer version and offers to show it

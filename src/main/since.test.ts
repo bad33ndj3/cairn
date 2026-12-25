@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { createFake, discussion, handle, link, people, sha, type Fake, type Files } from '../../tests/fake-gitlab'
+import { at, createFake, discussion, handle, link, people, sha, type Fake, type Files } from '../../tests/fake-gitlab'
 import type { Draft } from '../shared/types'
 import { createGitLab, type SendRequest } from './gitlab'
 import { fail } from './problem'
@@ -163,7 +163,7 @@ describe('a review in cairn', () => {
     const { reviews, folder } = setup(fake)
     await reviews.open(link)
     fake.push('second', second)
-    expect(await reviews.finish(ref, sha('head'), 'request', [], false)).toMatchObject({ decided: true })
+    expect(await reviews.finish(ref, at('head'), 'request', [], false)).toMatchObject({ decided: true })
     // By its time alone, this decision would belong to the second version.
     expect((await look(fake, folder)).since).toMatchObject({ files: ['src/worker.ts'] })
   })
@@ -172,7 +172,7 @@ describe('a review in cairn', () => {
     const { reviews, folder } = setup(fake)
     await reviews.open(link)
     await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'Fine so far.', state: 'draft' })
-    expect(await reviews.finish(ref, sha('head'), 'comment', [], false)).toMatchObject({ decided: true })
+    expect(await reviews.finish(ref, at('head'), 'comment', [], false)).toMatchObject({ decided: true })
     fake.push('second', second)
     expect((await look(fake, folder)).since).toMatchObject({ files: ['src/worker.ts'] })
     fake.decide('approved this merge request', people.robin, -1)
@@ -191,7 +191,7 @@ describe('a review in cairn', () => {
     const fake = createFake(first)
     const { reviews, folder } = setup(fake)
     await reviews.open(link)
-    await reviews.finish(ref, sha('head'), 'approve', [], false)
+    await reviews.finish(ref, at('head'), 'approve', [], false)
     await reviews.takeBack(ref)
     fake.push('second', second)
     expect((await look(fake, folder)).since).toMatchObject({ files: ['src/worker.ts'] })

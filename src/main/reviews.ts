@@ -11,7 +11,7 @@ import { bodyOf, findArrived, hasRange, isOpen, lastNote, toPerson } from '../sh
 import { changedLines, countViewed, viewState } from '../shared/viewed'
 import { summaryOf, verdictOf } from '../shared/checks'
 import { mergeAction, newerCommit } from '../shared/merge'
-import type { Added, ChangedFile, HowToMerge, Commit, Decision, Draft, Excerpt, FileSizes, FileText, Finished, Happened, Looked, Marks, MrRef, Note, Problem, Progress, Refs, Review, Seen, Sent, Side, Since, Snapshot, TextSearch, Thread, ThreadPlace } from '../shared/types'
+import type { Added, ChangedFile, HowToMerge, Commit, Decision, Draft, Excerpt, FileSizes, FileText, Finished, Happened, Looked, Marks, MrRef, Note, Problem, Progress, Refs, Review, Seen, Sent, Side, Since, Snapshot, TextSearch, Thread, ThreadPlace, VersionId } from '../shared/types'
 import { fail, ProblemError } from './problem'
 import { changesOf, filePosition, positionOf, type GitLab } from './gitlab'
 import type { Lane } from './budget'
@@ -242,7 +242,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
     now.catch(() => asked.delete(id))
     return now
   }
-  const sameRefs = (a: Refs, b: Refs) => a.head === b.head && a.base === b.base
+  const sameRefs = (a: VersionId, b: VersionId) => a.head === b.head && a.base === b.base
   const textOrNothing = (ref: MrRef, path: string, commit: string) => text(ref, path, commit).catch((error) => (error instanceof ProblemError && error.problem.kind === 'no-access' ? undefined : Promise.reject(error)))
 
   /** Only a push makes a new version. */
@@ -848,16 +848,16 @@ export function createReviews(gitlab: GitLab, store: Store) {
      * Sends the review: first the comments, then the decision and the summary.
      * Every step can stop. What was sent is gone from the list, and what was not sent is still there, so trying again is safe.
      */
-    finish: (ref: MrRef, head: string, decision: Decision, seen: Seen[], anyway: boolean): Promise<Finished> => inTurn(ref, async () => {
+    finish: (ref: MrRef, at: VersionId, decision: Decision, seen: Seen[], anyway: boolean): Promise<Finished> => inTurn(ref, async () => {
       const key = keyOf(ref)
-      version(ref, head)
+      version(ref, at.head)
       let refused: string[] = []
       const result = (more: Partial<Finished> = {}): Finished => ({ snapshot: opened(ref).latest, drafts: drafts(key), total: seen.length, refused, decided: false, ...more })
       const stop = (problem: Problem) => result({ problem })
       const fresh = async () => accept(await fetchNow(ref))
       try {
         let s = await fresh()
-        if (decision === 'approve' && s.refs.head !== head) return stop({ kind: 'newer', message: 'There is a newer version that you did not read. Nothing is sent: your approval, your comments and your summary are still here.' })
+        if (decision === 'approve' && !sameRefs(s.refs, at)) return stop({ kind: 'newer', message: 'There is a newer version that you did not read. Nothing is sent: your approval, your comments and your summary are still here.' })
         for (const { refused, ...d } of pendingOf(key)) if (refused) store.putDraft(key, d)
         const problem = await sync(s)
         if (problem && !refuses(problem)) return stop(problem)
@@ -895,7 +895,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
         if (refused.length && !anyway) return result({ problem })
 
         if (decision === 'approve' && !s.standing?.approved) {
-          await gitlab.approve(s, head).catch(async (error) => {
+          await gitlab.approve(s, at.head).catch(async (error) => {
             if (!(error instanceof ProblemError) || !['offline', 'other', 'newer'].includes(error.problem.kind)) throw error
             const now = await fresh()
             if (error.problem.kind === 'newer') return fail('newer', `There is a newer version that you did not read. Your approval is not sent${ready.length ? ', but your comments are' : ''}.`)
@@ -906,7 +906,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
         if (summary?.text.trim()) await sendOne(ref, 'summary', false)
         // Without this, others see that the user started a review and never finished it. It also ends "requested changes", so then it stays away.
         if (decision === 'comment' && !s.standing?.requested) await gitlab.review(s, 'reviewed').catch(() => {})
-        const remember = () => store.putReview(key, { refs: version(ref, head).refs, after: opened(ref).latest.lastNote ?? 0 })
+        const remember = () => store.putReview(key, { refs: version(ref, at.head).refs, after: opened(ref).latest.lastNote ?? 0 })
         remember()
         // GitLab writes a note about this decision. With its number, cairn sees that it is not another review.
         await fresh().then(remember, () => {})

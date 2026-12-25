@@ -509,7 +509,7 @@ export function Review({ first, onLeave, onMissing }: {
       if (notSaved) return { ok: false, problem: notSaved }
       setDone(false)
       const seen = list.current.filter((d) => d.pending).map((d) => ({ id: d.id, text: texts.current.get(d.id) ?? d.text }))
-      const answer: Result<Finished> = await window.cairn.finish(ref, shown.current.refs.head, decision, seen, anyway)
+      const answer: Result<Finished> = await window.cairn.finish(ref, shown.current.refs, decision, seen, anyway)
       if (!answer.ok) {
         if (answer.problem.kind === 'sign-in') setStale(answer.problem)
         return answer

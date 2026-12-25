@@ -127,6 +127,8 @@ export function fifteenPipelines(state: State, lines = 10_000) {
 }
 
 export const sha = (name: string) => createHash('sha1').update(name).digest('hex')
+/** A version, as the screens name it. */
+export const at = (head: string, base = 'base') => ({ head: sha(head), base: sha(base) })
 export const project = { id: 4242, path: 'parcels/api' }
 export const link = `https://gitlab.com/${project.path}/-/merge_requests/12`
 export const people = {
@@ -222,15 +224,19 @@ export type Push = {
   rebase?: string
   /** One commit takes the place of all others. */
   squash?: boolean
+  /** The merge request goes to another target branch, that starts at this commit. Nobody pushes, so the head commit stays. */
+  retarget?: string
   created?: string
 }
 
 /** Makes a new version. An undefined side means that the file is not there. */
 function version(state: State, name: string, files: Files, how: Push = {}) {
   const before = state.versions[0]
-  const [base, head] = [how.rebase ? sha(how.rebase) : (before?.refs.base_sha ?? sha('base')), sha(name)]
-  state.texts[base] ??= { ...state.rest }
-  state.texts[head] = { ...state.rest }
+  const other = how.retarget ?? how.rebase
+  const [base, head] = [other ? sha(other) : (before?.refs.base_sha ?? sha('base')), how.retarget ? before.refs.head_sha : sha(name)]
+  // What is not in the changes is the same on both sides.
+  state.texts[base] ??= { ...(how.retarget ? state.texts[head] : state.rest) }
+  if (!how.retarget) state.texts[head] = { ...state.rest }
   state.diffs = Object.entries(files).map(([path, f]) => {
     const oldPath = f.from ?? path
     if (f.old !== undefined) state.texts[base][oldPath] = f.old
@@ -243,7 +249,10 @@ function version(state: State, name: string, files: Files, how: Push = {}) {
   })
   // The target branch went on after this branch was made. Tests can change its files.
   state.texts[sha('target')] ??= { ...state.texts[base] }
-  if (how.rebase) {
+  if (how.retarget) {
+    state.texts[sha('target')] = { ...state.texts[base] }
+    state.mr.target_branch = name
+  } else if (how.rebase) {
     state.texts[sha('target')] = { ...state.texts[base] }
     state.commits = state.commits.map((id, i) => {
       const copy = i ? sha(`${name} ${id}`) : head
@@ -330,6 +339,8 @@ export function createFake(files: Files, description = 'Why we do this.', rest: 
     },
     change,
     push: (name: string, next: Files, how?: Push) => change((s) => version(s, name, next, how)),
+    /** Another target branch, without a push. `next` has the files that are in the changes now. */
+    retarget: (branch: string, next: Files) => change((s) => version(s, branch, next, { retarget: branch })),
     /** A decision that somebody made in another program, such as the website of GitLab. */
     decide: (body: 'approved this merge request' | 'requested changes' | 'left review comments', author = people.robin, minutesAgo = 30) => change((s) => news(s, body, author, ago(minutesAgo))),
     position: (path: string, lines: { old_line?: number; new_line?: number; line_range?: object; position_type?: string }, head = sha('head')) => ({
