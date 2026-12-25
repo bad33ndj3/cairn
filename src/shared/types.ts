@@ -206,9 +206,9 @@ export type Draft = {
   state: 'draft' | 'sending'
   /**
    * What was sent, to find it again. The user can change the text and choose more lines after that.
-   * `position` is the place in the words of GitLab. A comment that cairn 0.3.2 sent is without it.
+   * `text` is what the user typed, and `position` the place in the words of GitLab. What cairn 0.3.2 sent is without both.
    */
-  sent?: { body: string; afterNote: number; position?: object }
+  sent?: { body: string; afterNote: number; text?: string; position?: object }
   /** Part of the review. It also is a private draft in GitLab, and goes out when the review is sent. */
   pending?: boolean
   /** GitLab has no lines at this place, so it goes on the whole file. */

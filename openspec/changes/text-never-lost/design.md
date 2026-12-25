@@ -4,7 +4,7 @@
 
 ### 1. A sent comment is found by the place that GitLab got
 
-cairn keeps the place in the words of GitLab with what it sent, apart from the text itself: the user can give the text more lines before the answer is found. A comment that cairn 0.3.2 sent has no place of its own, so there the place of the text has to do. An unchanged line that the user chose in the old text comes back from GitLab as a line of the new text, so the place that the user chose cannot be compared. In another version GitLab moves the lines. Then the file, the words and the number of the note have to do.
+cairn keeps the place in the words of GitLab with what it sent, apart from the text itself: the user can give the text more lines before the answer is found. A comment that cairn 0.3.2 sent has no place of its own, so there the place of the text has to do. The words that the user typed are kept with it too: when they are the same, the text is done, also with other lines or another quote. An unchanged line that the user chose in the old text comes back from GitLab as a line of the new text, so the place that the user chose cannot be compared. In another version GitLab moves the lines. Then the file, the words and the number of the note have to do.
 
 ### 2. Head and base name a version
 

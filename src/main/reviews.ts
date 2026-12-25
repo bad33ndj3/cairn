@@ -85,7 +85,10 @@ export function createReviews(gitlab: GitLab, store: Store) {
 
   /** The sent text arrived. Then the draft is done, unless the user typed something else since. */
   function arrived(key: string, draft: StoredDraft) {
-    if ([bodyOf(draft, false), draft.kind === 'thread' ? bodyOf(draft, true) : ''].includes(draft.sent!.body)) store.dropDraft(key, draft.id)
+    const { text, body } = draft.sent!
+    // Only the words count. More lines or another quote is not something else that the user typed.
+    const same = text === undefined ? [bodyOf(draft, false), draft.kind === 'thread' ? bodyOf(draft, true) : ''].includes(body) : text.trim() === draft.text.trim()
+    if (same) store.dropDraft(key, draft.id)
     else store.putDraft(key, { ...draft, state: 'draft', sent: undefined })
   }
   /** Did the sent text arrive? */
@@ -469,7 +472,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       const position = draft.kind === 'thread' ? (asFile ? draft.filePosition : draft.position) : undefined
       if (draft.kind === 'thread' && !position) return fail('refused-line', 'GitLab cannot place a comment on these lines.')
       const body = bodyOf(draft, asFile)
-      store.putDraft(key, { ...draft, state: 'sending', sent: { body, afterNote: lastNote(opened(ref).latest.threads), ...(position && { position }) } })
+      store.putDraft(key, { ...draft, state: 'sending', sent: { body, text: draft.text, afterNote: lastNote(opened(ref).latest.threads), ...(position && { position }) } })
       let threads = opened(ref).latest.threads
       try {
         if (draft.kind === 'thread') {

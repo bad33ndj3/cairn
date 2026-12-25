@@ -288,7 +288,7 @@ describe('never twice, never lost', () => {
     expect((await reviews.refresh(ref)).drafts).toMatchObject([{ text: 'Why? And more.', state: 'draft' }])
     expect(fake.state.discussions).toHaveLength(1)
   })
-  test.each([[false, 'Parcel 10']])('More lines after a lost answer: the comment is in GitLab once. On the whole file: %s, quote: %s', async (asFile, quote) => {
+  test.each([[false, 'Parcel 10'], [false, 'Parcel 10 and 11'], [true, 'Parcel 10']])('More lines after a lost answer: the comment is in GitLab once. On the whole file: %s, quote: %s', async (asFile, quote) => {
     const { reviews, fake } = setup()
     await reviews.open(link)
     await reviews.saveDraft(ref, draft())
