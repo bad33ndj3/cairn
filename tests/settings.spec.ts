@@ -230,4 +230,17 @@ test.describe('First run', () => {
     await expect(card).toBeVisible()
     await expect(card).toContainText('You are signed out.')
   })
+
+  test('Recently opened while signed out: the title is not cut', async () => {
+    const { page } = await start(newFolder(), createFake(sample), screen)
+    await page.getByLabel('Link to a merge request').fill(link)
+    await page.getByRole('button', { name: 'Open', exact: true }).click()
+    await expect(page.getByTestId('conversation')).toBeVisible()
+    await goList(page)
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    const title = page.locator('.recently .recent-title')
+    await expect(title).toHaveText('Send failed parcels again !12')
+    await picture(page, 'recent-signed-out')
+    expect(await title.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0)
+  })
 })

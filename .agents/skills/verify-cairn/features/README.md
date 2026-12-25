@@ -22,6 +22,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Copy links](copy-links.md) | copy-links | Copy the link of a comment | [Button](../../../../src/renderer/CopyButton.tsx) | `npm run test:app -- tests/copy-links.spec.ts -g 'Copy the link of a comment:'` |
 | [Overview](overview.md) | overview | Your review is needed | [Overview](../../../../src/renderer/Overview.tsx) | `npm run test:app -- tests/overview.spec.ts -g 'your own that can be merged'` |
 | [Recent progress](list.md) | start-and-connection | Reading progress | [Recent](../../../../src/main/reviews.ts) | `npm run test:app -- tests/app.spec.ts -g 'Reading progress:'` |
+| [Recent while signed out](list.md) | start-and-connection | Recently opened while signed out | [Style](../../../../src/renderer/list.css) | `npm run test:app -- tests/settings.spec.ts -g 'Recently opened while signed out:'` |
 | [Failed pipeline](finish-review.md) | merge-request-conversation | Failed pipeline in the status bar | [Bar](../../../../src/renderer/Frame.tsx) | `npm run test:app -- tests/review.spec.ts -g 'Failed pipeline in the status bar:'` |
 | [Narrow file list](reading-order.md) | reading-order | Narrow window | [List](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/app.spec.ts -g 'Narrow window:'` |
 | [Markdown](markdown.md) | markdown-view | Mermaid diagram | [Page](../../../../src/renderer/MarkdownFile.tsx) | `npm run test:app -- tests/app.spec.ts -g 'everything on a page'` |

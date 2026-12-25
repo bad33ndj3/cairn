@@ -94,6 +94,9 @@ details:not([open]) > .mr-head > .mr-inside { display: flex; }
 .recently .recent button > * { overflow: hidden; text-overflow: ellipsis; }
 .recently .recent-title { display: block; }
 .recently .recent-title strong { font-weight: var(--weight-regular); }
+/* Signed out, the page is narrow in every window. */
+.start:not(.home) .recently .recent button { grid-template-columns: minmax(0, 1fr) 112px minmax(0, 240px); }
+.start:not(.home) .recently .recent button > :nth-child(2) { display: none; }
 @media (max-width: 1180px) { .recently .recent button { grid-template-columns: minmax(0, 1fr) 112px minmax(0, 240px); } .recently .recent button > :nth-child(2) { display: none; } }
 .overview > .state-card { margin-bottom: var(--space-12); }
 .overview .state-card .list-line { margin: 0; color: var(--text-muted); }
