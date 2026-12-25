@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useReducer, useRef, useState } from 'react'
 import { pathOf, shortName } from '../shared/order'
 import { choices } from '../shared/pending'
 import { isOpen } from '../shared/threads'
@@ -34,8 +34,12 @@ export function Finish({ total, viewed, onNewer }: { total: number; viewed: numb
   const panel = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [summary, setSummary] = useState(() => words('summary'))
-  const [problem, setProblem] = useState<Problem>()
+  // The review has the words, because it hears first that they arrived. Typing does not draw the review again, so this does.
+  const summary = words('summary')
+  const [, typed] = useReducer((n: number) => n + 1, 0)
+  /** `summary`: GitLab did not say whether the summary arrived. */
+  const [problem, setProblem] = useState<Problem & { summary?: boolean }>()
+  const waits = drafts.some((d) => d.kind === 'summary' && d.state === 'sending')
   /** What was not sent, and the decision that still waits for it. */
   const [failed, setFailed] = useState<{ decision: Decision; refused: string[]; total: number }>()
   const pending = drafts.filter((d) => d.pending)
@@ -54,13 +58,12 @@ export function Finish({ total, viewed, onNewer }: { total: number; viewed: numb
     setFailed(undefined)
     if (!answer.ok) setProblem(answer.problem)
     else if (answer.value.decided) {
-      setSummary('')
       panel.current?.hidePopover()
       return
     } else {
-      const { problem, refused, total } = answer.value
+      const { problem, refused, total, drafts } = answer.value
       if (refused.length) setFailed({ decision, refused, total })
-      else setProblem(problem)
+      else setProblem(problem && { ...problem, summary: drafts.some((d) => d.kind === 'summary' && d.state === 'sending') })
     }
     // The user can have closed the list while GitLab was busy. It must not fail in silence.
     if (!panel.current?.matches(':popover-open')) panel.current?.showPopover()
@@ -103,8 +106,9 @@ export function Finish({ total, viewed, onNewer }: { total: number; viewed: numb
               value={summary}
               readOnly={busy}
               onChange={(event) => {
-                setSummary(event.target.value)
-                void write('summary', event.target.value).then((p) => p && setProblem({ ...p, message: `Your summary is not stored on this computer yet. ${p.message}` }))
+                const saved = write('summary', event.target.value)
+                typed()
+                void saved.then((p) => p && setProblem({ ...p, message: `Your summary is not stored on this computer yet. ${p.message}` }))
               }}
             />
           </label>
@@ -128,7 +132,7 @@ export function Finish({ total, viewed, onNewer }: { total: number; viewed: numb
               {failed.decision === 'approve' ? <p>Your approval is not sent.</p> : failed.decision === 'request' && <p>Your request for changes is not sent.</p>}
             </StateCard>
           )}
-          {problem && (
+          {problem?.summary && !waits ? <p className="small" role="status">Your summary did arrive.</p> : problem && (
             <div className="banner banner-danger" role="alert">
               <p>{problem.message}</p>
               {problem.kind === 'newer' && <button className="btn-small" onClick={() => (setProblem(undefined), panel.current?.hidePopover(), onNewer())}>Show the newer version</button>}

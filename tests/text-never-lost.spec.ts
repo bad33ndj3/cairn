@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { newFolder, openFile, start, test } from './app'
+import { close, newFolder, openFile, start, test } from './app'
 import { createFake, link, type Fake, type Files } from './fake-gitlab'
 
 const ten = (word: string) => Array.from({ length: 10 }, (_, i) => `${word}(${i + 1})\n`).join('')
@@ -12,6 +12,13 @@ const launch = async (fake: Fake) => {
   await run.page.getByTestId('conversation').waitFor()
   return run
 }
+const refresh = async (page: Page) => {
+  await page.locator('.status-bar').getByRole('button', { name: 'Refresh' }).click()
+  await expect(page.locator('.status-bar').getByRole('button', { name: 'Refresh' })).toBeEnabled()
+}
+const panel = (page: Page) => page.getByRole('dialog', { name: 'Finish review' })
+const finish = (page: Page) => page.locator('.top').getByRole('button', { name: /^Finish review/ }).click()
+const decide = (page: Page, name: 'Approve' | 'Comment') => panel(page).getByRole('button', { name, exact: true })
 /** What people wrote, without the news of GitLab. */
 const bodies = (fake: Fake) => fake.state.discussions.flatMap((d) => d.notes.filter((n: any) => !n.system).map((n: any) => n.body))
 
@@ -36,4 +43,33 @@ test('Typing while a comment is on its way: the new words stay in the field', as
   await expect(page.getByTestId('conversation').locator('article', { hasText: 'First words.' }).first()).toBeVisible()
   await expect(field).toHaveValue('First words. And more.')
   expect(bodies(fake)).toEqual(['First words.'])
+})
+
+test('Summary that arrived after all: it leaves the panel, and other words stay', async () => {
+  for (const more of ['', ' And more.']) {
+    const fake = createFake(files)
+    const { app, page } = await launch(fake)
+    await finish(page)
+    const summary = panel(page).getByLabel('Summary (optional)')
+    await summary.fill('Fine.')
+    // GitLab takes it, and then the connection is gone.
+    fake.change((s) => (s.faults = [{ method: 'POST', match: '/notes', times: 1, act: 'cut' }]))
+    await decide(page, 'Comment').click()
+    await expect(panel(page).getByRole('alert')).toContainText('It may have arrived', { timeout: 30_000 })
+    await expect(summary).toHaveValue('Fine.')
+    if (more) await summary.fill(`Fine.${more}`)
+    fake.change((s) => (s.cut = false))
+    await panel(page).getByRole('button', { name: 'Close' }).click()
+    await refresh(page)
+    await finish(page)
+    await expect(panel(page).getByText('Your summary did arrive.')).toBeVisible()
+    await expect(panel(page).getByRole('alert')).toHaveCount(0)
+    await expect(summary).toHaveValue(more && `Fine.${more}`)
+    if (more) {
+      await decide(page, 'Comment').click()
+      await expect(panel(page)).toBeHidden()
+    } else await expect(decide(page, 'Comment')).toBeDisabled()
+    expect(bodies(fake)).toEqual(more ? ['Fine.', `Fine.${more}`] : ['Fine.'])
+    await close(app)
+  }
 })

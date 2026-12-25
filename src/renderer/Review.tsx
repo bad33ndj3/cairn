@@ -10,7 +10,7 @@ import { verdictOf } from '../shared/checks'
 import { ago } from '../shared/overview'
 import { noEdits, sameEdits } from '../shared/same-edit'
 import { goThrough, needsYou } from '../shared/since'
-import { isOpen, keepPlaces, threadsByFile } from '../shared/threads'
+import { bodyOf, isOpen, keepPlaces, threadsByFile } from '../shared/threads'
 import { foldersOf } from '../shared/tree'
 import { nextUnread, viewState } from '../shared/viewed'
 import { carry, createWatch } from '../shared/watch'
@@ -286,13 +286,17 @@ export function Review({ first, onLeave, onMissing }: {
   const takeDrafts = (all: Draft[], sent?: string) => {
     const stored = all.filter((d) => !removed.current.has(d.id))
     for (const s of stored) if (s.pending && s.id !== editingNow.current?.id) texts.current.set(s.id, s.text)
+    // GitLab did not answer about the summary, and now it turns out to be there. Its field stays open, so its words go here.
+    for (const d of list.current) {
+      if (d.kind === 'summary' && d.state === 'sending' && !stored.some((s) => s.id === d.id) && bodyOf({ ...d, text: texts.current.get(d.id) ?? '' }, false) === d.sent?.body) texts.current.delete(d.id)
+    }
     setDrafts((now) => [
       ...now.flatMap((d) => {
         const s = stored.find((x) => x.id === d.id)
-        if (s) return [s.pending || d.pending ? s : { ...d, state: s.state }]
+        if (s) return [s.pending || d.pending ? s : { ...d, state: s.state, sent: s.sent }]
         return d.id === sent || d.state === 'sending' || d.pending ? [] : [d]
       }),
-      ...stored.filter((s) => s.pending && !now.some((d) => d.id === s.id)),
+      ...stored.filter((s) => (s.pending || (s.kind === 'summary' && s.state === 'sending')) && !now.some((d) => d.id === s.id)),
     ])
   }
 
