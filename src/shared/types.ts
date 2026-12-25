@@ -204,8 +204,11 @@ export type Draft = {
   quote?: string
   /** `sending` means: it left this computer, and no answer came yet. */
   state: 'draft' | 'sending'
-  /** The exact text that was sent, to find it again. */
-  sent?: { body: string; afterNote: number }
+  /**
+   * What was sent, to find it again. The user can change the text and choose more lines after that.
+   * `position` is the place in the words of GitLab. A comment that cairn 0.3.2 sent is without it.
+   */
+  sent?: { body: string; afterNote: number; position?: object }
   /** Part of the review. It also is a private draft in GitLab, and goes out when the review is sent. */
   pending?: boolean
   /** GitLab has no lines at this place, so it goes on the whole file. */

@@ -466,13 +466,14 @@ export function createReviews(gitlab: GitLab, store: Store) {
         }
         draft = store.draft(key, id)!
       }
-      if (draft.kind === 'thread' && !(asFile ? draft.filePosition : draft.position)) return fail('refused-line', 'GitLab cannot place a comment on these lines.')
+      const position = draft.kind === 'thread' ? (asFile ? draft.filePosition : draft.position) : undefined
+      if (draft.kind === 'thread' && !position) return fail('refused-line', 'GitLab cannot place a comment on these lines.')
       const body = bodyOf(draft, asFile)
-      store.putDraft(key, { ...draft, state: 'sending', sent: { body, afterNote: lastNote(opened(ref).latest.threads) } })
+      store.putDraft(key, { ...draft, state: 'sending', sent: { body, afterNote: lastNote(opened(ref).latest.threads), ...(position && { position }) } })
       let threads = opened(ref).latest.threads
       try {
         if (draft.kind === 'thread') {
-          const thread = await gitlab.createThread(s, body, (asFile ? draft.filePosition : draft.position)!)
+          const thread = await gitlab.createThread(s, body, position!)
           if (thread) threads = [...threads, thread]
         } else if (draft.kind === 'reply') {
           const n = await gitlab.reply(s, draft.threadId!, body)

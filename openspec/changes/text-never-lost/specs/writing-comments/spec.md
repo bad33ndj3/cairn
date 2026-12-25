@@ -13,6 +13,10 @@ The system SHALL remove a text from the user's own computer only when that same 
 - **WHEN** GitLab did not answer when the user sent a comment on a line, and the user then sends the same words on another line
 - **THEN** the first comment is still there, and can be sent again
 
+#### Scenario: More lines after a lost answer
+- **WHEN** a comment arrived but the answer of GitLab got lost, and the user gives the same words more lines and sends again
+- **THEN** cairn finds the comment at the place where it was sent, and does not send it again
+
 #### Scenario: Typing while a comment is on its way
 - **WHEN** the user types on in the field while GitLab did not answer yet, such as after reading another page
 - **THEN** the words that were sent arrive once

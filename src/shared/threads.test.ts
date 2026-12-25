@@ -145,6 +145,9 @@ describe('finds what arrived', () => {
     // On the whole file, because GitLab refused the line.
     expect(found(line, position({ position_type: 'file' }))).toBe(true)
     expect(found(line, position({ position_type: 'file', old_path: 'b', new_path: 'b' }))).toBe(false)
+    // The user chose more lines after sending. Only the place that was sent counts.
+    const since = (there: object) => !!findArrived([{ ...thread(501), place: toPlace(there) }], { ...draft, sent: { ...draft.sent, position: line }, position: range(5, 7) }, me)
+    expect([line, range(5, 7), position({ position_type: 'file' })].map(since)).toEqual([true, false, false])
   })
 })
 

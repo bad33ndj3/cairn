@@ -49,6 +49,25 @@ test('Typing while a comment is on its way: the new words stay in the field', as
   expect(bodies(fake)).toEqual(['First words.'])
 })
 
+test('More lines after a lost answer: the comment is in GitLab once', async () => {
+  const fake = createFake(files)
+  const { page } = await launch(fake)
+  await openFile(page, 'a.ts')
+  const line = (n: number) => page.locator(`[data-additions] [data-column-number="${n}"], [data-unified] [data-column-number="${n}"]:not([data-line-type="change-deletion"])`).first()
+  await line(5).click()
+  await page.keyboard.type('Why?')
+  // GitLab takes it, and then the connection is gone.
+  fake.change((s) => (s.faults = [{ method: 'POST', match: '/discussions', times: 1, act: 'cut' }]))
+  await page.keyboard.press('ControlOrMeta+Shift+Enter')
+  await expect(page.getByText(/It may have arrived/).first()).toBeVisible({ timeout: 30_000 })
+  await line(7).click({ modifiers: ['Shift'] })
+  await expect(page.getByText('New thread on lines 5 to 7')).toBeVisible()
+  fake.change((s) => (s.cut = false))
+  await page.getByRole('button', { name: 'Send now', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: /Comment on/ })).toHaveCount(0)
+  expect(bodies(fake)).toEqual(['Why?'])
+})
+
 test('Summary that arrived after all: it leaves the panel, and other words stay', async () => {
   for (const more of ['', ' And more.']) {
     const fake = createFake(files)

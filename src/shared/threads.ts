@@ -215,7 +215,7 @@ const same = (a: string, b: string) => a.replace(/\r\n?/g, '\n').trim() === b.re
  */
 function sentTo(sent: object | undefined, now: ThreadPlace) {
   const at = toPlace(sent)
-  if (!at || (at.newPath !== now.newPath && at.oldPath !== now.oldPath)) return false
+  if (!at || at.type !== now.type || (at.newPath !== now.newPath && at.oldPath !== now.oldPath)) return false
   return at.head !== now.head || at.base !== now.base || (at.side === now.side && at.start === now.start && at.end === now.end)
 }
 
@@ -224,7 +224,7 @@ export function findArrived(threads: Thread[], draft: Draft & { position?: objec
   const { sent } = draft
   if (!sent) return
   const isPlace = ({ id, place }: Thread) =>
-    draft.kind === 'reply' ? id === draft.threadId : draft.kind === 'thread' ? !!place && sentTo(place.type === 'file' ? draft.filePosition : draft.position, place) : !place
+    draft.kind === 'reply' ? id === draft.threadId : draft.kind === 'thread' ? !!place && sentTo(sent.position ?? (place.type === 'file' ? draft.filePosition : draft.position), place) : !place
   for (const thread of threads.filter(isPlace))
     for (const [i, note] of thread.notes.entries())
       if (note.id > sent.afterNote && note.author.id === me.id && same(note.body, sent.body) && i > 0 === (draft.kind === 'reply')) return note

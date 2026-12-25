@@ -288,6 +288,19 @@ describe('never twice, never lost', () => {
     expect((await reviews.refresh(ref)).drafts).toMatchObject([{ text: 'Why? And more.', state: 'draft' }])
     expect(fake.state.discussions).toHaveLength(1)
   })
+  test.each([[false, 'Parcel 10']])('More lines after a lost answer: the comment is in GitLab once. On the whole file: %s, quote: %s', async (asFile, quote) => {
+    const { reviews, fake } = setup()
+    await reviews.open(link)
+    await reviews.saveDraft(ref, draft())
+    fake.change((s) => (s.faults = [{ method: 'POST', match: '/discussions', times: 1, act: 'cut' }]))
+    expect(await kind(reviews.send(ref, 'd1', asFile))).toBe('unknown-result')
+    // Shift and a click on another line number. The words stay the same.
+    await reviews.saveDraft(ref, draft({ end: 21, quote }))
+    fake.change((s) => (s.cut = false))
+    expect(await kind(reviews.send(ref, 'd1', asFile))).toBe('fine')
+    expect((await reviews.refresh(ref)).drafts).toEqual([])
+    expect(fake.state.discussions).toHaveLength(1)
+  })
   test('The same words in two threads, or on two lines: only the one that arrived is done', async () => {
     const fake = createFake(files)
     fake.change((s) => s.discussions.push(...['Rename this', 'And this'].map((body) => discussion(people.sam, body, fake.position('docs/plan.md', { new_line: 19 })))))
