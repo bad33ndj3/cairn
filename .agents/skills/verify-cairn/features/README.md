@@ -25,6 +25,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Recent while signed out](list.md) | start-and-connection | Recently opened while signed out | [Style](../../../../src/renderer/list.css) | `npm run test:app -- tests/settings.spec.ts -g 'Recently opened while signed out:'` |
 | [Failed pipeline](finish-review.md) | merge-request-conversation | Failed pipeline in the status bar | [Bar](../../../../src/renderer/Frame.tsx) | `npm run test:app -- tests/review.spec.ts -g 'Failed pipeline in the status bar:'` |
 | [Narrow file list](reading-order.md) | reading-order | Narrow window | [List](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/app.spec.ts -g 'Narrow window:'` |
+| [Read on with the keyboard](reading-order.md) | appearance | Read on in a file that just opened | [Keeper](../../../../src/renderer/keeper.ts) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'Space reads on in a file'` |
 | [Markdown](markdown.md) | markdown-view | Mermaid diagram | [Page](../../../../src/renderer/MarkdownFile.tsx) | `npm run test:app -- tests/app.spec.ts -g 'everything on a page'` |
 | [Compare a spec](spec-compare.md) | markdown-view | Modified requirement | [Match](../../../../src/shared/openspec.ts) | `npm run test:app -- tests/app.spec.ts -g 'Modified requirement:'` |
 | [File tree](file-tree.md) | reading-order | Switch to the tree | [List](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/reading-order.spec.ts -g 'Switch to the tree, First time'` |

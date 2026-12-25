@@ -381,7 +381,8 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 /* Pages of files keep their place in another way. */
 .page.steady { overflow-anchor: auto; }
 .reader { height: 100%; overflow: auto; overflow-anchor: none; }
-.reader:focus { outline: none; }
+/* A page of text has the focus for the keys that scroll. A line, a block and a button show it. */
+.reader:focus, .page:focus { outline: none; }
 .code-top .kind { padding: var(--space-12) var(--space-16); }
 .code-top .above { border-width: 0 0 1px; }
 .code-top .reasons { margin: var(--space-16) var(--space-24); }

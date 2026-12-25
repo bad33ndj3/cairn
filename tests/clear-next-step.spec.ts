@@ -1,6 +1,8 @@
 import { expect, type Page } from '@playwright/test'
 import { newFolder, openFile, picture, start, test, toFiles } from './app'
 import { createFake, link, people, type Fake, type Files } from './fake-gitlab'
+import { openStore } from '../src/main/store'
+import { keyOf, parseLink } from '../src/shared/link'
 
 // Reading, deciding and coming back: the screen offers the next step. Invented data only.
 const code = (name: string, ...own: string[]) => Array.from({ length: 120 }, (_, i) => own.find((l) => l.startsWith(`${i + 1} `))?.replace(/^\d+ /, '') ?? `  ${name}(${i + 1})`).join('\n') + '\n'
@@ -172,6 +174,104 @@ test.describe('The next change', () => {
       await page.keyboard.press('n')
       await page.keyboard.press('c')
       await expect(page.getByRole('textbox', { name: 'Comment on old line 40' })).toBeFocused()
+    })
+  })
+})
+
+test.describe('Read on with the keyboard', () => {
+  const words = (n: number) => `# Part ${n}\n\n` + Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1} of part ${n} tells how a parcel goes from the shelf to the courier.\n`).join('\n')
+  const long: Files = {
+    'docs/one.md': { old: words(1), new: words(1).replace('Paragraph 2 ', 'Sentence 2 ') },
+    'docs/two.md': { old: words(2), new: words(2).replace('Paragraph 2 ', 'Sentence 2 ') },
+    'src/a.ts': { old: code('a'), new: Array.from({ length: 120 }, (_, i) => `  b(${i + 1})\n`).join('') },
+    'src/b.ts': { old: code('b'), new: Array.from({ length: 120 }, (_, i) => `  c(${i + 1})\n`).join('') },
+  }
+  const box = (page: Page) => page.locator('main .reader, main [data-testid="page"]:not(:has(.reader))')
+  const height = (page: Page) => box(page).evaluate((e) => e.scrollTop)
+  /** The line of the place that this computer has for a file. */
+  const placeIn = (folder: string, name: string) => {
+    const store = openStore(folder)
+    try {
+      return store.progress(keyOf(parseLink(link)!))?.places[name]?.startLine ?? 0
+    } finally {
+      store.close()
+    }
+  }
+  const opens = async (page: Page, name: string) => {
+    await expect(path(page)).toHaveText(name)
+    await expect(page.locator(name.endsWith('.md') ? '.doc .row' : '[data-line]').first()).toBeVisible()
+  }
+
+  test('Space reads on in a file that just opened, in Markdown and in code', async () => {
+    const { page } = await launch(createFake(long))
+    await card(page).getByRole('button', { name: /^Start with/ }).click()
+    for (const [i, name] of Object.keys(long).entries()) {
+      if (i) await page.keyboard.press('v')
+      await opens(page, name)
+      expect(await height(page)).toBe(0)
+      await page.keyboard.press('Space')
+      await expect.poll(() => height(page), name).toBeGreaterThan(300)
+    }
+  })
+
+  test('A file at its place of last time stays there, and Space reads on from it', async () => {
+    const { page, at } = await launch(createFake(long))
+    for (const name of ['docs/one.md', 'src/a.ts']) {
+      await openFile(page, name.split('/')[1])
+      await opens(page, name)
+      await box(page).hover()
+      await page.mouse.wheel(0, 700)
+      await expect.poll(() => height(page)).toBe(700)
+      // cairn knows the place a moment after the page stands still.
+      await expect.poll(() => placeIn(at, name)).toBeGreaterThan(5)
+      await page.getByRole('button', { name: /^Conversation/ }).click()
+      await card(page).getByRole('button', { name: /^(Start with|Continue at)/ }).click()
+      await opens(page, name)
+      await expect(box(page)).toBeFocused()
+      expect(Math.abs((await height(page)) - 700), name).toBeLessThan(2)
+      await page.keyboard.press('Space')
+      await expect.poll(() => height(page), name).toBeGreaterThan(1000)
+      // This file is read, so the next round starts with another one.
+      for (let i = 0; i < 2 && name.endsWith('.md'); i++) await page.keyboard.press('v')
+    }
+  })
+
+  test('The focus stays where the user put it: in the search, in a list of files and in a panel', async () => {
+    const fake = createFake(long)
+    const { page } = await launch(fake)
+    await openFile(page, 'two.md')
+    await opens(page, 'docs/two.md')
+    await test.step('A row of the list', async () => {
+      fake.change((s) => void (s.hold = 'a.ts/raw'))
+      await page.locator('.rail .file', { hasText: 'a.ts' }).click()
+      await expect(page.locator('.rail .file', { hasText: 'a.ts' })).toBeFocused()
+      fake.change((s) => void (s.hold = undefined))
+      await opens(page, 'src/a.ts')
+      await expect(page.locator('.rail .file', { hasText: 'a.ts' })).toBeFocused()
+    })
+    await test.step('The search, while a file comes in', async () => {
+      fake.change((s) => void (s.hold = 'b.ts/raw'))
+      await page.keyboard.press('v')
+      await expect(path(page)).toHaveText('src/b.ts')
+      await page.keyboard.press('ControlOrMeta+k')
+      const field = page.getByRole('dialog', { name: 'Search anything' }).getByRole('combobox')
+      await expect(field).toBeFocused()
+      fake.change((s) => void (s.hold = undefined))
+      await expect(page.locator('[data-line]').first()).toBeVisible()
+      await expect(field).toBeFocused()
+      await page.keyboard.press('Escape')
+    })
+    await test.step('An open panel, also after a click on its text', async () => {
+      fake.change((s) => void (s.hold = 'one.md/raw'))
+      await page.keyboard.press('v')
+      await expect(path(page)).toHaveText('docs/one.md')
+      await page.locator('.top').getByRole('button', { name: /^Finish review/ }).click()
+      const panel = page.getByRole('dialog', { name: 'Finish review' })
+      await panel.getByRole('heading', { name: 'Finish review' }).click()
+      fake.change((s) => void (s.hold = undefined))
+      await opens(page, 'docs/one.md')
+      await expect(panel).toBeVisible()
+      await expect(box(page)).not.toBeFocused()
     })
   })
 })
