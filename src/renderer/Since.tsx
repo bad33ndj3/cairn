@@ -69,7 +69,7 @@ export function NotNew({ next, onNext, onAll }: { next?: string; onNext(): void;
     <div className="doc empty">
       <p role="status">Nothing changed in this file since your review.</p>
       <div className="actions">
-        {next ? <button className="btn-primary" title={next} onClick={onNext}>Next changed file: {shortName(next).name}</button> : <p className="muted">No other file changed either.</p>}
+        {next ? <button className="btn-primary" title={`${next} (v)`} aria-keyshortcuts="v" onClick={onNext}>Next changed file: {shortName(next).name}</button> : <p className="muted">No other file changed either.</p>}
         <button className="btn" onClick={onAll}>All changes in this file</button>
       </div>
     </div>

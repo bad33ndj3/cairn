@@ -694,9 +694,13 @@ export function Review({ first, onLeave, onMissing }: {
     put((path) => before[path])
     setMarkProblem(`cairn could not remember ${on ? 'that you viewed' : 'that you did not view'} ${name}.`)
   }
+  /** The view has nothing of this file, so the page only says that. */
+  const notNew = !!listed && !inView.includes(listed)
   const viewedAndNext = () => {
     // A file that the merge request does not change is not a file to view.
     if (!own) return
+    // Its text is not on the screen, so it does not count as viewed.
+    if (notNew) return nextChanged ? openPage(nextChanged) : undefined
     const left = group ? group.paths.filter((path) => !viewed(path)) : viewed(own) && !marks[own].as ? [] : [own]
     if (left.length) void mark(left, true, group?.first)
     // After the last file, the conversation says what is left.
@@ -745,7 +749,7 @@ export function Review({ first, onLeave, onMissing }: {
   useEffect(() => forgetLine, [])
   useOffer({
     actions: {
-      'viewed-next': !!listed && viewedAndNext,
+      'viewed-next': !!listed && !notNew && viewedAndNext,
       'next-thread': waiting.length > 0 && nextThread,
       pinned: pinned.line !== undefined && page.path !== pinned.pin!.path && goToPin,
       back: trail.length > 0 && goBack,
@@ -843,7 +847,7 @@ export function Review({ first, onLeave, onMissing }: {
       ><Tick />{!group && marks[own].as ? 'Viewed as the same edit' : 'Viewed'}</button>
       {next && <button className="btn-small" title={next} onClick={() => openStop(next)}>Next: {wordsOf(next)}</button>}
     </>
-  ) : (
+  ) : !notNew && (
     <button className="btn-primary" aria-keyshortcuts="v" title={`${next ? `Then: ${edits.of(next) ? wordsOf(next) : next}` : 'This is the last file'} (v)`} onClick={viewedAndNext}>{group ? `${group.paths.length} files viewed` : 'Viewed'}{next ? ', next' : ''}</button>
   ))
   const beside = own ? edits.beside(own) : undefined
@@ -1082,7 +1086,7 @@ export function Review({ first, onLeave, onMissing }: {
                 {/* With no file left to show, the Files tab is off. */}
                 {!inView.length && gone}
               </Conversation>
-            ) : listed && !inView.includes(listed) ? (
+            ) : notNew ? (
               <div className="page" data-testid="page" role="region" aria-label={pathOf(file)}>
                 <div className="sheet-head">{bar}</div>
                 <NotNew next={nextChanged} onNext={() => openPage(nextChanged)} onAll={() => choose('all')} />
