@@ -462,11 +462,13 @@ export function Review({ first, onLeave, onMissing }: {
     async send(id, asFile) {
       const notSaved = await saves.current.get(id)
       if (notSaved) return notSaved
+      const words = texts.current.get(id)
       const answer: Result<Sent> = await window.cairn.send(ref, id, asFile)
       if (answer.ok) {
         setSaid('Your comment is sent.')
         take(answer.value.snapshot)
-        takeDrafts(answer.value.drafts, id)
+        // After another page the field is open again, and the user can have typed on.
+        takeDrafts(answer.value.drafts, texts.current.get(id) === words ? id : undefined)
         return
       }
       if (answer.problem.kind === 'sign-in') setStale(answer.problem)

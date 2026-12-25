@@ -27,7 +27,10 @@ const files: Files = {
 }
 
 function setup(fake: Fake = createFake(files), folder = mkdtempSync(join(tmpdir(), 'cairn-store-'))) {
+  /** What happens while GitLab is busy with a request. */
+  const during: { request?: (method: string, path: string) => Promise<unknown> } = {}
   const send: SendRequest = async (_, method, path, body) => {
+    await during.request?.(method, path)
     const answer = handle(fake.folder, method, path, body) ?? fail('offline', 'GitLab did not answer.')
     // Like the OAuth client: a 401 on a GET ends the login. Only a POST such as approve gets the 401 itself.
     if (answer.status === 401 && method === 'GET') fail('sign-in', 'Your login on gitlab.com has ended. Sign in again.')
@@ -35,7 +38,7 @@ function setup(fake: Fake = createFake(files), folder = mkdtempSync(join(tmpdir(
     return { status: answer.status, headers, body: Buffer.from(answer.body as string) }
   }
   const store = openStore(folder)
-  return { fake, folder, store, reviews: createReviews(createGitLab(send), store) }
+  return { fake, folder, store, during, reviews: createReviews(createGitLab(send), store) }
 }
 const ref = { host: 'gitlab.com', project: 'parcels/api', iid: 12 }
 const draft = (more: Partial<Draft> = {}): Draft => ({ id: 'd1', kind: 'thread', text: 'Why?', path: 'docs/plan.md', side: 'new', start: 19, end: 19, head: sha('head'), quote: 'Parcel 10', state: 'draft', ...more })
@@ -306,6 +309,21 @@ describe('never twice, never lost', () => {
     await reviews.send(ref, 'ra', false)
     expect((await reviews.send(ref, 'd1', false)).drafts).toEqual([])
     expect(fake.state.discussions.map((d) => d.notes.map((n: any) => n.body).at(-1))).toEqual(['Done.', 'Done.', '> Parcel 10\n\nWhy?', '> Parcel 10\n\nWhy?'])
+  })
+  test('Typing while a comment is on its way: the new words stay, and only a deleted text goes', async () => {
+    for (const next of ['Why? And one more thing.', 'Why?', undefined]) {
+      const { reviews, fake, during } = setup()
+      await reviews.open(link)
+      await reviews.saveDraft(ref, draft())
+      during.request = async (method) => {
+        if (method !== 'POST') return
+        if (next === undefined) reviews.deleteDraft(ref, 'd1')
+        else await reviews.saveDraft(ref, draft({ text: next }))
+      }
+      const { drafts } = await reviews.send(ref, 'd1', false)
+      expect(fake.state.discussions.map((d) => d.notes[0].body)).toEqual(['> Parcel 10\n\nWhy?'])
+      expect(drafts.map((d) => [d.text, d.state])).toEqual(next?.includes('more') ? [[next, 'draft']] : [])
+    }
   })
   test('the same words twice on purpose, and two clicks on one button', async () => {
     const { reviews, fake } = setup()

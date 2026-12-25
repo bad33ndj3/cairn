@@ -80,12 +80,15 @@ export function createReviews(gitlab: GitLab, store: Store) {
     return s
   }
 
-  /** Did the sent text arrive? Then the draft is done, unless the user typed something else since. */
-  function settle(key: string, draft: StoredDraft, s: Snapshot): Note | undefined {
-    const note = findArrived(s.threads, draft, s.me)
-    if (!note) return
+  /** The sent text arrived. Then the draft is done, unless the user typed something else since. */
+  function arrived(key: string, draft: StoredDraft) {
     if ([bodyOf(draft, false), draft.kind === 'thread' ? bodyOf(draft, true) : ''].includes(draft.sent!.body)) store.dropDraft(key, draft.id)
     else store.putDraft(key, { ...draft, state: 'draft', sent: undefined })
+  }
+  /** Did the sent text arrive? */
+  function settle(key: string, draft: StoredDraft, s: Snapshot): Note | undefined {
+    const note = findArrived(s.threads, draft, s.me)
+    if (note) arrived(key, draft)
     return note
   }
 
@@ -497,7 +500,9 @@ export function createReviews(gitlab: GitLab, store: Store) {
             : 'GitLab does not answer. Your text is safe. It may have arrived, so cairn looks first before it sends again.',
         )
       }
-      store.dropDraft(key, id)
+      // The user can type on, or delete it, while GitLab answers.
+      const now = store.draft(key, id)
+      if (now) arrived(key, now)
       return { snapshot: withThreads(opened(ref).latest, threads), drafts: drafts(key) }
     } finally {
       sending.delete(id)
