@@ -301,6 +301,19 @@ describe('never twice, never lost', () => {
     expect((await reviews.refresh(ref)).drafts).toEqual([])
     expect(fake.state.discussions).toHaveLength(1)
   })
+  test('More lines while a comment goes to the review: it stays one pending comment, at the place where it went', async () => {
+    const { reviews, fake, during } = setup()
+    await reviews.open(link)
+    await reviews.saveDraft(ref, draft())
+    during.request = async (method) => {
+      if (method !== 'POST') return
+      during.request = undefined
+      await reviews.saveDraft(ref, draft({ text: 'Why? And more.', end: 21, quote: 'Parcel 10 and 11' }))
+    }
+    await reviews.add(ref, 'd1', false)
+    expect((await reviews.refresh(ref)).drafts).toMatchObject([{ id: 'd1', text: 'Why? And more.', start: 19, end: 19, pending: true }])
+    expect(fake.state.drafts).toMatchObject([{ note: '> Parcel 10\n\nWhy? And more.', position: { new_line: 19 } }])
+  })
   test('The same words in two threads, or on two lines: only the one that arrived is done', async () => {
     const fake = createFake(files)
     fake.change((s) => s.discussions.push(...['Rename this', 'And this'].map((body) => discussion(people.sam, body, fake.position('docs/plan.md', { new_line: 19 })))))

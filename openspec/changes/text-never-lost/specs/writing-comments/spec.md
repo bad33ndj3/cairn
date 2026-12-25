@@ -17,6 +17,10 @@ The system SHALL remove a text from the user's own computer only when that same 
 - **WHEN** a comment arrived but the answer of GitLab got lost, and the user gives the same words more lines and sends again
 - **THEN** cairn finds the comment at the place where it was sent, and does not send it again
 
+#### Scenario: More lines while a comment goes to the review
+- **WHEN** the user adds a comment to the review, and gives it more lines before GitLab answers
+- **THEN** there is one pending comment, at the lines where it went, with all the words of the user
+
 #### Scenario: Typing while a comment is on its way
 - **WHEN** the user types on in the field while GitLab did not answer yet, such as after reading another page
 - **THEN** the words that were sent arrive once

@@ -797,7 +797,11 @@ export function createReviews(gitlab: GitLab, store: Store) {
       const before = store.draft(key, draft.id)
       // The screens only give the words and the place. What was sent, only this process knows.
       let next: StoredDraft = { ...draft, state: before?.state ?? 'draft', sent: before?.sent }
-      if (before && before.path === draft.path && before.start === draft.start && before.end === draft.end && before.side === draft.side && before.head === draft.head && (!draft.base || !baseOf(before) || baseOf(before) === draft.base)) {
+      if (before?.pending) {
+        // GitLab has its place already, or gets it now. Only the words can change.
+        const here = before.start === draft.start && before.end === draft.end
+        next = { ...before, text: draft.text, ...(here && { quote: draft.quote }) }
+      } else if (before && before.path === draft.path && before.start === draft.start && before.end === draft.end && before.side === draft.side && before.head === draft.head && (!draft.base || !baseOf(before) || baseOf(before) === draft.base)) {
         next = { ...before, text: draft.text, quote: draft.quote }
       } else if (draft.kind === 'thread') {
         // First on disk, then the place: a crash must not take the words, and neither must a version that cairn does not have.
