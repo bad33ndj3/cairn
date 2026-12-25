@@ -7,6 +7,7 @@ import { readingOrder, reasonsFor, type OrderedFile } from '../shared/reading-or
 import { fileGroups, largeReviewThreshold } from '../shared/file-groups'
 import { cutMiddle, lineCounts, turnOf, unanswered, type Tone, type TurnKind } from '../shared/header'
 import { verdictOf } from '../shared/checks'
+import { mergeAction } from '../shared/merge'
 import { ago } from '../shared/overview'
 import { noEdits, sameEdits } from '../shared/same-edit'
 import { goThrough, needsYou } from '../shared/since'
@@ -806,6 +807,10 @@ export function Review({ first, onLeave, onMissing }: {
     threads: mine ? unanswered(snapshot.threads, snapshot.me) : waiting.length,
     ready: !!snapshot.merge && verdictOf({ merge: snapshot.merge, pipeline: snapshot.pipeline, draft: snapshot.draft }).kind === 'ready',
   })
+  /** The user decided, and nothing came after it. While cairn does not know what is new, the review is not over. */
+  const settled = (turn.kind === 'approved' || turn.kind === 'author') && look?.head === head && !look.problem && !news && !pending
+  const now = newer ?? snapshot
+  const mergeable = !!now.merge && mergeAction({ merge: now.merge, pipeline: now.pipeline, draft: now.draft, state: now.state }) === 'merge'
   const lines = useMemo(() => lineCounts(snapshot.files, !snapshot.filesMissing), [snapshot.files, snapshot.filesMissing])
   const numbers = useMemo(() => new Map(order.files.map((f) => [pathOf(f.file), f.number])), [order])
   const [takingBack, setTakingBack] = useState(false)
@@ -1081,7 +1086,7 @@ export function Review({ first, onLeave, onMissing }: {
               <Pipelines mr={ref} rows={pipes?.list} problem={pipes?.problem ?? (pipes ? undefined : stale)} commits={commitList?.list} onAgain={againPart} />
             ) : !file ? (
               <Conversation checks={newer ?? snapshot} key={snapshot.refs.head} homes={homes} files={files} unread={files.length - numberOfViewed} target={page.target} back={page.back?.talk}>
-                <OrderCard order={order} viewed={numberOfViewed} next={goOn} together={goOn && edits.of(goOn) && wordsOf(goOn)} onNext={() => openStop(goOn)} openThreads={open} pending={pending} complete={!snapshot.filesMissing} />
+                <OrderCard order={order} viewed={numberOfViewed} next={goOn} together={goOn && edits.of(goOn) && wordsOf(goOn)} onNext={() => openStop(goOn)} openThreads={open} pending={pending} complete={!snapshot.filesMissing} settled={settled ? turn.text : undefined} quiet={mergeable} onLeave={onLeave} />
                 {orderState}
                 {/* With no file left to show, the Files tab is off. */}
                 {!inView.length && gone}

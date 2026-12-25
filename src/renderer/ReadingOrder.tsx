@@ -127,7 +127,7 @@ export function OrderProblems({ order }: { order: ReadingOrder }) {
 }
 
 /** In the conversation: what there is to read, how far the user is, and where to go on. */
-export function OrderCard({ order, viewed, next, together, onNext, openThreads, pending, complete }: {
+export function OrderCard({ order, viewed, next, together, onNext, openThreads, pending, complete, settled, quiet, onLeave }: {
   order: ReadingOrder
   viewed: number
   /** The path to go on with. */
@@ -140,6 +140,11 @@ export function OrderCard({ order, viewed, next, together, onNext, openThreads, 
   pending: number
   /** GitLab gave every file. */
   complete: boolean
+  /** The decision of the user, in the words of the header. Undefined while there is something to decide. */
+  settled?: string
+  /** Merge is the filled button beside this card. */
+  quiet: boolean
+  onLeave(): void
 }) {
   const total = order.files.length
   if (!total) return
@@ -162,11 +167,14 @@ export function OrderCard({ order, viewed, next, together, onNext, openThreads, 
       ) : (
         <>
           <p role="status">
+            {settled && `${settled.replace(/\.$/, '')}. `}
             {complete ? `You viewed all ${total} files.` : `You viewed the ${total} files that GitLab gave. The list is not complete.`}{' '}
             {openThreads === 0 ? 'No thread is open.' : openThreads === 1 ? '1 thread is still open.' : `${openThreads} threads are still open.`}{' '}
             {pending > 0 && `You have ${pending} pending ${pending === 1 ? 'comment' : 'comments'}.`}
           </p>
-          <button className="btn-primary" popoverTarget="finish">Finish review</button>
+          {settled
+            ? <button className={quiet ? 'btn' : 'btn-primary'} onClick={onLeave}>Back to merge requests</button>
+            : <button className="btn-primary" popoverTarget="finish">Finish review</button>}
         </>
       )}
     </section>
