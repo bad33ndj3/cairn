@@ -38,6 +38,6 @@ describe('the action of the Checks card', () => {
 describe('the sentence of the Merge dialog', () => {
   test('the title, then the checks in one sentence', () => {
     expect(mergeSentence('Send failed parcels again', about(), { target: 'main', openThreads: 0 })).toBe('Send failed parcels again. Pipeline passed, 1 of 1 approved, no open threads, no conflicts.')
-    expect(mergeSentence('Is this done?', about({ approvals: undefined }, { pipeline: 'running' }), { target: 'main', openThreads: 2 })).toBe('Is this done? Pipeline running, no approval needed, 2 open threads, no conflicts.')
+    expect(mergeSentence('Is this done?', about({ approvals: undefined }, { pipeline: 'running' }), { target: 'main', openThreads: 2 })).toBe('Is this done? Pipeline running, approvals not known, 2 open threads, no conflicts.')
   })
 })

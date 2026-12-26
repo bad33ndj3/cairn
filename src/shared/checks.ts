@@ -106,12 +106,13 @@ export function checksOf({ merge, pipeline, draft }: About, { target, openThread
     list.push(a.left > 0 ? { name: 'approvals', tone: 'attention', icon: 'wait', head: `${given} of ${a.required} approvals`, sub } : { name: 'approvals', tone: 'success', icon: 'ok', head: `${given} of ${a.required} approved`, sub: by })
   } else if (merge.status === 'not_approved') list.push({ name: 'approvals', tone: 'attention', icon: 'wait', head: 'Waiting for approval', ...(a && { sub }) })
   else if (a?.by.length) list.push({ name: 'approvals', tone: 'success', icon: 'ok', head: 'Approved', sub: by })
-  else list.push({ name: 'approvals', tone: 'muted', icon: 'skip', head: 'No approval needed' })
+  else list.push(a ? { name: 'approvals', tone: 'muted', icon: 'skip', head: 'No approval needed' } : { name: 'approvals', tone: 'muted', icon: 'skip', head: 'Approvals not known', sub: 'GitLab did not say' })
   list.push(openThreads > 0 ? { name: 'threads', tone: 'attention', icon: 'wait', head: plural(openThreads, 'open thread') } : { name: 'threads', tone: 'success', icon: 'ok', head: 'No open threads' })
   list.push(
     merge.conflict || merge.status === 'conflict' ? { name: 'branch', tone: 'danger', icon: 'fail', head: `Conflict with ${target}` }
       : merge.status === 'need_rebase' ? { name: 'branch', tone: 'attention', icon: 'wait', head: `Behind ${target}`, sub: 'Rebase it first' }
-        : { name: 'branch', tone: 'success', icon: 'ok', head: 'No conflicts' },
+        : checking.has(merge.status) ? { name: 'branch', tone: 'muted', icon: 'skip', head: 'Conflicts not known', sub: 'GitLab is still checking' }
+          : { name: 'branch', tone: 'success', icon: 'ok', head: 'No conflicts' },
   )
   if (draft || merge.status === 'draft_status') list.push({ name: 'draft', tone: 'muted', icon: 'skip', head: 'Draft', sub: 'Mark it as ready in GitLab' })
   return list
