@@ -13,7 +13,7 @@ let oauth: FakeOAuth
 let printed = ''
 const launch = async (fake: ReturnType<typeof createFake>, at = newFolder()) => {
   // These tests sign in themselves.
-  const run = await start(at, fake, {}, { signedOut: true })
+  const run = await start(at, fake, {}, { signedOut: true, keepLogin: false })
   oauth = run.oauth
   for (const stream of [run.app.process().stdout, run.app.process().stderr]) stream?.on('data', (part) => (printed += part))
   await noBrowser(run.app)

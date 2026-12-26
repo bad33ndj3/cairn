@@ -51,6 +51,15 @@ const banner = (page: Page) => page.locator('.banner', { hasText: 'There is a ne
 const card = (page: Page) => page.getByRole('region', { name: 'Reading order' })
 const path = (page: Page) => page.locator('.sheet-head .path')
 const line = (page: Page, words: string) => page.locator('[data-line]', { hasText: words }).first()
+/** `mouse.wheel` comes back before the page has the event. An answer of GitLab can then win, and for cairn the user did nothing. */
+const wheel = async (page: Page, by: number) => {
+  await page.evaluate(() => {
+    ;(window as any).wheeled = false
+    addEventListener('wheel', () => ((window as any).wheeled = true), { once: true })
+  })
+  await page.mouse.wheel(0, by)
+  await page.waitForFunction(() => (window as any).wheeled)
+}
 
 test.describe('Coming back in a file', () => {
   /** The user stopped in limits.ts. cairn closed, `since` happened, and the user opens the merge request again. `act` comes before the answer of GitLab. */
@@ -94,7 +103,7 @@ test.describe('Coming back in a file', () => {
     ['the open file has a new comment', second, (fake) => fake.change((s) => void s.discussions.push(discussion(people.sam, 'Is 8 enough?', fake.position('src/limits.ts', { new_line: 4 })))), undefined],
     ['the user scrolled', second, undefined, async (page) => {
       await line(page, 'most(8)').hover()
-      await page.mouse.wheel(0, 300)
+      await wheel(page, 300)
     }],
     ['the user clicked on a line', second, undefined, (page) => line(page, 'most(8)').click()],
   ]
@@ -256,7 +265,7 @@ test.describe('Coming back in a file', () => {
     await expect(line(page, 'most(8)')).toBeVisible()
     await expect(bar(page)).toHaveCount(0)
     await line(page, 'most(8)').hover()
-    await page.mouse.wheel(0, 200)
+    await wheel(page, 200)
     fake.change((s) => void (s.hold = undefined))
     await expect(bar(page).getByRole('button', { name: 'Next changed file: worker.ts' })).toBeVisible()
     await expect(path(page)).toHaveText('src/limits.ts')
