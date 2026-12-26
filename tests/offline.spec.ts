@@ -44,7 +44,7 @@ for (const [path, words] of stops) {
   test(`Interrupted review · ${path} line ${line} · ${words}`, async () => {
     const data = newFolder()
     const fake = createFake(files, 'Please read the spec first.', { 'docs/queue.png': pictureFile.new! })
-    const { app, page, oauth } = await start(data, fake, size)
+    const { app, page, oauth } = await start(data, fake, size, { keepLogin: true })
     await test.step('Open the sample and mark only ' + marks.join(', '), async () => {
       await page.getByLabel('Link to a merge request').fill(link)
       await picture(page, 'link')
@@ -84,7 +84,7 @@ for (const [path, words] of stops) {
     expect(oauth.api.map((r) => r.authorization?.split(' ')[0])).toEqual(reads.map(() => 'Bearer'))
     fake.change((state) => { state.cut = true })
     await test.step(`Continue offline at ${path}:${line} within 2 px of ${expected}`, async () => {
-      const again = (await start(data, fake, size)).page
+      const again = (await start(data, fake, size, { keepLogin: true })).page
       await again.getByRole('button', { name: /Send failed parcels again/ }).click()
       await expect(again.getByRole('alert')).toContainText('You read the version of')
       await expect(again.locator('.file[aria-current="page"]')).toHaveAttribute('data-path', path)

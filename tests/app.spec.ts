@@ -10,8 +10,8 @@ import { description, folder, largeFile, sample } from './sample'
 import { archived, change, current, delta, deltaSpec, repository, specChange } from './spec-sample'
 
 const spec = `${folder}/specs/delivery/spec.md`
-const launch = async (fake: Fake | undefined, at = newFolder(), env = {}) => {
-  const run = await start(at, fake, env)
+const launch = async (fake: Fake | undefined, at = newFolder(), env = {}, options = {}) => {
+  const run = await start(at, fake, env, options)
   return { ...run, at }
 }
 
@@ -101,12 +101,12 @@ test.describe('open', () => {
   })
   test('without a connection, the stored version opens and says so', async () => {
     const fake = createFake(sample)
-    const first = await launch(fake)
+    const first = await launch(fake, newFolder(), {}, { keepLogin: true })
     await open(first.page)
     await file(first.page, 'spec.md')
     await close(first.app)
     fake.change((s) => (s.faults = [{ match: '', times: 99, act: 'drop' }]))
-    const { page } = await launch(fake, first.at)
+    const { page } = await launch(fake, first.at, {}, { keepLogin: true })
     await page.getByRole('button', { name: /Send failed parcels again/ }).click()
     await expect(page.getByRole('alert')).toContainText('You read the version of')
     await expect(row(page, 'at most 8 times')).toBeVisible()

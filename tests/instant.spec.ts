@@ -17,9 +17,9 @@ const open = async (page: Page) => {
 }
 const again = (page: Page) => page.getByRole('button', { name: /Send failed parcels again/ }).last().click()
 /** Opened once, and then cairn started again. */
-const before = async (fake: Fake) => {
+const before = async (fake: Fake, options = {}) => {
   const at = newFolder()
-  const { page, app } = await start(at, fake)
+  const { page, app } = await start(at, fake, {}, options)
   await open(page)
   // GitLab confirmed what is on the screen: the bar has no word about the check, and the tooltip of Refresh has its time.
   await expect(bar(page).locator('.sb-check')).toHaveAttribute('data-check', 'confirmed')
@@ -46,9 +46,9 @@ test.describe('Open what this computer has', () => {
   })
   test('No internet: the stored version stays, and cairn says why', async () => {
     const fake = createFake(files, 'Please read the spec first.')
-    const at = await before(fake)
+    const at = await before(fake, { keepLogin: true })
     fake.change((s) => void (s.cut = true))
-    const { page } = await start(at, fake)
+    const { page } = await start(at, fake, {}, { keepLogin: true })
     await again(page)
     await expect(talk(page)).toContainText('Please read the spec first.')
     await expect(page.getByRole('alert')).toContainText('You read the version of')
