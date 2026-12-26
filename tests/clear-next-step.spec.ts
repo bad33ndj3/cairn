@@ -356,6 +356,17 @@ test.describe('After the decision', () => {
     })
   })
 
+  test('GitLab does not have the reviewed version anymore: "Finish review" stays', async () => {
+    const fake = reviewed()
+    fake.push('second', second)
+    fake.change((s) => void (s.versions[1].state = 'without_files'))
+    const { page } = await launch(fake)
+    await expect(bar(page)).toContainText('cairn cannot tell what is new')
+    await readAll(page)
+    await expect(page.locator('.top .turn')).toHaveText('You reviewed this. Waiting for Sam.')
+    await expect(card(page).getByRole('button')).toHaveText('Finish review')
+  })
+
   test('A pending comment after the decision: "Finish review" is back', async () => {
     const { page } = await launch(createFake(files))
     await readAll(page)

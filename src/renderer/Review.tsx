@@ -872,7 +872,7 @@ export function Review({ first, onLeave, onMissing }: {
     ready: !!snapshot.merge && verdictOf({ merge: snapshot.merge, pipeline: snapshot.pipeline, draft: snapshot.draft }).kind === 'ready',
   })
   /** The user decided, and nothing came after it. While cairn does not know what is new, the review is not over. */
-  const settled = (turn.kind === 'approved' || turn.kind === 'author') && look?.head === head && !look.problem && !news && !pending
+  const settled = (turn.kind === 'approved' || turn.kind === 'author') && look?.head === head && !look.problem && !look.since?.missing && !news && !pending
   const now = newer ?? snapshot
   const mergeable = !!now.merge && mergeAction({ merge: now.merge, pipeline: now.pipeline, draft: now.draft, state: now.state }) === 'merge'
   const lines = useMemo(() => lineCounts(snapshot.files, !snapshot.filesMissing), [snapshot.files, snapshot.filesMissing])

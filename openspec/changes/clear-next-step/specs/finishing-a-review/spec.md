@@ -17,3 +17,7 @@ The system SHALL offer the way back to the list where it offered to finish the r
 #### Scenario: Something new after the decision
 - **WHEN** new commits come after the decision, or the user has a pending comment
 - **THEN** the button is "Finish review" again
+
+#### Scenario: The reviewed version is gone
+- **WHEN** every file is viewed, and GitLab does not have the version of the decision anymore
+- **THEN** cairn says that it cannot tell what is new, and the button stays "Finish review"
