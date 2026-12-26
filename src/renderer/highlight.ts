@@ -25,9 +25,16 @@ const other: Record<string, string> = { sh: 'bash', shell: 'bash', zsh: 'bash', 
 let core: Promise<HighlighterCore> | undefined
 const longest = 100_000
 
+const nameOf = (language: string) => {
+  const name = language.toLowerCase()
+  return Object.hasOwn(other, name) ? other[name] : name
+}
+/** A language that has colors here, or that becomes a diagram. */
+export const knows = (language: string) => language.toLowerCase() === 'mermaid' || Object.hasOwn(languages, nameOf(language))
+
 /** The same text in pieces with a color. Undefined for a language we do not know. */
 export async function highlight(code: string, language: string): Promise<ThemedToken[][] | undefined> {
-  const name = other[language.toLowerCase()] ?? language.toLowerCase()
+  const name = nameOf(language)
   if (!Object.hasOwn(languages, name) || code.length > longest) return
   core ??= createHighlighterCore({ themes: [createCssVariablesTheme({ variablePrefix: '--shiki-' })], langs: [], engine: createJavaScriptRegexEngine({ forgiving: true }) })
   const c = await core

@@ -1,9 +1,9 @@
 import { createElement, Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { definitionsOf, frontMatterRows, parseTree, plainText, type Block, type Node } from '../shared/blocks'
+import { definitionsOf, frontMatterRows, isComment, parseTree, plainText, type Block, type Node } from '../shared/blocks'
 import { pathsOf, slugOf, targetOf, type Target } from '../shared/link'
 import { StateCard } from './StateCard'
 import { draw, type Drawing } from './draw'
-import { highlight } from './highlight'
+import { highlight, knows } from './highlight'
 import { holds } from './page-search'
 import type { Find } from './paths'
 
@@ -18,10 +18,20 @@ export type TextContext = {
   find?: Find
   /** The reader can comment on a part of a diagram here. The screen listens for a click on `[data-part]`. */
   parts?: boolean
+  /** The text of a changed file. What GitLab hides stands on the page too, so the reader reviews every word. */
+  whole?: boolean
+}
+
+/** What GitLab hides, in the text of a changed file. */
+const Hidden = ({ words, ...at }: { words: string } & Lines) => <span {...at} className="muted small">Hidden in GitLab: {words}</span>
+
+/** The words around code that GitLab does not show: after its language, and the comments in a diagram. */
+function besideCode({ lang, meta, value }: Node) {
+  const words = meta || (lang && !knows(lang)) ? [`${lang} ${meta ?? ''}`.trim()] : []
+  return lang?.toLowerCase() === 'mermaid' ? [...words, ...(value!.match(/^[ \t]*%%.*/gm) ?? []).map((line) => line.trim())] : words
 }
 
 const lines = (node: Node) => ({ 'data-start': node.position?.start.line, 'data-end': node.position?.end.line })
-const isComment = (node: Node) => /^<!--[\s\S]*-->$/.test(node.value!.trim())
 
 export function render(node: Node, key: number, c: TextContext): ReactNode {
   const children = () => node.children?.map((child, i) => render(child, i, c))
@@ -48,15 +58,19 @@ export function render(node: Node, key: number, c: TextContext): ReactNode {
           </table>
         </div>
       )
-    case 'code':
-      return node.lang?.toLowerCase() === 'mermaid' ? <Diagram {...at} source={node.value!} parts={c.parts} /> : <Code {...at} code={node.value!} language={node.lang ?? ''} />
+    case 'code': {
+      const code = node.lang?.toLowerCase() === 'mermaid' ? <Diagram {...at} source={node.value!} parts={c.parts} /> : <Code {...at} code={node.value!} language={node.lang ?? ''} />
+      const hidden = c.whole ? besideCode(node) : []
+      return hidden.length ? <Fragment key={key}><p><Hidden words={hidden.join('\n')} /></p>{code}</Fragment> : code
+    }
     case 'front':
       return <FrontMatter {...at} value={node.value!} />
     case 'inlineCode':
       return <Words key={key} words={node.value!} c={c} />
     case 'html':
       // GitLab shows no comments either. Everything else stays text.
-      return isComment(node) ? null : at['data-start'] ? <span {...at} className="html">{node.value}</span> : node.value
+      if (isComment(node.value!)) return c.whole ? <Hidden {...at} words={node.value!} /> : null
+      return at['data-start'] ? <span {...at} className="html">{node.value}</span> : node.value
     case 'strong':
       return <strong key={key}>{children()}</strong>
     case 'emphasis':
@@ -70,10 +84,10 @@ export function render(node: Node, key: number, c: TextContext): ReactNode {
     case 'link':
     case 'linkReference': {
       const inside = { ...c, find: undefined }
-      return <Link key={key} url={node.url ?? c.definitions.get(node.identifier!) ?? ''} c={c}>{node.children?.map((child, i) => render(child, i, inside))}</Link>
+      return <Link key={key} url={node.url ?? c.definitions.get(node.identifier!) ?? ''} title={node.title} c={c}>{node.children?.map((child, i) => render(child, i, inside))}</Link>
     }
     case 'image':
-      return <Picture key={key} url={node.url!} alt={node.alt ?? ''} c={c} />
+      return <Picture key={key} url={node.url!} alt={node.alt ?? ''} title={node.title} c={c} />
     case 'imageReference':
       return <Picture key={key} url={c.definitions.get(node.identifier!) ?? ''} alt={node.alt ?? ''} c={c} />
     case 'footnoteReference':
@@ -81,7 +95,7 @@ export function render(node: Node, key: number, c: TextContext): ReactNode {
     case 'footnoteDefinition':
       return <div {...at} className="footnote"><span>[{node.label}]</span><div>{children()}</div></div>
     case 'definition':
-      return null
+      return c.whole ? <Hidden {...at} words={plainText(node, true)} /> : null
     case 'text':
       return node.value
     default:
@@ -117,7 +131,7 @@ function Words({ words, c }: { words: string; c: TextContext }) {
   )
 }
 
-function Link({ url, c, children }: { url: string; c: TextContext; children: ReactNode }) {
+function Link({ url, title, c, children }: { url: string; title?: string | null; c: TextContext; children: ReactNode }) {
   const target = targetOf(url, c.path)
   const file = target?.kind === 'file' ? target.path : undefined
   const [missing, setMissing] = useState(false)
@@ -126,13 +140,14 @@ function Link({ url, c, children }: { url: string; c: TextContext; children: Rea
     if (file) c.find?.([file]).then((found) => open && setMissing(!found), () => {})
     return () => void (open = false)
   }, [file, c.find])
-  if (missing) return <span title={`${file} is not in the repository`}>{children}</span>
+  const more = title ? `\n${title}` : ''
+  if (missing) return <span title={`${file} is not in the repository${more}`}>{children}</span>
   // An address that cairn does not open. The reader still sees it.
-  if (!target) return <span title={url || undefined}>{children}</span>
+  if (!target) return <span title={url + more || undefined}>{children}</span>
   return (
     <a
       href={target.kind === 'website' ? target.url : '#'}
-      title={target.kind === 'website' ? `${target.url} (opens in your browser)` : url}
+      title={(target.kind === 'website' ? `${target.url} (opens in your browser)` : url) + more}
       onClick={(event) => {
         event.preventDefault()
         c.go(target)
@@ -144,7 +159,7 @@ function Link({ url, c, children }: { url: string; c: TextContext; children: Rea
   )
 }
 
-function Picture({ url, alt, c }: { url: string; alt: string; c: TextContext }) {
+function Picture({ url, alt, title, c }: { url: string; alt: string; title?: string | null; c: TextContext }) {
   const [source, setSource] = useState<string>()
   const [error, setError] = useState('')
   const target = targetOf(url, c.path)
@@ -153,7 +168,7 @@ function Picture({ url, alt, c }: { url: string; alt: string; c: TextContext }) 
   useEffect(() => {
     if (target?.kind === 'file') void load()
   }, [url, c.path])
-  if (source || inside) return <img className="picture" src={source ?? inside} alt={alt} />
+  if (source || inside) return <img className="picture" src={source ?? inside} alt={alt} title={[alt, title].filter(Boolean).join('\n') || undefined} />
   const name = alt ? `Picture “${alt}”` : 'Picture'
   if (error) return <span className="no-picture">{name}: {error}</span>
   if (target?.kind === 'website')

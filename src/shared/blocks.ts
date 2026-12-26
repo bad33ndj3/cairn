@@ -12,6 +12,8 @@ export type Node = {
   start?: number | null
   checked?: boolean | null
   lang?: string | null
+  /** The words after the language of code. */
+  meta?: string | null
   url?: string
   alt?: string | null
   title?: string | null
@@ -34,7 +36,7 @@ export type Block = {
   indent: number
   marker?: string
   checked?: boolean | null
-  /** Not shown, as in GitLab: an HTML comment or the address of a link. */
+  /** GitLab does not show it: an HTML comment or the address of a link. */
   hidden: boolean
   /** Equal keys mean equal blocks. Spaces and line breaks in a sentence do not count. */
   key: string
@@ -53,13 +55,35 @@ export const parseTree = (text: string) => parser.parse(clean(text)) as Node
 
 const frontMatter = /^---[ \t]*\r?\n([\s\S]*?\n)?---[ \t]*(?=\r?\n|$)/
 
-export function plainText(node: Node): string {
-  if (node.type === 'html') return node.value!.startsWith('<!--') ? '' : node.value!
+/**
+ * Only comments, so GitLab shows nothing of it. Words before, between and after comments GitLab does show.
+ * Where a comment ends in one reading and goes on in another, it counts as text: then no words get lost.
+ */
+export function isComment(html: string) {
+  const end = /--!?>/g
+  const word = /\S/g
+  for (let at = html.search(/\S/); ; at = word.exec(html)?.index ?? -1) {
+    if (at < 0) return end.lastIndex > 0
+    if (!html.startsWith('<!--', at) || /^-?>/.test(html.slice(at + 4, at + 6))) return false
+    end.lastIndex = at + 4
+    if (end.exec(html)?.[0] !== '-->') return false
+    word.lastIndex = end.lastIndex
+  }
+}
+
+/** The address of a link, as it stands in the source. */
+const address = ({ label, url, title }: Node) => `[${label}]: ${url}${title ? ` "${title}"` : ''}`
+
+/** The words of a part that a reader sees in GitLab. `all`: also the words that GitLab hides. */
+export function plainText(node: Node, all = false): string {
+  if (node.type === 'html') return !all && isComment(node.value!) ? '' : node.value!
+  if (all && node.type === 'definition') return address(node)
+  if (all && node.meta) return `${node.lang} ${node.meta}\n${node.value}`
   if (node.type === 'image' || node.type === 'imageReference') return node.alt ?? ''
   if (node.type === 'break') return '\n'
   if (node.value !== undefined) return node.value
   const between = node.type === 'table' ? '\n' : node.type === 'tableRow' ? ' | ' : /^(blockquote|list|listItem|root)$/.test(node.type) ? '\n' : ''
-  return (node.children ?? []).map(plainText).join(between)
+  return (node.children ?? []).map((child) => plainText(child, all)).join(between)
 }
 
 /** The addresses of links that stand elsewhere in the text: `[name]: address`. */
@@ -82,7 +106,7 @@ export function readDocument(source: string, prefix = 'n'): Document {
       end: node.position!.end.line,
       node,
       indent,
-      hidden: node.type === 'definition' || (node.type === 'html' && /^<!--[\s\S]*-->$/.test(node.value!.trim())),
+      hidden: node.type === 'definition' || (node.type === 'html' && isComment(node.value!)),
       text: plainText(node),
       ...extra,
       key: `${indent} ${node.type} ${extra.marker ? (/\d/.test(extra.marker) ? '1.' : '-') : ''}${extra.checked ?? ''} ${node.type === 'table' ? words.replace(/ ?\| ?/g, '|').replace(/:?-{3,}:?/g, '---') : words}`,
