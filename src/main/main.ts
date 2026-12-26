@@ -14,6 +14,8 @@ import { createUpdater, updateSettings, type Updater } from './updates'
 import { openVaults } from './vault'
 
 const env = process.env
+// cairn always checks the certificate of GitLab. This variable is for other tools.
+delete env.NODE_TLS_REJECT_UNAUTHORIZED
 process.umask(0o077)
 // The window cleans up a little more often, and does not keep hundreds of MB of what scrolled away. The limits in tests/speed.spec.ts guard the speed.
 app.commandLine.appendSwitch('js-flags', '--max-semi-space-size=8 --heap-growing-percent=10')

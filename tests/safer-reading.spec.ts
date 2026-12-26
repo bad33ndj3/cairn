@@ -1,3 +1,9 @@
+import { execFileSync } from 'node:child_process'
+import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:https'
+import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
 import { newFolder, openFile, picture, start, test } from './app'
 import { createFake, link, type Files } from './fake-gitlab'
@@ -29,4 +35,26 @@ test('New link, New program, Changed mode: a label above code and Markdown says 
   await openFile(page, 'plain.ts')
   await expect(label(page, 'New')).toBeVisible()
   await expect(page.locator('.sheet-head .label')).toHaveCount(1)
+})
+
+test('Certificates: a variable of the terminal does not turn off the check', async () => {
+  const folder = newFolder()
+  // A certificate that nobody signed, for a server of this test.
+  const [key, cert] = [join(folder, 'test-key.pem'), join(folder, 'test-cert.pem')]
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=127.0.0.1'], { stdio: 'ignore' })
+  let asked = 0
+  const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (_, answer) => (asked++, answer.end('read'))).listen(0, '127.0.0.1')
+  try {
+    await once(server, 'listening')
+    const { app } = await start(folder, createFake({ 'a.ts': { new: 'a\n' } }), { NODE_TLS_REJECT_UNAUTHORIZED: '0' })
+    const answer = await app.evaluate((_, port) => new Promise((done) => {
+      const { get } = process.getBuiltinModule('node:https')
+      get({ host: '127.0.0.1', port }, (r) => done(r.statusCode)).on('error', (error: NodeJS.ErrnoException) => done(error.code))
+    }), (server.address() as AddressInfo).port)
+    expect(answer).toBe('DEPTH_ZERO_SELF_SIGNED_CERT')
+    expect(asked).toBe(0)
+    expect(await app.evaluate(() => 'NODE_TLS_REJECT_UNAUTHORIZED' in process.env)).toBe(false)
+  } finally {
+    server.close()
+  }
 })

@@ -17,3 +17,9 @@ A link or a program is never in one group with normal files. A group of only pro
 ### 2. The limit counts while the file comes in
 
 cairn counts the bytes while a file comes in, and stops at the limit. It does the same for a picture from a website.
+
+### 3. The certificate of GitLab
+
+cairn always checks the certificate of GitLab. A variable of the terminal can change that for Node, so `main.ts` removes it before the first request. There is no message: that variable is for another tool.
+
+Somebody whose company has a certificate of its own uses `NODE_EXTRA_CA_CERTS` with `npm start`. That one adds a certificate, and leaves the check on.

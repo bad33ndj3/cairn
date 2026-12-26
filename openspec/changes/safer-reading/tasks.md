@@ -12,3 +12,7 @@ Names between quotes are scenarios in `specs/`. Tests use the fake GitLab with i
 ## 2. Large files
 
 - [x] 2.1 cairn stops reading a picture or a text at its limit, and one of exactly that size still works. Verify "Large file in the repository" in `src/main/reviews.test.ts`, which counts the bytes.
+
+## 3. The certificate of GitLab
+
+- [x] 3.1 The variable is gone before the first request. Verify "Certificates" in `tests/safer-reading.spec.ts`, which starts cairn as `npm start` does.
