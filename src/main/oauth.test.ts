@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { createFake, people, project } from '../../tests/fake-gitlab'
 import { createFakeOAuth, testClient, type FakeOAuth } from '../../tests/fake-oauth'
 import { createOAuth, type Vault } from './oauth'
 
@@ -282,5 +283,117 @@ describe('sign out', () => {
     await fake.close()
     expect(await oauth.signOut()).toBe(false)
     expect([box.text, await oauth.login()]).toEqual([undefined, 'out'])
+  })
+})
+
+describe('two users', () => {
+  /** Robin and then Sam sign in. After that, the browser and `state.me` name different people. */
+  async function two(server: FakeOAuth) {
+    const robin = await setup({ server: server.url })
+    await robin.oauth.signIn()
+    server.browser = people.sam
+    const sam = await setup({ server: server.url })
+    await sam.oauth.signIn()
+    return { robin, sam }
+  }
+  type Login = Awaited<ReturnType<typeof setup>>
+  const read = async (login: Login, path = 'user') => {
+    const answer = await login.get(path)
+    return { status: answer.status, body: JSON.parse(answer.body.toString()) }
+  }
+
+  test('a renewal, an end, an expiry and a sign-out touch one user', async () => {
+    const { robin, sam } = await two(fake)
+    const who = async (login: Login) => (await read(login)).body.user
+    expect([await who(robin), await who(sam)]).toEqual(['robin', 'sam'])
+    fake.expire(people.robin)
+    expect([await who(robin), await who(sam), fake.refreshes]).toEqual(['robin', 'sam', 1])
+    fake.end(people.sam)
+    expect(await problem(sam.get())).toMatchObject({ kind: 'sign-in' })
+    expect(await who(robin)).toBe('robin')
+    await sam.oauth.signIn()
+    expect(await robin.oauth.signOut()).toBe(true)
+    expect(await who(sam)).toBe('sam')
+  })
+
+  test('two sign-ins of one user are two logins, and each ends alone', async () => {
+    const [older, newer, third] = [await setup(), await setup(), await setup()]
+    await older.oauth.signIn()
+    await newer.oauth.signIn()
+    expect([(await older.get()).status, (await newer.get()).status]).toEqual([200, 200])
+    fake.expire()
+    await older.get()
+    await newer.get()
+    expect(fake.refreshes).toBe(2)
+    await older.oauth.signOut()
+    expect((await newer.get()).status).toBe(200)
+    // GitLab may also end the older one by itself.
+    fake.endsOlder = true
+    await third.oauth.signIn()
+    expect(await problem(newer.get())).toMatchObject({ kind: 'sign-in' })
+    expect((await third.get()).status).toBe(200)
+  })
+
+  test('GitLab counts the requests of each user apart', async () => {
+    const gitlab = createFake({ 'a.ts': { new: 'x\n' } })
+    const served = await createFakeOAuth(gitlab.folder)
+    try {
+      const { robin, sam } = await two(served)
+      gitlab.change((s) => void (s.rate = { limit: 2, seconds: 60 }))
+      const statuses = async (login: Login) => [(await login.get()).status, (await login.get()).status, (await login.get()).status]
+      expect(await statuses(sam)).toEqual([200, 200, 429])
+      expect(await statuses(robin)).toEqual([200, 200, 429])
+    } finally {
+      await served.close()
+    }
+  })
+
+  test('the fake GitLab takes the user from the login that it received', async () => {
+    const gitlab = createFake({ 'a.ts': { new: 'x\n' } })
+    const served = await createFakeOAuth(gitlab.folder)
+    try {
+      const { robin, sam } = await two(served)
+      const mr = `projects/${project.id}/merge_requests/12`
+      const send = (login: Login, path: string, body: object = {}) => login.oauth.send('gitlab.com', 'POST', `${mr}/${path}`, body)
+
+      expect((await fetch(`${served.url}/api/v4/user`, { headers: { Authorization: 'Bearer guess' } })).status).toBe(401)
+      expect([(await read(sam)).body, (await read(robin)).body]).toEqual([people.sam, people.robin])
+      await send(sam, 'notes', { body: 'From Sam' })
+      await send(robin, 'notes', { body: 'From Robin' })
+      expect(gitlab.log().map((l) => l.user)).toEqual(['sam', 'robin', 'sam', 'robin'])
+      expect(gitlab.state.discussions.map((d) => d.notes[0].author.username)).toEqual(['sam', 'robin'])
+
+      await send(sam, 'draft_notes', { note: 'Pending of Sam' })
+      const [draft] = (await read(sam, `${mr}/draft_notes`)).body
+      expect(draft.author_id).toBe(people.sam.id)
+      expect((await read(robin, `${mr}/draft_notes`)).body).toEqual([])
+      expect((await robin.oauth.send('gitlab.com', 'PUT', `${mr}/draft_notes/${draft.id}/publish`)).status).toBe(404)
+      await send(robin, 'draft_notes/bulk_publish', { ids: [draft.id] })
+      expect(gitlab.state.drafts).toHaveLength(1)
+
+      await send(sam, 'approve')
+      expect((await read(sam, `${mr}/approvals`)).body).toMatchObject({ user_has_approved: true, approved_by: [{ user: people.sam }] })
+      expect((await read(robin, `${mr}/approvals`)).body.user_has_approved).toBe(false)
+
+      // Sam wrote the merge request. Each user gets their own lists, also from GraphQL.
+      gitlab.change((s) => void (s.graphql = true))
+      const mine = 'merge_requests?state=opened&scope=created_by_me'
+      const graphql = `graphql?query=${encodeURIComponent('query { queryComplexity { score limit } currentUser { username authoredMergeRequests(first: 5) { nodes { iid } } } }')}`
+      expect([(await read(sam, mine)).body.length, (await read(robin, mine)).body.length]).toEqual([1, 0])
+      expect((await read(sam, graphql)).body.data.currentUser).toMatchObject({ username: 'sam', authoredMergeRequests: { nodes: [{ iid: '12' }] } })
+      expect((await read(robin, graphql)).body.data.currentUser).toMatchObject({ username: 'robin', authoredMergeRequests: { nodes: [] } })
+
+      // A closed project is not there for that user, by number and by path, and it takes no write.
+      gitlab.change((s) => void (s.closed = { sam: [project.path] }))
+      for (const path of [mr, `projects/${encodeURIComponent(project.path)}/merge_requests/12`]) {
+        expect([(await read(sam, path)).status, (await read(robin, path)).status]).toEqual([404, 200])
+      }
+      expect((await read(sam, mine)).body).toEqual([])
+      expect((await read(sam, graphql)).body.data.currentUser.authoredMergeRequests.nodes).toEqual([])
+      expect((await send(sam, 'notes', { body: 'Too late' })).status).toBe(404)
+      expect(gitlab.state.discussions.flatMap((d) => d.notes).map((n) => n.body)).not.toContain('Too late')
+    } finally {
+      await served.close()
+    }
   })
 })
