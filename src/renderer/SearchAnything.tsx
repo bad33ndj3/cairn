@@ -121,7 +121,7 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
   }, [])
 
   const review = open ? openReview() : undefined
-  const version = review ? `${keyOf(review.ref)} ${review.head}` : ''
+  const version = review ? `${keyOf(review.ref)} ${review.at.head} ${review.at.base}` : ''
   const wanted = typed && words.trim() && !looksLikeLink(words) ? words : ''
   useEffect(() => {
     if (!review || !wanted) return setText(undefined)
@@ -131,7 +131,7 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
       // A timer can fire after the window closed, before this effect ends.
       if (!shown.current) return
       asked.current = review.ref
-      const answer = await window.cairn.searchText(review.ref, review.head, wanted)
+      const answer = await window.cairn.searchText(review.ref, review.at, wanted)
       if (gone) return
       if (!answer.ok) return setText({ words: wanted, problem: answer.problem })
       reading.current = answer.value.reading

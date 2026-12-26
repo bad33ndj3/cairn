@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { createFake, handle, link, sha, type Fake, type Files } from '../../tests/fake-gitlab'
+import { at, createFake, handle, link, sha, type Fake, type Files } from '../../tests/fake-gitlab'
 import { manyFiles } from '../../tests/rule-load'
 import type { TextSearch } from '../shared/types'
 import { ref as checkRef, id as checkId, words as checkWords } from './check'
@@ -19,7 +19,7 @@ const files: Files = {
   'logo.png': { new: 'base64:AAAA' },
 }
 const ref = { host: 'gitlab.com', project: 'parcels/api', iid: 12 }
-const head = sha('head')
+const head = at('head')
 
 /** Holds the requests for files until the test lets them go. */
 type Gate = { held: (() => void)[]; most: number; now: number }
@@ -103,7 +103,7 @@ describe('Text in all files', () => {
     const large = 'courier\n'.repeat(260_000)
     const run = setup(createFake({ ...files, 'data/large.txt': { new: large } }))
     await run.reviews.open(link)
-    run.fake.change((s) => delete s.texts[head]['src/send.ts'])
+    run.fake.change((s) => delete s.texts[head.head]['src/send.ts'])
     const answer = await done(run, 'courier')
     expect(answer.skipped).toEqual([
       { path: 'data/large.txt', reason: 'It is larger than cairn reads.' },
@@ -122,7 +122,7 @@ describe('Text in all files', () => {
     const run = setup()
     expect(kind(() => run.reviews.searchText(ref, head, 'courier'))).toBe('other')
     await run.reviews.open(link)
-    expect(kind(() => run.reviews.searchText(ref, sha('other'), 'courier'))).toBe('other')
+    expect(kind(() => run.reviews.searchText(ref, at('other'), 'courier'))).toBe('other')
     expect(kind(() => run.reviews.searchText({ ...ref, iid: 13 }, head, 'courier'))).toBe('other')
     expect(kind(() => checkWords('a'.repeat(1001)))).toBe('refused')
     expect(kind(() => checkWords(['courier']))).toBe('refused')
@@ -354,7 +354,7 @@ describe('Many files with one question', () => {
     const bulk = withQuestions(all)
     for (const run of [setup(createFake(all)), bulk]) {
       await run.reviews.open(link)
-      run.fake.change((s) => delete s.texts[head]['src/send.ts'])
+      run.fake.change((s) => delete s.texts[head.head]['src/send.ts'])
       answers.push(await done(run, 'courier'))
       // What is stored is the same too: the next session searches it without a request.
       const next = setup(run.fake, run.folder)
@@ -412,7 +412,7 @@ describe('Many files with one question', () => {
       { path: 'binary.png', size: 4, rawTextBlob: null },
       { path: 'other.txt', size: 2, rawTextBlob: 'x\n' },
     ])
-    const found = await createGitLab(send).texts(ref, head, ['same.txt', 'mark.txt', 'latin.txt', 'broken.txt', 'binary.png', 'gone.txt', '../up.txt'])
+    const found = await createGitLab(send).texts(ref, head.head, ['same.txt', 'mark.txt', 'latin.txt', 'broken.txt', 'binary.png', 'gone.txt', '../up.txt'])
     expect([...found!.found]).toEqual([['same.txt', { size: 8, text: 'courier\n' }], ['mark.txt', { size: 11, text: 'courier\n' }]])
     expect(found!.later).toEqual([])
   })

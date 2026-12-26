@@ -81,7 +81,7 @@ export function MarkdownFile({ file, unchanged, reviewed = false, place, target,
   reading.current = pinned.read
   const load = useCallback(async () => {
     setProblem(undefined)
-    const answer = await window.cairn.file(snapshot.ref, snapshot.refs.head, path, reviewed)
+    const answer = await window.cairn.file(snapshot.ref, snapshot.refs, path, reviewed)
     if (!answer.ok) return setProblem(answer.problem)
     setPage(await readPage(file, answer.value))
     if (answer.value.new !== undefined) reading.current(path, snapshot.refs.head, answer.value.new)
@@ -95,7 +95,7 @@ export function MarkdownFile({ file, unchanged, reviewed = false, place, target,
   useEffect(() => {
     if (!unknown) return
     asked.current.add(unknown)
-    void window.cairn.file(snapshot.ref, snapshot.refs.head, path, reviewed).then((a) => a.ok && setPage((p) => p && { ...p, source: { ...p.source, since: a.value.since } }))
+    void window.cairn.file(snapshot.ref, snapshot.refs, path, reviewed).then((a) => a.ok && setPage((p) => p && { ...p, source: { ...p.source, since: a.value.since } }))
   }, [unknown])
 
   if (problem)
@@ -131,7 +131,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
 }) {
   const { snapshot, drafts, begin, text, order, pinned } = useReview()
   const { rows, source } = page
-  const head = snapshot.refs.head
+  const { head, base } = snapshot.refs
   const scroller = useRef<HTMLDivElement>(null)
   const doc = useRef<HTMLDivElement>(null)
   const adder = useRef<HTMLDivElement>(null)
@@ -193,7 +193,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
       path: from,
       definitions,
       image: async (url) => {
-        const answer = await (/^https?:/i.test(url) ? window.cairn.outsideImage(url) : window.cairn.image(snapshot.ref, head, source.current?.path === from ? from : path, side, url))
+        const answer = await (/^https?:/i.test(url) ? window.cairn.outsideImage(url) : window.cairn.image(snapshot.ref, snapshot.refs, source.current?.path === from ? from : path, side, url))
         if (!answer.ok) throw new Error(answer.problem.message)
         return answer.value
       },
@@ -330,7 +330,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     const quote = part ?? picked?.quote ?? (elsewhere ? own.map((r) => r.block.text).join('\n') : undefined)
     const exact = picked && !rows[picked.from].spec?.elsewhere && !rows[picked.to].spec?.elsewhere && sideOf(rows[picked.from]) === side && sideOf(rows[picked.to]) === side && picked.start <= picked.end ? { start: picked.start, end: picked.end } : whole
     keeper.current?.userMoves()
-    begin({ kind: 'thread', path, side, ...exact, head, ...(quote && { quote }) })
+    begin({ kind: 'thread', path, side, ...exact, head, base, ...(quote && { quote }) })
     getSelection()?.removeAllRanges()
     setChosen(undefined)
   }
@@ -354,7 +354,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     if (next.parts.join('').length > pinLimit) return setSaid('This is too long to stay above the code. Choose less text.')
     getSelection()?.removeAllRanges()
     const again = pin?.path === path && pinned.state === 'same' && pin.start === next.start && pin.parts.join('\n') === next.parts.join('\n')
-    pinned.set(again ? undefined : { path, head, ...next, ...(unchanged && { unchanged: snapshot.refs.base }) })
+    pinned.set(again ? undefined : { path, head, ...next, ...(unchanged && { unchanged: base }) })
     setSaid(again ? 'Not pinned anymore.' : 'Pinned. This text stays above the code.')
   }
 

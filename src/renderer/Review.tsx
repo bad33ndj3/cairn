@@ -10,7 +10,7 @@ import { verdictOf } from '../shared/checks'
 import { ago } from '../shared/overview'
 import { noEdits, sameEdits } from '../shared/same-edit'
 import { goThrough, needsYou } from '../shared/since'
-import { isOpen, keepPlaces, threadsByFile } from '../shared/threads'
+import { bodyOf, isOpen, keepPlaces, threadsByFile } from '../shared/threads'
 import { foldersOf } from '../shared/tree'
 import { nextUnread, viewState } from '../shared/viewed'
 import { carry, createWatch } from '../shared/watch'
@@ -144,7 +144,7 @@ export function Review({ first, onLeave, onMissing }: {
   useEffect(() => {
     let here = true
     // Without GitLab there is no answer. After the next refresh there is.
-    if (sure) void window.cairn.since(ref, head).then((a) => here && setLook({ head, ...(a.ok ? { since: a.value } : { problem: a.problem }) }))
+    if (sure) void window.cairn.since(ref, snapshot.refs).then((a) => here && setLook({ head, ...(a.ok ? { since: a.value } : { problem: a.problem }) }))
     return () => void (here = false)
   }, [head, base, snapshot.reviewed?.note, looks, sure])
   /** The commits and pipelines, for the counts of their tabs. They come after the page, and only read. */
@@ -286,13 +286,17 @@ export function Review({ first, onLeave, onMissing }: {
   const takeDrafts = (all: Draft[], sent?: string) => {
     const stored = all.filter((d) => !removed.current.has(d.id))
     for (const s of stored) if (s.pending && s.id !== editingNow.current?.id) texts.current.set(s.id, s.text)
+    // GitLab did not answer about the summary, and now it turns out to be there. Its field stays open, so its words go here.
+    for (const d of list.current) {
+      if (d.kind === 'summary' && d.state === 'sending' && !stored.some((s) => s.id === d.id) && bodyOf({ ...d, text: texts.current.get(d.id) ?? '' }, false) === d.sent?.body) texts.current.delete(d.id)
+    }
     setDrafts((now) => [
       ...now.flatMap((d) => {
         const s = stored.find((x) => x.id === d.id)
-        if (s) return [s.pending || d.pending ? s : { ...d, state: s.state }]
+        if (s) return [s.pending || d.pending ? s : { ...d, state: s.state, sent: s.sent }]
         return d.id === sent || d.state === 'sending' || d.pending ? [] : [d]
       }),
-      ...stored.filter((s) => s.pending && !now.some((d) => d.id === s.id)),
+      ...stored.filter((s) => (s.pending || (s.kind === 'summary' && s.state === 'sending')) && !now.some((d) => d.id === s.id)),
     ])
   }
 
@@ -401,12 +405,12 @@ export function Review({ first, onLeave, onMissing }: {
   list.current = drafts
 
   const inGitLab = (path: string, kind: 'blob' | 'tree') => `https://${ref.host}/${ref.project}/-/${kind}/${shown.current.refs.head}/${path.split('/').map(encodeURIComponent).join('/')}`
-  const find = useMemo(() => createFind(ref, () => shown.current.refs.head), [])
+  const find = useMemo(() => createFind(ref, () => shown.current.refs), [])
   const text = useMemo<ReviewActions['text']>(() => ({
     path: '',
     image: async (url) => {
       const { refs } = shown.current
-      const answer: Result<string> = await (/^https?:/i.test(url) ? window.cairn.outsideImage(url) : window.cairn.image(ref, refs.head, '', 'new', url))
+      const answer: Result<string> = await (/^https?:/i.test(url) ? window.cairn.outsideImage(url) : window.cairn.image(ref, refs, '', 'new', url))
       if (!answer.ok) throw new Error(answer.problem.message)
       return answer.value
     },
@@ -440,7 +444,7 @@ export function Review({ first, onLeave, onMissing }: {
     goToLine: (path, line) => follow(path, { target: { line } }),
     words: (id) => texts.current.get(id) ?? '',
     begin(next) {
-      const same = list.current.find((d) => !d.pending && d.kind === next.kind && d.threadId === next.threadId && d.path === next.path && d.side === next.side && d.start === next.start && d.end === next.end && d.head === next.head && (next.quote ?? '') === (d.quote ?? ''))
+      const same = list.current.find((d) => !d.pending && d.kind === next.kind && d.threadId === next.threadId && d.path === next.path && d.side === next.side && d.start === next.start && d.end === next.end && d.head === next.head && d.base === next.base && (next.quote ?? '') === (d.quote ?? ''))
       const id = same?.id ?? crypto.randomUUID()
       focus.current = id
       // A field without words goes away when the user starts somewhere else.
@@ -462,11 +466,13 @@ export function Review({ first, onLeave, onMissing }: {
     async send(id, asFile) {
       const notSaved = await saves.current.get(id)
       if (notSaved) return notSaved
+      const words = texts.current.get(id)
       const answer: Result<Sent> = await window.cairn.send(ref, id, asFile)
       if (answer.ok) {
         setSaid('Your comment is sent.')
         take(answer.value.snapshot)
-        takeDrafts(answer.value.drafts, id)
+        // After another page the field is open again, and the user can have typed on.
+        takeDrafts(answer.value.drafts, texts.current.get(id) === words ? id : undefined)
         return
       }
       if (answer.problem.kind === 'sign-in') setStale(answer.problem)
@@ -503,7 +509,7 @@ export function Review({ first, onLeave, onMissing }: {
       if (notSaved) return { ok: false, problem: notSaved }
       setDone(false)
       const seen = list.current.filter((d) => d.pending).map((d) => ({ id: d.id, text: texts.current.get(d.id) ?? d.text }))
-      const answer: Result<Finished> = await window.cairn.finish(ref, shown.current.refs.head, decision, seen, anyway)
+      const answer: Result<Finished> = await window.cairn.finish(ref, shown.current.refs, decision, seen, anyway)
       if (!answer.ok) {
         if (answer.problem.kind === 'sign-in') setStale(answer.problem)
         return answer
@@ -602,9 +608,9 @@ export function Review({ first, onLeave, onMissing }: {
   const [unseen, setUnseen] = useState<string[]>([])
   useEffect(() => {
     let here = true
-    if (sure) void window.cairn.unseen(ref, head).then((a) => here && setUnseen((now) => carry(now, a.ok ? a.value : [])))
+    if (sure) void window.cairn.unseen(ref, snapshot.refs).then((a) => here && setUnseen((now) => carry(now, a.ok ? a.value : [])))
     return () => void (here = false)
-  }, [snapshot.threads, head, sure])
+  }, [snapshot.threads, head, base, sure])
   const waiting = through.filter((t) => needsYou(unseen.includes(t.id) ? { ...t, changed: Infinity } : t, snapshot.me, drafts))
   const [hadThreads, setHadThreads] = useState(false)
   if (waiting.length && !hadThreads) setHadThreads(true)
@@ -646,13 +652,13 @@ export function Review({ first, onLeave, onMissing }: {
   /** The file that is chosen in Search anything. It goes first. */
   const aimed = useRef<string>(undefined)
   const readSoon = () => {
-    if (sure && document.visibilityState === 'visible') window.cairn.readAhead(ref, head, [aimed.current, here, soon, later].filter((path) => path !== undefined))
+    if (sure && document.visibilityState === 'visible') window.cairn.readAhead(ref, snapshot.refs, [aimed.current, here, soon, later].filter((path) => path !== undefined))
   }
   useEffect(() => {
     // Someone who goes on at once does not read this file, and the next one is asked anyway.
     const timer = setTimeout(readSoon, 50)
     return () => clearTimeout(timer)
-  }, [sure, head, here, soon, later])
+  }, [sure, head, base, here, soon, later])
   // The part for code is large. It is there before the first code file opens.
   const [warm, setWarm] = useState(false)
   useEffect(() => {
@@ -679,7 +685,7 @@ export function Review({ first, onLeave, onMissing }: {
     setMarkProblem(undefined)
     const name = paths.length === 1 ? paths[0] : `${paths.length} files`
     setSaid(`${name} ${paths.length === 1 ? 'is' : 'are'} ${on ? 'viewed' : 'not viewed'}.`)
-    const answer = await window.cairn.mark(ref, head, paths, on, as)
+    const answer = await window.cairn.mark(ref, snapshot.refs, paths, on, as)
     if (answer.ok) {
       // The fingerprint comes later. The user can have taken the mark away since.
       setMarks((now) => ({ ...now, ...Object.fromEntries(Object.entries(answer.value).flatMap(([path, { print }]) => (print && now[path]?.head === head && now[path].base === base ? [[path, { ...now[path], print }]] : []))) }))
@@ -752,7 +758,7 @@ export function Review({ first, onLeave, onMissing }: {
     },
     review: {
       ref,
-      head,
+      at: snapshot.refs,
       files: files.map((f) => ({ path: pathOf(f), viewed: viewed(pathOf(f)), deleted: f.kind === 'deleted' })),
       incomplete: snapshot.filesMissing,
       // The file on the screen is no step to go back from.
@@ -810,7 +816,7 @@ export function Review({ first, onLeave, onMissing }: {
   }
   /** Only from the Merge dialog. The head on screen goes along: with a newer one in GitLab, nothing merges. */
   const merge = async (how: HowToMerge): Promise<Problem | undefined> => {
-    const answer = await window.cairn.merge(ref, shown.current.refs.head, how)
+    const answer = await window.cairn.merge(ref, shown.current.refs, how)
     if (!answer.ok) {
       if (answer.problem.kind === 'sign-in') setStale(answer.problem)
       return answer.problem

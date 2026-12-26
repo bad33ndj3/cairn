@@ -26,6 +26,9 @@ export type StoredDraft = Draft & {
   gone?: boolean
 }
 
+/** The base of the version that the lines belong to. A text that an older cairn stored, or that came from GitLab, only has it in its place. */
+export const baseOf = (d: StoredDraft): string | undefined => d.base ?? toPlace(d.position ?? d.filePosition)?.base
+
 /** The exact text that GitLab must have for this pending comment. */
 export function bodyFor(d: StoredDraft) {
   if (!d.whole) return bodyOf(d, d.asFile === true)

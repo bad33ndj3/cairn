@@ -1,4 +1,4 @@
-import type { Decision, Draft, HowToMerge, MrRef, Pin, Progress, ReadingPlace, Seen, Side } from '../shared/types'
+import type { Decision, Draft, HowToMerge, MrRef, Pin, Progress, ReadingPlace, Seen, Side, VersionId } from '../shared/types'
 import { pinLimit } from '../shared/pin'
 
 /** Checks everything that a screen sends. A screen shows text of others, so it is not trusted. */
@@ -35,6 +35,11 @@ export function ref(value: unknown): MrRef {
   return { host: text(host, 300), project: text(project, 1000), iid: whole(iid, 1, 9_999_999_999) }
 }
 
+export function version(value: unknown): VersionId {
+  const { head, base } = object(value)
+  return { head: id(head), base: id(base) }
+}
+
 export function draft(value: unknown): Draft {
   const d = object(value)
   const own = { id: id(d.id), text: text(d.text, 1_000_000), state: 'draft' as const }
@@ -43,7 +48,7 @@ export function draft(value: unknown): Draft {
   if (d.kind !== 'thread') return bad()
   // 0 is the whole file.
   const start = whole(d.start)
-  return { ...own, kind: 'thread', path: text(d.path), side: side(d.side), start, end: whole(d.end, start), head: id(d.head), quote: text(d.quote ?? '', 1_000_000) }
+  return { ...own, kind: 'thread', path: text(d.path), side: side(d.side), start, end: whole(d.end, start), head: id(d.head), ...(d.base !== undefined && { base: id(d.base) }), quote: text(d.quote ?? '', 1_000_000) }
 }
 
 export function howToMerge(value: unknown): HowToMerge {

@@ -96,7 +96,7 @@ describe('The last list', () => {
     const own = some()
     await own.overview()
     const { snapshot } = await own.reviews.open(link)
-    await own.reviews.mark(ref, snapshot.refs.head, [paths[0]], true)
+    await own.reviews.mark(ref, snapshot.refs, [paths[0]], true)
     expect(own.overview.last()!.items.find((i) => i.ref.iid === 12)).toMatchObject({ viewed: 1, files: 60, next: 'Continue, 59 files left' })
   })
   test('a project that is turned off is not in it, and signing out or an ended login takes it away', async () => {

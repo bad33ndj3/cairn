@@ -1,13 +1,13 @@
-import { mkdtempSync, statSync } from 'node:fs'
+import { mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vitest'
-import { createFake, discussion, handle, link, people, sha, type Fake, type Files } from '../../tests/fake-gitlab'
+import { at, createFake, discussion, handle, link, people, sha, type Fake, type Files } from '../../tests/fake-gitlab'
 import { keyOf } from '../shared/link'
 import { viewState } from '../shared/viewed'
 import type { Draft } from '../shared/types'
-import { draft as checkDraft, ref as checkRef, website } from './check'
+import { draft as checkDraft, ref as checkRef, version as checkVersion, website } from './check'
 import { createGitLab, type SendRequest } from './gitlab'
 import { fail } from './problem'
 import { createReviews } from './reviews'
@@ -27,7 +27,10 @@ const files: Files = {
 }
 
 function setup(fake: Fake = createFake(files), folder = mkdtempSync(join(tmpdir(), 'cairn-store-'))) {
+  /** What happens while GitLab is busy with a request. */
+  const during: { request?: (method: string, path: string) => Promise<unknown> } = {}
   const send: SendRequest = async (_, method, path, body) => {
+    await during.request?.(method, path)
     const answer = handle(fake.folder, method, path, body) ?? fail('offline', 'GitLab did not answer.')
     // Like the OAuth client: a 401 on a GET ends the login. Only a POST such as approve gets the 401 itself.
     if (answer.status === 401 && method === 'GET') fail('sign-in', 'Your login on gitlab.com has ended. Sign in again.')
@@ -35,7 +38,7 @@ function setup(fake: Fake = createFake(files), folder = mkdtempSync(join(tmpdir(
     return { status: answer.status, headers, body: Buffer.from(answer.body as string) }
   }
   const store = openStore(folder)
-  return { fake, folder, store, reviews: createReviews(createGitLab(send), store) }
+  return { fake, folder, store, during, reviews: createReviews(createGitLab(send), store) }
 }
 const ref = { host: 'gitlab.com', project: 'parcels/api', iid: 12 }
 const draft = (more: Partial<Draft> = {}): Draft => ({ id: 'd1', kind: 'thread', text: 'Why?', path: 'docs/plan.md', side: 'new', start: 19, end: 19, head: sha('head'), quote: 'Parcel 10', state: 'draft', ...more })
@@ -47,13 +50,13 @@ describe('Another commit changes the text: what this computer knows of a file', 
     await reviews.open(link)
     const know = (path: string, head = 'head') => {
       const asked = fake.log().length
-      const text = reviews.knownText(ref, sha(head), path)
+      const text = reviews.knownText(ref, at(head), path)
       expect(fake.log()).toHaveLength(asked)
       return text
     }
     // The old text is not here, or GitLab left the diff out.
     for (const path of ['docs/plan.md', 'docs/large.md', 'docs/other.md']) expect(know(path)).toBeNull()
-    await reviews.file(ref, sha('head'), 'docs/plan.md')
+    await reviews.file(ref, at('head'), 'docs/plan.md')
     expect(know('docs/plan.md')).toBe(files['docs/plan.md'].new)
     const later = files['docs/plan.md'].new!.replace('is lost', 'is found')
     fake.push('second', { ...files, 'docs/plan.md': { ...files['docs/plan.md'], new: later }, 'docs/new.md': { new: 'New.\n' } })
@@ -121,12 +124,12 @@ describe('open', () => {
   test('without a connection, the last version stays readable', async () => {
     const { reviews, fake, folder } = setup()
     await reviews.open(link)
-    await reviews.file(ref, sha('head'), 'docs/plan.md')
+    await reviews.file(ref, at('head'), 'docs/plan.md')
     fake.change((s) => (s.faults = [{ match: '', times: 99, act: 'drop' }]))
     const again = setup(fake, folder).reviews
     expect(await again.open(link)).toMatchObject({ stale: { kind: 'offline' }, snapshot: { title: 'Send failed parcels again' } })
-    expect((await again.file(ref, sha('head'), 'docs/plan.md')).new).toBe(after.join(''))
-    expect(await kind(again.file(ref, sha('head'), 'docs/large.md'))).toBe('offline')
+    expect((await again.file(ref, at('head'), 'docs/plan.md')).new).toBe(after.join(''))
+    expect(await kind(again.file(ref, at('head'), 'docs/large.md'))).toBe('offline')
   })
 })
 
@@ -152,9 +155,9 @@ describe('code files', () => {
   test('the old and the new size, without reading the file', async () => {
     const { reviews, fake } = setup(createFake(code))
     await reviews.open(link)
-    expect(await reviews.sizes(ref, sha('head'), 'logo.png')).toEqual({ old: 3, new: 6 })
-    expect(await reviews.sizes(ref, sha('head'), 'new.bin')).toEqual({ old: undefined, new: 3 })
-    expect(await kind(reviews.sizes(ref, sha('head'), 'secret.txt'))).toBe('other')
+    expect(await reviews.sizes(ref, at('head'), 'logo.png')).toEqual({ old: 3, new: 6 })
+    expect(await reviews.sizes(ref, at('head'), 'new.bin')).toEqual({ old: undefined, new: 3 })
+    expect(await kind(reviews.sizes(ref, at('head'), 'secret.txt'))).toBe('other')
     expect(fake.log().filter((l) => l.path.includes('/files/')).map((l) => l.method)).toEqual(['HEAD', 'HEAD', 'HEAD'])
   })
   test('lines from a removed to an unchanged line', async () => {
@@ -285,6 +288,69 @@ describe('never twice, never lost', () => {
     expect((await reviews.refresh(ref)).drafts).toMatchObject([{ text: 'Why? And more.', state: 'draft' }])
     expect(fake.state.discussions).toHaveLength(1)
   })
+  test.each([[false, 'Parcel 10'], [false, 'Parcel 10 and 11'], [true, 'Parcel 10']])('More lines after a lost answer: the comment is in GitLab once. On the whole file: %s, quote: %s', async (asFile, quote) => {
+    const { reviews, fake } = setup()
+    await reviews.open(link)
+    await reviews.saveDraft(ref, draft())
+    fake.change((s) => (s.faults = [{ method: 'POST', match: '/discussions', times: 1, act: 'cut' }]))
+    expect(await kind(reviews.send(ref, 'd1', asFile))).toBe('unknown-result')
+    // Shift and a click on another line number. The words stay the same.
+    await reviews.saveDraft(ref, draft({ end: 21, quote }))
+    fake.change((s) => (s.cut = false))
+    expect(await kind(reviews.send(ref, 'd1', asFile))).toBe('fine')
+    expect((await reviews.refresh(ref)).drafts).toEqual([])
+    expect(fake.state.discussions).toHaveLength(1)
+  })
+  test('More lines while a comment goes to the review: it stays one pending comment, at the place where it went', async () => {
+    const { reviews, fake, during } = setup()
+    await reviews.open(link)
+    await reviews.saveDraft(ref, draft())
+    during.request = async (method) => {
+      if (method !== 'POST') return
+      during.request = undefined
+      await reviews.saveDraft(ref, draft({ text: 'Why? And more.', end: 21, quote: 'Parcel 10 and 11' }))
+    }
+    await reviews.add(ref, 'd1', false)
+    expect((await reviews.refresh(ref)).drafts).toMatchObject([{ id: 'd1', text: 'Why? And more.', start: 19, end: 19, pending: true }])
+    expect(fake.state.drafts).toMatchObject([{ note: '> Parcel 10\n\nWhy? And more.', position: { new_line: 19 } }])
+  })
+  test('The same words in two threads, or on two lines: only the one that arrived is done', async () => {
+    const fake = createFake(files)
+    fake.change((s) => s.discussions.push(...['Rename this', 'And this'].map((body) => discussion(people.sam, body, fake.position('docs/plan.md', { new_line: 19 })))))
+    const { reviews } = setup(fake)
+    const { snapshot } = await reviews.open(link)
+    const [a, b] = snapshot.threads.map((t) => t.id)
+    const drop = (match: string) => fake.change((s) => (s.faults = [...s.faults, { method: 'POST', match, times: 1, act: 'drop' }]))
+    await reviews.saveDraft(ref, { id: 'ra', kind: 'reply', threadId: a, text: 'Done.', state: 'draft' })
+    await reviews.saveDraft(ref, { id: 'rb', kind: 'reply', threadId: b, text: 'Done.', state: 'draft' })
+    drop(a)
+    expect(await kind(reviews.send(ref, 'ra', false))).toBe('unknown-result')
+    expect((await reviews.send(ref, 'rb', false)).drafts.map((d) => d.id)).toEqual(['ra'])
+    await reviews.saveDraft(ref, draft())
+    await reviews.saveDraft(ref, draft({ id: 'd2', path: 'src/a.ts', start: 1, end: 1, quote: 'Parcel 10' }))
+    drop('discussions')
+    expect(await kind(reviews.send(ref, 'd1', false))).toBe('unknown-result')
+    expect((await reviews.send(ref, 'd2', false)).drafts.map((d) => d.id)).toEqual(['ra', 'd1'])
+    // Then the others can still go, and each comment is there once.
+    await reviews.send(ref, 'ra', false)
+    expect((await reviews.send(ref, 'd1', false)).drafts).toEqual([])
+    expect(fake.state.discussions.map((d) => d.notes.map((n: any) => n.body).at(-1))).toEqual(['Done.', 'Done.', '> Parcel 10\n\nWhy?', '> Parcel 10\n\nWhy?'])
+  })
+  test('Typing while a comment is on its way: the new words stay, and only a deleted text goes', async () => {
+    for (const next of ['Why? And one more thing.', 'Why?', undefined]) {
+      const { reviews, fake, during } = setup()
+      await reviews.open(link)
+      await reviews.saveDraft(ref, draft())
+      during.request = async (method) => {
+        if (method !== 'POST') return
+        if (next === undefined) reviews.deleteDraft(ref, 'd1')
+        else await reviews.saveDraft(ref, draft({ text: next }))
+      }
+      const { drafts } = await reviews.send(ref, 'd1', false)
+      expect(fake.state.discussions.map((d) => d.notes[0].body)).toEqual(['> Parcel 10\n\nWhy?'])
+      expect(drafts.map((d) => [d.text, d.state])).toEqual(next?.includes('more') ? [[next, 'draft']] : [])
+    }
+  })
   test('the same words twice on purpose, and two clicks on one button', async () => {
     const { reviews, fake } = setup()
     await reviews.open(link)
@@ -304,7 +370,7 @@ describe('never twice, never lost', () => {
     const { drafts, snapshot } = await again.open(link)
     expect(snapshot.refs.head).toBe(sha('newer'))
     expect(drafts).toMatchObject([{ text: 'Why?', head: sha('head') }])
-    expect((await again.file(ref, sha('newer'), 'docs/plan.md')).since[sha('head')]).toEqual([{ old: 1, oldCount: 0, new: 1, newCount: 2 }])
+    expect((await again.file(ref, at('newer'), 'docs/plan.md')).since[sha('head')]).toEqual([{ old: 1, oldCount: 0, new: 1, newCount: 2 }])
     await again.saveDraft(ref, draft({ text: 'Why not?' }))
     await again.send(ref, 'd1', false).catch(() => {})
     expect(fake.writes()[0].body).toMatchObject({ body: '> Parcel 10\n\nWhy not?', position: { head_sha: sha('head'), new_line: 19 } })
@@ -321,11 +387,11 @@ describe('Viewed files', () => {
   test('Continue later: the marks survive a restart, and can be taken away', async () => {
     const { reviews, fake, folder } = setup()
     await reviews.open(link)
-    await reviews.mark(ref, sha('head'), ['docs/plan.md'], true)
+    await reviews.mark(ref, at('head'), ['docs/plan.md'], true)
     const again = setup(fake, folder).reviews
     expect(await state(again, 'docs/plan.md')).toBe('viewed')
     expect(await state(again, 'src/a.ts')).toBeUndefined()
-    expect(await again.mark(ref, sha('head'), ['docs/plan.md'], false)).toEqual({})
+    expect(await again.mark(ref, at('head'), ['docs/plan.md'], false)).toEqual({})
     expect(await state(again, 'docs/plan.md')).toBeUndefined()
     expect(fake.writes()).toEqual([])
   })
@@ -334,7 +400,7 @@ describe('Viewed files', () => {
     const { reviews, fake } = setup(createFake(more))
     await reviews.open(link)
     const all = Object.keys(more)
-    for (const path of all) await reviews.mark(ref, sha('head'), [path], true)
+    for (const path of all) await reviews.mark(ref, at('head'), [path], true)
     // Text above the change moves it. The change itself is the same.
     fake.push('rebased', { ...more, 'docs/plan.md': { old: `First.\n\n${before.join('')}`, new: `First.\n\n${after.join('')}` } })
     for (const path of all) expect([path, await state(reviews, path)]).toEqual([path, 'viewed'])
@@ -345,7 +411,7 @@ describe('Viewed files', () => {
     const { reviews, fake } = setup()
     await reviews.open(link)
     fake.change((s) => (s.faults = [{ match: 'repository', times: 2, act: 'drop' }]))
-    expect(await reviews.mark(ref, sha('head'), ['docs/large.md'], true)).toEqual({ 'docs/large.md': { head: sha('head'), base: sha('base') } })
+    expect(await reviews.mark(ref, at('head'), ['docs/large.md'], true)).toEqual({ 'docs/large.md': { head: sha('head'), base: sha('base') } })
     expect(await state(reviews, 'docs/large.md')).toBe('viewed')
     fake.push('newer', files)
     expect(await state(reviews, 'docs/large.md')).toBe('changed')
@@ -356,29 +422,29 @@ describe('Viewed files', () => {
     const group: Files = { 'a.ts': run, 'b.ts': run, 'c.ts': run, 'x/d.ts': { ...was, from: 'd.ts' }, 'x/e.ts': { ...was, from: 'e.ts' }, 'x/f.ts': { ...was, from: 'f.ts' } }
     const { reviews, fake, folder } = setup(createFake(group))
     await reviews.open(link)
-    const marks = await reviews.mark(ref, sha('head'), Object.keys(group), true, 'a.ts')
+    const marks = await reviews.mark(ref, at('head'), Object.keys(group), true, 'a.ts')
     expect(Object.values(marks).map((m) => [m.as, !!m.print])).toEqual(Object.keys(group).map(() => ['a.ts', true]))
     fake.push('second', { ...group, 'b.ts': { ...run, new: 'offer \n' }, 'c.ts': { old: `more\n${run.old}`, new: `more\n${run.new}` }, 'x/e.ts': { from: 'e.ts', old: 'Same.\n', new: 'Other.\n' } })
     const again = setup(fake, folder).reviews
     for (const path of Object.keys(group)) expect([path, await state(again, path)]).toEqual([path, ['b.ts', 'x/e.ts'].includes(path) ? 'changed' : 'viewed'])
     // Undo for one file, and then for the rest.
-    await again.mark(ref, sha('second'), ['a.ts'], false)
+    await again.mark(ref, at('second'), ['a.ts'], false)
     expect([await state(again, 'a.ts'), await state(again, 'c.ts')]).toEqual([undefined, 'viewed'])
-    await again.mark(ref, sha('second'), Object.keys(group), false)
+    await again.mark(ref, at('second'), Object.keys(group), false)
     expect((await again.open(link)).marks).toEqual({})
     expect(fake.writes()).toEqual([])
   })
   test('one wrong path marks nothing', async () => {
     const { reviews } = setup()
     await reviews.open(link)
-    expect(await kind(reviews.mark(ref, sha('head'), ['src/a.ts', 'other.md'], true))).not.toBe('fine')
+    expect(await kind(reviews.mark(ref, at('head'), ['src/a.ts', 'other.md'], true))).not.toBe('fine')
     expect(await state(reviews, 'src/a.ts')).toBeUndefined()
   })
   test('only files of this merge request, in a version that was opened', async () => {
     const { reviews } = setup()
     await reviews.open(link)
-    expect(await kind(reviews.mark(ref, sha('head'), ['other.md'], true))).not.toBe('fine')
-    expect(await kind(reviews.mark(ref, sha('other'), ['src/a.ts'], true))).not.toBe('fine')
+    expect(await kind(reviews.mark(ref, at('head'), ['other.md'], true))).not.toBe('fine')
+    expect(await kind(reviews.mark(ref, at('other'), ['src/a.ts'], true))).not.toBe('fine')
   })
   test('a database of an older cairn gets the new table', () => {
     const { store, folder } = setup()
@@ -426,6 +492,11 @@ test('messages from a screen are checked', () => {
   expect(() => checkDraft({ ...draft(), start: 5, end: 2 })).toThrow()
   expect(() => checkDraft({ ...draft(), kind: 'reply', threadId: '../../x' })).toThrow()
   expect(checkDraft({ ...draft(), state: 'sending', sent: { body: 'x' } })).not.toHaveProperty('sent')
+  // Without the base, a comment could go to other lines after another target branch.
+  expect(checkDraft(draft(at('head')))).toMatchObject(at('head'))
+  expect(() => checkDraft(draft({ base: '../x' }))).toThrow()
+  expect(() => checkVersion({ head: sha('head') })).toThrow()
+  expect(() => checkVersion({ head: '../x', base: sha('base') })).toThrow()
   expect(() => website('file:///etc/passwd')).toThrow()
   expect(() => website('javascript:alert(1)')).toThrow()
 })
@@ -458,32 +529,32 @@ describe('Compare an OpenSpec change', () => {
     const { reviews, fake } = specs()
     fake.change((s) => (s.texts[sha('target')]['openspec/specs/parcels/spec.md'] = currentSpec.replace('most 1', 'most 2')))
     expect((await reviews.open(link)).snapshot.target).toBe(sha('target'))
-    const file = await reviews.file(ref, sha('head'), `${change}/specs/parcels/spec.md`)
+    const file = await reviews.file(ref, at('head'), `${change}/specs/parcels/spec.md`)
     expect(file.current).toEqual({ path: 'openspec/specs/parcels/spec.md', text: currentSpec.replace('most 1', 'most 2') })
-    expect((await reviews.file(ref, sha('head'), `${change}/specs/plain/spec.md`)).current).toBeUndefined()
-    expect((await reviews.file(ref, sha('head'), 'docs/plan.md')).current).toBeUndefined()
+    expect((await reviews.file(ref, at('head'), `${change}/specs/plain/spec.md`)).current).toBeUndefined()
+    expect((await reviews.file(ref, at('head'), 'docs/plan.md')).current).toBeUndefined()
   })
   test('No current spec: the file is not there, which is not the same as no answer', async () => {
     const { reviews, fake } = specs()
     await reviews.open(link)
-    expect((await reviews.file(ref, sha('head'), `${change}/specs/labels/spec.md`)).current).toEqual({ path: 'openspec/specs/labels/spec.md' })
+    expect((await reviews.file(ref, at('head'), `${change}/specs/labels/spec.md`)).current).toEqual({ path: 'openspec/specs/labels/spec.md' })
     fake.change((s) => (s.faults = [{ match: encodeURIComponent('openspec/specs/parcels'), times: 1, act: 'drop' }]))
-    expect((await reviews.file(ref, sha('head'), `${change}/specs/parcels/spec.md`)).current).toMatchObject({ problem: { kind: 'offline' } })
-    expect((await reviews.file(ref, sha('head'), `${change}/specs/parcels/spec.md`)).current).toMatchObject({ text: currentSpec })
+    expect((await reviews.file(ref, at('head'), `${change}/specs/parcels/spec.md`)).current).toMatchObject({ problem: { kind: 'offline' } })
+    expect((await reviews.file(ref, at('head'), `${change}/specs/parcels/spec.md`)).current).toMatchObject({ text: currentSpec })
   })
   test('the current spec stays readable without a connection, and a merged request uses the version of then', async () => {
     const { reviews, fake, folder } = specs()
     await reviews.open(link)
-    await reviews.file(ref, sha('head'), `${change}/specs/parcels/spec.md`)
+    await reviews.file(ref, at('head'), `${change}/specs/parcels/spec.md`)
     fake.change((s) => (s.faults = [{ match: '', times: 99, act: 'drop' }]))
     const again = setup(fake, folder)
     await again.reviews.open(link)
     await again.reviews.open(link)
-    expect((await again.reviews.file(ref, sha('head'), `${change}/specs/parcels/spec.md`)).current).toMatchObject({ text: currentSpec })
+    expect((await again.reviews.file(ref, at('head'), `${change}/specs/parcels/spec.md`)).current).toMatchObject({ text: currentSpec })
     const merged = specs()
     merged.fake.change((s) => (s.mr.state = 'merged'))
     expect((await merged.reviews.open(link)).snapshot.target).toBeUndefined()
-    expect((await merged.reviews.file(ref, sha('head'), `${change}/specs/parcels/spec.md`)).current).toMatchObject({ text: currentSpec })
+    expect((await merged.reviews.file(ref, at('head'), `${change}/specs/parcels/spec.md`)).current).toMatchObject({ text: currentSpec })
   })
 })
 
@@ -495,30 +566,30 @@ describe('Follow paths', () => {
     await reviews.open(link)
     const paths = ['docs/RULES.md', 'docs/nothing.md', 'docs/plan.md', 'Makefile', 'src/deep', 'src/deep/down/b.ts', 'src/a/b/c.ts', 'and/or', '../x', 'a//b', '']
     const found = { 'docs/RULES.md': 'file', 'docs/plan.md': 'file', Makefile: 'file', 'src/deep': 'folder', 'src/deep/down/b.ts': 'file' }
-    expect(await reviews.find(ref, sha('head'), paths)).toEqual(found)
+    expect(await reviews.find(ref, at('head'), paths)).toEqual(found)
     expect([...new Set(asked(fake))].sort()).toEqual(['', 'docs', 'src', 'src/deep', 'src/deep/down'])
     const before = asked(fake).length
     fake.change((s) => (s.faults = [{ match: 'tree', times: 99, act: 'drop' }]))
-    expect(await reviews.find(ref, sha('head'), paths)).toEqual(found)
+    expect(await reviews.find(ref, at('head'), paths)).toEqual(found)
     const again = setup(fake, folder)
     await again.reviews.open(link)
-    expect(await again.reviews.find(ref, sha('head'), paths)).toEqual(found)
+    expect(await again.reviews.find(ref, at('head'), paths)).toEqual(found)
     expect(asked(fake)).toHaveLength(before)
   })
   test('no answer is a problem, not an empty folder', async () => {
     const { reviews, fake } = setup(createFake(changed, '', repository))
     await reviews.open(link)
     fake.change((s) => (s.faults = [{ match: 'tree', times: 1, act: 'drop' }]))
-    expect(await kind(reviews.find(ref, sha('head'), ['Makefile']))).toBe('offline')
-    expect(await reviews.find(ref, sha('head'), ['Makefile'])).toEqual({ Makefile: 'file' })
+    expect(await kind(reviews.find(ref, at('head'), ['Makefile']))).toBe('offline')
+    expect(await reviews.find(ref, at('head'), ['Makefile'])).toEqual({ Makefile: 'file' })
   })
   test('File that is not changed: only its text, and no comment can be on it', async () => {
     const { reviews } = setup(createFake(changed, '', repository))
     await reviews.open(link)
-    expect(await reviews.file(ref, sha('head'), 'docs/RULES.md')).toEqual({ new: '# Rules\n', since: {} })
-    expect(await reviews.file(ref, sha('head'), 'film.mp4')).toEqual({ since: {} })
-    expect(await kind(reviews.file(ref, sha('head'), 'docs/nothing.md'))).toBe('no-access')
-    expect(await kind(reviews.file(ref, sha('head'), '../secret'))).toBe('other')
+    expect(await reviews.file(ref, at('head'), 'docs/RULES.md')).toEqual({ new: '# Rules\n', since: {} })
+    expect(await reviews.file(ref, at('head'), 'film.mp4')).toEqual({ since: {} })
+    expect(await kind(reviews.file(ref, at('head'), 'docs/nothing.md'))).toBe('no-access')
+    expect(await kind(reviews.file(ref, at('head'), '../secret'))).toBe('other')
     expect(await kind(reviews.saveDraft(ref, draft({ path: 'docs/RULES.md', start: 1, end: 1 })))).toBe('other')
   })
 })
@@ -538,7 +609,7 @@ test('the target branch, the commits and the fingerprints survive a comment, a r
   const all: Files = { ...changed, 'docs/moved.md': { old: 'Same.\n', new: 'Same.\n', from: 'docs/was.md' } }
   const { reviews, fake, folder } = setup(createFake(all, `<!-- cairn:v1 head=${sha('head')} -->\n1. **high** \`docs/plan.md\`: Look.\n<!-- /cairn -->`, repository))
   await reviews.open(link)
-  await reviews.mark(ref, sha('head'), ['docs/moved.md'], true)
+  await reviews.mark(ref, at('head'), ['docs/moved.md'], true)
   fake.push('second', all)
   const { snapshot, marks } = await reviews.open(link)
   const { target, commits, files: list } = snapshot
@@ -678,16 +749,16 @@ describe('a review', () => {
     const { fake, reviews } = await opened()
     await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'Fine.\n/merge', state: 'draft' })
     const before = await reviews.refresh(ref)
-    const done = await reviews.finish(ref, sha('head'), 'approve', seen(before.drafts), false)
+    const done = await reviews.finish(ref, at('head'), 'approve', seen(before.drafts), false)
     expect(done).toMatchObject({ decided: true, refused: [], drafts: [], snapshot: { standing: { approved: true } } })
     expect(bodies(fake)).toEqual(['> Parcel 10\n\nWhy?', 'All good.', 'Fine.\n\\/merge'])
     expect(fake.writes().find((w) => w.path.endsWith('/approve'))?.body).toEqual({ sha: sha('head') })
   })
   test('Request changes and Comment', async () => {
     const { fake, reviews } = await opened()
-    expect(await reviews.finish(ref, sha('head'), 'request', seen((await reviews.refresh(ref)).drafts), false)).toMatchObject({ decided: true, snapshot: { standing: { requested: true } } })
+    expect(await reviews.finish(ref, at('head'), 'request', seen((await reviews.refresh(ref)).drafts), false)).toMatchObject({ decided: true, snapshot: { standing: { requested: true } } })
     await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'One more thing.', state: 'draft' })
-    expect(await reviews.finish(ref, sha('head'), 'comment', [], false)).toMatchObject({ decided: true })
+    expect(await reviews.finish(ref, at('head'), 'comment', [], false)).toMatchObject({ decided: true })
     // A comment must not take back that the user asked for changes.
     expect(fake.state.reviewers).toMatchObject([{ state: 'requested_changes' }])
   })
@@ -695,12 +766,12 @@ describe('a review', () => {
     const { fake, reviews } = await opened()
     const list = seen((await reviews.refresh(ref)).drafts)
     fake.change((s) => s.drafts.push({ ...s.drafts[1], id: 78, note: 'Not seen' }))
-    expect(await reviews.finish(ref, sha('head'), 'comment', list, false)).toMatchObject({ problem: { kind: 'other-list' }, drafts: [{}, {}, { text: 'Not seen' }] })
+    expect(await reviews.finish(ref, at('head'), 'comment', list, false)).toMatchObject({ problem: { kind: 'other-list' }, drafts: [{}, {}, { text: 'Not seen' }] })
     expect(bodies(fake)).toEqual([])
     fake.change((s) => (s.version = '19.6.2'))
     const old = setup(fake).reviews
     const all = seen((await old.open(link)).drafts)
-    expect(await old.finish(ref, sha('head'), 'comment', all, false)).toMatchObject({ problem: { kind: 'not-allowed', message: expect.stringContaining('19.7') }, drafts: { length: 3 } })
+    expect(await old.finish(ref, at('head'), 'comment', all, false)).toMatchObject({ problem: { kind: 'not-allowed', message: expect.stringContaining('19.7') }, drafts: { length: 3 } })
     expect(bodies(fake)).toEqual([])
   })
   test('New commit just before approving, and Comments with an old version', async () => {
@@ -708,33 +779,68 @@ describe('a review', () => {
     await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'Fine.', state: 'draft' })
     const list = seen((await reviews.refresh(ref)).drafts)
     fake.push('second', { ...files, 'src/a.ts': { old: 'a\n', new: 'c\n' } })
-    const done = await reviews.finish(ref, sha('head'), 'approve', list, false)
+    const done = await reviews.finish(ref, at('head'), 'approve', list, false)
     expect(done).toMatchObject({ decided: false, problem: { kind: 'newer' }, snapshot: { refs: { head: sha('second') } } })
     expect(done.drafts.map((d) => d.id)).toEqual(['d1', 'd2', 'summary'])
     expect(bodies(fake)).toEqual([])
     expect(fake.state.approvals.by).toEqual([])
   })
   test('a commit that comes in between the comments and the approval: GitLab refuses the old commit', async () => {
-    const { fake, reviews } = await opened()
+    const { fake, reviews, during } = await opened()
     const list = seen((await reviews.refresh(ref)).drafts)
-    faults(fake, [{ method: 'POST', match: '/approve', times: 1, act: 409 }])
-    expect(await reviews.finish(ref, sha('head'), 'approve', list, false)).toMatchObject({ decided: false, drafts: [], problem: { kind: 'newer', message: expect.stringContaining('but your comments are') } })
+    during.request = async (method, path) => void (method === 'POST' && path.endsWith('/approve') && fake.push('second', files))
+    expect(await reviews.finish(ref, at('head'), 'approve', list, false)).toMatchObject({ decided: false, drafts: [], problem: { kind: 'newer', message: expect.stringContaining('but your comments are') }, snapshot: { refs: at('second') } })
+    expect(fake.state.approvals.by).toEqual([])
+  })
+  test('Approval that GitLab refuses until the next push: the user did read the newest version, and hears what to do', async () => {
+    for (const list of [[], undefined]) {
+      const { fake, reviews } = await opened(list)
+      await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'Fine.', state: 'draft' })
+      const other: Files = { 'docs/plan.md': files['docs/plan.md'], 'src/a.ts': { old: 'other\n', new: files['src/a.ts'].new } }
+      fake.retarget('release', other)
+      const { drafts } = await reviews.refresh(ref)
+      const done = await reviews.finish(ref, at('head', 'release'), 'approve', seen(drafts), false)
+      expect(done).toMatchObject({ decided: false, drafts: [{ id: 'summary', text: 'Fine.' }], problem: { kind: 'only-in-gitlab', message: expect.stringContaining('on the website of GitLab') } })
+      expect(done.problem!.message.includes('but your comments are')).toBe(!list)
+      expect(done.problem!.message).not.toContain('newer version')
+      expect(fake.state.approvals.by).toEqual([])
+      // A push ends it.
+      fake.push('second', other)
+      await reviews.refresh(ref)
+      expect(await reviews.finish(ref, at('second', 'release'), 'approve', [], false)).toMatchObject({ decided: true, drafts: [] })
+    }
+  })
+  test('Another target branch just before approving: the same head commit, and changes that nobody read', async () => {
+    for (const version of ['19.6.2', '19.8.0']) {
+      for (const list of [[], undefined]) {
+        const { fake, reviews } = await opened(list)
+        const { drafts } = await reviews.refresh(ref)
+        fake.change((s) => (s.version = version))
+        fake.retarget('release', { 'src/a.ts': { old: 'other\n', new: files['src/a.ts'].new } })
+        // The look in the background already knows it. The user still reads the version before.
+        expect((await reviews.look(ref)).snapshot?.refs).toMatchObject(at('head', 'release'))
+        const done = await reviews.finish(ref, at('head'), 'approve', seen(drafts), false)
+        expect(done).toMatchObject({ decided: false, problem: { kind: 'newer', message: expect.stringContaining('Nothing is sent') } })
+        expect(done.drafts).toHaveLength(drafts.length)
+        expect([fake.state.approvals.by, bodies(fake)]).toEqual([[], []])
+      }
+    }
   })
   test('One comment is refused, and the decision is Approve', async () => {
     const { fake, reviews } = await opened()
     await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'Fine.', state: 'draft' })
     fake.change((s) => (s.refuse = 'Why'))
     const list = seen((await reviews.refresh(ref)).drafts)
-    const first = await reviews.finish(ref, sha('head'), 'approve', list, false)
+    const first = await reviews.finish(ref, at('head'), 'approve', list, false)
     expect(first).toMatchObject({ total: 2, refused: ['d1'], decided: false, drafts: [{ id: 'd1', pending: true, refused: expect.stringContaining('no reason') }, { id: 'summary' }] })
     expect(fake.state.approvals.by).toEqual([])
     expect(bodies(fake)).toEqual(['All good.'])
-    const anyway = await reviews.finish(ref, sha('head'), 'approve', seen(first.drafts), true)
+    const anyway = await reviews.finish(ref, at('head'), 'approve', seen(first.drafts), true)
     expect(anyway).toMatchObject({ decided: true, drafts: [{ id: 'd1', pending: true }], snapshot: { standing: { approved: true } } })
     expect(bodies(fake)).toEqual(['All good.', 'Fine.'])
     // Try again, when GitLab takes it.
     fake.change((s) => (s.refuse = undefined))
-    expect(await reviews.finish(ref, sha('head'), 'comment', seen(anyway.drafts), false)).toMatchObject({ decided: true, drafts: [] })
+    expect(await reviews.finish(ref, at('head'), 'comment', seen(anyway.drafts), false)).toMatchObject({ decided: true, drafts: [] })
   })
   test('Answer from GitLab is missing: cairn looks first, and nothing is sent twice', async () => {
     for (const match of ['bulk_publish', '/approve', '/notes']) {
@@ -742,7 +848,7 @@ describe('a review', () => {
       await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'Fine.', state: 'draft' })
       const list = seen((await reviews.refresh(ref)).drafts)
       faults(fake, [{ method: 'POST', match, times: 1, act: 'lose' }])
-      expect(await reviews.finish(ref, sha('head'), 'approve', list, false), match).toMatchObject({ decided: true, drafts: [] })
+      expect(await reviews.finish(ref, at('head'), 'approve', list, false), match).toMatchObject({ decided: true, drafts: [] })
       expect(bodies(fake), match).toEqual(['> Parcel 10\n\nWhy?', 'All good.', 'Fine.'])
       expect(fake.state.approvals.by).toHaveLength(1)
     }
@@ -752,19 +858,19 @@ describe('a review', () => {
     await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'Fine.', state: 'draft' })
     const list = seen((await reviews.refresh(ref)).drafts)
     faults(fake, [{ method: 'POST', match: 'bulk_publish', times: 1, act: 'cut' }])
-    expect(await reviews.finish(ref, sha('head'), 'approve', list, false)).toMatchObject({ decided: false, problem: { kind: 'unknown-result' }, drafts: [{ id: 'd1' }, { id: 'd2' }, { id: 'summary' }] })
+    expect(await reviews.finish(ref, at('head'), 'approve', list, false)).toMatchObject({ decided: false, problem: { kind: 'unknown-result' }, drafts: [{ id: 'd1' }, { id: 'd2' }, { id: 'summary' }] })
     const again = setup(fake, folder).reviews
     expect((await again.open(link)).drafts).toHaveLength(3)
     fake.change((s) => (s.cut = false))
     expect((await again.refresh(ref)).drafts.map((d) => d.id)).toEqual(['summary'])
-    expect(await again.finish(ref, sha('head'), 'approve', [], false)).toMatchObject({ decided: true, drafts: [] })
+    expect(await again.finish(ref, at('head'), 'approve', [], false)).toMatchObject({ decided: true, drafts: [] })
     expect(bodies(fake)).toEqual(['> Parcel 10\n\nWhy?', 'All good.', 'Fine.'])
   })
   test('nothing arrived: everything is still pending', async () => {
     const { fake, reviews } = await opened()
     const list = seen((await reviews.refresh(ref)).drafts)
     faults(fake, [{ method: 'POST', match: 'bulk_publish', times: 1, act: 'drop' }])
-    expect(await reviews.finish(ref, sha('head'), 'approve', list, false)).toMatchObject({ decided: false, problem: { kind: 'unknown-result' }, drafts: [{ pending: true }, { pending: true }] })
+    expect(await reviews.finish(ref, at('head'), 'approve', list, false)).toMatchObject({ decided: false, problem: { kind: 'unknown-result' }, drafts: [{ pending: true }, { pending: true }] })
     expect(fake.state.approvals.by).toEqual([])
   })
   test('Pending answer: it waits, and does not open a resolved thread again', async () => {
@@ -776,12 +882,12 @@ describe('a review', () => {
     await reviews.resolve(ref, id, true)
     const { drafts } = await reviews.refresh(ref)
     expect(fake.state.drafts).toMatchObject([{ resolve_discussion: true }])
-    const { snapshot } = await reviews.finish(ref, sha('head'), 'comment', seen(drafts), false)
+    const { snapshot } = await reviews.finish(ref, at('head'), 'comment', seen(drafts), false)
     expect(snapshot.threads).toMatchObject([{ resolved: true, notes: [{}, { body: 'Yes.' }] }])
   })
   test('Take back an approval', async () => {
     const { fake, reviews } = await opened([])
-    await reviews.finish(ref, sha('head'), 'approve', [], false)
+    await reviews.finish(ref, at('head'), 'approve', [], false)
     expect((await reviews.takeBack(ref)).snapshot.standing).toMatchObject({ approved: false })
     expect(fake.state.approvals.by).toEqual([])
     expect((await reviews.takeBack(ref)).snapshot.standing).toMatchObject({ approved: false })
@@ -789,7 +895,7 @@ describe('a review', () => {
   test('GitLab does not let the user approve: that is not an expired login', async () => {
     const { fake, reviews } = await opened([])
     faults(fake, [{ method: 'POST', match: '/approve', times: 1, act: 401 }])
-    expect(await reviews.finish(ref, sha('head'), 'approve', [], false)).toMatchObject({ problem: { kind: 'not-allowed', message: 'GitLab does not let you approve this merge request.' } })
+    expect(await reviews.finish(ref, at('head'), 'approve', [], false)).toMatchObject({ problem: { kind: 'not-allowed', message: 'GitLab does not let you approve this merge request.' } })
   })
   test('on GitLab Free the author can approve, and Request changes does not block', async () => {
     const fake = createFake(files)
@@ -805,5 +911,138 @@ describe('a review', () => {
     faults(fake, [{ method: 'POST', match: 'draft_notes', times: 9, act: 403 }])
     await reviews.saveDraft(ref, draft())
     expect(await reviews.add(ref, 'd1', false)).toMatchObject({ problem: { kind: 'not-allowed' }, drafts: [{ pending: true, here: true }] })
+  })
+})
+
+describe('Another target branch without a push: the same head commit, and other changes', () => {
+  const ten = (word: string) => Array.from({ length: 10 }, (_, i) => `${word}(${i + 1})\n`).join('')
+  const two: Files = { 'src/a.ts': { old: ten('a'), new: ten('a').replace('a(5)', 'b(5)') }, 'src/b.ts': { old: ten('b'), new: ten('b').replace('b(5)', 'c(5)') } }
+  /** `b.ts` is not in the changes anymore, and the old `a.ts` has two more lines. */
+  const retarget = (fake: Fake) => fake.retarget('release', { 'src/a.ts': { old: `extra\nextra\n${ten('a')}`, new: two['src/a.ts'].new } })
+  const old = (more: Partial<Draft> = {}) => draft({ path: 'src/a.ts', side: 'old', start: 5, end: 5, base: sha('base'), quote: 'a(5)', ...more })
+
+  test('Comment on the version before: it stands at the lines that the user read', async () => {
+    const { reviews, fake } = setup(createFake(two))
+    await reviews.open(link)
+    retarget(fake)
+    // In the background, without a click of the user.
+    expect((await reviews.look(ref)).snapshot?.refs).toMatchObject(at('head', 'release'))
+    await reviews.saveDraft(ref, old())
+    await reviews.add(ref, 'd1', false)
+    const p = fake.state.drafts[0].position
+    expect(p).toMatchObject({ base_sha: sha('base'), head_sha: sha('head'), old_line: 5 })
+    expect(p.new_line ?? null).toBeNull()
+    // The screens hear which version it belongs to.
+    expect((await reviews.refresh(ref)).drafts).toMatchObject([{ id: 'd1', ...at('head') }])
+  })
+  test.each([[false, 5, 'a(5)', 5], [false, 4, 'a(4)', 4], [true, 5, 'a(5)', undefined]])('Send now on the version before: it goes to that version. On the whole file: %s, old line: %s', async (asFile, line, quote, old_line) => {
+    const { reviews, fake } = setup(createFake(two))
+    await reviews.open(link)
+    retarget(fake)
+    await reviews.refresh(ref)
+    await reviews.saveDraft(ref, old({ start: line, end: line, quote }))
+    expect(await kind(reviews.send(ref, 'd1', asFile))).toBe('fine')
+    expect((await reviews.refresh(ref)).drafts).toEqual([])
+    expect(fake.state.discussions).toHaveLength(1)
+    const { position } = fake.state.discussions[0].notes[0]
+    expect(position).toMatchObject({ position_type: asFile ? 'file' : 'text', base_sha: sha('base'), head_sha: sha('head'), ...(old_line && { old_line }) })
+  })
+  test('Comment on a file that left the merge request: the words are stored', async () => {
+    const { reviews, fake, folder } = setup(createFake(two))
+    await reviews.open(link)
+    retarget(fake)
+    await reviews.refresh(ref)
+    await reviews.saveDraft(ref, old({ path: 'src/b.ts', quote: 'b(5)', text: 'A long thought' }))
+    const again = setup(fake, folder).reviews
+    expect((await again.open(link)).drafts).toMatchObject([{ text: 'A long thought', path: 'src/b.ts', ...at('head') }])
+    await again.saveDraft(ref, old({ path: 'src/b.ts', quote: 'b(5)', text: 'A longer thought' }))
+    expect((await again.refresh(ref)).drafts).toMatchObject([{ text: 'A longer thought' }])
+  })
+  test('Words on a version that cairn does not have are stored, also when it cannot find the place', async () => {
+    const { reviews, store } = setup(createFake(two))
+    await reviews.open(link)
+    expect(await kind(reviews.saveDraft(ref, old({ base: sha('gone') })))).toBe('other')
+    expect(store.drafts(keyOf(ref)).map((d) => d.text)).toEqual(['Why?'])
+  })
+  test('Viewed on the version before: the new changes still have to be read', async () => {
+    const { reviews, fake } = setup(createFake(two))
+    const { snapshot: before } = await reviews.open(link)
+    retarget(fake)
+    const { snapshot: now } = await reviews.refresh(ref)
+    const mark = (await reviews.mark(ref, at('head'), ['src/a.ts'], true))['src/a.ts']
+    const state = (s: typeof now) => viewState(mark, s.files[0], s.refs)
+    expect([state(before), state(now)]).toEqual(['viewed', 'changed'])
+  })
+  test('Each version has its own old text and its own files', async () => {
+    const { reviews, fake } = setup(createFake(two))
+    await reviews.open(link)
+    retarget(fake)
+    await reviews.refresh(ref)
+    expect((await reviews.file(ref, at('head'), 'src/a.ts')).old).toBe(ten('a'))
+    expect((await reviews.file(ref, at('head', 'release'), 'src/a.ts')).old).toBe(`extra\nextra\n${ten('a')}`)
+    expect((await reviews.file(ref, at('head'), 'src/b.ts')).old).toBe(ten('b'))
+    expect((await reviews.file(ref, at('head', 'release'), 'src/b.ts')).old).toBeUndefined()
+  })
+  test('While cairn reads the merge request: it never mixes two versions', async () => {
+    const { reviews, fake, during } = setup(createFake(two))
+    let changed = false
+    during.request = async (_, path) => {
+      if (changed || !path.includes('/diffs')) return
+      changed = true
+      // The merge request itself is read by then, with the old base.
+      await expect.poll(() => fake.log().some((l) => l.path.endsWith('/merge_requests/12'))).toBe(true)
+      retarget(fake)
+    }
+    const { snapshot } = await reviews.open(link)
+    expect(changed).toBe(true)
+    expect([snapshot.refs, snapshot.files.map((f) => f.newPath)]).toMatchObject([at('head', 'release'), ['src/a.ts']])
+  })
+
+  describe('What a cairn from before this stored', () => {
+    const own = at('head')
+    /** The rows are a copy of what version 0.3.2 wrote for `two`: a version, a text, a pending comment, a summary and a mark. No text has a `base`. */
+    function before() {
+      const folder = mkdtempSync(join(tmpdir(), 'cairn-store-'))
+      openStore(folder)
+      const db = new DatabaseSync(join(folder, 'cairn.db'))
+      const rows: Record<string, Record<string, string | number>[]> = JSON.parse(readFileSync(new URL('rows-of-0.3.2.json', import.meta.url), 'utf8'))
+      for (const [table, list] of Object.entries(rows)) for (const row of list) db.prepare(`INSERT INTO ${table} (${Object.keys(row).join()}) VALUES (${Object.keys(row).map(() => '?').join()})`).run(...Object.values(row))
+      db.close()
+      const fake = createFake(two)
+      const { remote, position } = JSON.parse(String(rows.draft[1].value))
+      fake.change((s) => s.drafts.push({ id: remote.id, author_id: s.me.id, note: remote.body, resolve_discussion: false, discussion_id: null, position: { old_line: null, new_line: null, ...position } }))
+      return { fake, folder }
+    }
+    const texts = [{ id: 'd1', text: 'Why?', side: 'old', start: 5, ...own }, { id: 'd2', text: 'Pending', pending: true, ...own }, { id: 'summary', text: 'Nearly done.' }]
+    test.each([false, true])('stays readable, without a connection and with one. Another target branch: %s', async (moved) => {
+      const { fake, folder } = before()
+      fake.change((s) => (s.cut = true))
+      const offline = setup(fake, folder).reviews
+      const stored = await offline.open(link)
+      expect(stored).toMatchObject({ stale: { kind: 'offline' }, drafts: texts, marks: { 'src/a.ts': own } })
+      expect(viewState(stored.marks['src/a.ts'], stored.snapshot.files[0], stored.snapshot.refs)).toBe('viewed')
+      expect(offline.recent()).toMatchObject([{ viewed: 1, files: 2 }])
+      fake.change((s) => (s.cut = false))
+      if (moved) retarget(fake)
+      const { reviews } = setup(fake, folder)
+      const now = await reviews.open(link)
+      expect(now.drafts).toMatchObject(texts)
+      expect(now.drafts).toHaveLength(3)
+      expect(viewState(now.marks['src/a.ts'], now.snapshot.files[0], now.snapshot.refs)).toBe(moved ? 'changed' : 'viewed')
+      expect(reviews.recent()).toMatchObject([moved ? { viewed: 0, files: 1 } : { viewed: 1, files: 2 }])
+    })
+    test('typing on keeps its place, with and without the base of the new cairn', async () => {
+      const { fake, folder } = before()
+      retarget(fake)
+      const { reviews } = setup(fake, folder)
+      const { drafts } = await reviews.open(link)
+      const { base, ...without } = drafts[0]
+      for (const [d, text] of [[drafts[0], 'Why? One'], [without, 'Why? Two']] as const) {
+        await reviews.saveDraft(ref, { ...d, text })
+        expect((await reviews.refresh(ref)).drafts[0]).toMatchObject({ text, ...own })
+      }
+      await reviews.add(ref, 'd1', false)
+      expect(fake.state.drafts.at(-1).position).toMatchObject({ base_sha: own.base, old_line: 5 })
+    })
   })
 })

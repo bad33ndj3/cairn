@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createFake, handle, link, people, sha } from '../../tests/fake-gitlab'
+import { at, createFake, handle, link, people, sha } from '../../tests/fake-gitlab'
 import { calm, files, kind, paths, ref, setup } from '../../tests/main-setup'
 import { createGitLab, type SendRequest } from './gitlab'
 import { createReviews } from './reviews'
@@ -15,7 +15,7 @@ describe('Reading ahead stays small', () => {
     await own.reviews.confirm(ref)
     own.fake.change((s) => (s.faults = [{ match: '/raw', times: 1, act: 429, wait: 1 }]))
     const before = own.fake.log().length
-    own.reviews.readAhead(ref, sha('head'), paths.slice(0, 5))
+    own.reviews.readAhead(ref, at('head'), paths.slice(0, 5))
     await calm(own.fake)
     expect(own.fake.log().length - before).toBeLessThanOrEqual(2)
   })
@@ -25,18 +25,18 @@ describe('Reading ahead stays small', () => {
     await own.reviews.confirm(ref)
     for (let i = 0; own.fake.log().length < 70; i++) await own.gitlab.commits(ref)
     const before = own.fake.log().length
-    own.reviews.readAhead(ref, sha('head'), paths.slice(0, 5))
+    own.reviews.readAhead(ref, at('head'), paths.slice(0, 5))
     await calm(own.fake)
     expect(own.fake.log()).toHaveLength(before)
-    expect((await own.reviews.file(ref, sha('head'), paths[0])).new).toBe('now(0)\n')
+    expect((await own.reviews.file(ref, at('head'), paths[0])).new).toBe('now(0)\n')
   })
   test('reading ahead has a cap for each minute, never more than 4 at once, and a click goes first', async () => {
     const own = setup({}, 20)
     await own.reviews.begin(link)
     await own.reviews.confirm(ref)
     const before = own.fake.log().length
-    for (const path of paths.slice(0, 50)) own.reviews.readAhead(ref, sha('head'), [path])
-    await own.reviews.file(ref, sha('head'), paths[59])
+    for (const path of paths.slice(0, 50)) own.reviews.readAhead(ref, at('head'), [path])
+    await own.reviews.file(ref, at('head'), paths[59])
     // No clock: a slow computer is not a slow app. The fake answers in the order of asking, so its log shows who went first.
     // Reading ahead has at most 4 questions under way, and only those may be answered before the click.
     const asked = own.fake.log().slice(before).map((l) => l.path.includes('file-59'))
@@ -61,24 +61,24 @@ describe('Fetched ahead stays in memory', () => {
     const own = setup()
     await own.reviews.begin(link)
     await own.reviews.confirm(ref)
-    own.reviews.readAhead(ref, sha('head'), paths.slice(0, 2))
+    own.reviews.readAhead(ref, at('head'), paths.slice(0, 2))
     await calm(own.fake)
     expect(own.store.file('gitlab.com/parcels/api!12', sha('head'), paths[0])).toBeUndefined()
-    expect(await own.asked(() => own.reviews.file(ref, sha('head'), paths[0]))).toEqual([])
+    expect(await own.asked(() => own.reviews.file(ref, at('head'), paths[0]))).toEqual([])
     expect(own.store.file('gitlab.com/parcels/api!12', sha('head'), paths[0])).toBe('now(0)\n')
     own.reviews.forgetAhead()
-    expect(await own.asked(() => own.reviews.file(ref, sha('head'), paths[1]))).toHaveLength(2)
+    expect(await own.asked(() => own.reviews.file(ref, at('head'), paths[1]))).toHaveLength(2)
     expect(own.fake.writes()).toEqual([])
   })
   test('without a connection, what was read ahead is there, and a file that was not says so', async () => {
     const own = setup()
     await own.reviews.begin(link)
     await own.reviews.confirm(ref)
-    own.reviews.readAhead(ref, sha('head'), paths.slice(0, 1))
+    own.reviews.readAhead(ref, at('head'), paths.slice(0, 1))
     await calm(own.fake)
     own.fake.change((s) => (s.cut = true))
-    expect((await own.reviews.file(ref, sha('head'), paths[0])).new).toBe('now(0)\n')
-    expect(await kind(own.reviews.file(ref, sha('head'), paths[5]))).toBe('offline')
+    expect((await own.reviews.file(ref, at('head'), paths[0])).new).toBe('now(0)\n')
+    expect(await kind(own.reviews.file(ref, at('head'), paths[5]))).toBe('offline')
   })
 })
 

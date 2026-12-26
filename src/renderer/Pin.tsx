@@ -43,7 +43,7 @@ export function usePin(snapshot: Snapshot, first: Pin | undefined, save: (pin: P
     if (!file && pin.unchanged && !filesMissing) pin.unchanged === base ? set({ ...pin, head }) : say('unknown', pin.start)
     else if (!file) say(filesMissing ? 'unknown' : 'gone', filesMissing ? pin.start : undefined)
     else if (file.kind === 'deleted') say('gone')
-    else void window.cairn.knownText(ref, head, pin.path).then((a) => here && (a.ok && a.value !== null ? compare(pin, a.value) : say('unknown', pin.start)))
+    else void window.cairn.knownText(ref, snapshot.refs, pin.path).then((a) => here && (a.ok && a.value !== null ? compare(pin, a.value) : say('unknown', pin.start)))
     return () => void (here = false)
   }, [pin, head])
   const state = !pin || pin.head === head ? 'same' : look?.pin === pin && look.head === head ? look.state : 'looking'

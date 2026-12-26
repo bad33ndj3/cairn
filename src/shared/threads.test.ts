@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { readDocument } from './blocks'
-import { bodyOf, findArrived, keepPlaces, linesNow, placeOnLines, placeThreads, rowsAt, threadsByFile, toThread } from './threads'
+import { bodyOf, findArrived, keepPlaces, linesNow, placeOnLines, placeThreads, rowsAt, threadsByFile, toPlace, toThread } from './threads'
 import { compareBlocks } from './compare'
 import { changesFromTexts } from './lines'
 import type { ChangedFile, Draft, Thread } from './types'
@@ -102,7 +102,8 @@ test('every thread has exactly one home', () => {
 })
 
 describe('finds what arrived', () => {
-  const draft: Draft = { id: 'x', kind: 'thread', text: 'Why?', state: 'sending', sent: { body: 'Why?', afterNote: 500 } }
+  const filePosition = { position_type: 'file', old_path: 'a', new_path: 'a', head_sha: '' }
+  const draft = { id: 'x', kind: 'thread', text: 'Why?', state: 'sending', sent: { body: 'Why?', afterNote: 500 }, filePosition } as const
   const thread = (noteId: number, author = me, body = 'Why?', placed = true): Thread => ({
     id: 't', resolvable: true, resolved: false, notes: [{ id: noteId, author, body, created: '' }],
     ...(placed && { place: { type: 'file', oldPath: 'a', newPath: 'a', side: 'new', start: 0, end: 0, head: '' } }),
@@ -115,6 +116,38 @@ describe('finds what arrived', () => {
     expect(findArrived([thread(501, me, 'Why?', false)], draft, me)).toBeUndefined()
     expect(findArrived([thread(501, me, 'Why?', false)], { ...draft, kind: 'general' }, me)?.id).toBe(501)
     expect(findArrived([thread(501)], { ...draft, kind: 'reply' }, me)).toBeUndefined()
+  })
+  test('The same words in two threads: an answer only counts in its own thread', () => {
+    const talk = { ...thread(400, { ...me, id: 9 }, 'Rename this'), notes: [...thread(400, { ...me, id: 9 }, 'Rename this').notes, ...thread(501).notes] }
+    expect(findArrived([talk], { ...draft, kind: 'reply', threadId: 't' }, me)?.id).toBe(501)
+    expect(findArrived([talk], { ...draft, kind: 'reply', threadId: 'other' }, me)).toBeUndefined()
+  })
+  test('The same words on two lines: a comment only counts at its own place', () => {
+    const position = (more: object) => ({ position_type: 'text', old_path: 'a', new_path: 'a', base_sha: 'base', head_sha: 'head', ...more })
+    // GitLab gives back what it got, or the place in a newer version.
+    const found = (sent: object, there: object) => !!findArrived([{ ...thread(501), place: toPlace(there) }], { ...draft, position: sent }, me)
+    const line = position({ new_line: 5 })
+    expect(found(line, line)).toBe(true)
+    expect(found(line, position({ new_line: 6 }))).toBe(false)
+    expect(found(line, position({ new_line: 5, old_path: 'b', new_path: 'b' }))).toBe(false)
+    // After a push or another target branch the numbers can be others. A new name of the file keeps the old one.
+    expect(found(line, position({ new_line: 9, head_sha: 'newer' }))).toBe(true)
+    expect(found(line, position({ new_line: 9, base_sha: 'other' }))).toBe(true)
+    expect(found(line, position({ new_line: 9, head_sha: 'newer', new_path: 'c' }))).toBe(true)
+    expect(found(line, position({ new_line: 5, head_sha: 'newer', old_path: 'b', new_path: 'b' }))).toBe(false)
+    // An unchanged line that the user chose in the old text: GitLab gives it back as a line of the new text.
+    const unchanged = position({ old_line: 5, new_line: 3 })
+    expect(found(unchanged, unchanged)).toBe(true)
+    expect(found(unchanged, position({ old_line: 6, new_line: 4 }))).toBe(false)
+    const range = (from: number, to: number) => position({ new_line: to, line_range: { start: { new_line: from }, end: { new_line: to } } })
+    expect(found(range(3, 5), range(3, 5))).toBe(true)
+    expect(found(range(3, 5), range(4, 5))).toBe(false)
+    // On the whole file, because GitLab refused the line.
+    expect(found(line, position({ position_type: 'file' }))).toBe(true)
+    expect(found(line, position({ position_type: 'file', old_path: 'b', new_path: 'b' }))).toBe(false)
+    // The user chose more lines after sending. Only the place that was sent counts.
+    const since = (there: object) => !!findArrived([{ ...thread(501), place: toPlace(there) }], { ...draft, sent: { ...draft.sent, position: line }, position: range(5, 7) }, me)
+    expect([line, range(5, 7), position({ position_type: 'file' })].map(since)).toEqual([true, false, false])
   })
 })
 

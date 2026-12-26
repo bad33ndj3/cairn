@@ -127,6 +127,8 @@ export function fifteenPipelines(state: State, lines = 10_000) {
 }
 
 export const sha = (name: string) => createHash('sha1').update(name).digest('hex')
+/** A version, as the screens name it. */
+export const at = (head: string, base = 'base') => ({ head: sha(head), base: sha(base) })
 export const project = { id: 4242, path: 'parcels/api' }
 export const link = `https://gitlab.com/${project.path}/-/merge_requests/12`
 export const people = {
@@ -222,15 +224,19 @@ export type Push = {
   rebase?: string
   /** One commit takes the place of all others. */
   squash?: boolean
+  /** The merge request goes to another target branch, that starts at this commit. Nobody pushes, so the head commit stays. */
+  retarget?: string
   created?: string
 }
 
 /** Makes a new version. An undefined side means that the file is not there. */
 function version(state: State, name: string, files: Files, how: Push = {}) {
   const before = state.versions[0]
-  const [base, head] = [how.rebase ? sha(how.rebase) : (before?.refs.base_sha ?? sha('base')), sha(name)]
-  state.texts[base] ??= { ...state.rest }
-  state.texts[head] = { ...state.rest }
+  const other = how.retarget ?? how.rebase
+  const [base, head] = [other ? sha(other) : (before?.refs.base_sha ?? sha('base')), how.retarget ? before.refs.head_sha : sha(name)]
+  // What is not in the changes is the same on both sides.
+  state.texts[base] ??= { ...(how.retarget ? state.texts[head] : state.rest) }
+  if (!how.retarget) state.texts[head] = { ...state.rest }
   state.diffs = Object.entries(files).map(([path, f]) => {
     const oldPath = f.from ?? path
     if (f.old !== undefined) state.texts[base][oldPath] = f.old
@@ -243,7 +249,10 @@ function version(state: State, name: string, files: Files, how: Push = {}) {
   })
   // The target branch went on after this branch was made. Tests can change its files.
   state.texts[sha('target')] ??= { ...state.texts[base] }
-  if (how.rebase) {
+  if (how.retarget) {
+    state.texts[sha('target')] = { ...state.texts[base] }
+    state.mr.target_branch = name
+  } else if (how.rebase) {
     state.texts[sha('target')] = { ...state.texts[base] }
     state.commits = state.commits.map((id, i) => {
       const copy = i ? sha(`${name} ${id}`) : head
@@ -261,6 +270,16 @@ function version(state: State, name: string, files: Files, how: Push = {}) {
   state.mr.changes_count = String(state.diffs.length)
   state.versions.unshift({ id: 700 + state.versions.length, created: how.created ?? new Date().toISOString(), refs, diffs: state.diffs, commits: state.commits })
   if (how.follow) for (const d of state.discussions) follow(state, d)
+}
+
+/**
+ * Did an earlier version with this head commit have other changes? Then GitLab from 19.7 refuses an approval with `sha` until the next push:
+ * https://docs.gitlab.com/api/merge_request_approvals/#approve-merge-request. Like a patch id, it does not look at the line numbers.
+ */
+function changedAtHead({ version, versions: [now, ...before] }: State) {
+  const [big, small] = version.split('.').map(Number)
+  const changes = (v: State['versions'][number]) => JSON.stringify(v.diffs.map((d) => [d.old_path, d.new_path, d.diff.replace(/^@@.*$/gm, '')]))
+  return (big > 19 || (big === 19 && small >= 7)) && before.some((v) => v.refs.head_sha === now.refs.head_sha && changes(v) !== changes(now))
 }
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
@@ -330,6 +349,8 @@ export function createFake(files: Files, description = 'Why we do this.', rest: 
     },
     change,
     push: (name: string, next: Files, how?: Push) => change((s) => version(s, name, next, how)),
+    /** Another target branch, without a push. `next` has the files that are in the changes now. */
+    retarget: (branch: string, next: Files) => change((s) => version(s, branch, next, { retarget: branch })),
     /** A decision that somebody made in another program, such as the website of GitLab. */
     decide: (body: 'approved this merge request' | 'requested changes' | 'left review comments', author = people.robin, minutesAgo = 30) => change((s) => news(s, body, author, ago(minutesAgo))),
     position: (path: string, lines: { old_line?: number; new_line?: number; line_range?: object; position_type?: string }, head = sha('head')) => ({
@@ -345,9 +366,15 @@ export type Fake = ReturnType<typeof createFake>
 
 type Answer = { status: number; headers?: Record<string, string>; body: string | Buffer } | undefined
 
-/** Is this a line that GitLab knows? Unchanged lines need both numbers, and they must belong together. */
+/**
+ * Is this a line that GitLab knows? Unchanged lines need both numbers, and they must belong together.
+ * GitLab looks in the comparison of the three commits that the place names, so a line of an earlier version is good too:
+ * https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/lib/gitlab/diff/position.rb (`find_diff_file`)
+ * It takes any commits of the repository. This fake only knows the versions of the merge request.
+ */
 function validLine(state: State, p: any): boolean {
-  const d = state.diffs.find((x) => x.new_path === p.new_path && x.old_path === p.old_path)
+  const earlier = state.versions.slice(1).find(({ refs }) => refs.base_sha === p.base_sha && refs.start_sha === p.start_sha && refs.head_sha === p.head_sha)
+  const d = (earlier?.diffs ?? state.diffs).find((x) => x.new_path === p.new_path && x.old_path === p.old_path)
   if (!d || d.too_large || !d.diff) return false
   let [old, now, offset] = [0, 0, 0]
   const pairs = new Set<string>()
@@ -529,6 +556,7 @@ function work(folder: string, state: State, method: string, path: string, body: 
       news(state, 'unapproved this merge request')
     } else {
       if (body?.sha && body.sha !== state.mr.diff_refs.head_sha) return json({ message: `SHA does not match HEAD of source branch: ${state.mr.diff_refs.head_sha}` }, 409)
+      if (body?.sha && changedAtHead(state)) return json({ message: 'Merge request diff changed since a version with this SHA. Approve after the next push, or without the SHA after reviewing the current diff.' }, 409)
       if (mine || (state.approvals.rules && !state.approvals.can)) return json({ message: '401 Unauthorized' }, 401)
       by.push(state.me)
       news(state, 'approved this merge request')

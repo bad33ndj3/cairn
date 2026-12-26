@@ -367,9 +367,9 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
       }
       const asked = later ? undefined : extras()
       asked?.catch(() => {})
-      // A push in between would mix two versions.
+      // A push or another target branch in between would mix two versions.
       const after = json(await get(ref.host, path))
-      if (after.diff_refs?.head_sha !== r.head_sha && turn < 3) continue
+      if ((['head_sha', 'base_sha', 'start_sha'] as const).some((sha) => after.diff_refs?.[sha] !== r[sha]) && turn < 3) continue
       return { snapshot, extras: () => asked ?? extras() }
     }
   }

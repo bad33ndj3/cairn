@@ -208,15 +208,26 @@ export function bodyOf(draft: Draft, asFile: boolean) {
 
 const same = (a: string, b: string) => a.replace(/\r\n?/g, '\n').trim() === b.replace(/\r\n?/g, '\n').trim()
 
-/** Looks for a comment that was sent, when the answer of GitLab never came. */
-export function findArrived(threads: Thread[], draft: Draft, me: Person): Note | undefined {
+/**
+ * Is this the place that a comment was sent to? `sent` is the place in the words of GitLab. It is not the place that the user chose:
+ * GitLab gives an unchanged line of the old text back as a line of the new text.
+ * In another version GitLab can move the lines. Then only the file tells.
+ */
+function sentTo(sent: object | undefined, now: ThreadPlace) {
+  const at = toPlace(sent)
+  if (!at || at.type !== now.type || (at.newPath !== now.newPath && at.oldPath !== now.oldPath)) return false
+  return at.head !== now.head || at.base !== now.base || (at.side === now.side && at.start === now.start && at.end === now.end)
+}
+
+/** Looks for a comment that was sent, when the answer of GitLab never came. The same words elsewhere are another comment. */
+export function findArrived(threads: Thread[], draft: Draft & { position?: object; filePosition?: object }, me: Person): Note | undefined {
   const { sent } = draft
   if (!sent) return
-  for (const thread of threads)
-    for (const [i, note] of thread.notes.entries()) {
-      if (note.id <= sent.afterNote || note.author.id !== me.id || !same(note.body, sent.body)) continue
-      if (draft.kind === 'reply' ? i > 0 : i === 0 && !!thread.place === (draft.kind === 'thread')) return note
-    }
+  const isPlace = ({ id, place }: Thread) =>
+    draft.kind === 'reply' ? id === draft.threadId : draft.kind === 'thread' ? !!place && sentTo(sent.position ?? (place.type === 'file' ? draft.filePosition : draft.position), place) : !place
+  for (const thread of threads.filter(isPlace))
+    for (const [i, note] of thread.notes.entries())
+      if (note.id > sent.afterNote && note.author.id === me.id && same(note.body, sent.body) && i > 0 === (draft.kind === 'reply')) return note
 }
 
 export const lastNote = (threads: Thread[]) => threads.reduce((max, t) => t.notes.reduce((m, n) => Math.max(m, n.id), max), 0)
