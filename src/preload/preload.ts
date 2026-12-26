@@ -11,6 +11,7 @@ const api = {
   signIn: ask('signIn'),
   stopSignIn: tell('stopSignIn'),
   signOut: ask('signOut'),
+  removeAccount: ask('removeAccount'),
   leave: tell('leave'),
   recent: ask('recent'),
   overview: ask('overview'),

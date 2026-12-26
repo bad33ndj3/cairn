@@ -1,8 +1,8 @@
-import { mkdirSync, readdirSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { firstAccount, inPlay, type Account, type AccountKey, type WhoCanOpen } from '../shared/account'
 import { notALink, parseLink } from '../shared/link'
-import type { Login, Person } from '../shared/types'
+import type { Login, Person, Removed } from '../shared/types'
 import { createFaces, type Faces } from './faces'
 import { createGitLab, type SendRequest } from './gitlab'
 import { createJobLogs } from './logs'
@@ -10,7 +10,7 @@ import { createOAuth, oauthHost, onlyOurHost, type OAuth, type Vault } from './o
 import { createOverview } from './overview'
 import { fail, ProblemError } from './problem'
 import { createReviews } from './reviews'
-import { openStore, type Store, type StoredAccount } from './store'
+import { damagedIn, dropRemoved, moveAway, openStore, type Store, type StoredAccount } from './store'
 
 /** The accounts on this computer. Only this file makes the parts that send, and each part keeps the login that it was made with. */
 
@@ -49,6 +49,17 @@ function orSay<T>(what: string, work: () => T): T {
   }
 }
 
+/** The same for a removal, where another program can also be the cause. */
+function orStay(work: () => void) {
+  try {
+    work()
+  } catch (error) {
+    if (error instanceof ProblemError) throw error
+    console.error(`cairn: removing an account failed: ${error instanceof Error ? error.message : 'unknown'}`)
+    fail('other', 'Nothing is removed. Another program can have the data of cairn open, or the disk can be full. Look at that, and try again.')
+  }
+}
+
 export function createAccounts({ folder, clientId, vault, openBrowser, copyAddress, showFace, changed, startAgain, server }: Options) {
   const names = () => {
     try {
@@ -68,10 +79,13 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
       if (stacks.get(account) === stack && !sure.has(account)) return oauth.notSignedIn()
       // These parts can still hold what is not of this account anymore.
       if (stacks.get(account) !== stack) return fail('cancelled', 'cairn sorted what it has stored. Open this merge request again.')
-      return oauth.send(...request).catch((error) => {
+      const answer = await oauth.send(...request).catch((error) => {
         if (error instanceof ProblemError && error.problem.kind === 'sign-in') changed()
         throw error
       })
+      // Nothing that comes now has a place.
+      if (!store.isOpen()) return fail('cancelled', 'You removed this account from this computer.')
+      return answer
     }
     // It refuses every host other than gitlab.com before a request goes out.
     const gitlab = createGitLab(send, (person) => faces.hear(person))
@@ -88,6 +102,9 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
     known.add(account)
     return make(account, store, createOAuth({ clientId, vault: vault(at(account)), openBrowser, server }))
   }
+
+  /** The account in the data folder itself. What waits for the folder of someone else is there too. */
+  const first = () => open(firstAccount)
 
   /**
    * One change of who owns what at a time. Without it, a sign-in can put a new login in a folder while cairn still asks whose the old one is,
@@ -111,8 +128,9 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
    * When nobody or more than one person read here, it is the first one who signs in.
    */
   function ownerOfFirst(): StoredAccount | undefined {
-    const known = first.store.account()
-    const reader = known ? undefined : first.store.onlyReader(oauthHost)
+    const { store } = first()
+    const known = store.account()
+    const reader = known ? undefined : store.onlyReader(oauthHost)
     return known ?? (reader && { ...rowOf(reader), signedOut: true })
   }
   const placeOf = (person: Person): AccountKey => {
@@ -132,8 +150,9 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
   let sorted = false
   /** `another`: someone else than the owner used the older cairn, whatever the stored versions say. */
   function sortFirst(owner: StoredAccount, another = false) {
-    if ((!sorted || another) && orSay('it sends nothing yet', () => first.store.giveOwner(owner, another))) {
-      first = make(firstAccount, first.store, first.oauth)
+    if ((!sorted || another) && orSay('it sends nothing yet', () => first().store.giveOwner(owner, another))) {
+      const { store, oauth } = first()
+      make(firstAccount, store, oauth)
       again ??= {}
     }
     sorted = true
@@ -141,7 +160,8 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
   }
   /** What someone else read goes to their folder. What cannot go there now stays aside, and the next start tries again. */
   function deliver() {
-    for (const batch of first.store.aside()) {
+    const from = first().store
+    for (const batch of from.aside()) {
       try {
         const key = keyOf(batch.user)
         if (!folderName.test(key)) continue
@@ -151,11 +171,11 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
           known.add(key)
           // This person did not sign in here, so nothing asks for them to do that.
           if (!store.account()) store.putAccount({ ...rowOf({ id: Number(batch.user), username: batch.username, name: batch.name }), signedOut: true })
-          store.receive(batch, first.store.asideRows(batch.batch))
+          store.receive(batch, from.asideRows(batch.batch))
         } finally {
           if (!open) store.close()
         }
-        first.store.dropAside(batch.batch)
+        from.dropAside(batch.batch)
       } catch (error) {
         console.error(`cairn: a merge request of another account waits for its folder: ${error instanceof Error ? error.message : 'unknown'}`)
       }
@@ -168,7 +188,9 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
    * Before the first request of an account: whose login is this, and is everything in the folder of that person?
    * The login says it itself, unless an older cairn stored it. Then cairn asks GitLab.
    */
-  async function settle(account: AccountKey) {
+  async function settle(account: AccountKey): Promise<void> {
+    // The user removed it while this waited for its turn.
+    if (!known.has(account)) return
     const { store, oauth, asker } = open(account)
     // Asked once: a keychain that fails now can answer a moment later, and then this did not look whose login it is.
     const login = await oauth.login()
@@ -201,6 +223,8 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
     }
     if (login !== 'out') sure.add(account)
   }
+  /** A login that has ended says nothing anymore. Then the stored versions say whose the folder is. */
+  const settleAnyway = (account: AccountKey) => settle(account).catch((error) => (error instanceof ProblemError && error.problem.kind === 'sign-in' ? settle(account) : Promise.reject(error)))
   const settling = new Map<AccountKey, Promise<void>>()
   function ready(account: AccountKey): Promise<void> | undefined {
     if (sure.has(account)) return
@@ -248,9 +272,9 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
         const person = await who(createGitLab(loose.send))
         return await inTurn(async () => {
           if (stopped) return fail('cancelled', 'You stopped signing in.')
-          // A login that an older cairn left says whose the first folder is. When it has ended, only the stored versions can say it.
-          await settle(firstAccount).catch((error) => (error instanceof ProblemError && error.problem.kind === 'sign-in' ? settle(firstAccount) : Promise.reject(error)))
-          const owner = first.store.account() ?? (placeOf(person) === firstAccount ? rowOf(person) : undefined)
+          // A login that an older cairn left says whose the first folder is.
+          await settleAnyway(firstAccount)
+          const owner = first().store.account() ?? (placeOf(person) === firstAccount ? rowOf(person) : undefined)
           if (owner) sortFirst(owner)
           const place = placeOf(person)
           const already = known.has(place) && (await open(place).oauth.login()) !== 'out'
@@ -279,6 +303,7 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
 
   /** Every account with its name and its state, the oldest first. It comes from what is stored, so it is right after a restart too, and GitLab gets no question. */
   async function list(): Promise<Account[]> {
+    const damaged = damagedIn(folder)
     const all = await Promise.all([...known].map(async (key) => {
       try {
         const account = key as AccountKey
@@ -288,7 +313,7 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
         // The window gets the public fields only.
         const user = row && { id: Number(row.user), name: row.name, username: row.username }
         const state = login !== 'out' ? login : row && !row.signedOut ? 'ended' : 'out'
-        return { added: row?.added ?? '', account: { key: account, host: oauthHost, ...(user && { user }), state, unsent: store.texts() } satisfies Account }
+        return { added: row?.added ?? '', account: { key: account, host: oauthHost, ...(user && { user }), state, unsent: store.texts(), ...(damaged.length && { damaged }) } satisfies Account }
       } catch (error) {
         console.error(`cairn: an account does not open: ${error instanceof Error ? error.message : 'unknown'}`)
         return
@@ -301,7 +326,7 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
     if (!known.has(asker)) throw new Error('unknown account')
     const ref = parseLink(link) ?? fail('bad-link', notALink)
     onlyOurHost(ref.host)
-    const answers = await Promise.all(inPlay(await list()).filter((a) => a.key !== asker).map(async ({ key, state }) => {
+    const answers = await Promise.all(inPlay(await list()).filter((a) => a.key !== asker && known.has(a.key)).map(async ({ key, state }) => {
       // The guarded parts of that account, so it also waits here until cairn knows whose login it is.
       const answer = state === 'ended' ? 'unknown' : await open(key).gitlab.canRead(ref).then((yes) => (yes ? 'can' : 'cannot'), () => 'unknown' as const)
       return { key, answer }
@@ -310,7 +335,46 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
     return { can: those('can'), cannot: those('cannot'), unknown: those('unknown') }
   }
 
-  let first = open(firstAccount)
+  /**
+   * Removes everything of one account from this computer, and ends its login. `unsent` is the number of texts that the question named: with more of them, nothing goes.
+   * First comes everything that can fail, and an error means that the account is still there. Then its files leave cairn in one step, and only those are ever removed.
+   */
+  function remove(asked: unknown, unsent: number): Promise<Removed> {
+    const account = asked as AccountKey
+    return inTurn(async () => {
+      if (!known.has(account)) throw new Error('unknown account')
+      if (!sure.has(account)) await settleAnyway(account)
+      if (again) return fail('cancelled', 'cairn sorted what it has stored. Look at the account again before you remove it.')
+      deliver()
+      const waits = first().store.aside().find((a) => account === firstAccount || keyOf(a.user) === account)
+      if (waits) return fail('other', `What @${waits.username} read here cannot go to the folder of that account now, so nothing is removed. Look if the disk is full, and try again.`)
+      const { store, faces, oauth } = open(account)
+      const whenAlone = (work = () => {}) => orStay(() => store.alone(() => {
+        if (store.texts() > unsent) fail('other', 'There are more texts now that you did not send. Nothing is removed.')
+        work()
+      }))
+      whenAlone()
+      let gone = true
+      const told = await oauth.signOutWith(() => {
+        // Something can be written while the login goes, so it looks again. The database is still open, because on a full disk cairn could not open it again.
+        whenAlone(() => moveAway(folder, account === firstAccount ? join(folder, 'cairn.db') : at(account)))
+        store.close()
+        stacks.delete(account)
+        sure.delete(account)
+        if (account !== firstAccount) known.delete(account)
+        try {
+          faces.forget()
+        } catch {
+          // The screens heard it. The stored pictures left with the database.
+        }
+        gone = dropRemoved(folder)
+      })
+      return { told, gone }
+    }).finally(() => (tellWindow(), changed()))
+  }
+
+  dropRemoved(folder)
+  first()
   // The key of the login can take a moment, and an older cairn can have left work. Start now, while the window is made.
   void ready(firstAccount)?.catch(() => {})
   return {
@@ -321,6 +385,7 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
     },
     list,
     whoCanOpen,
+    remove,
     signIn,
     stopSignIn: () => signing?.stop(),
     close() {

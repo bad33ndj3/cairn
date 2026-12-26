@@ -196,6 +196,21 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
     await forget()
     return (await asked) ?? read
   }
+  /** Signs out as a part of something larger. When `work` fails, the login is back. GitLab hears it after that, because nothing brings it back there. */
+  async function signOutWith(work: () => void): Promise<boolean> {
+    await load()
+    await refreshing?.catch(() => {})
+    const [old, user, read] = [tokens, owner, !!loading]
+    try {
+      await forget()
+      work()
+    } catch (error) {
+      owner = user
+      if (old) await keep(old)
+      throw error
+    }
+    return old ? revoke(old) : read
+  }
 
   const send: SendRequest = async (host, method, path, body, read) => {
     onlyOurHost(host)
@@ -246,6 +261,7 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
     signIn,
     stopSignIn: () => signing?.stop(),
     signOut,
+    signOutWith,
     notSignedIn,
     async login(): Promise<Login> {
       await load()

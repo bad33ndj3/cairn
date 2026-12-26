@@ -36,6 +36,9 @@
 .account > .btn { flex: none; }
 /* Below the words, far from the button at the right. */
 .sign-out { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); margin-top: var(--space-8); }
+.remove-account { margin-top: var(--space-8); }
+.remove-question { justify-self: stretch; display: grid; justify-items: start; gap: var(--space-8); margin-top: var(--space-8); padding-top: var(--space-12); border-top: 1px solid var(--border); }
+.paths { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .add-account { justify-self: stretch; display: grid; justify-items: start; gap: var(--space-8); }
 
 /* Projects: one row per project with a switch. */

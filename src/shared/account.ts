@@ -12,8 +12,9 @@ export const firstAccount = 'first' as AccountKey
 /**
  * One account on this computer. `user` is not there until GitLab said whose the login is. `ended`: the user must sign in again. `out`: the user signed out,
  * or nobody ever signed in. `unsent` counts the texts of the user that are not sent.
+ * `damaged`: the damaged files that cairn put aside, when there are any. They stay, because nobody can see whose texts are in them.
  */
-export type Account = { key: AccountKey; host: string; user?: Person; state: 'in' | 'in-until-quit' | 'ended' | 'out'; unsent: number }
+export type Account = { key: AccountKey; host: string; user?: Person; state: 'in' | 'in-until-quit' | 'ended' | 'out'; unsent: number; damaged?: string[] }
 export const isIn = ({ state }: Account) => state === 'in' || state === 'in-until-quit'
 /** Everywhere except in Settings, an account that the user signed out does not count. */
 export const inPlay = (accounts: Account[]) => accounts.filter((a) => a.state !== 'out')

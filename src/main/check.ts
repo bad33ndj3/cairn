@@ -13,6 +13,7 @@ export const yes = (value: unknown): boolean => (typeof value === 'boolean' ? va
 export const side = (value: unknown): Side => (value === 'old' || value === 'new' ? value : bad())
 export const id = (value: unknown): string => (/^[\w-]{1,80}$/.test(text(value)) ? (value as string) : bad())
 
+export const count = (value: unknown): number => whole(value)
 /** A number that GitLab gave, such as the id of a job. */
 export const number = (value: unknown): number => whole(value, 1, Number.MAX_SAFE_INTEGER)
 /** A place in a list, or nothing. */

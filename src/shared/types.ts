@@ -382,6 +382,9 @@ export type Finished = Added & { total: number; refused: string[]; decided: bool
 /** The login on gitlab.com. Tokens are never part of a message. */
 export type Login = 'out' | 'in' | 'in-until-quit'
 
+/** `told`: GitLab confirmed that the login ended. `gone`: false when files are still on the disk. The next start of cairn removes those. */
+export type Removed = { told: boolean; gone: boolean }
+
 /** What belongs to the app, and not to an account. */
 export type AppCalls = {
   /** Every account on this computer, the oldest first. It asks GitLab nothing. */
@@ -395,6 +398,8 @@ export type AppCalls = {
    */
   signIn(copy?: boolean): Promise<Result<{ account: AccountKey; login: Login; already: boolean }>>
   stopSignIn(): void
+  /** Removes everything of this account from this computer. `unsent`: how many unsent texts the user was told about. With more of them, nothing goes. A problem means that the account is still there. */
+  removeAccount(account: AccountKey, unsent: number): Promise<Result<Removed>>
   /** Asks GitLab which other accounts can read this merge request. Nothing of the merge request comes back, and nothing is stored. */
   whoCanOpen(account: AccountKey, link: string): Promise<Result<WhoCanOpen>>
   /** Calls `listener` when somebody has another picture now in this account, or none. */

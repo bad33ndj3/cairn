@@ -75,7 +75,7 @@ export function Settings() {
           <button aria-pressed={layout === 'unified'} onClick={() => setLayout('unified')}>Inline</button>
         </div>
       </Part>
-      <Part title="Accounts"><Accounts /></Part>
+      <Part title="Accounts" note="The code of your last merge requests stays on this computer after you sign out."><Accounts /></Part>
       <Part title="Projects" note={named ? `Merge requests from these projects show up in the list of ${named}.` : 'Merge requests from these projects show up in your list.'}><Projects key={account} /></Part>
       <Part title="Reading order from your agent"><Skill /></Part>
       <Part title="Version">
@@ -105,23 +105,33 @@ const Icon = ({ d, className }: { d: string; className?: string }) => (
 /** Every account of this computer, also one that the user signed out. This is the only place to sign out. */
 function Accounts() {
   const all = useAccounts()
+  const [gone, setGone] = useState<Gone>()
   if (!all) return null
   const known = all.filter((a) => a.user || isIn(a))
   return (
     <>
-      {(known.length ? known : all).map((account) => <AccountContext key={account.key} value={account.key}><AccountRow account={account} /></AccountContext>)}
+      {gone && !known.some((a) => a.user?.id === gone.user.id) && <p key={gone.words} role="status" tabIndex={-1} ref={takeFocus}>{gone.words}</p>}
+      {(known.length ? known : all).map((account) => <AccountContext key={account.key} value={account.key}><AccountRow account={account} onGone={setGone} /></AccountContext>)}
       {!!known.length && <AddAccount />}
     </>
   )
 }
 
-const leftHere = (n: number) => `${n === 1 ? '1 text that you did not send stays' : `${n} texts that you did not send stay`} on this computer until you sign in again.`
-
+/** The words about a removal also stand outside the row, for when the row is gone: the account is removed, or a full disk keeps cairn from reading it. */
+type Gone = { user: Person; words: string }
+const takeFocus = (element: HTMLElement | null) => element?.focus()
+/** Signing out or removing the account of the list gives the list to another one. */
+const listMoved = (before: string, key: string) => {
+  const next = accountsNow().find((a) => a.key === chosenAccount())
+  return before === key && next?.user && next.key !== key ? ` The list is now of @${next.user.username}.` : ''
+}
 /** cairn could not read the login that it had to end, or GitLab did not answer. */
 const notTold = 'GitLab was not told, or did not confirm it. Remove cairn under Applications in your GitLab profile to be sure.'
 
+const leftHere = (n: number) => `${n === 1 ? '1 text that you did not send stays' : `${n} texts that you did not send stay`} on this computer until you sign in again.`
+
 /** cairn signs in with its own login in the browser. It never shows the token. */
-function AccountRow({ account }: { account: Account }) {
+function AccountRow({ account, onGone }: { account: Account; onGone(gone: Gone): void }) {
   const cairn = useCairn()
   const { key, host, user, state, unsent } = account
   const [checking, setChecking] = useState(false)
@@ -141,12 +151,12 @@ function AccountRow({ account }: { account: Account }) {
     setAnswer(undefined)
     const r = await cairn.signOut()
     forgetOverview(key)
-    const next = (await askAccounts()).find((a) => a.key === chosenAccount())
+    await askAccounts()
     setLeaving(false)
     // Then nobody knows whether the login is gone. The list says it, and both kinds of row show what went wrong.
     if (!r.ok) return setAnswer({ problem: r.problem })
     const who = inPlay(accountsNow()).length ? `@${user?.username} is` : 'You are'
-    const list = before === key && next?.user && next.key !== key ? ` The list is now of @${next.user.username}.` : ''
+    const list = listMoved(before, key)
     setSaid(r.value ? `${who} signed out.${list}` : `${who} signed out here. ${notTold}${list}`)
   }
   const name = user ? `@${user.username}` : 'GitLab'
@@ -161,6 +171,7 @@ function AccountRow({ account }: { account: Account }) {
           <p role="status">{said || answer?.problem?.message}</p>
           <SignIn inRow onDone={() => (setSaid(''), setAnswer(undefined))} />
           {unsent > 0 && <span className="muted">{leftHere(unsent)}</span>}
+          {user && <RemoveAccount key={user.id} account={account} user={user} onGone={onGone} />}
         </div>
       </div>
     )
@@ -179,9 +190,61 @@ function AccountRow({ account }: { account: Account }) {
           <button className="btn-small" disabled={leaving} onClick={signOut}>{leaving ? 'Signing out…' : 'Sign out'}</button>
           {unsent > 0 && <span className="muted">{leftHere(unsent)}</span>}
         </div>
+        {user && <RemoveAccount key={user.id} account={account} user={user} onGone={onGone} />}
       </div>
       <button className="btn" disabled={checking} onClick={checkNow}>{checking ? 'Checking…' : 'Check connection'}</button>
     </div>
+  )
+}
+
+/** Removes what cairn stored of one account, after a question. The question always has the number of texts of now, and main refuses when there are more. */
+function RemoveAccount({ account: { key, unsent, damaged }, user, onGone }: { account: Account; user: Person; onGone(gone: Gone): void }) {
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<Problem>()
+  const opener = useRef<HTMLButtonElement>(null)
+  const name = `@${user.username}`
+  const ask = async () => {
+    setProblem(undefined)
+    await askAccounts()
+    setAsking(true)
+  }
+  const remove = async () => {
+    const before = chosenAccount()
+    setBusy(true)
+    setProblem(undefined)
+    const r = await window.cairn.removeAccount(key, unsent)
+    if (r.ok) forgetOverview(key)
+    await askAccounts()
+    setBusy(false)
+    if (!r.ok) {
+      onGone({ user, words: r.problem.message })
+      return setProblem(r.problem)
+    }
+    const { told, gone } = r.value
+    const words = [
+      gone ? `Everything of ${name} is removed from this computer${damaged ? ', except what is in the damaged files' : ''}.` : `${name} is gone from cairn, but some of its files are still on the disk. cairn removes them at the next start.`,
+      ...(told ? [] : [notTold]),
+    ].join(' ')
+    onGone({ user, words: words + listMoved(before, key) })
+  }
+  return (
+    <>
+      <button ref={opener} className="btn-small remove-account" aria-expanded={asking} disabled={busy} onClick={ask}>Remove everything of this account</button>
+      {asking && (
+        <div className="remove-question" role="group" aria-label={`Remove everything of ${name}`}>
+          <p><strong>Remove everything of {name} from this computer?</strong></p>
+          <p>cairn signs out, and removes the code, the pictures and what you viewed.{unsent > 0 && ` ${unsent === 1 ? '1 text that you did not send goes' : `${unsent} texts that you did not send go`} too.`}</p>
+          {damaged && <><p>These damaged files stay. cairn cannot read them, so texts of another account can be in them. Texts and code of {name} can be in them too.</p><ul className="paths">{damaged.map((path) => <li key={path}><code>{path}</code></li>)}</ul></>}
+          <p className="muted">This cannot be undone. What you sent stays in GitLab.</p>
+          {problem && <p className="problem" role="alert">{problem.message}</p>}
+          <div className="actions">
+            <button className="btn" disabled={busy} onClick={remove}>{busy ? 'Removing…' : 'Remove everything'}</button>
+            <button className="btn" autoFocus disabled={busy} onClick={() => (setAsking(false), opener.current?.focus())}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 

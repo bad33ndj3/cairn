@@ -74,6 +74,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Send as an account](accounts.md) | accounts | Finish review | [Finish](../../../../src/renderer/Finish.tsx) | `npm run test:app -- tests/choose-account.spec.ts -g 'Comment, Finish review:'` |
 | [Link for another account](accounts.md) | accounts | Another account has access | [No access](../../../../src/renderer/NoAccess.tsx) | `npm run test:app -- tests/choose-account.spec.ts -g 'Another account has access,'` |
 | [Sign out](accounts.md) | accounts | Sign out of the account on the screen | [Settings](../../../../src/renderer/Settings.tsx) | `npm run test:app -- tests/choose-account.spec.ts -g 'What signing out leaves,'` |
+| [Remove an account](accounts.md) | accounts | Remove one of two accounts | [Accounts](../../../../src/main/accounts.ts) | `npm run test:app -- tests/remove-account.spec.ts -g 'Question before it goes, Remove one'` |
 | [Data of an older cairn](accounts.md) | accounts | Update without a connection | [Store](../../../../src/main/store.ts) | `npm run test:app -- tests/accounts.spec.ts -g 'Update without a connection:'` |
 | [Login expired](login.md) | start-and-connection | Login expired | [Login](../../../../src/main/oauth.ts) | `npm run test:app -- tests/watch.spec.ts -g 'Login expired:'` |
 | [Other server](login.md) | start-and-connection | Link to another server | [Host check](../../../../src/main/oauth.ts) | `npm run test:app -- tests/app.spec.ts -g 'Link to another server:'` |
