@@ -6,9 +6,10 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
 import { newFolder, openFile, picture, start, test } from './app'
-import { createFake, link, type Files } from './fake-gitlab'
+import { createFake, discussion, link, people, type Files } from './fake-gitlab'
 
 const label = (page: Page, words: string) => page.locator('.sheet-head').getByText(words, { exact: true })
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const added = (text: string, mode: string) => ({ new: text, modes: ['0', mode] as [string, string] })
 
 test('New link, New program, Changed mode: a label above code and Markdown says it', async () => {
@@ -57,4 +58,73 @@ test('Certificates: a variable of the terminal does not turn off the check', asy
   } finally {
     server.close()
   }
+})
+
+/** A file of about this many MB, with one other line. */
+const rows = (mb: number, change = '') => Array.from({ length: mb * 10_000 }, (_, i) => (i === 40 && change ? change : `"parcel ${String(i).padStart(7, '0')}": "${'a'.repeat(80)}",`)).join('\n') + '\n'
+const large = (mb: number): Files => ({
+  'data/parcels.json': { old: rows(mb), new: rows(mb, '"changed": true,') },
+  'docs/large.md': { old: rows(2.1), new: rows(2.1, 'CHANGED words.') },
+  'src/a.ts': { old: 'a(1)\n', new: 'a(2)\n' },
+})
+async function openReview(page: Page) {
+  await page.getByLabel('Link to a merge request').fill(link)
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(page.locator('.files-tab')).toBeVisible()
+}
+
+test('Changed text of 3 MB, and above the limit after a push: the change, the comments and the own text are there', async () => {
+  const fake = createFake(large(3))
+  fake.change((s) => s.discussions.push(discussion(people.sam, 'Why is this here?', fake.position('data/parcels.json', { new_line: 41 }))))
+  const { page } = await start(newFolder(), fake)
+  await openReview(page)
+  await openFile(page, 'parcels.json')
+  await page.getByText('"changed": true').first().click()
+  await page.keyboard.press('c')
+  await page.getByRole('textbox', { name: 'Comment on line 41' }).fill('MY UNSENT WORDS')
+  await button(page, 'Merge requests').click()
+
+  fake.push('second', large(11))
+  await openReview(page)
+  await button(page, 'Show the newer version').click()
+  await openFile(page, 'parcels.json')
+  const alert = page.getByRole('main').getByRole('alert')
+  await expect(alert).toHaveText('This file is larger than cairn reads. Open it in GitLab to see all of it. Your text that is not sent is kept. It is below.')
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
+  await expect(page.locator('.sheet-head').getByRole('button', { name: 'Open in GitLab' })).toBeVisible()
+  await expect(page.locator('.edit-line.added')).toContainText('"changed": true,')
+  const comments = page.getByRole('region', { name: 'Comments on this file' })
+  await expect(comments).toContainText('Why is this here?')
+  await expect(comments.getByRole('textbox', { name: 'Comment on line 41' })).toHaveValue('MY UNSENT WORDS')
+  await picture(page, 'safer-too-large')
+  await comments.getByRole('button', { name: 'Send now' }).click()
+  await expect(comments.getByRole('textbox', { name: 'Comment on line 41' })).toHaveCount(0)
+  await expect(comments).toContainText('MY UNSENT WORDS')
+
+  // Markdown has a lower limit.
+  await openFile(page, 'large.md')
+  await expect(alert).toHaveText('This file is larger than cairn reads. Open it in GitLab to see all of it.')
+  await expect(page.locator('.edit-line.added')).toContainText('CHANGED words.')
+})
+
+test('Hidden characters above the limit, in code and Markdown: the card names the line and goes to it', async () => {
+  const words = 'if (isPaid\u200b) send("\u2067one\u2069")'
+  const { page } = await start(newFolder(), createFake({
+    'data/parcels.json': { old: rows(11), new: rows(11, words) },
+    'docs/large.md': { old: rows(2.1), new: rows(2.1, words) },
+    'data/plain.json': { old: rows(11), new: rows(11, '"changed": true,') },
+  }))
+  await openReview(page)
+  const card = page.getByRole('status', { name: 'Hidden characters' })
+  for (const name of ['parcels.json', 'large.md']) {
+    await openFile(page, name)
+    await expect(page.getByRole('main').getByRole('alert')).toContainText('This file is larger than cairn reads.')
+    await expect(card).toContainText('Changed lines have characters that you cannot see')
+    await card.getByRole('button', { name: 'line 41' }).click()
+    await expect(page.locator('.edit-line.added')).toBeFocused()
+    await picture(page, `safer-hidden-${name.split('.')[1]}`)
+  }
+  await openFile(page, 'plain.json')
+  await expect(page.locator('.edit-line.added')).toBeVisible()
+  await expect(card).toHaveCount(0)
 })

@@ -1,5 +1,6 @@
 import { knowsModes, toFile } from '../shared/files'
 import { changesFromDiff, changesFromTexts, linePairs, type Change, type Pair } from '../shared/lines'
+import { isMarkdown } from '../shared/order'
 import { findBlocks, sameCommit } from '../shared/reading-order'
 import type { RemoteDraft } from '../shared/pending'
 import type { MergeFacts } from '../shared/checks'
@@ -14,6 +15,16 @@ import type { OverviewRow } from './overview'
 import { fail, ProblemError } from './problem'
 import { createHash } from 'node:crypto'
 import { createBudget, type Lane } from './budget'
+
+/** Markdown, and a text that the merge request does not change. Each block of Markdown is a part of the page, so its limit is lower. */
+export const textLimit = 2_000_000
+/** Every other file. */
+export const fileLimit = 10_000_000
+export class TooLarge extends ProblemError {
+  constructor() {
+    super({ kind: 'only-in-gitlab', message: 'This file is larger than cairn reads. Open it in GitLab to see all of it.' })
+  }
+}
 
 export type Method = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'DELETE'
 export type Answer = { status: number; headers: Map<string, string>; body: Buffer; cut?: boolean }
@@ -394,8 +405,7 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     if (!path || path.split('/').some((p) => p === '' || p === '.' || p === '..')) fail('other', 'This path is not a file in the repository.')
     return `${project(ref)}/repository/files/${encodeURIComponent(path)}${what}?ref=${commit}`
   }
-  const raw = async (ref: MrRef, path: string, commit: string): Promise<Buffer> => (await get(ref.host, inRepository(ref, path, commit, '/raw'))).body
-  /** Undefined when the file is larger than the limit. It stops reading there. */
+  /** The only way to read a file. Undefined when it is larger than the limit. It stops reading there. */
   async function rawUpTo(ref: MrRef, path: string, commit: string, limit: number): Promise<Buffer | undefined> {
     const { body, cut } = await get(ref.host, inRepository(ref, path, commit, '/raw'), 'GET', 3, async (answer) => {
       const body = await bodyOf(answer, limit)
@@ -549,11 +559,15 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     versions,
     versionOf,
     folder,
-    raw,
     rawUpTo,
     texts,
     size,
-    text: async (ref: MrRef, path: string, commit: string) => new TextDecoder().decode(await raw(ref, path, commit)),
+    /** The text of a changed file, or of a spec. */
+    text: async (ref: MrRef, path: string, commit: string) => {
+      const body = await rawUpTo(ref, path, commit, isMarkdown(path) ? textLimit : fileLimit)
+      if (!body) throw new TooLarge()
+      return new TextDecoder().decode(body)
+    },
     async createThread(s: Snapshot, body: string, position: object): Promise<Thread | undefined> {
       return toThread(await write(s, 'POST', 'discussions', { body, position }))
     },

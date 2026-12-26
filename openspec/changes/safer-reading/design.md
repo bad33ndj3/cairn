@@ -12,11 +12,19 @@ A version that an older cairn stored has no mode for its new files. cairn reads 
 
 The label has the two numbers when a file changed, because "a program" is only what they mean for a reader. It stands beside "New", above code and Markdown, also for a file without changed lines.
 
-A link or a program is never in one group with normal files. A group of only programs can be there, and its page says so.
+A new link or a new program is never in one group with normal files. A group of only new programs can be there, and its page says so.
 
 ### 2. The limit counts while the file comes in
 
 cairn counts the bytes while a file comes in, and stops at the limit. It does the same for a picture from a website.
+
+This is the only way to read a file. The limit is 10 MB, and 2 MB for Markdown, where each block is a part of the page. A text that the merge request does not change also stops at 2 MB.
+
+Above the limit the page has what cairn does know: why the file is not there, the changed lines when GitLab gave them, and all comments, also the text that is not sent. The words name GitLab, and the button above the file goes there. "Try again" is not there, because it cannot help.
+
+**Not chosen:** the normal page of code with only the lines of GitLab. It would have empty lines behind "Show unchanged lines", and a new comment could stand on a line that nobody sees.
+
+A file above the limit has no fingerprint. After a push it counts as changed, and as new since the last review. That is the safe side.
 
 ### 3. The certificate of GitLab
 

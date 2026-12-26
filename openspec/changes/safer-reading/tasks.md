@@ -13,6 +13,8 @@ Names between quotes are scenarios in `specs/`. Tests use the fake GitLab with i
 
 - [x] 2.1 cairn stops reading a picture or a text at its limit, and one of exactly that size still works. Verify "Large file in the repository" in `src/main/reviews.test.ts`, which counts the bytes.
 
+- [x] 2.2 A limit for files that the merge request changes, and for the current spec. Above it, the change, the comments and the own text stay on the page. Verify "Changed text", "Current spec" and "Binary file" in `src/main/reviews.test.ts`, "Changed text of 3 MB" and "Hidden characters above the limit" in `tests/safer-reading.spec.ts`, and "too large to compare" in `src/main/since.test.ts`.
+
 ## 3. The certificate of GitLab
 
 - [x] 3.1 The variable is gone before the first request. Verify "Certificates" in `tests/safer-reading.spec.ts`, which starts cairn as `npm start` does.

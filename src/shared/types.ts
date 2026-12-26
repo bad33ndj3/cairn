@@ -360,7 +360,7 @@ export type ProblemKind =
   | 'unknown-result'
   /** There is a version that the user did not read yet. */
   | 'newer'
-  /** GitLab does not take this from another program now. Its website still does it. */
+  /** cairn cannot do or show this now. The website of GitLab still can. */
   | 'only-in-gitlab'
   /** The pending comments are not the ones that the user saw. */
   | 'other-list'

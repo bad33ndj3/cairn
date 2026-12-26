@@ -116,15 +116,18 @@ describe('a picture from another website', () => {
 })
 
 describe('Large file in the repository', () => {
-  const repo = createFake(files, '', { 'docs/pictures/map.png': 'base64:AAAA', 'film.txt': 'x', 'src/used.ts': 'x' })
+  const delta = 'openspec/changes/x/specs/parcels/spec.md'
+  const changed: Files = { ...files, 'src/changed.ts': { old: 'a\n', new: 'b\n' }, 'data.bin': { new: 'base64:AAAA' }, [delta]: { new: '# Spec Delta\n\n## MODIFIED Requirements\n\n### Requirement: A\nThe system SHALL a.\n\n#### Scenario: B\n- **WHEN** a\n- **THEN** b\n' } }
+  const repo = createFake(changed, '', { 'docs/pictures/map.png': 'base64:AAAA', 'film.txt': 'x', 'src/used.ts': 'x', 'openspec/specs/parcels/spec.md': 'x' })
   const part = 100_000
   /** GitLab gives these files in small parts, and counts what went out. */
-  async function withFile(size: number) {
+  async function withFile(size: number, name = '') {
     const count = { bytes: 0, stopped: false }
     const send: SendRequest = async (_, method, path, body, read) => {
       const answer = handle(repo.folder, method, path, body)!
       const headers = new Map(Object.entries(answer.headers ?? {}))
       if (!path.includes('/raw')) return { status: answer.status, headers, body: Buffer.from(answer.body as string) }
+      if (!path.includes(encodeURIComponent(name))) return { status: 200, headers, ...(read ? await read(new Response(answer.body as string)) : { body: Buffer.from(answer.body as string) }) }
       const stream = new ReadableStream({
         pull(c) {
           if (count.bytes >= size) return c.close()
@@ -160,6 +163,31 @@ describe('Large file in the repository', () => {
     expect(large.count.bytes).toBeLessThanOrEqual(2_000_000 + 2 * part)
     const fits = await withFile(2_000_000)
     expect((await fits.reviews.file(ref, at('head'), 'src/used.ts')).new).toHaveLength(2_000_000)
+  })
+  test.each([['src/changed.ts', 10_000_000], ['docs/plan.md', 2_000_000]])('Changed text, %s: one of the limit opens, and above it cairn stops and names GitLab', async (path, limit) => {
+    const large = await withFile(40_000_000, path)
+    await expect(large.reviews.file(ref, at('head'), path)).rejects.toMatchObject({ problem: { kind: 'only-in-gitlab', message: 'This file is larger than cairn reads. Open it in GitLab to see all of it.' } })
+    // The old and the new one.
+    expect(large.count.bytes).toBeLessThanOrEqual(2 * (limit + 2 * part))
+    // The old and the new one share the counter, so each has a part of the limit.
+    const fits = await withFile(limit, path)
+    const { old, new: now } = await fits.reviews.file(ref, at('head'), path)
+    expect(old!.length + now!.length).toBe(limit)
+  })
+  test('Current spec larger than the limit: the changed spec shows, and says why nothing is compared', async () => {
+    const large = await withFile(20_000_000, 'openspec/specs/parcels/spec.md')
+    const { current, ...text } = await large.reviews.file(ref, at('head'), delta)
+    expect(text.new).toContain('# Spec Delta')
+    expect(current).toMatchObject({ path: 'openspec/specs/parcels/spec.md', problem: { message: 'This file is larger than cairn reads. Open it in GitLab to see all of it.' } })
+    expect(large.count.bytes).toBeLessThanOrEqual(2_000_000 + 2 * part)
+  })
+  test('Binary file larger than the limit: the mark stays without a fingerprint, and one below it has one', async () => {
+    const large = await withFile(40_000_000, 'data.bin')
+    const { print, ...mark } = (await large.reviews.mark(ref, at('head'), ['data.bin'], true))['data.bin']
+    expect([print, mark.head]).toEqual([undefined, sha('head')])
+    expect(large.count.bytes).toBeLessThanOrEqual(10_000_000 + 2 * part)
+    const fits = await withFile(9_000_000, 'data.bin')
+    expect((await fits.reviews.mark(ref, at('head'), ['data.bin'], true))['data.bin'].print).toBeTruthy()
   })
 })
 

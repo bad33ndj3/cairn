@@ -21,10 +21,10 @@ const first: Files = {
 const second: Files = { ...first, 'src/worker.ts': { old: base.worker, new: base.worker.replace('send', 'send once') } }
 
 function setup(fake: Fake, folder = mkdtempSync(join(tmpdir(), 'cairn-store-'))) {
-  const send: SendRequest = async (_, method, path, body) => {
+  const send: SendRequest = async (_, method, path, body, read) => {
     const answer = handle(fake.folder, method, path, body) ?? fail('offline', 'GitLab did not answer.')
     const headers = new Map(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]))
-    return { status: answer.status, headers, body: Buffer.from(answer.body as string) }
+    return { status: answer.status, headers, ...(read && answer.status === 200 ? await read(new Response(Buffer.from(answer.body as string))) : { body: Buffer.from(answer.body as string) }) }
   }
   return { folder, reviews: createReviews(createGitLab(send), openStore(folder)) }
 }
@@ -49,6 +49,12 @@ describe('what is new since the review', () => {
     expect(since).toMatchObject({ commits: [{ id: sha('second'), title: 'Send once' }], files: ['src/worker.ts'], gone: [] })
     expect(await reviews.file(ref, at('second'), 'src/worker.ts', true)).toMatchObject({ old: first['src/worker.ts'].new, new: second['src/worker.ts'].new, reviewed: true })
     expect((await reviews.file(ref, at('second'), 'src/worker.ts', false)).old).toBe(base.worker)
+  })
+  test('a file that is too large to compare counts as new, and the others are still compared', async () => {
+    const large = { ...first, 'src/large.ts': { new: 'x\n'.repeat(5_000_001) } }
+    const fake = decided(large)
+    fake.push('second', { ...large, 'src/worker.ts': second['src/worker.ts'] })
+    expect((await look(fake)).since).toMatchObject({ files: ['src/worker.ts', 'src/large.ts'], gone: [] })
   })
   test('never reviewed: cairn does not ask GitLab anything', async () => {
     const fake = createFake(first)

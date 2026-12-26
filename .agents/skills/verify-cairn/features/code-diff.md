@@ -14,6 +14,7 @@ Use `files` and `open(page)` from [code tests](../../../../tests/code.spec.ts). 
 
 Hidden lines are buttons named `Show 10 lines above`, `Show 10 lines below` and `Show all 30 unchanged lines`. With 10 lines or fewer there is one, such as `Show 5 unchanged lines`. “Above” and “below” are seen from the change. Run `npm run test:app -- tests/code.spec.ts -g "Hidden lines|Show lines above"` for their place, names, keyboard and a page that does not jump.
 
+For a file above the limit, run `npm run test:app -- tests/safer-reading.spec.ts -g "Changed text of 3 MB"`.
 In the fake GitLab, `modes: ['0', '120000']` makes a new link and `['0', '100755']` a new program. The label is a `.label` in `.sheet-head`.
 
 ## Gotchas
