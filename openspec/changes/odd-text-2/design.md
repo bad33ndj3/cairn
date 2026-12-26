@@ -36,6 +36,10 @@ Every screen reads from the store, so without it there is nothing to show. A dia
 
 The damaged file goes to a new folder, `damaged-1`, `damaged-2` and so on, with the file beside it that holds the last changes. SQLite writes that second file into the database when the last reader closes. In a damaged database that could write over what a repair needs. So after a failure `store.ts` closes its own connection while a reader is still there.
 
+After a computer that stopped at once, the last texts are only in that second file, `cairn.db-wal`. SQLite does not use it when `cairn.db` is missing or empty, or when its own start is damaged. It gives no error, and writes over it. So `store.ts` looks at both files before SQLite opens them, and calls those three damaged. The user can cause the first one, by moving only the file that Finder shows. So the dialog says to keep the files together, and shows the second file when the first is gone.
+
+For the start of the second file, cairn looks only at its first number, and only when there is something after the first 32 bytes. SQLite puts those 32 bytes on the disk before the texts, so a normal stop does not leave that state. **Known limit:** cairn does not see other damage in the second file. SQLite uses the changes before that place, skips the rest without an error, and removes the file when cairn closes. When only the second file is damaged, the first one can still have all older texts. After "Start with a new file" they are together in the `damaged` folder.
+
 This is about the file that cairn opens at the start. Another account whose file does not open gives an error in its own screens, as before. So does a damaged part that SQLite only finds later, when it reads it.
 
 ### 6. Hidden characters get a card, not a mark in the line

@@ -4,7 +4,7 @@
 
 Three rows of BUILD.md section 5 on real screens. No access: a card that covers the screen between the band and the status bar, with Back. Offline: the status bar says "You are offline. You can read on." while files read before, marks and new pending comments keep working. Too many requests: the list stays, the line above it and the bar say "GitLab asks cairn to wait.", and the next try waits for `Retry-After`.
 
-Damaged file: when `cairn.db` does not open, a dialog says where it is, before there is a window.
+Damaged file: when `cairn.db` does not open, or only `cairn.db-wal` is left, a dialog says where it is, before there is a window.
 
 ## How to get to it (user POV)
 

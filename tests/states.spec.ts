@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
 import electron from 'electron'
@@ -185,6 +185,18 @@ test.describe('states and failures', () => {
       expect(asked[0].detail).toContain(file)
       expect(await app.evaluate(() => (globalThis as any).shown)).toEqual([file])
       expect(readFileSync(join(folder, 'damaged-1/cairn.db')).equals(before)).toBe(true)
+    })
+    test('Only the last changes are left: they stay, and the dialog names their file', async () => {
+      const fake = createFake(sample, description)
+      const { folder, file } = await damaged(fake)
+      // As after "Show the file", when the user moves away only the file that Finder shows.
+      renameSync(file, join(folder, 'moved.db'))
+      const texts = Buffer.from('The last texts are in this file. '.repeat(300))
+      writeFileSync(`${file}-wal`, texts)
+      const { app, page } = await start(folder, fake, size, { answers: ['Show the file', 'Start with a new file'] })
+      await open(page)
+      expect(await app.evaluate(() => (globalThis as any).shown)).toEqual([`${file}-wal`])
+      expect(readFileSync(join(folder, 'damaged-1/cairn.db-wal')).equals(texts)).toBe(true)
     })
     test('Quit leaves the file as it is', async () => {
       const fake = createFake(sample, description)

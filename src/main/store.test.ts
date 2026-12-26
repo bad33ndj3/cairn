@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, readdirSync, readFileSync, truncateSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -44,7 +44,7 @@ describe('Damaged database', () => {
     expect(readFileSync(`${file}-wal`).subarray(0, before[1].length).equals(before[1])).toBe(true)
 
     const kept = [file, `${file}-wal`].map((f) => readFileSync(f))
-    const to = setAside(file)
+    const to = setAside(folder)
     expect(join(to, '..')).toBe(folder)
     expect(['cairn.db', 'cairn.db-wal'].map((name, i) => readFileSync(join(to, name)).equals(kept[i]))).toEqual([true, true])
     const next = openStore(folder)
@@ -52,12 +52,56 @@ describe('Damaged database', () => {
     next.close()
     expect(readFileSync(join(to, 'cairn.db')).equals(before[0])).toBe(true)
   })
+  test.each([
+    ['the first file is gone', 'cairn.db-wal', (file: string) => renameSync(file, `${file}.moved`)],
+    ['the first file was damaged, and the user moved it away', 'cairn.db-wal', (file: string) => (writeFileSync(file, wrong), failure(join(file, '..')), renameSync(file, `${file}.moved`))],
+    ['the first file is empty', 'cairn.db', (file: string) => truncateSync(file, 0)],
+    ['the start of the second file is gone', 'cairn.db', (file: string) => writeFileSync(`${file}-wal`, readFileSync(`${file}-wal`).fill(0, 0, 32))],
+  ])('Only the last changes are left: %s', (_, name, damage) => {
+    const folder = stored()
+    const file = join(folder, 'cairn.db')
+    damage(file)
+    const before = readFileSync(`${file}-wal`)
+    expect(before.includes('A text that is not sent')).toBe(true)
+    // Also when the user asks more than once.
+    for (let i = 0; i < 2; i++) expect(failure(folder)).toMatchObject({ file: join(folder, name), damaged: true })
+    expect(readFileSync(`${file}-wal`).equals(before)).toBe(true)
+
+    const to = setAside(folder)
+    expect(readFileSync(join(to, 'cairn.db-wal')).equals(before)).toBe(true)
+    openStore(folder).close()
+    expect(readFileSync(join(to, 'cairn.db-wal')).equals(before)).toBe(true)
+  })
+  test('a second file that is not there, is empty, or has only its start is normal', () => {
+    const folder = stored()
+    const wal = join(folder, 'cairn.db-wal')
+    const texts = () => {
+      const store = openStore(folder)
+      const count = store.drafts('mr').length
+      store.close()
+      return count
+    }
+    expect(texts()).toBe(1)
+    expect(existsSync(wal)).toBe(false)
+    expect(texts()).toBe(1)
+    for (const size of [0, 32]) {
+      writeFileSync(wal, Buffer.alloc(size))
+      expect(texts()).toBe(1)
+    }
+    // SQLite empties the file, and goes on with it.
+    const other = new DatabaseSync(join(folder, 'cairn.db'))
+    other.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    expect(texts()).toBe(1)
+    other.exec('CREATE TABLE more (a)')
+    expect(texts()).toBe(1)
+    other.close()
+  })
   test('a second damaged file gets a folder of its own', () => {
     const folder = newFolder()
     const file = join(folder, 'cairn.db')
     const places = ['one', 'two'].map((words) => {
       writeFileSync(file, words.padEnd(5000, '.'))
-      return setAside(file)
+      return setAside(folder)
     })
     expect(places.map((to) => readFileSync(join(to, 'cairn.db'), 'utf8').slice(0, 3))).toEqual(['one', 'two'])
     expect(readdirSync(folder)).toHaveLength(2)

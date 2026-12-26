@@ -1,6 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron'
 import { readFile } from 'node:fs/promises'
-import { extname, isAbsolute, join, normalize, sep } from 'node:path'
+import { dirname, extname, isAbsolute, join, normalize, sep } from 'node:path'
 import { lookup } from '../shared/table'
 import type { CairnApi, Result } from '../shared/types'
 import { releasePage } from '../shared/updates'
@@ -165,7 +165,7 @@ async function open(updater: Updater) {
         type: 'warning',
         message: damaged ? 'cairn cannot read what it stored on this computer' : 'cairn cannot open what it stored on this computer',
         detail: `${failed}${damaged
-          ? 'This file is damaged. Texts that you did not send can still be in it, so cairn never removes it. When you start with a new file, cairn puts the damaged one in a folder of its own, beside the new one.'
+          ? 'This file is damaged. Texts that you did not send can still be in it, and in the files beside it that start with cairn.db. So keep those files together. When you start with a new file, cairn puts the old ones in a folder of their own, and removes nothing.'
           : 'Another program can have this file open, the disk can be full, or cairn has no access to it. Your texts stay in it.'}\n\n${file}`,
         buttons,
         // Return and Escape change nothing.
@@ -177,7 +177,7 @@ async function open(updater: Updater) {
       if (response === 1) shell.showItemInFolder(file)
       if (response === 2 && damaged) {
         try {
-          setAside(file)
+          setAside(dirname(file))
         } catch {
           failed = 'cairn cannot move the file. Look if the disk is full.\n\n'
         }
