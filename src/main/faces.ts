@@ -36,12 +36,12 @@ export function rasterType(b: Buffer): string | undefined {
   if (words(0, 4) === 'RIFF' && words(8, 12) === 'WEBP') return 'image/webp'
 }
 
-/** Undefined when it is larger than `faceLimit`. It stops reading then. */
-async function bodyOf(answer: Response): Promise<Buffer | undefined> {
+/** Undefined when it is larger than the limit. It stops reading then. */
+export async function bodyOf(answer: Response, limit: number): Promise<Buffer | undefined> {
   const parts: Uint8Array[] = []
   let size = 0
   if (answer.body) for await (const part of answer.body) {
-    if ((size += part.length) > faceLimit) return
+    if ((size += part.length) > limit) return
     parts.push(part)
   }
   return Buffer.concat(parts)
@@ -57,7 +57,7 @@ async function read(address: string): Promise<{ picture: string | null } | { wai
       const wait = Number(answer.headers.get('retry-after')) * 1000
       return answer.status === 429 || answer.status >= 500 ? { wait: Math.max(rest, Math.min(wait || 0, day)) } : { picture: null }
     }
-    const body = await bodyOf(answer)
+    const body = await bodyOf(answer, faceLimit)
     const type = body && rasterType(body)
     return { picture: type ? `data:${type};base64,${body.toString('base64')}` : null }
   } catch {

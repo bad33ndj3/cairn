@@ -449,6 +449,7 @@ export type AccountCalls = {
   find(ref: MrRef, at: VersionId, paths: string[]): Promise<Result<Record<string, 'file' | 'folder'>>>
   sizes(ref: MrRef, at: VersionId, path: string): Promise<Result<FileSizes>>
   image(ref: MrRef, at: VersionId, path: string, side: Side, source: string): Promise<Result<string>>
+  /** The picture, or its address when it is at another website than `url`. */
   outsideImage(url: string): Promise<Result<string>>
   /** The picture of a person that is on this computer, by the number of the person. It never waits for GitLab. */
   face(person: number): Promise<Result<string | null>>

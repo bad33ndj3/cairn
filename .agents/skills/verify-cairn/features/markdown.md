@@ -18,6 +18,6 @@ For a part that is too much to lay out, wait for `getByRole('region', { name: 'T
 
 ## Gotchas
 
-The sample picture from another host stays blocked. Only the explicit load button may try it. The test intercepts the request locally and expects a load error.
+The sample picture from another host stays blocked. Only the explicit load button may try it. The test intercepts the request locally and expects a load error. A website can say that the picture is at another one. Then the button names that one, and nothing is asked there before a click: “Picture that is at another website” in `tests/odd-text.spec.ts`.
 
 A description, a comment and a file that is not changed keep an HTML comment hidden. Only a block with nothing but comments counts as hidden.

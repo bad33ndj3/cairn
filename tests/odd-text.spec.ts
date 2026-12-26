@@ -14,6 +14,29 @@ const open = async (page: Page) => {
   await page.getByTestId('conversation').waitFor()
 }
 
+test('Picture that is at another website: cairn asks again, with the name of that website', async () => {
+  const { app, page } = await launch(createFake({ 'docs/a.md': { new: '![plan](https://pictures.example.net/plan.png)\n' } }))
+  await app.evaluate(() => {
+    const asked: string[] = ((globalThis as any).asked = [])
+    globalThis.fetch = (async (url: string) => {
+      asked.push(url)
+      return url.includes('pictures.example.net') ? new Response(null, { status: 302, headers: { location: 'https://other.example.org/plan.png' } })
+        : new Response(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), { headers: { 'content-type': 'image/png' } })
+    }) as typeof fetch
+  })
+  const asked = () => app.evaluate(() => (globalThis as any).asked)
+  await openFile(page, 'a.md')
+  await page.getByRole('button', { name: 'Load it from pictures.example.net' }).click()
+  const again = page.getByRole('button', { name: 'Load it from other.example.org' })
+  await expect(again).toBeFocused()
+  await expect(page.locator('.no-picture')).toContainText('Picture “plan” is at another website now.')
+  await picture(page, 'odd-text-2-picture')
+  expect(await asked()).toEqual(['https://pictures.example.net/plan.png'])
+  await again.click()
+  await expect(page.getByRole('img', { name: 'plan' })).toBeVisible()
+  expect(await asked()).toEqual(['https://pictures.example.net/plan.png', 'https://other.example.org/plan.png'])
+})
+
 test.describe('what GitLab hides', () => {
   const long = `<!-- ${'a long comment '.repeat(20)}and its end -->`
   const picture = 'https://pictures.example.net/plan.png "the title of a picture"'

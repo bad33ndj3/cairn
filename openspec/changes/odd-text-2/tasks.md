@@ -10,3 +10,8 @@ Names between quotes are scenarios in `specs/`. Tests use the fake GitLab with i
 
 - [x] 2.1 Every line is a step, a used heading, or a skipped step with its words. Verify "Line that is not used" in `src/shared/reading-order.test.ts` and `tests/reading-order.spec.ts`.
 - [x] 2.2 Only the block that is used leaves the description. Verify "the block is left out of the description, and nothing else" in `src/shared/reading-order.test.ts`.
+
+## 3. A picture from a website
+
+- [x] 3.1 cairn asks no other website than the one on the button. Verify "Picture that is at another website" in `src/main/reviews.test.ts`.
+- [x] 3.2 The button gets the name of the other website. Verify the same scenario in `tests/odd-text.spec.ts`.

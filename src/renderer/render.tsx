@@ -13,6 +13,7 @@ export type TextContext = {
   /** The file of this text. Links and pictures start there. */
   path: string
   definitions: Map<string, string>
+  /** The picture as a `data:` address. Or the address at another website where it is: the user decides about each website. */
   image(source: string): Promise<string>
   go(target: Target): void
   /** Not there inside a link, because a link cannot stand in a link. */
@@ -180,10 +181,12 @@ function Link({ url, title, c, children }: { url: string; title?: string | null;
 /** `address`: also show where it comes from. On the page until the picture is there, and on hover after that. */
 function Picture({ url, alt, title, address, c }: { url: string; alt: string; title?: string | null; address?: string; c: TextContext }) {
   const [source, setSource] = useState<string>()
+  const [moved, setMoved] = useState<string>()
   const [error, setError] = useState('')
   const target = targetOf(url, c.path)
   const inside = /^data:image\/(png|jpeg|gif|webp);base64,/i.test(url) ? url : undefined
-  const load = () => c.image(target?.kind === 'website' ? target.url : url).then(setSource, (e: Error) => setError(e.message))
+  const website = target?.kind === 'website' ? (moved ?? target.url) : undefined
+  const load = () => c.image(website ?? url).then((answer) => (answer.startsWith('data:') ? setSource : setMoved)(answer), (e: Error) => setError(e.message))
   useEffect(() => {
     if (target?.kind === 'file') void load()
   }, [url, c.path])
@@ -193,7 +196,7 @@ function Picture({ url, alt, title, address, c }: { url: string; alt: string; ti
     <>
       <span className="no-picture">
         {error ? `${name}: ${error}`
-          : target?.kind === 'website' ? <>{name} <button className="btn-link" onClick={load}>Load it from {new URL(target.url).host}</button></>
+          : website ? <>{name}{moved && ' is at another website now.'} <button className="btn-link" onClick={load}>Load it from {new URL(website).host}</button></>
             : target ? `${name} is loading.` : `${name}: cairn does not open ${url.slice(0, 100)}`}
       </span>
       {address && <> <Hidden words={address} /></>}

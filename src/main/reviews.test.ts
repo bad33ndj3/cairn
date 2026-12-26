@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { at, createFake, discussion, handle, link, people, sha, type Fake, type Files } from '../../tests/fake-gitlab'
 import { keyOf } from '../shared/link'
 import { countViewed, viewState } from '../shared/viewed'
@@ -63,6 +63,51 @@ describe('Another commit changes the text: what this computer knows of a file', 
     await reviews.refresh(ref)
     expect(know('docs/plan.md', 'second')).toBe(later)
     expect(know('docs/new.md', 'second')).toBe('New.\n')
+  })
+})
+
+describe('a picture from another website', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const picture = 'https://pictures.example.net/cat.png'
+  /** A website for each address. What is not here, does not answer. */
+  const answers = (all: Record<string, () => Response>) => {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+      expect(options).toMatchObject({ credentials: 'omit', redirect: 'manual', referrerPolicy: 'no-referrer' })
+      asked.push(url)
+      return all[url]?.() ?? Promise.reject(new TypeError('fetch failed'))
+    })
+    return asked
+  }
+  const to = (location: string) => () => new Response(null, { status: 302, headers: { location } })
+  const png = (size = 3) => () => new Response(new Uint8Array(size), { headers: { 'content-type': 'image/png' } })
+  const load = (url = picture) => setup().reviews.outsideImage(url)
+
+  test('Picture that is at another website: that one is not asked, and the user gets its address', async () => {
+    const asked = answers({ [picture]: to('https://other.example.org/dog.png?a=1'), 'https://other.example.org/dog.png?a=1': png() })
+    expect(await load()).toBe('https://other.example.org/dog.png?a=1')
+    expect(asked).toEqual([picture])
+    expect(await load('https://other.example.org/dog.png?a=1')).toBe('data:image/png;base64,AAAA')
+  })
+  test('another address on the same website is followed, but not without end and not without https', async () => {
+    const asked = answers({ [picture]: to('/new/cat.png'), 'https://pictures.example.net/new/cat.png': png() })
+    expect(await load()).toMatch(/^data:image\/png/)
+    expect(asked).toHaveLength(2)
+    const round = answers({ [picture]: to(picture) })
+    await expect(load()).rejects.toThrow('This picture did not load.')
+    expect(round.length).toBeLessThan(10)
+    for (const place of ['http://pictures.example.net/cat.png', 'http://other.example.org/', 'file:///etc/hosts', 'https://name:word@other.example.org/', 'https://']) {
+      const once = answers({ [picture]: to(place) })
+      await expect(load(), place).rejects.toThrow('This picture did not load.')
+      expect(once, place).toEqual([picture])
+    }
+  })
+  test('a picture that is too large stops halfway, also when the website gave no size', async () => {
+    let given = 0
+    const body = new ReadableStream({ pull: (c) => (given++ < 100 ? c.enqueue(new Uint8Array(1_000_000)) : c.close()) })
+    answers({ [picture]: () => new Response(body, { headers: { 'content-type': 'image/png' } }) })
+    await expect(load()).rejects.toThrow('This picture is too large.')
+    expect(given).toBeLessThan(20)
   })
 })
 
