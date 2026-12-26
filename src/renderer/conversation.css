@@ -20,7 +20,7 @@
 .description > .text { font-size: var(--text-read); line-height: var(--leading-read); }
 .description > .text :is(h1, h2, h3) { margin-top: var(--space-24); font-size: var(--text-title-4); }
 .description > .text > :first-child { margin-top: 0; }
-.description > .text * + p { margin-top: var(--space-4); }
+.description > .text p:where(:not(:first-child)) { margin-top: var(--space-4); }
 
 /* Threads and comments sit on cards, like the boxes of the design. */
 .talk .card { background: var(--bg-bar); }
