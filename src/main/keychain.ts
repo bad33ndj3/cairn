@@ -64,13 +64,10 @@ function unseal(bytes: Buffer, key: Buffer) {
   return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString('utf8')
 }
 
-/**
- * The login, encrypted in one file with a key from the keychain. A login that `old` stored moves here once, and `old` forgets it.
- * When the old login cannot be read, it goes too: the user signs in again.
- */
-export function sealedVault(folder: string, keys: KeyStore, old: Vault): Vault {
-  const file = join(folder, 'login-sealed')
+/** The one key of all logins. Two that need a key at the same time get the same one, or the first login could not be read after a restart. */
+function keeper(keys: KeyStore) {
   let known: Buffer | undefined
+  let last: Promise<unknown> = Promise.resolve()
   const key = async (create: boolean) => {
     if (known) return known
     const stored = await keys.read()
@@ -80,6 +77,23 @@ export function sealedVault(folder: string, keys: KeyStore, old: Vault): Vault {
     await keys.write(made)
     return (known = Buffer.from(made, 'base64'))
   }
+  return (create: boolean) => {
+    const next = last.then(() => key(create))
+    last = next.catch(() => {})
+    return next
+  }
+}
+
+/**
+ * Each folder has a login, encrypted in one file with the key from the keychain. A login that `old` stored moves here once, and `old` forgets it.
+ * When the old login cannot be read, it goes too: the user signs in again.
+ */
+export function sealedVaults(keys: KeyStore) {
+  const key = keeper(keys)
+  return (folder: string, old: Vault) => sealedVault(folder, key, old)
+}
+function sealedVault(folder: string, key: ReturnType<typeof keeper>, old: Vault): Vault {
+  const file = join(folder, 'login-sealed')
   const save = async (text: string) => {
     const sealed = await key(true).then((k) => seal(text, k!), () => undefined)
     if (!sealed) return false

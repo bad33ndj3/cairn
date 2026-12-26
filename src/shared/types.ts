@@ -381,8 +381,8 @@ export type Login = 'out' | 'in' | 'in-until-quit'
 
 /** What belongs to the app, and not to an account. */
 export type AppCalls = {
-  /** Opens the browser, and answers when the user is back. */
-  signIn(): Promise<Result<Login>>
+  /** Opens the browser, and answers when the user is back. The browser decides who it is, so it can be another account than the one on the screen. */
+  signIn(): Promise<Result<{ account: AccountKey; login: Login }>>
   stopSignIn(): void
   /** Calls `listener` when somebody has another picture now in this account, or none. */
   onFace(listener: (account: AccountKey, person: number, picture: string | null) => void): void

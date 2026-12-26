@@ -397,3 +397,88 @@ describe('two users', () => {
     }
   })
 })
+
+describe('one login takes over from another', () => {
+  const stored = (text: string | undefined) => JSON.parse(text!) as { user?: string; tokens: { refresh: string } }
+  /** The account that is there, and a new login that is only in memory. */
+  async function two(box = memory()) {
+    const own = await setup({}, box)
+    await own.oauth.signIn()
+    await own.oauth.belongsTo('1')
+    const loose = await setup()
+    await loose.oauth.signIn()
+    return { own, loose, box }
+  }
+
+  test('the number of the user stays with the login through a renewal, and goes with it', async () => {
+    const { own, box } = await two()
+    expect(stored(box.text).user).toBe('1')
+    fake.expire()
+    expect((await own.get()).status).toBe(200)
+    expect(stored(box.text).user).toBe('1')
+    expect(await (await setup({}, box)).oauth.user()).toBe('1')
+    // A login from the browser can be of someone else, so nobody asked for its number yet.
+    await own.oauth.signIn()
+    expect(await own.oauth.user()).toBeUndefined()
+    expect(stored(box.text).user).toBeUndefined()
+    await own.oauth.signOut()
+    expect(await own.oauth.user()).toBeUndefined()
+    await own.oauth.belongsTo('1')
+    expect(box.text).toBeUndefined()
+  })
+
+  test('it waits for a renewal, stores the new pair, and only then ends the old one', async () => {
+    const { own, loose, box } = await two()
+    const next = stored(loose.box.text).tokens.refresh
+    fake.expire()
+    // The request starts a renewal of the old pair. The renewed pair is the one that ends.
+    const asked = own.get()
+    await expect.poll(() => fake.refreshes).toBe(1)
+    let endedBefore = -1
+    box.before = async () => {
+      if (endedBefore < 0 && fake.refreshes) endedBefore = fake.revoked.length
+    }
+    await own.oauth.takeFrom(loose.oauth, '1')
+    expect((await asked).status).toBe(200)
+    expect(endedBefore).toBe(0)
+    expect(stored(box.text)).toMatchObject({ user: '1', tokens: { refresh: next } })
+    await expect.poll(() => fake.revoked.length).toBe(2)
+    expect(fake.revoked).not.toContain(next)
+    expect([await own.oauth.login(), await loose.oauth.login()]).toEqual(['in', 'out'])
+    expect(await problem(loose.get())).toMatchObject({ kind: 'sign-in' })
+    // `expire` above also hit the new pair, so this is a renewal of that one.
+    expect((await own.get()).status).toBe(200)
+  })
+
+  test('a stored pair that cannot be read back does not count: the old one stays', async () => {
+    const { own, loose, box } = await two()
+    const old = stored(box.text).tokens.refresh
+    const { save } = box.vault
+    let n = 0
+    // The first save says that it worked, and it did not.
+    box.vault.save = async (text) => (n++ ? save(text) : true)
+    await own.oauth.takeFrom(loose.oauth, '1')
+    expect(stored(box.text).tokens.refresh).toBe(old)
+    await expect.poll(() => fake.revoked.length).toBe(2)
+    expect(fake.revoked).not.toContain(old)
+    expect((await own.get()).status).toBe(200)
+  })
+
+  test('without an old pair and without a safe place, the login works until cairn stops', async () => {
+    const own = await setup({}, memory(false))
+    const loose = await setup()
+    await loose.oauth.signIn()
+    await own.oauth.takeFrom(loose.oauth, '1')
+    expect(await own.oauth.login()).toBe('in-until-quit')
+    expect((await own.get()).status).toBe(200)
+    expect(fake.revoked).toEqual([])
+  })
+
+  test('a login that is empty gives nothing, and changes nothing', async () => {
+    const { own, box } = await two()
+    const before = box.text
+    expect(await problem(own.oauth.takeFrom((await setup()).oauth, '3'))).toMatchObject({ kind: 'sign-in' })
+    expect(box.text).toBe(before)
+    expect(await own.oauth.user()).toBe('1')
+  })
+})

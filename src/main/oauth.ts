@@ -26,6 +26,8 @@ type Options = {
   limit?: number
 }
 type Tokens = { access: string; refresh: string; ends: number }
+/** How one login gives its tokens to another one. Only this file can ask for it, so no other file ever holds a token. */
+const given = new WeakMap<object, { look(): Promise<Tokens | undefined>; forget(): Promise<void> }>()
 
 const random = () => randomBytes(32).toString('base64url')
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
@@ -47,10 +49,13 @@ function page(answer: ServerResponse, status: number, text: string) {
 export function createOAuth({ clientId, vault, openBrowser, server = `https://${oauthHost}`, port = server === `https://${oauthHost}` ? 47823 : 0, limit = 5 * 60_000 }: Options) {
   let redirect = `http://127.0.0.1:${port}/callback`
   let tokens: Tokens | undefined
+  /** The number of the user that the login is of. A login that an older cairn stored does not have it. */
+  let owner: string | undefined
   let kept = true
   /** GitLab ended the login. This stays true until the user signs in or out. */
   let over = false
   let loading: Promise<void> | undefined
+  /** The one change of the tokens that is busy: a renewal, or tokens from another login. A request waits for it. */
   let refreshing: Promise<Tokens> | undefined
   let signing: { done: Promise<void>; stop(): void } | undefined
 
@@ -59,12 +64,13 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
     (loading ??= vault.load().then((text) => {
       if (!text || tokens) return
       const stored = JSON.parse(text)
-      if (stored.server === server && stored.clientId === clientId) tokens = stored.tokens
+      if (stored.server === server && stored.clientId === clientId) [tokens, owner] = [stored.tokens, stored.user]
     // A keychain that does not answer now (locked, busy) may answer at the next request.
     }).catch(() => void (loading = undefined)))
 
+  const save = (tokens: Tokens, user: string | undefined) => vault.save(JSON.stringify({ server, clientId, tokens, user })).catch(() => false)
   async function keep(next: Tokens) {
-    kept = await vault.save(JSON.stringify({ server, clientId, tokens: next })).catch(() => false)
+    kept = await save(next, owner)
     // The old pair no longer works, so it must not stay behind.
     if (!kept) await vault.clear().catch(() => {})
     tokens = next
@@ -72,7 +78,7 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
     return next
   }
   async function forget() {
-    tokens = undefined
+    tokens = owner = undefined
     await vault.clear()
   }
 
@@ -105,10 +111,17 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
       }
     })().finally(() => (refreshing = undefined)))
 
+  /** Waits until nothing else changes the tokens. */
+  async function change(work: () => Promise<Tokens>) {
+    while (refreshing) await refreshing.catch(() => {})
+    return (refreshing = work().finally(() => (refreshing = undefined)))
+  }
+
+  const notSignedIn = () => (over ? ended() : askAgain('You are not signed in to gitlab.com.'))
   async function current(): Promise<Tokens> {
     await load()
     if (refreshing) return refreshing
-    if (!tokens) return over ? ended() : askAgain('You are not signed in to gitlab.com.')
+    if (!tokens) return notSignedIn()
     return tokens.ends - Date.now() < 60_000 ? refresh() : tokens
   }
 
@@ -130,6 +143,8 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
           // The user stopped while GitLab was answering.
           if (!listener.listening) return void (await revoke(next))
           await load()
+          // It can be someone else now.
+          owner = undefined
           await keep(next)
           answer.on('close', done)
           page(answer, 200, 'You are signed in. You can close this page and go back to cairn.')
@@ -225,15 +240,63 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
     }
   }
 
-  return {
+  const oauth = {
     send,
     signIn,
     stopSignIn: () => signing?.stop(),
     signOut,
+    notSignedIn,
     async login(): Promise<Login> {
       await load()
       return !tokens ? 'out' : kept ? 'in' : 'in-until-quit'
     },
+    /** The number of the user, when cairn asked GitLab for it since the login began. */
+    async user(): Promise<string | undefined> {
+      await load()
+      return owner
+    },
+    /** Writes the number beside the tokens. When that does not work, the login stays as it is, and the next start asks GitLab again. */
+    async belongsTo(user: string) {
+      await load()
+      if (!tokens) return
+      await change(async () => {
+        if (!tokens) return ended()
+        owner = user
+        await save(tokens, user)
+        return tokens
+      })
+    },
+    /**
+     * Takes over the tokens of another login, which is empty after that. The new pair is on the disk before the old one ends.
+     * When this computer cannot store the new pair, an old one stays and the new one ends. Without an old one, the new one works until cairn stops.
+     */
+    async takeFrom(other: object, user: string) {
+      const from = given.get(other)!
+      const next = await from.look()
+      if (!next) return askAgain('The login is gone. Sign in again.')
+      await load()
+      await change(async () => {
+        const old = tokens?.refresh === next.refresh ? undefined : tokens
+        // What is read back is what the next start finds.
+        const stored = (await save(next, user)) && !!(await vault.load().catch(() => undefined))?.includes(next.refresh)
+        const stays = old && !stored
+        if (stays) await save(old, owner)
+        else [tokens, owner, kept, over] = [next, user, stored, false]
+        await from.forget()
+        const useless = stays ? next : old
+        if (useless) void revoke(useless)
+        return tokens!
+      })
+    },
   }
+  given.set(oauth, {
+    async look() {
+      await load()
+      await refreshing?.catch(() => {})
+      return tokens
+    },
+    forget,
+  })
+  return oauth
 }
 export type OAuth = ReturnType<typeof createOAuth>

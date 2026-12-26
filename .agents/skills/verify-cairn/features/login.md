@@ -10,7 +10,7 @@ Choose Sign in with GitLab on the start screen or open the invented gitlab.com l
 
 ## Driving it with Playwright
 
-Run `npm run test:app -- tests/login.spec.ts`. The [login tests](../../../../tests/login.spec.ts) intercept the browser and visit only the local server. Check Waiting for your browser, Stop, successful login, restart and sign-out. After expiry the open field must keep its words. Only a new sign-in and Send now may create one write. A `glab` on the PATH is never run.
+Run `npm run test:app -- tests/login.spec.ts`. The [login tests](../../../../tests/login.spec.ts) intercept the browser and visit only the local server. Check Waiting for your browser, Stop, successful login, restart and sign-out. After expiry the open field must keep its words. Only a new sign-in and Send now may create one write. A `glab` on the PATH is never run. Signing in as someone else starts the page again: see [accounts](accounts.md).
 
 ## Gotchas
 

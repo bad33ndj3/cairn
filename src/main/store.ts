@@ -1,11 +1,12 @@
+import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { StoredDraft } from '../shared/pending'
+import { asText, goesAlong, type StoredDraft } from '../shared/pending'
 import type { StoredFace } from './faces'
 import type { StoredOverview } from './overview'
 import { storedProjects, type StoredProjects } from '../shared/settings'
-import type { ChangedFile, Mark, Marks, Progress, Recent, Refs, Snapshot } from '../shared/types'
+import type { ChangedFile, Mark, Marks, Person, Progress, Recent, Refs, Snapshot } from '../shared/types'
 
 /** The commit of the target branch that a spec is compared with. */
 export const targetOf = (s: Snapshot) => s.target ?? s.refs.start
@@ -21,12 +22,25 @@ const briefOf = (s: Snapshot): Brief => ({ refs: s.refs, files: s.files.map(({ o
 /** The version that the user reviewed last. `after` is the last note that GitLab had then: a decision after it is a newer review. */
 export type StoredReview = { refs: Refs; after: number }
 
+/** Whose folder this is. `signedOut` is only there when the user signed out. An older cairn does not know this row, and leaves it alone. */
+export type StoredAccount = { forge: 'gitlab'; host: string; user: string; username: string; name: string; added: string; signedOut?: true }
+
+/** One row of a merge request that goes to another folder. `name` is the rest of its key. */
+type Row = { part: 'content' | 'draft' | 'progress' | 'viewed' | 'recent'; name: string | null; value: string; opened: number | null }
+/** A merge request that waits for the folder of the person who read it. */
+export type Aside = { batch: string; mr: string; user: string; username: string; name: string }
+const parts = { content: 'name', draft: 'id', progress: 'NULL', viewed: 'path', recent: 'NULL' }
+
+/** A text beside the ones that are there, because a merge request has one summary, and one text by each name. The same words always get the same name. */
+const beside = (d: StoredDraft): StoredDraft => ({ ...asText(d), id: `text-${createHash('sha256').update(JSON.stringify(d)).digest('hex').slice(0, 24)}` })
+
 /** Everything that stays on this computer. Only this file knows the database. */
 export function openStore(folder: string) {
   mkdirSync(folder, { recursive: true, mode: 0o700 })
   chmodSync(folder, 0o700)
   const file = join(folder, 'cairn.db')
-  const db = new DatabaseSync(file)
+  // Another cairn that just stops can still have it for a moment.
+  const db = new DatabaseSync(file, { timeout: 2000 })
   chmodSync(file, 0o600)
   db.exec(`
     PRAGMA journal_mode = WAL;
@@ -63,6 +77,12 @@ export function openStore(folder: string) {
     dropFace: db.prepare('DELETE FROM face WHERE person = ?'),
     trimFaces: db.prepare('DELETE FROM face WHERE person NOT IN (SELECT person FROM face ORDER BY written DESC LIMIT ?)'),
     dropFaces: db.prepare('DELETE FROM face'),
+    // A person has a number of their own on every server, so only this one counts.
+    readers: db.prepare("SELECT mr, CAST(json_extract(value, '$.me.id') AS TEXT) AS user, json_extract(value, '$.me.username') AS username, json_extract(value, '$.me.name') AS name FROM content WHERE name = 'snapshot' AND json_valid(value) AND substr(mr, 1, length(?1) + 1) = ?1 || '/'"),
+    allDrafts: db.prepare("SELECT mr, value FROM draft WHERE substr(mr, 1, length(?1) + 1) = ?1 || '/'"),
+    hasAside: db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'aside'"),
+    unread: db.prepare("DELETE FROM recent WHERE substr(mr, 1, length(?1) + 1) = ?1 || '/' AND mr NOT IN (SELECT mr FROM content WHERE name = 'snapshot')"),
+    opened: db.prepare('SELECT opened FROM recent WHERE mr = ?'),
   }
   const together = (work: () => void) => {
     db.exec('BEGIN')
@@ -70,7 +90,8 @@ export function openStore(folder: string) {
       work()
       db.exec('COMMIT')
     } catch (error) {
-      db.exec('ROLLBACK')
+      // SQLite does this itself when the disk is full, and then a second time would hide why.
+      if (db.isTransaction) db.exec('ROLLBACK')
       throw error
     }
   }
@@ -141,6 +162,109 @@ export function openStore(folder: string) {
       sql.trimFaces.run(keepFaces)
     }),
     dropFaces: () => void sql.dropFaces.run(),
+    account: () => read<StoredAccount>(sql.getSetting.get('account')),
+    putAccount: (account: StoredAccount) => void sql.putSetting.run('account', JSON.stringify(account)),
+    putSignedOut() {
+      const account = this.account()
+      if (account) this.putAccount({ ...account, signedOut: true })
+    },
+    /**
+     * Gives the folder its owner, and takes out what is not of the owner. All of it or nothing, in one write.
+     * A merge request that someone else read last goes aside, where no screen and no older cairn sees it.
+     * When there is such a merge request, or when `another` person was here for sure, words that would go out by themselves become a normal text.
+     * Otherwise only the owner is written.
+     * Answers whether anything changed.
+     */
+    giveOwner(account: StoredAccount, another = false): boolean {
+      let changed = false
+      together(() => {
+        const readers = sql.readers.all(account.host) as (Omit<Aside, 'batch' | 'user'> & { user: string | null })[]
+        const others = readers.flatMap((r) => (r.user !== null && r.user !== account.user ? [{ ...r, user: r.user }] : []))
+        if (others.length || another) {
+          // The last reader is not always the writer. So nothing says of whom a text is, also not in what the owner read last.
+          for (const row of sql.allDrafts.all(account.host) as { mr: string; value: string }[]) {
+            const d = read<StoredDraft>(row)!
+            if (!goesAlong(d)) continue
+            if (d.kind === 'summary') this.dropDraft(row.mr, d.id)
+            this.putDraft(row.mr, d.kind === 'summary' ? beside(d) : asText(d))
+            changed = true
+          }
+        }
+        if (others.length) {
+          // Only made when it is needed. Most folders never have it, and opening one needs no room on the disk.
+          db.exec('CREATE TABLE IF NOT EXISTS aside (batch TEXT, user TEXT, username TEXT, person TEXT, mr TEXT, part TEXT, name TEXT, value TEXT, opened INTEGER)')
+          // These came after the last 20 in the recent list, so no screen had them. They would move up now, with the titles of someone else.
+          sql.unread.run(account.host)
+          changed = true
+        }
+        for (const { mr, user, username, name } of others) {
+          const batch = randomUUID()
+          for (const [part, key] of Object.entries(parts)) {
+            db.prepare(`INSERT INTO aside SELECT ?, ?, ?, ?, mr, '${part}', ${key}, value, ${part === 'recent' ? 'opened' : 'NULL'} FROM ${part} WHERE mr = ? ORDER BY rowid`).run(batch, user, username, name, mr)
+            db.prepare(`DELETE FROM ${part} WHERE mr = ?`).run(mr)
+          }
+        }
+        this.putAccount(account)
+      })
+      return changed
+    },
+    /** The one person who read everything that is here, when there is one. */
+    onlyReader(host: string): Person | undefined {
+      const all = new Map((sql.readers.all(host) as { user: string | null; username: string; name: string }[]).flatMap((r) => (r.user === null ? [] : [[r.user, r]])))
+      const [one, other] = all.values()
+      return one && !other ? { id: Number(one.user), username: one.username, name: one.name } : undefined
+    },
+    aside: () => (sql.hasAside.get() ? (db.prepare('SELECT DISTINCT batch, mr, user, username, person AS name FROM aside').all() as unknown as Aside[]) : []),
+    asideRows: (batch: string) => db.prepare('SELECT part, name, value, opened FROM aside WHERE batch = ? ORDER BY rowid').all(batch) as unknown as Row[],
+    /** Only after the other folder has them. */
+    dropAside: (batch: string) => void db.prepare('DELETE FROM aside WHERE batch = ?').run(batch),
+    /**
+     * Takes over a merge request from another folder, in one write, and reads it back from the disk. An error means: not taken over.
+     * A second time, the same batch does nothing: the user can have changed the texts since.
+     */
+    receive({ batch, mr }: Aside, rows: Row[]) {
+      const mark = `received:${batch}`
+      if (sql.getSetting.get(mark)) return
+      const recent = sql.opened.get(mr) as { opened: number } | undefined
+      const newer = !recent || (rows.find((r) => r.part === 'recent')?.opened ?? 0) > recent.opened
+      const written: { part: Row['part']; name: string | null; value: string }[] = []
+      together(() => {
+        for (const row of rows) {
+          let { part, name, value } = row
+          if (part === 'draft') {
+            const own = sql.getDraft.get(mr, name) as { value: string } | undefined
+            if (own && own.value !== value) {
+              // Two texts with one name, such as two summaries. Both stay.
+              const d = read<StoredDraft>(row)!
+              if (d.gone) continue
+              const text = beside(d)
+              name = text.id
+              value = JSON.stringify(text)
+            }
+            sql.putDraft.run(mr, name, value)
+          } else {
+            // What this folder already has only changes when the other one is newer.
+            const values = part === 'recent' ? [mr, value, row.opened] : part === 'progress' ? [mr, value] : [mr, name, value]
+            if (!db.prepare(`INSERT OR ${newer ? 'REPLACE' : 'IGNORE'} INTO ${part} VALUES (${values.map(() => '?').join()})`).run(...values).changes) continue
+          }
+          written.push({ part, name, value })
+        }
+        sql.putSetting.run(mark, 'true')
+      })
+      const check = new DatabaseSync(file, { readOnly: true, timeout: 2000 })
+      try {
+        for (const { part, name, value } of written) {
+          const key = parts[part]
+          const found = check.prepare(`SELECT value FROM ${part} WHERE mr = ?${key === 'NULL' ? '' : ` AND ${key} = ?`}`).get(...(key === 'NULL' ? [mr] : [mr, name])) as { value: string } | undefined
+          if (found?.value !== value) throw new Error('A row that was written is not there')
+        }
+      } catch (error) {
+        sql.dropSetting.run(mark)
+        throw error
+      } finally {
+        check.close()
+      }
+    },
     close: () => db.close(),
   }
 }

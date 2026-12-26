@@ -20,8 +20,8 @@ const steps = [
 ]
 const block = (head = sha('head'), list = steps) => `Parcels are sent again.\n\n<!-- cairn:v1 head=${head} -->\n## Reading order\n\n${list.join('\n')}\n<!-- /cairn -->\n`
 
-const launch = async (fake: Fake, at = newFolder(), env = {}) => {
-  const run = await start(at, fake, env)
+const launch = async (fake: Fake, at = newFolder(), env = {}, options = {}) => {
+  const run = await start(at, fake, env, options)
   return { ...run, at }
 }
 const open = async (page: Page) => {
@@ -832,14 +832,14 @@ test.describe('File tree', () => {
 
   test('Stored version without a connection: both views work with the files of that version', async () => {
     const fake = createFake(sample, block())
-    const first = await launch(fake)
+    const first = await launch(fake, newFolder(), {}, { keepLogin: true })
     await open(first.page)
     await toTree(first.page)
     await row(first.page, retry).click()
     await expect(first.page.locator('[data-line]').first()).toBeAttached()
     await close(first.app)
     fake.change((s) => (s.faults = [{ match: '', times: 99, act: 'drop' }]))
-    const { page } = await launch(fake, first.at)
+    const { page } = await launch(fake, first.at, {}, { keepLogin: true })
     await page.getByRole('button', { name: /Send failed parcels again/ }).click()
     await expect(page.getByRole('alert')).toContainText('You read the version of')
     await expect(tree(page).locator('.file')).toHaveCount(8)

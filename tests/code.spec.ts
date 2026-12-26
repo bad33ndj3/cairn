@@ -615,6 +615,22 @@ test.describe('write on code', () => {
     await expect(again.page.locator('.code-notes[data-at="new:43"]').getByRole('textbox')).toHaveValue('Not ready yet')
     expect(fake.writes()).toEqual([])
   })
+
+  test('"Not sent" comes with the first word and goes with the last one, when nothing else happens', async () => {
+    const { page } = await launch(createFake(files))
+    await page.clock.install()
+    await open(page)
+    await number(page, 'new', 43).click()
+    await expect(field(page)).toBeFocused()
+    // Time stands still, so no timer of cairn draws the list again.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+    const row = page.locator('.file', { hasText: 'send.ts' })
+    await expect(row).not.toContainText('Not sent')
+    await page.keyboard.type('Why')
+    await expect(row).toContainText('Not sent')
+    await field(page).fill('')
+    await expect(row).not.toContainText('Not sent')
+  })
 })
 
 test.describe('files without a useful diff', () => {

@@ -37,6 +37,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Hidden lines](code-diff.md) | code-diff | Hidden lines | [Row](../../../../src/renderer/CodeFile.tsx) | `npm run test:app -- tests/code.spec.ts -g 'Hidden lines, Inline'` |
 | [Next change](code-diff.md) | code-diff | Next change side by side | [Diff](../../../../src/renderer/CodeDiff.tsx) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'Side by side: n goes'` |
 | [Comments](comments.md) | writing-comments | Start a thread | [Threads](../../../../src/renderer/Threads.tsx) | `npm run test:app -- tests/app.spec.ts -g 'on a block, with the button'` |
+| ["Not sent" in the list](comments.md) | writing-comments | The list says "Not sent" | [Review](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/code.spec.ts -g 'comes with the first word'` |
 | [Typing while sending](comments.md) | writing-comments | Typing while a comment is on its way | [Reviews](../../../../src/main/reviews.ts) | `npm run test:app -- tests/text-never-lost.spec.ts -g 'Typing while a comment'` |
 | [More lines after a lost answer](comments.md) | writing-comments | More lines after a lost answer | [Reviews](../../../../src/main/reviews.ts) | `npm run test:app -- tests/text-never-lost.spec.ts -g 'More lines after'` |
 | [Comment after another target branch](comments.md) | writing-comments | Comment after another target branch | [Reviews](../../../../src/main/reviews.ts) | `npm run test:app -- tests/text-never-lost.spec.ts -g 'Comment on the version before'` |
@@ -60,6 +61,8 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [A file without news](return.md) | return-visit | Viewed on a page without news | [Review](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'File that is not new:'` |
 | [Staying up to date](watch.md) | start-and-connection | Something new | [Watch](../../../../src/shared/watch.ts) | `npm run test:app -- tests/watch.spec.ts -g 'Something new:'` |
 | [Login](login.md) | start-and-connection | Sign in on gitlab.com | [Login](../../../../src/main/oauth.ts) | `npm run test:app -- tests/login.spec.ts -g 'sign in from the start'` |
+| [Accounts](accounts.md) | accounts | Same merge request with two accounts | [Accounts](../../../../src/main/accounts.ts) | `npm run test:app -- tests/accounts.spec.ts -g 'Same merge request with two accounts:'` |
+| [Data of an older cairn](accounts.md) | accounts | Update without a connection | [Store](../../../../src/main/store.ts) | `npm run test:app -- tests/accounts.spec.ts -g 'Update without a connection:'` |
 | [Login expired](login.md) | start-and-connection | Login expired | [Login](../../../../src/main/oauth.ts) | `npm run test:app -- tests/watch.spec.ts -g 'Login expired:'` |
 | [Other server](login.md) | start-and-connection | Link to another server | [Host check](../../../../src/main/oauth.ts) | `npm run test:app -- tests/app.spec.ts -g 'Link to another server:'` |
 | [Other server, recent](list.md) | start-and-connection | Recent merge request on another server | [Open](../../../../src/main/reviews.ts) | `npm run test:app -- tests/app.spec.ts -g 'Recent merge request on another server:'` |

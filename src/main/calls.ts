@@ -13,11 +13,16 @@ type Told = { [Name in keyof AccountCalls]: ReturnType<AccountCalls[Name]> exten
 // A call that is in the type and not here does not compile.
 const asked: Record<Exclude<keyof AccountCalls, Told>, Work> = {
   login: ({ oauth }) => oauth.login(),
-  signOut: async ({ faces, overview, reviews, oauth, gitlab }) => {
+  signOut: async ({ store, faces, overview, reviews, oauth, gitlab }) => {
     faces.forget()
     overview.forget()
     reviews.forgetAhead()
     const sure = await oauth.signOut()
+    try {
+      store.putSignedOut()
+    } catch {
+      // The login is gone, and that is what counts. Without the mark, this account only asks to sign in again.
+    }
     // An answer that was on its way.
     overview.forget()
     reviews.forgetAhead()

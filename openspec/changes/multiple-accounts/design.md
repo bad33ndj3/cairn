@@ -57,29 +57,57 @@ Nothing moves for a user with one account. The first folder gets one owner, for 
 
 **Without a connection.** The user number is not known yet, and nothing can be sent. cairn shows what is stored, as today. The window knows the account by a key (decision 8), and the key of the first folder is `first`, so nothing changes in the window when the owner becomes known. The first folder is always there, also before the very first sign-in.
 
-**Signed out at the update.** The first account that signs in becomes the owner, as today.
+**Who read here.** When every stored version has one and the same reader, that person is the owner, whoever signs in first and whoever's login is there. A choice that is wrong here cannot be repaired later: the folder has one owner for good, and texts on older merge requests would be with someone who never sees them.
 
-**Sorting old rows.** Once, right after the owner is known and before the first other request:
+| At the first request after the update | The first folder is of |
+| --- | --- |
+| One reader, and nobody is signed in | That reader. Someone else who signs in gets a folder of their own |
+| One reader, and the login is of someone else | That reader, signed out. The login goes to the folder of its own person. That second person used the older cairn for sure, so words that would go out by themselves become normal texts |
+| No reader, or more than one | The person of the login, or without a login the first one who signs in |
+
+Someone who signs in for the first time after the update is no proof that two people used the older cairn. Then the texts of the only reader stay as they are, so a user with one account notices nothing.
+
+**No answer about the login.** Nothing goes out for an account until its login was checked. cairn asks the keychain once for that check. When the keychain fails then and answers a moment later, the request that waits is refused, and the next one starts with the check. Signing out while GitLab answers the question keeps its mark "signed out".
+
+**Sorting old rows.** Right after cairn asked GitLab who the owner is, and before the first other request. Not at a normal start, because then the login says it:
+
+"Read by" is the name in the stored version. That is mostly the last reader. But 0.3.2 keeps the name when GitLab has nothing new for the next person who opens it.
 
 | Row of a merge request | What cairn does |
 | --- | --- |
-| Its stored version was read by the owner | It stays |
+| Its stored version was read by the owner, and nothing shows a second person | It stays as it is |
+| Its stored version was read by the owner, and a second person was there: a stored version or the login is of someone else | It stays. Words that would go out by themselves become a normal text, see below |
 | Its stored version was read by someone else | All its rows go to the folder of that person. A folder that is made for this gets the mark "signed out", so no choice of account appears |
-| Nothing says who read it, and no stored version is of someone else | It stays. This is the normal case of one user with old texts |
-| Nothing says who read it, and another stored version is of someone else | It stays. A pending comment that GitLab does not have in these words becomes a normal text: `pending` goes off and the link to GitLab goes away. The words stay |
+| Nothing says who read it, and nothing shows a second person | It stays. This is the normal case of one user with old texts |
+| Nothing says who read it, and a second person was there | It stays, with its words as a normal text. It leaves the recent list: it came after the last 20, so no screen had it, and it would move up now with the title of someone else |
 
-The last row uses a state that cairn has: a text that is not added to the review. "Finish review" already says "It stays here", and only a click sends it. So it needs no new screen and no new table. A comment that GitLab has in the same words keeps its link, because GitLab itself says whether it is of this user.
+Words that go out by themselves are a pending comment that GitLab does not have in these words, one that was sent without an answer, and the summary, which "Finish review" fills in. As a normal text, `pending` goes off, the link to GitLab goes away, and a summary becomes a comment on the whole merge request. `goesAlong` and `asText` in `pending.ts` are this rule. The words stay.
+
+The reader of a stored version is only one person. The old database that the real code of 0.3.2 made for the tests has a merge request where @robin-home wrote, and that @robin opened after that. The comments of @robin-home are still pending there, and would go to GitLab as @robin. So with two users, "read by the owner" does not prove who wrote a text.
+
+A normal text is a state that cairn has: a text that is not added to the review. "Finish review" already says "It stays here", and only a click sends it. So it needs no new screen and no new table. A comment that GitLab has in the same words keeps its link, because GitLab itself says whether it is of this user. When it is not, cairn drops its copy at the first check, and GitLab keeps the comment for its writer. A comment that GitLab got without cairn hearing it can be there twice: as a text, and as the pending comment of its writer.
 
 The recent list shows the last 20 merge requests, and cairn keeps the stored version of the same 20. So normally every row that the user sees has an owner.
 
-**A crash halfway.** Rows go one merge request at a time: first a copy into the other database (`INSERT OR IGNORE`), and after that is written, they leave the first one. Both databases use WAL, and then [SQLite does not promise one transaction over two files](https://sqlite.org/lang_attach.html). In this order a crash can only leave a row in both places, and the next start removes the extra one. The mark "sorted" is written last.
+**A crash halfway, or a disk that does not work.** Both databases use WAL, and then [SQLite does not promise one transaction over two files](https://sqlite.org/lang_attach.html). So the rows go in two steps:
 
-**An older cairn after this one.** It opens the first folder and ignores `accounts/`, the new row in `setting` and the new field in the login. When someone else signs in there, the login has no user number. After the next update, cairn asks GitLab, sees that it is not the owner, moves the login to the folder of that person and sorts once more. The stored list goes too, because it was made with that login.
+1. In one transaction in the first database: the owner is written, the words above become texts, and the rows of others go to a table `aside`. No screen and no older cairn sees that table. It is made only when there is something to put in it.
+2. For each merge request: copy it to the other database in one transaction, read it back from the file, and only then remove it from `aside`. The other database keeps the number of the batch, so the same batch does nothing the second time, also when its owner changed the texts in between.
+
+Before step 1 is written, nothing goes out. After it, the owner can work, also when the folder of the other person cannot be written. What waits in `aside` tries again at the next start. There is no mark "sorted": the owner in the login says that it is done.
+
+Two texts can have the same name in both folders, such as the summary. Then both stay: the second one becomes a normal text. The first design used `INSERT OR IGNORE`, which loses it.
+
+The parts that were made before the sorting can still hold a text of someone else. So `accounts.ts` makes them again, refuses every request of the old ones, and starts the window again.
+
+**An older cairn after this one.** It opens the first folder and ignores `accounts/`, the new row in `setting` and the new field in the login. When someone else signs in there, the login has no user number. After the next update, cairn asks GitLab, sees that it is not the owner, moves the login to the folder of that person, sorts once more and starts the window as that person. The stored list goes too, because it was made with that login.
 
 Rejected:
 
 - Moving everything to `accounts/`. An older cairn then finds nothing, or a copy that gets old, and a crash can hit the only login. The price of not moving is one account with a special folder. Only the function that finds the folders knows it.
 - Guessing the owner from the newest stored version. It is wrong for a user who changed accounts, which is the case that matters.
+- The first one who signs in is always the owner. The first design did this. Someone who tries their private account first after the update then gets the old texts of their work account, and nothing can put them back.
+- Moving the rows of one merge request at a time, straight to the other folder. When that folder cannot be written, either the owner cannot work, or the texts of someone else stay on the screen of the owner.
 - Asking the user about every old text. It is rare, and a text that waits for a click is already safe.
 
 ### 3. Tokens: a new login proves itself before it takes a place
@@ -185,7 +213,7 @@ export type CairnApi = AppCalls & PerAccount<AccountCalls>
 - The key is `first` or the name of the folder. It never changes, also not when the owner of the first folder becomes known. A screen cannot name another folder, because only `accounts.ts` puts keys in the list where `of` looks.
 - The window knows `first` without asking. The stored list is asked before the first paint, and a question about the accounts before it would make every start later. `first` is always there, also before the first sign-in.
 
-**In the screens, a small file ties the calls to one account.** `account.ts` gives an object with `AccountCalls` for one key, and a React context with the key. In step 2, `main.tsx` provides `first` for the whole page. In step 4, the start screen gets the chosen account, and an open review its own. A screen writes `cairn.file(ref, …)` where it wrote `window.cairn.file(ref, …)`. A screen that still uses `window.cairn` for it does not compile.
+**In the screens, a small file ties the calls to one account.** `account.ts` gives an object with `AccountCalls` for one key, and a React context with the key. In step 2, `main.tsx` provides `first` for the whole page. In step 3, the page remembers the account that signed in last, and starts again when that changes. So nothing that a screen keeps in memory goes from one account to the other. `main.ts` lets the page load only its own address again. A link that was typed stays in the field, and does not open by itself as the other account. In step 4, the start screen gets the chosen account, and an open review its own. A screen writes `cairn.file(ref, …)` where it wrote `window.cairn.file(ref, …)`. A screen that still uses `window.cairn` for it does not compile.
 
 Two things for step 4, seen while building this:
 
@@ -205,8 +233,10 @@ Rejected:
 - **Every call.** A test in `src/main/accounts.test.ts` goes over the table in `calls.ts`, which has all names in `AccountCalls`, and calls each without a key, with an unknown key, with `../`, and in the old way with a merge request first. Each gives an error, and the fake GitLab has no request.
 - **No mix-up.** The scenarios "Same merge request with two accounts", "Private code", "Send as a clear account" and "Slow answer of the other account" run in the window, with writes compared by user.
 - **One more request.** After a sign-in, and once after an update, cairn asks `GET /user`. The tests that count requests were read for this: none counts from the sign-in, and the one that names the first requests allows `user`.
-- **Old data.** A test makes a database with the tables of `5adce36`, with two users. It stops the sorting after each write, starts again, and compares the result each time.
-- **Back to an older cairn.** The login and the database that this version leaves are read with the rules of the old version: the tables, the fields of the login and its place.
+- **Old data.** `old-data.test.ts` starts from two databases with two users and a text in every state. The real code of 0.3.2, and the code right before accounts, wrote them against the fake GitLab. The test keeps a copy of the folder at each write of the sorting, starts cairn on each copy, and compares the result. It also tries a full disk, a folder without rights, a broken database and a copy that cannot be read back.
+- **Nobody mixed up.** Every text ends with the name of its writer. After all that a user can do, up to a finished review, the test compares that name with the user of each request in the fake GitLab.
+- **A keychain that fails.** The tests let it fail 1 to 6 times and then answer. No request as someone else goes out, and one user can go on.
+- **Back to an older cairn.** A test checks the tables, the fields of the login and the places that the older version uses. While building this, the code of 0.3.2 itself also opened the folder, wrote in it, renewed the login, and gave it back to this version.
 
 ### 10. What GitHub can use, and what it must change
 
@@ -232,38 +262,47 @@ Step 1 changes only test files. "Mechanical" means `window.cairn.x(…)` becomes
 
 | File | Step | Reason |
 | --- | --- | --- |
+| `src/main/old-data.test.ts`, `src/main/two-users-of-0.3.2.json`, `src/main/two-users-before-accounts.json` (new) | 3 | What an older cairn stored, and who gets it. The code of 0.3.2, and the code right before accounts, made the two files |
+| `tests/start-accounts.ts` (new) | 3 | Starts the accounts and their calls without a window |
+| `src/shared/pending.ts` and `src/shared/pending.test.ts` | 3 | Which words go out by themselves, and how they become a normal text |
 | `src/main/accounts.ts` and `src/main/accounts.test.ts` (new) | 2, 3, 4 | Finds the folders, makes the stacks, signs in, gives old rows an owner, asks who can open a link |
-| `src/main/calls.ts` (new) | 2 | The calls of an account in one table, each with its stack. They come from `main.ts` |
-| `src/main/main.ts` | 2, 3, 4 | Gives that table to the window; the wiring of one stack moves to `accounts.ts` |
+| `src/main/calls.ts` (new) | 2, 3 | The calls of an account in one table, each with its stack. They come from `main.ts`. Signing out sets the mark |
+| `src/main/main.ts` | 2, 3, 4 | Gives that table to the window; the wiring of one stack moves to `accounts.ts`. Starts the window again |
 | `src/preload/preload.ts` | 2, 4 | The new calls; pictures come with their account |
 | `src/shared/account.ts` (new) | 2, 4 | `AccountKey` and the key `first`; `Account` in step 4 |
-| `src/shared/types.ts` | 2, 4 | The two groups of calls |
-| `src/renderer/account.ts` (new) | 2 | The calls of one account, and the context |
-| `src/renderer/main.tsx` | 2, 4 | Provides the account of the page |
+| `src/shared/types.ts` | 2, 3, 4 | The two groups of calls. `signIn` answers who it is |
+| `src/renderer/account.ts` (new) | 2, 3 | The calls of one account, the context, and the account of the page |
+| `src/renderer/main.tsx` | 2, 3, 4 | Provides the account of the page |
 | `src/renderer/faces.ts` | 2 | Pictures by account and person |
-| `Review.tsx`, `CodeFile.tsx`, `MarkdownFile.tsx`, `Commits.tsx`, `Pipelines.tsx`, `Pin.tsx`, `paths.ts`, `Overview.tsx` in `src/renderer/` | 2 | Mechanical. `paths.ts` is not a screen, so it gets the calls from `Review.tsx`. `Overview.tsx` also keeps its last list by account (step 4) |
-| `Threads.tsx`, `SearchAnything.tsx`, `Settings.tsx`, `Start.tsx` in `src/renderer/` | 2, 4 | Mechanical, and then the names, the choice and the help |
+| `Review.tsx`, `CodeFile.tsx`, `MarkdownFile.tsx`, `Commits.tsx`, `Pipelines.tsx`, `Pin.tsx`, `paths.ts`, `Overview.tsx` in `src/renderer/` | 2 | Mechanical. `paths.ts` is not a screen, so it gets the calls from `Review.tsx`. `Overview.tsx` asks the stored list of the account of the page (step 3), and keeps its last list by account (step 4) |
+| `Threads.tsx`, `SearchAnything.tsx`, `Settings.tsx`, `Start.tsx` in `src/renderer/` | 2, 4 | Mechanical, and then the names, the choice and the help. `Start.tsx` also starts the page again after a sign-in as someone else (step 3) |
 | `src/main/oauth.ts` | 3 | `takeFrom`, and the user number in the stored login |
 | `src/main/vault.ts`, `src/main/keychain.ts` | 3 | One keeper of the key for all vaults |
-| `src/main/store.ts` | 3 | The row `account`, and moving the rows of one merge request |
+| `src/main/store.ts` | 3 | The row `account`, and moving the rows of a merge request to another folder |
 | `src/shared/connection.ts`, `src/renderer/facts.ts`, `src/renderer/Frame.tsx` | 4 | The name in the status bar |
 | `src/renderer/Finish.tsx`, `src/renderer/Merge.tsx` | 4 | "Sends as" and "Merges as" |
 | `src/renderer/StateCard.tsx` | 4 | Which account can open the link |
 | `src/renderer/style.css` | 4 | The choice in the band |
-| `tests/fake-oauth.ts`, `tests/fake-gitlab.ts` | 1 | Two users |
+| `tests/fake-oauth.ts`, `tests/fake-gitlab.ts` | 1, 3 | Two users |
 | `src/main/oauth.test.ts` | 1, 3 | New tests for two logins. The tests that are there do not change |
 | `src/main/keychain.test.ts` | 3 | Two vaults, one key |
 | `src/shared/connection.test.ts` | 4 | The name in the status bar |
 | `tests/accounts.spec.ts` (new), `tests/speed.spec.ts` | 2, 3, 4 | The scenarios, and one number |
+| `tests/address.spec.ts` (new) | 3 | The page can load its own address again, and no text can use that |
 | `tests/app.ts`, `tests/login.spec.ts`, `tests/faces.spec.ts`, `tests/overview.spec.ts`, `tests/mac-app.spec.ts`, `tests/search-anything.spec.ts` | 2 | Lines that call the API by hand get the account |
 | `.agents/skills/verify-cairn/features/`: `accounts.md` (new), `README.md`, `login.md`, `settings.md` | 3, 4 | The map of the features |
 
-Not touched: `check.ts`, `gitlab.ts`, `budget.ts`, `reviews.ts`, `overview.ts`, `search.ts`, `logs.ts` and `faces.ts` in `src/main/`, `link.ts`, `pending.ts` and `design/tokens.json`.
+Not touched: `check.ts`, `gitlab.ts`, `budget.ts`, `reviews.ts`, `overview.ts`, `search.ts`, `logs.ts` and `faces.ts` in `src/main/`, `link.ts` and `design/tokens.json`.
 
 ## Risks / Trade-offs
 
 - [Step 2 changes about 65 lines over 14 files in `src/renderer/`, and other work in those files collides] → The change is mechanical and has its own step. Merge it in a quiet moment, quickly after it is made.
-- [The first folder has rows of two users that nothing tells apart, because the traces are older than the last 20 merge requests] → cairn then treats them as today. GitLab gets a pending comment only as a private draft, and "Finish review" shows every one before it is sent.
+- [The second person left no version of their own, and no login. Then cairn cannot see that there were two, also not for a merge request of today] → It works as today. GitLab gets a pending comment only as a private draft, and "Finish review" shows every one before it is sent.
+- [Everyone who left a version is one person, but another one, whose login is there, wrote older texts] → Those texts go with the only reader. Nothing goes out: they wait as normal texts, in the merge request where they were.
+- [The texts of a merge request go to the person whose name is in its stored version, also a text that the other one wrote there] → cairn cannot know who wrote it. No text is lost, and each one waits for a click.
+- [Viewed files and reading progress of a merge request without a known reader stay with the owner] → They are never sent, and the user can change them.
+- [Another service that cairn cannot sign in to, such as an own GitLab server] → Its rows stay in the first folder as they are.
+- [The sorting takes time] → 20 merge requests of 2 MB each, of two people: 0.24 seconds, once. For one user it only writes the owner, and every other start skips it.
 - [Until the owner is known, right after the update, cairn shows what the first folder has] → That is what it does today. It takes one request, once.
 - [After signing out, a new person used to see the recent list of the one before. Now they do not] → That is the goal. The list comes back with its owner.
 - [Private code of each account stays on the disk after signing out] → As today, with the same rights on the files. Removing an account from this computer is a separate change.

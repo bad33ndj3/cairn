@@ -499,12 +499,14 @@ export function Review({ first, onLeave, onMissing }: {
       setDrafts((now) => (same ? [...now] : [...now, { ...next, id, text: '', state: 'draft' }]))
     },
     write(id, words, more) {
+      const otherMark = !!texts.current.get(id)?.trim() !== !!words.trim()
       texts.current.set(id, words)
       const draft: Draft = { ...(list.current.find((d) => d.id === id) ?? { id, kind: 'summary', state: 'draft' }), ...more, text: words }
       // A draft that waits for an answer stays as it is. The main process decides.
       const result = cairn.saveDraft(ref, draft).then((a) => (a.ok ? undefined : a.problem), () => ({ kind: 'other' as const, message: 'cairn could not save it.' }))
       saves.current.set(id, result)
-      if (more) setDrafts((now) => now.map((d) => (d.id === id ? { ...d, ...more } : d)))
+      // The list says "Not sent" beside a file with words. The other keys do not draw the review again.
+      if (more || otherMark) setDrafts((now) => now.map((d) => (d.id === id ? { ...d, ...more } : d)))
       return result
     },
     remove,

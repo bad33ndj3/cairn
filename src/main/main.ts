@@ -9,7 +9,7 @@ import * as check from './check'
 import { clientId } from './oauth'
 import { ProblemError } from './problem'
 import { createUpdater, updateSettings, type Updater } from './updates'
-import { openVault } from './vault'
+import { openVaults } from './vault'
 
 const env = process.env
 process.umask(0o077)
@@ -61,7 +61,8 @@ const trusted = (event: IpcMainEvent | IpcMainInvokeEvent) => {
 
 app.on('web-contents-created', (_, contents) => {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  contents.on('will-navigate', (event) => event.preventDefault())
+  // The page may only load itself again, as another account.
+  contents.on('will-navigate', (event) => event.url !== page && event.preventDefault())
   contents.on('will-attach-webview', (event) => event.preventDefault())
 })
 
@@ -87,9 +88,10 @@ function listen(updater: Updater) {
     folder,
     // A test can give its own client id. Empty means the built-in one: the login of cairn is the only way to GitLab.
     clientId: env.CAIRN_CLIENT_ID || clientId,
-    vault: openVault(folder, testKeychain()),
+    vault: openVaults(testKeychain()),
     openBrowser: (url) => shell.openExternal(url),
     showFace: (account, person, picture) => window?.webContents.send('face:changed', account, person, picture),
+    startAgain: (account) => void window?.loadURL(account ? `${page}?account=${account}` : page),
     server: testServer(),
   })
   app.on('quit', () => accounts.close())
@@ -108,7 +110,13 @@ function listen(updater: Updater) {
     })
   const tell = (name: keyof CairnApi, work: (...args: unknown[]) => void) =>
     ipcMain.on(name, (event, ...args) => {
-      if (trusted(event)) work(...args)
+      if (!trusted(event)) return
+      try {
+        work(...args)
+      } catch (error) {
+        // As above. There is no answer that a screen can wait for.
+        console.error(`cairn: ${name} failed: ${error instanceof Error ? error.stack : 'unknown'}`)
+      }
     })
 
   const calls = accountCalls(accounts)
@@ -116,12 +124,12 @@ function listen(updater: Updater) {
   for (const { name, work } of calls.told) tell(name, work)
 
   on('signIn', async () => {
-    const login = await accounts.signIn()
+    const signedIn = await accounts.signIn()
     if (!quiet) {
       app.focus({ steal: true })
       window?.show()
     }
-    return login
+    return signedIn
   })
   tell('stopSignIn', () => accounts.stopSignIn())
   // The screens have no right to use the clipboard themselves.
@@ -135,6 +143,7 @@ function listen(updater: Updater) {
   tell('openReleases', () => void shell.openExternal(releasePage))
 }
 
+const page = 'cairn://app/index.html'
 let window: BrowserWindow | undefined
 
 function createWindow() {
@@ -167,7 +176,7 @@ function createWindow() {
     if (quiet) window?.showInactive()
     else window?.show()
   })
-  window.loadURL('cairn://app/index.html')
+  window.loadURL(page)
 }
 
 // Two copies of cairn could send the same text twice.

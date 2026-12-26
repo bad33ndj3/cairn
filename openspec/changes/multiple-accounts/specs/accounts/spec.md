@@ -193,7 +193,7 @@ The system SHALL look for changes and read ahead only for the account on the scr
 - **THEN** cairn waits for @robin only, and @robin-home can still read
 
 ### Requirement: What an older cairn stored
-After the update, the system SHALL keep the login, unsent texts, viewed files, progress and recent list. Data of a merge request that was last read as another user SHALL go to the account of that user. The system SHALL send nothing before it knows whose login it has.
+After the update, the system SHALL keep the login, unsent texts, viewed files, progress and recent list. Data of a merge request whose stored version was read as another user SHALL go to the account of that user. When one person read everything that is stored, the rest SHALL belong to that person, whoever signs in first. The system SHALL send nothing before it knows whose login it has.
 
 #### Scenario: Update with one user
 - **WHEN** a cairn with one login, unsent texts and a recent list is updated
@@ -206,9 +206,23 @@ After the update, the system SHALL keep the login, unsent texts, viewed files, p
 
 #### Scenario: Two users before the update
 - **WHEN** the older cairn was used by @robin-home and after that by @robin
-- **THEN** a merge request that was last read as @robin-home is not shown as @robin
+- **THEN** a merge request whose stored version was read as @robin-home is not shown as @robin
 - **AND** it comes back, with its unsent texts, when @robin-home signs in
 - **AND** until then only Settings names @robin-home, as signed out, and every other screen looks as with one account
+
+#### Scenario: Signed out at the update
+- **WHEN** only @robin read in the older cairn and signed out, and @robin-home is the first to sign in after the update
+- **THEN** @robin-home sees no text and no recent merge request of @robin
+- **AND** all of it is there when @robin signs in, also texts on merge requests that left the recent list
+
+#### Scenario: Login of someone else at the update
+- **WHEN** only @robin read in the older cairn, and the login that it left is of @robin-home
+- **THEN** @robin-home is signed in, and everything that is stored waits for @robin
+- **AND** no comment or summary that is stored goes to GitLab without a click
+
+#### Scenario: Keychain that does not answer
+- **WHEN** the keychain fails at the first start after the update, and answers a moment later
+- **THEN** nothing goes to GitLab before cairn knows whose login it is
 
 #### Scenario: Text without a known owner
 - **WHEN** two users used the older cairn, and nothing says who wrote a pending comment that is not in GitLab yet

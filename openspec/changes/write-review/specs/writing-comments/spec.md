@@ -136,6 +136,10 @@ The system SHALL keep text that is not sent yet on the user's own computer until
 - **WHEN** a text field contains text and the user clicks another line or opens another file
 - **THEN** the text is still there when the user comes back
 
+#### Scenario: The list says "Not sent"
+- **WHEN** the user types the first word of a text at a file, or takes the last word away
+- **THEN** "Not sent" comes beside that file in the list, or goes, without waiting for anything else
+
 #### Scenario: Restart
 - **WHEN** cairn closes while a text field contains text or a comment is pending
 - **THEN** both are still there after the restart, at the same place

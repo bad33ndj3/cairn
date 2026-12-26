@@ -20,13 +20,13 @@ Names between quotes are scenarios in `specs/`. All data is invented. Only the f
 
 ## 3. A login and a folder for each account
 
-- [ ] 3.1 Give the first folder its owner and sort the old rows. Verify "Update with one user", "Two users before the update", "Text without a known owner" and "Stop halfway" in `src/main/accounts.test.ts`, with a database as `5adce36` makes it, and a stop after each write.
-- [ ] 3.2 Add `takeFrom` and the user number to `oauth.ts`, and sign in through a loose login. Verify "GitLab does not say who it is", "This account is already here", "The second sign-in fails", "cairn stops during a sign-in", "Both logins are renewed" and "One login ends" in `src/main/oauth.test.ts` and `src/main/accounts.test.ts`.
-- [ ] 3.3 Share one keeper of the key between the vaults. Verify in `src/main/keychain.test.ts` that two vaults that start without a key make one key, and that both logins can be read after a restart.
-- [ ] 3.4 Verify "Older version" and "Someone else signed in on the older version" in `src/main/accounts.test.ts`: what this version leaves has the tables, the login fields and the places of `5adce36`. Check the rights of new files and folders (0600 and 0700).
-- [ ] 3.5 Verify "Same merge request with two accounts", "Private code", "Another user name" and "Update without a connection" in `tests/accounts.spec.ts`, by signing out as one user and in as the other.
-- [ ] 3.6 Update `login.md` and add `accounts.md` to the feature map. Verify that `./check --quick` passes.
-- [ ] 3.7 Check in the running app: sign out as @robin with an unsent text, sign in as @robin-home, open the same link, sign out and come back as @robin. The text is only there as @robin. Then run `./check`.
+- [x] 3.1 Give the first folder its owner and sort the old rows. Verify "Update with one user", "Two users before the update", "Signed out at the update", "Login of someone else at the update", "Keychain that does not answer", "Text without a known owner" and "Stop halfway" in `src/main/old-data.test.ts`, with databases that the code of 0.3.2 and the code right before accounts made, and a stop after each write.
+- [x] 3.2 Add `takeFrom` and the user number to `oauth.ts`, and sign in through a loose login. Verify "GitLab does not say who it is", "This account is already here", "The second sign-in fails", "cairn stops during a sign-in", "Both logins are renewed" and "One login ends" in `src/main/oauth.test.ts` and `src/main/accounts.test.ts`.
+- [x] 3.3 Share one keeper of the key between the vaults. Verify in `src/main/keychain.test.ts` that two vaults that start without a key make one key, and that both logins can be read after a restart.
+- [x] 3.4 Verify "Older version" and "Someone else signed in on the older version" in `src/main/old-data.test.ts`: what this version leaves has the tables, the login fields and the places that the older version uses. Open it once with the code of 0.3.2 itself. Check the rights of new files and folders (0600 and 0700).
+- [x] 3.5 Verify "Same merge request with two accounts", "Private code", "Another user name" and "Update without a connection" in `tests/accounts.spec.ts`, by signing out as one user and in as the other. Verify in `tests/address.spec.ts` that the text of a merge request cannot start the page as another account.
+- [x] 3.6 Update `login.md` and add `accounts.md` to the feature map. Verify that `./check --quick` passes.
+- [x] 3.7 Check in the running app: sign out as @robin with an unsent text, sign in as @robin-home, open the same link, sign out and come back as @robin. The text is only there as @robin. Then run `./check`.
 
 ## 4. Add, choose and name an account
 

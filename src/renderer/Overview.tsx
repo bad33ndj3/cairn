@@ -1,5 +1,4 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { firstAccount } from '../shared/account'
 import { keyOf, linkOf, onlyGitLabCom, parseLink } from '../shared/link'
 import {
   ago, arrange, countFilters, filters, fits, inScope, listLine, needsYou, needWords, projectsOf, retryIn, scopeNames, scopes, sectionNames, sections, shortRef, statuses, statusWords, waited,
@@ -7,7 +6,7 @@ import {
   listEvery,
 } from '../shared/overview'
 import type { Overview as Answer, OverviewItem, Problem } from '../shared/types'
-import { callsOf, useCairn } from './account'
+import { callsOf, pageAccount, useCairn } from './account'
 import { StateCard } from './StateCard'
 import { Avatar } from './Threads'
 import { useScreenFacts } from './facts'
@@ -18,7 +17,7 @@ let lastStates: Record<string, Status | null> = {}
 /** `last` comes from this computer, and GitLab did not confirm it since cairn started. */
 let stored = false
 /** The last list of the time before. It is asked at once, so it is there with the start screen. */
-export const storedList = callsOf(firstAccount).lastOverview().then((a) => {
+export const storedList = callsOf(pageAccount).lastOverview().then((a) => {
   if (!a.ok || !a.value || last) return
   last = a.value
   lastStates = a.value.states ?? {}
