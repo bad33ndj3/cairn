@@ -1,0 +1,138 @@
+{
+ "0.3.2": {
+  "content": [
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "name": "snapshot",
+    "value": "{\"ref\":{\"host\":\"gitlab.com\",\"project\":\"parcels/api\",\"iid\":12},\"projectId\":4242,\"title\":\"Send failed parcels again\",\"description\":\"Why we do this.\",\"state\":\"opened\",\"draft\":false,\"author\":{\"id\":2,\"name\":\"Sam\",\"username\":\"sam\"},\"sourceBranch\":\"retry-parcels\",\"targetBranch\":\"main\",\"webUrl\":\"https://gitlab.com/parcels/api/-/merge_requests/12\",\"created\":\"2026-01-05T09:00:00Z\",\"refs\":{\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\"},\"files\":[{\"oldPath\":\"a.ts\",\"newPath\":\"a.ts\",\"kind\":\"changed\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -1 +1 @@\\n-a\\n+b\\n\",\"print\":\"6ac335e92334b6391c57349670abe0d50b9c383341937db2fb387c76c7d62b30\"},{\"oldPath\":\"new.txt\",\"newPath\":\"new.txt\",\"kind\":\"new\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -0,0 +1 @@\\n+go\\n\",\"print\":\"9f66b2ecfecb44365f4ba7ed41c937210119d2e5015e1c6fbbe00292a8717a99\"},{\"oldPath\":\"link\",\"newPath\":\"link\",\"kind\":\"new\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -0,0 +1 @@\\n+../secret\\n\\\\ No newline at end of file\\n\",\"print\":\"ddff33ba00932880093efb59c2726fed09717bb63be5629a05b5b80344099130\"},{\"oldPath\":\"new.sh\",\"newPath\":\"new.sh\",\"kind\":\"new\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -0,0 +1 @@\\n+go\\n\",\"print\":\"9f66b2ecfecb44365f4ba7ed41c937210119d2e5015e1c6fbbe00292a8717a99\"},{\"oldPath\":\"run.sh\",\"newPath\":\"run.sh\",\"kind\":\"changed\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -1 +1 @@\\n-go\\n+stop\\n\",\"modes\":[\"100644\",\"100755\"],\"print\":\"46bd01addb281c70fdd4f14ba3eb239b370619d301c7042e21e4f4585e43df0d\"},{\"oldPath\":\"mode.sh\",\"newPath\":\"mode.sh\",\"kind\":\"changed\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"\",\"modes\":[\"100644\",\"100755\"]},{\"oldPath\":\"was.ts\",\"newPath\":\"moved.ts\",\"kind\":\"renamed\",\"tooLarge\":false,\"noLines\":true,\"diff\":\"\"},{\"oldPath\":\"new.bin\",\"newPath\":\"new.bin\",\"kind\":\"new\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"Binary files /dev/null and b/new.bin differ\\n\"},{\"oldPath\":\"large.txt\",\"newPath\":\"large.txt\",\"kind\":\"new\",\"tooLarge\":true,\"noLines\":true,\"diff\":\"\"}],\"filesMissing\":false,\"threads\":[],\"me\":{\"id\":1,\"name\":\"Robin\",\"username\":\"robin\"},\"lastNote\":0,\"merge\":{\"status\":\"\",\"conflict\":false,\"threadsResolved\":true,\"autoMerge\":false,\"approvals\":{\"required\":0,\"left\":0,\"by\":[]}},\"mark\":\"a27e5120277f5f6d4132a089ffcf0be7fbcbb4b4\",\"fetched\":\"2026-12-26T12:36:30.194Z\",\"target\":\"0e8a3ad980ec179856012b7eecf4327e99cd44cd\",\"standing\":{\"approved\":false,\"mayApprove\":true,\"requested\":false,\"blocks\":true}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "name": "brief",
+    "value": "{\"refs\":{\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\"},\"files\":[{\"oldPath\":\"a.ts\",\"newPath\":\"a.ts\",\"kind\":\"changed\",\"print\":\"6ac335e92334b6391c57349670abe0d50b9c383341937db2fb387c76c7d62b30\"},{\"oldPath\":\"new.txt\",\"newPath\":\"new.txt\",\"kind\":\"new\",\"print\":\"9f66b2ecfecb44365f4ba7ed41c937210119d2e5015e1c6fbbe00292a8717a99\"},{\"oldPath\":\"link\",\"newPath\":\"link\",\"kind\":\"new\",\"print\":\"ddff33ba00932880093efb59c2726fed09717bb63be5629a05b5b80344099130\"},{\"oldPath\":\"new.sh\",\"newPath\":\"new.sh\",\"kind\":\"new\",\"print\":\"9f66b2ecfecb44365f4ba7ed41c937210119d2e5015e1c6fbbe00292a8717a99\"},{\"oldPath\":\"run.sh\",\"newPath\":\"run.sh\",\"kind\":\"changed\",\"print\":\"46bd01addb281c70fdd4f14ba3eb239b370619d301c7042e21e4f4585e43df0d\"},{\"oldPath\":\"mode.sh\",\"newPath\":\"mode.sh\",\"kind\":\"changed\"},{\"oldPath\":\"was.ts\",\"newPath\":\"moved.ts\",\"kind\":\"renamed\"},{\"oldPath\":\"new.bin\",\"newPath\":\"new.bin\",\"kind\":\"new\"},{\"oldPath\":\"large.txt\",\"newPath\":\"large.txt\",\"kind\":\"new\"}]}"
+   }
+  ],
+  "viewed": [
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "a.ts",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"6ac335e92334b6391c57349670abe0d50b9c383341937db2fb387c76c7d62b30\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "new.txt",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"9f66b2ecfecb44365f4ba7ed41c937210119d2e5015e1c6fbbe00292a8717a99\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "link",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"ddff33ba00932880093efb59c2726fed09717bb63be5629a05b5b80344099130\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "new.sh",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"9f66b2ecfecb44365f4ba7ed41c937210119d2e5015e1c6fbbe00292a8717a99\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "run.sh",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"46bd01addb281c70fdd4f14ba3eb239b370619d301c7042e21e4f4585e43df0d\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "mode.sh",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"4b51add0432527471863ca5235cb2ab9678405cc11b73eb061a3b95d37504064\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "moved.ts",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"3a25f91d430ac8c3c82d7a2c19e5c0cb2c7e75a833eb79f8884bcbbe6cf95378\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "new.bin",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"2128665a2d3d03714b6627b1f561fc34f98de97941221dab82cd10ffe384b47d\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "large.txt",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"1be20347a7730e6b055d902054981cd175353c2e66d4328d84a370b04054dbb3\"}"
+   }
+  ],
+  "recent": [
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "value": "{\"ref\":{\"host\":\"gitlab.com\",\"project\":\"parcels/api\",\"iid\":12},\"title\":\"Send failed parcels again\",\"opened\":\"2026-12-26T12:36:30.190Z\"}",
+    "opened": 1798288590190
+   }
+  ]
+ },
+ "the version before modes": {
+  "content": [
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "name": "snapshot",
+    "value": "{\"ref\":{\"host\":\"gitlab.com\",\"project\":\"parcels/api\",\"iid\":12},\"projectId\":4242,\"title\":\"Send failed parcels again\",\"description\":\"Why we do this.\",\"state\":\"opened\",\"draft\":false,\"author\":{\"id\":2,\"name\":\"Sam\",\"username\":\"sam\"},\"sourceBranch\":\"retry-parcels\",\"targetBranch\":\"main\",\"webUrl\":\"https://gitlab.com/parcels/api/-/merge_requests/12\",\"created\":\"2026-01-05T09:00:00Z\",\"refs\":{\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\"},\"files\":[{\"oldPath\":\"a.ts\",\"newPath\":\"a.ts\",\"kind\":\"changed\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -1 +1 @@\\n-a\\n+b\\n\",\"print\":\"6ac335e92334b6391c57349670abe0d50b9c383341937db2fb387c76c7d62b30\"},{\"oldPath\":\"new.txt\",\"newPath\":\"new.txt\",\"kind\":\"new\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -0,0 +1 @@\\n+go\\n\",\"print\":\"9f66b2ecfecb44365f4ba7ed41c937210119d2e5015e1c6fbbe00292a8717a99\"},{\"oldPath\":\"link\",\"newPath\":\"link\",\"kind\":\"new\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -0,0 +1 @@\\n+../secret\\n\\\\ No newline at end of file\\n\",\"print\":\"ddff33ba00932880093efb59c2726fed09717bb63be5629a05b5b80344099130\"},{\"oldPath\":\"new.sh\",\"newPath\":\"new.sh\",\"kind\":\"new\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -0,0 +1 @@\\n+go\\n\",\"print\":\"9f66b2ecfecb44365f4ba7ed41c937210119d2e5015e1c6fbbe00292a8717a99\"},{\"oldPath\":\"run.sh\",\"newPath\":\"run.sh\",\"kind\":\"changed\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -1 +1 @@\\n-go\\n+stop\\n\",\"modes\":[\"100644\",\"100755\"],\"print\":\"46bd01addb281c70fdd4f14ba3eb239b370619d301c7042e21e4f4585e43df0d\"},{\"oldPath\":\"mode.sh\",\"newPath\":\"mode.sh\",\"kind\":\"changed\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"\",\"modes\":[\"100644\",\"100755\"]},{\"oldPath\":\"was.ts\",\"newPath\":\"moved.ts\",\"kind\":\"renamed\",\"tooLarge\":false,\"noLines\":true,\"diff\":\"\"},{\"oldPath\":\"new.bin\",\"newPath\":\"new.bin\",\"kind\":\"new\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"Binary files /dev/null and b/new.bin differ\\n\"},{\"oldPath\":\"large.txt\",\"newPath\":\"large.txt\",\"kind\":\"new\",\"tooLarge\":true,\"noLines\":true,\"diff\":\"\"}],\"filesMissing\":false,\"threads\":[],\"me\":{\"id\":1,\"name\":\"Robin\",\"username\":\"robin\"},\"lastNote\":0,\"merge\":{\"status\":\"\",\"conflict\":false,\"threadsResolved\":true,\"autoMerge\":false,\"approvals\":{\"required\":0,\"left\":0,\"by\":[]}},\"mark\":\"a27e5120277f5f6d4132a089ffcf0be7fbcbb4b4\",\"fetched\":\"2026-12-26T12:36:23.404Z\",\"target\":\"0e8a3ad980ec179856012b7eecf4327e99cd44cd\",\"standing\":{\"approved\":false,\"mayApprove\":true,\"requested\":false,\"blocks\":true}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "name": "brief",
+    "value": "{\"refs\":{\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\"},\"files\":[{\"oldPath\":\"a.ts\",\"newPath\":\"a.ts\",\"kind\":\"changed\",\"print\":\"6ac335e92334b6391c57349670abe0d50b9c383341937db2fb387c76c7d62b30\"},{\"oldPath\":\"new.txt\",\"newPath\":\"new.txt\",\"kind\":\"new\",\"print\":\"9f66b2ecfecb44365f4ba7ed41c937210119d2e5015e1c6fbbe00292a8717a99\"},{\"oldPath\":\"link\",\"newPath\":\"link\",\"kind\":\"new\",\"print\":\"ddff33ba00932880093efb59c2726fed09717bb63be5629a05b5b80344099130\"},{\"oldPath\":\"new.sh\",\"newPath\":\"new.sh\",\"kind\":\"new\",\"print\":\"9f66b2ecfecb44365f4ba7ed41c937210119d2e5015e1c6fbbe00292a8717a99\"},{\"oldPath\":\"run.sh\",\"newPath\":\"run.sh\",\"kind\":\"changed\",\"print\":\"46bd01addb281c70fdd4f14ba3eb239b370619d301c7042e21e4f4585e43df0d\"},{\"oldPath\":\"mode.sh\",\"newPath\":\"mode.sh\",\"kind\":\"changed\"},{\"oldPath\":\"was.ts\",\"newPath\":\"moved.ts\",\"kind\":\"renamed\"},{\"oldPath\":\"new.bin\",\"newPath\":\"new.bin\",\"kind\":\"new\"},{\"oldPath\":\"large.txt\",\"newPath\":\"large.txt\",\"kind\":\"new\"}]}"
+   }
+  ],
+  "viewed": [
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "a.ts",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"6ac335e92334b6391c57349670abe0d50b9c383341937db2fb387c76c7d62b30\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "new.txt",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"9f66b2ecfecb44365f4ba7ed41c937210119d2e5015e1c6fbbe00292a8717a99\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "link",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"ddff33ba00932880093efb59c2726fed09717bb63be5629a05b5b80344099130\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "new.sh",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"9f66b2ecfecb44365f4ba7ed41c937210119d2e5015e1c6fbbe00292a8717a99\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "run.sh",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"46bd01addb281c70fdd4f14ba3eb239b370619d301c7042e21e4f4585e43df0d\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "mode.sh",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"4b51add0432527471863ca5235cb2ab9678405cc11b73eb061a3b95d37504064\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "moved.ts",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"3a25f91d430ac8c3c82d7a2c19e5c0cb2c7e75a833eb79f8884bcbbe6cf95378\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "new.bin",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"2128665a2d3d03714b6627b1f561fc34f98de97941221dab82cd10ffe384b47d\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "large.txt",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"1be20347a7730e6b055d902054981cd175353c2e66d4328d84a370b04054dbb3\"}"
+   }
+  ],
+  "recent": [
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "value": "{\"ref\":{\"host\":\"gitlab.com\",\"project\":\"parcels/api\",\"iid\":12},\"title\":\"Send failed parcels again\",\"opened\":\"2026-12-26T12:36:23.400Z\"}",
+    "opened": 1798288583400
+   }
+  ]
+ }
+}

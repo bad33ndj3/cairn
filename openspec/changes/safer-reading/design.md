@@ -1,0 +1,15 @@
+# Design
+
+## Decisions
+
+### 1. The mode of a new file is a field of its own
+
+Git calls a link and a program the same as a normal file, apart from a number: the mode. GitLab gives it with every file. cairn kept it only for a file that was there already.
+
+`mode` holds it for a new file. It is not in `modes`, because those are a part of the fingerprint of a file. Then every new file that the user viewed with an older cairn would come back as changed. A mark now also remembers the mode. So a new file that becomes a program after the user viewed it does count as changed. A mark without a mode is from an older cairn, and then only the lines count, as before.
+
+A version that an older cairn stored has no mode for its new files. cairn reads the list of files once more then, at the first look. The label comes with that answer. Without a connection it is not there yet.
+
+The label has the two numbers when a file changed, because "a program" is only what they mean for a reader. It stands beside "New", above code and Markdown, also for a file without changed lines.
+
+A link or a program is never in one group with normal files. A group of only programs can be there, and its page says so.

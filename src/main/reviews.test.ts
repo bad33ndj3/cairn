@@ -5,13 +5,16 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { at, createFake, discussion, handle, link, people, sha, type Fake, type Files } from '../../tests/fake-gitlab'
 import { keyOf } from '../shared/link'
+import { modeWords } from '../shared/files'
+import { pathOf } from '../shared/order'
 import { countViewed, viewState } from '../shared/viewed'
-import type { Draft } from '../shared/types'
+import type { Draft, Snapshot } from '../shared/types'
 import { draft as checkDraft, ref as checkRef, version as checkVersion, website } from './check'
 import { createGitLab, type SendRequest } from './gitlab'
 import { fail } from './problem'
 import { createReviews } from './reviews'
 import { openStore } from './store'
+import viewedBefore from './viewed-before-modes.json'
 
 const lines = (n: number, word = 'Parcel') => Array.from({ length: n }, (_, i) => `${word} ${i + 1} is on its way.\n\n`)
 const before = lines(60)
@@ -465,7 +468,7 @@ describe('Viewed files', () => {
     const { reviews, fake } = setup()
     await reviews.open(link)
     fake.change((s) => (s.faults = [{ match: 'repository', times: 2, act: 'drop' }]))
-    expect(await reviews.mark(ref, at('head'), ['docs/large.md'], true)).toEqual({ 'docs/large.md': { head: sha('head'), base: sha('base') } })
+    expect(await reviews.mark(ref, at('head'), ['docs/large.md'], true)).toEqual({ 'docs/large.md': { head: sha('head'), base: sha('base'), mode: '100644' } })
     expect(await state(reviews, 'docs/large.md')).toBe('viewed')
     fake.push('newer', files)
     expect(await state(reviews, 'docs/large.md')).toBe('changed')
@@ -657,6 +660,54 @@ test('a viewed file that gets another mode is changed, and other files keep the 
   const after = await prints()
   expect(after['a.sh']).toBe(before['a.sh'])
   expect(after['run.sh']).not.toBe(before['run.sh'])
+})
+
+describe('Viewed files of an older cairn', () => {
+  type Row = { mr: string; name?: string; path?: string; value: string; opened?: number }
+  const normal = ['0', '100644'] as [string, string]
+  const was: Files = {
+    'a.ts': { old: 'a\n', new: 'b\n' }, 'new.txt': { new: 'go\n' }, link: { new: '../secret', modes: ['0', '120000'] }, 'new.sh': { new: 'go\n', modes: ['0', '100755'] },
+    'run.sh': { old: 'go\n', new: 'stop\n', modes: ['100644', '100755'] }, 'mode.sh': { old: 'go\n', new: 'go\n', modes: ['100644', '100755'] },
+    'moved.ts': { old: 'a\n', new: 'a\n', from: 'was.ts' }, 'new.bin': { new: 'base64:AAAA' }, 'large.txt': { new: Array.from({ length: 9000 }, (_, i) => `row ${i} of a very large table`).join('\n') + '\n' },
+  }
+  // What the real code of 0.3.2, and the code right before the modes, stored of these files. The user viewed all of them.
+  test.each(Object.entries(viewedBefore))('%s: the labels are there, and no file comes back, also after a push', async (_, rows) => {
+    const folder = mkdtempSync(join(tmpdir(), 'cairn-store-'))
+    openStore(folder).close()
+    const db = new DatabaseSync(join(folder, 'cairn.db'))
+    for (const r of rows.content as Row[]) db.prepare('INSERT INTO content VALUES (?, ?, ?)').run(r.mr, r.name!, r.value)
+    for (const r of rows.viewed as Row[]) db.prepare('INSERT INTO viewed VALUES (?, ?, ?)').run(r.mr, r.path!, r.value)
+    for (const r of rows.recent as Row[]) db.prepare('INSERT INTO recent VALUES (?, ?, ?)').run(r.mr, r.value, r.opened!)
+    db.close()
+    const fake = createFake(was)
+    const { reviews, store } = setup(fake, folder)
+    const all = Object.keys(was)
+    const viewedIn = (s: Snapshot) => s.files.filter((f) => viewState(store.marks(keyOf(ref))[pathOf(f)], f, s.refs) === 'viewed').map(pathOf)
+    const { snapshot: stored } = await reviews.begin(link)
+    expect(viewedIn(stored)).toEqual(all)
+    const { snapshot } = await reviews.confirm(ref)
+    expect(Object.fromEntries(snapshot.files.map((f) => [pathOf(f), modeWords(f)]))).toMatchObject({ link: 'A link to another place', 'new.sh': 'A program', 'run.sh': 'Now a program, mode 100644 to 100755', 'new.txt': undefined })
+    expect(viewedIn(snapshot)).toEqual(all)
+    // The list of files is read once more, and not again at the next look.
+    const asked = () => fake.log().filter((l) => l.path.includes('/diffs')).length
+    expect(asked()).toBe(1)
+    await reviews.begin(link)
+    await reviews.confirm(ref)
+    expect(asked()).toBe(1)
+    fake.push('second', was)
+    const { snapshot: next } = await reviews.refresh(ref)
+    expect(viewedIn(next)).toEqual(all)
+    expect(reviews.recent()).toMatchObject([{ viewed: all.length, files: all.length }])
+  })
+  test('a new file that was viewed and becomes a program is changed, here and in the list', async () => {
+    const { reviews, fake, store } = setup(createFake({ 'new.sh': { new: 'go\n', modes: normal } }))
+    await reviews.open(link)
+    await reviews.mark(ref, at('head'), ['new.sh'], true)
+    fake.push('second', { 'new.sh': { new: 'go\n', modes: ['0', '100755'] } })
+    const { snapshot } = await reviews.refresh(ref)
+    expect(viewState(store.marks(keyOf(ref))['new.sh'], snapshot.files[0], snapshot.refs)).toBe('changed')
+    expect(reviews.recent()).toMatchObject([{ viewed: 0 }])
+  })
 })
 
 test('the target branch, the commits and the fingerprints survive a comment, a refresh and a restart', async () => {

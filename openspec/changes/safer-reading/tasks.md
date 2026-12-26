@@ -1,0 +1,10 @@
+# Tasks
+
+Names between quotes are scenarios in `specs/`. Tests use the fake GitLab with invented data.
+
+## 1. The mode of a file
+
+- [x] 1.1 A new file keeps its mode, and there are words for it. Verify "New link", "New program" and "Changed mode" in `src/shared/files.test.ts`.
+- [x] 1.2 A link or a program is not in a group with normal files. Verify "New link or program" in `src/shared/same-edit.test.ts`.
+- [x] 1.3 Files that the user viewed with an older cairn stay viewed. Verify "Viewed files of an older cairn" in `src/main/reviews.test.ts`, with what the real older code stored.
+- [x] 1.4 The label stands above code and Markdown. Verify "New link, New program, Changed mode" in `tests/safer-reading.spec.ts`.

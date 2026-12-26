@@ -30,6 +30,8 @@ export type ChangedFile = {
   print?: string
   /** The mode before and after, when it changed. */
   modes?: [string, string]
+  /** The mode of a new file. It is not a part of `print`, or every new file that was viewed before cairn knew this would count as changed. */
+  mode?: string
   /** Marked as generated in `.gitattributes`. */
   generated?: boolean
 }
@@ -37,8 +39,9 @@ export type ChangedFile = {
 /**
  * The user viewed a file in this version. `print` is missing when GitLab did not answer.
  * `as`: the user did not open this file, but read the same edit on the page of this path.
+ * `mode`: of a new file. It is missing in a mark that an older cairn made.
  */
-export type Mark = { head: string; base: string; print?: string; as?: string }
+export type Mark = { head: string; base: string; print?: string; as?: string; mode?: string }
 /** One mark for each path. */
 export type Marks = Record<string, Mark>
 

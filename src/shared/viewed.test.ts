@@ -25,6 +25,13 @@ describe('Viewed files', () => {
   const mark = { head: 'one', base: 'base', print: 'p' }
   test('Rebase without changes', () => expect(viewState(mark, file('p'), refs('two', 'other'))).toBe('viewed'))
   test('File changed after viewing', () => expect(viewState(mark, file('q'), refs('two'))).toBe('changed'))
+  test('a new file that becomes a program after viewing, and a mark that an older cairn made without the mode', () => {
+    const now = { ...file('p'), mode: '100755' }
+    expect(viewState({ ...mark, mode: '100644' }, now, refs('two'))).toBe('changed')
+    expect(viewState({ ...mark, mode: '100755' }, now, refs('two'))).toBe('viewed')
+    expect(viewState(mark, now, refs('two'))).toBe('viewed')
+    expect(viewState({ ...mark, mode: '100644' }, file('p'), refs('two'))).toBe('viewed')
+  })
   test('in the same version no fingerprint is needed, in another version it is', () => {
     expect(viewState({ head: 'one', base: 'base' }, file(), refs('one'))).toBe('viewed')
     expect(viewState({ head: 'one', base: 'base' }, file(), refs('two'))).toBe('changed')

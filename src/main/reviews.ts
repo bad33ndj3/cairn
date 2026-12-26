@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { viewOf } from '../shared/code'
+import { knowsModes } from '../shared/files'
 import { changesFromTexts, splitLines, textFromDiff } from '../shared/lines'
 import { keyOf, notALink, parseLink } from '../shared/link'
 import { currentSpecOf, isDelta } from '../shared/openspec'
@@ -250,6 +251,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
     now.catch(() => asked.delete(id))
     return now
   }
+  /** Nothing changed in GitLab, and nothing is missing here. */
+  const upToDate = (mark: string, s: Snapshot) => mark === s.mark && knowsModes(s.files)
   const sameRefs = (a: VersionId, b: VersionId) => nameOf(a) === nameOf(b)
   const textOrNothing = (ref: MrRef, path: string, commit: string) => text(ref, path, commit).catch((error) => (error instanceof ProblemError && error.problem.kind === 'no-access' ? undefined : Promise.reject(error)))
 
@@ -278,7 +281,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
   /** Has this file other changes than in the review? A change that only came from the target branch is not one. */
   async function isNew(s: Snapshot, file: ChangedFile, then: NonNullable<Round['then']>): Promise<boolean> {
     const was = sameFile(then.files, file)
-    if (!was || was.newPath !== file.newPath || (was.kind === 'deleted') !== (file.kind === 'deleted') || modesOf(was) !== modesOf(file)) return true
+    if (!was || was.newPath !== file.newPath || (was.kind === 'deleted') !== (file.kind === 'deleted') || modesOf(was) !== modesOf(file) || (was.mode && file.mode && was.mode !== file.mode)) return true
     const [a, b] = [changedLines(was.diff), changedLines(file.diff)]
     if (a && a === b) return false
     if (a && b && then.refs.base === s.refs.base) return true
@@ -622,7 +625,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       else {
         const { latest } = now
         const [mark, target] = await Promise.all([gitlab.mark(ref), latest.state === 'opened' ? gitlab.targetHead(ref, latest.targetBranch) : undefined])
-        s = !extras && mark === latest.mark ? accept({ ...latest, ...(target && { target }), fetched: new Date().toISOString() }) : accept(await fetchNow(ref))
+        s = !extras && upToDate(mark, latest) ? accept({ ...latest, ...(target && { target }), fetched: new Date().toISOString() }) : accept(await fetchNow(ref))
       }
       await sync(s, pending)
       return { snapshot: opened(ref).latest, drafts: drafts(keyOf(ref)) }
@@ -692,7 +695,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       const mark = await gitlab.mark(ref)
       if (turns !== turn) return {}
       const fetched = new Date().toISOString()
-      if (mark === now.latest.mark || mark === now.seen) {
+      if (upToDate(mark, now.latest) || mark === now.seen) {
         now.latest = { ...now.latest, fetched }
         return { fetched }
       }
@@ -1018,7 +1021,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
         store.dropMarks(key, paths)
         return {}
       }
-      const marks = new Map<string, Mark>(files.map(({ print }, i) => [paths[i], { head: s.refs.head, base: s.refs.base, ...(print && { print }), ...(as !== undefined && { as }) }]))
+      const marks = new Map<string, Mark>(files.map(({ print, mode }, i) => [paths[i], { head: s.refs.head, base: s.refs.base, ...(print && { print }), ...(mode && { mode }), ...(as !== undefined && { as }) }]))
       store.putMarks(key, Object.fromEntries(marks))
       await Promise.all(files.map(async (file, i) => {
         const path = paths[i]

@@ -1,4 +1,4 @@
-import { toFile } from '../shared/files'
+import { knowsModes, toFile } from '../shared/files'
 import { changesFromDiff, changesFromTexts, linePairs, type Change, type Pair } from '../shared/lines'
 import { findBlocks, sameCommit } from '../shared/reading-order'
 import type { RemoteDraft } from '../shared/pending'
@@ -296,7 +296,7 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
   /** GitLab still has the version that cairn knows. Then its files are the same too. A list that was not complete is read again. */
   const sameVersion = (mr: any, s: Snapshot) => {
     const r = mr.diff_refs
-    return !s.filesMissing && s.files.length > 0 && String(mr.changes_count) === String(s.files.length) && r?.head_sha === s.refs.head && r.base_sha === s.refs.base && r.start_sha === s.refs.start
+    return !s.filesMissing && s.files.length > 0 && knowsModes(s.files) && String(mr.changes_count) === String(s.files.length) && r?.head_sha === s.refs.head && r.base_sha === s.refs.base && r.start_sha === s.refs.start
   }
 
   /**

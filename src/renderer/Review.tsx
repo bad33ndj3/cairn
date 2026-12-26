@@ -3,6 +3,7 @@ import { useCairn } from './account'
 import { BarEnd } from './BarTools'
 import { viewOf } from '../shared/code'
 import { linkOf } from '../shared/link'
+import { modeWords } from '../shared/files'
 import { isMarkdown, pathOf, shortName } from '../shared/order'
 import { readingOrder, reasonsFor, type OrderedFile } from '../shared/reading-order'
 import { fileGroups, largeReviewThreshold } from '../shared/file-groups'
@@ -745,8 +746,8 @@ export function Review({ first, onLeave, onMissing }: {
     if (answer.ok) {
       // The fingerprint comes later. The user can have taken the mark away since.
       setMarks((now) => withMarks(now, Object.keys(answer.value), (path) => {
-        const [mark, print] = [lookup(now, path), lookup(answer.value, path)?.print]
-        return print && mark?.head === head && mark.base === base ? { ...mark, print } : mark
+        const [mark, stored] = [lookup(now, path), lookup(answer.value, path)]
+        return stored?.print && mark?.head === head && mark.base === base ? { ...mark, ...stored } : mark
       }))
       return
     }
@@ -944,6 +945,7 @@ export function Review({ first, onLeave, onMissing }: {
       </span>
       {!listed && <span className="label">Not changed</span>}
       {file.kind !== 'changed' && <span className="label">{file.kind[0].toUpperCase() + file.kind.slice(1)}</span>}
+      {modeWords(file) && <span className="label">{modeWords(file)}</span>}
       {order.from === 'description' && entry && !entry.reasons.length && <span className="muted small">Not explained in the reading order</span>}
       {state(pathOf(file)) === 'changed' && <span className="file-changed">Changed since you viewed it</span>}
       {file.tooLarge && isMarkdown(pathOf(file)) && <span className="muted small">GitLab does not show this diff, because it is too large.</span>}
