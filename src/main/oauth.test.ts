@@ -284,6 +284,14 @@ describe('sign out', () => {
     expect(await oauth.signOut()).toBe(false)
     expect([box.text, await oauth.login()]).toEqual([undefined, 'out'])
   })
+  test('Login that cannot be read: GitLab was not told, and the answer says so', async () => {
+    const box = memory()
+    const { oauth } = await setup({ vault: { ...box.vault, load: () => Promise.reject(new Error('locked')) } })
+    expect(await oauth.signOut()).toBe(false)
+    expect(fake.revoked).toEqual([])
+    // Without a login there is nothing to tell.
+    expect(await (await setup()).oauth.signOut()).toBe(true)
+  })
 })
 
 describe('two users', () => {

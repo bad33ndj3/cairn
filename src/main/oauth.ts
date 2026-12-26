@@ -186,14 +186,15 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
     return done
   }
 
-  /** Answers false when GitLab did not confirm. The tokens on this computer are gone in both cases. */
+  /** Answers false when GitLab did not confirm, or when the stored login could not be read, so GitLab was not told. The tokens on this computer are gone in both cases. */
   async function signOut(): Promise<boolean> {
     await load()
     await refreshing?.catch(() => {})
     const asked = tokens && revoke(tokens)
+    const read = !!loading
     over = false
     await forget()
-    return (await asked) ?? true
+    return (await asked) ?? read
   }
 
   const send: SendRequest = async (host, method, path, body, read) => {

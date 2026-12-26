@@ -117,6 +117,9 @@ function Accounts() {
 
 const leftHere = (n: number) => `${n === 1 ? '1 text that you did not send stays' : `${n} texts that you did not send stay`} on this computer until you sign in again.`
 
+/** cairn could not read the login that it had to end, or GitLab did not answer. */
+const notTold = 'GitLab was not told, or did not confirm it. Remove cairn under Applications in your GitLab profile to be sure.'
+
 /** cairn signs in with its own login in the browser. It never shows the token. */
 function AccountRow({ account }: { account: Account }) {
   const cairn = useCairn()
@@ -144,7 +147,7 @@ function AccountRow({ account }: { account: Account }) {
     if (!r.ok) return setAnswer({ problem: r.problem })
     const who = inPlay(accountsNow()).length ? `@${user?.username} is` : 'You are'
     const list = before === key && next?.user && next.key !== key ? ` The list is now of @${next.user.username}.` : ''
-    setSaid(r.value ? `${who} signed out.${list}` : `${who} signed out here, but GitLab did not confirm it. Remove cairn under Applications in your GitLab profile to be sure.${list}`)
+    setSaid(r.value ? `${who} signed out.${list}` : `${who} signed out here. ${notTold}${list}`)
   }
   const name = user ? `@${user.username}` : 'GitLab'
   if (!isIn(account)) {

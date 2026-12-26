@@ -56,7 +56,7 @@ describe('Keychain through security: the login file', () => {
   test('without its key, or with another key, there is no login', async () => {
     const at = folder()
     await sealedVault(at, memoryKeys().store, oldVault(undefined).vault).save(login)
-    expect(await sealedVault(at, memoryKeys().store, oldVault(undefined).vault).load()).toBeUndefined()
+    await expect(sealedVault(at, memoryKeys().store, oldVault(undefined).vault).load()).rejects.toThrow('The key of the login is not in the keychain')
     const other = memoryKeys()
     other.keys.value = Buffer.alloc(32, 7).toString('base64')
     await expect(sealedVault(at, other.store, oldVault(undefined).vault).load()).rejects.toThrow()

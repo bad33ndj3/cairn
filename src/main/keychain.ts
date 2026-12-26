@@ -107,7 +107,8 @@ function sealedVault(folder: string, key: ReturnType<typeof keeper>, old: Vault)
       const bytes = await readFile(file).catch(() => undefined)
       if (bytes) {
         const k = await key(false)
-        return k && unseal(bytes, k)
+        if (!k) throw new Error('The key of the login is not in the keychain')
+        return unseal(bytes, k)
       }
       const text = await old.load().catch(() => undefined)
       if (text === undefined || (await save(text))) await old.clear()
