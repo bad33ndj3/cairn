@@ -21,3 +21,5 @@ Behind the cover the screen is `inert`: fill the link field only after Back. A f
 “Too many requests” now checks the card and its Retry button above the retained list. “Offline” checks the local storage message before and after the first pending comment.
 
 “Not on this computer” cuts the fake GitLab and opens !77, which was never stored, from Search anything and from the start screen. Then !12, opened before, still opens.
+
+“Page that cannot be drawn” makes one function of the window throw, because no text is known that stops a page. Put the function back before “Back to the list”.

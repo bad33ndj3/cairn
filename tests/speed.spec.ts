@@ -14,8 +14,8 @@ import { at, createFake, discussion, link, people, sha, type Fake } from './fake
 import { heavy, small } from './load'
 import { frameRate, load as computerLoad, measuring, memory, numbers, runs, scroll, tools } from './speed'
 import { setup } from './main-setup'
-import { hostileDescriptions, largeTexts, manyBlocks, manyFiles, orderFiles, typing } from './rule-load'
-import { readDocument } from '../src/shared/blocks'
+import { hostileDescriptions, largeTexts, manyBlocks, manyFiles, manyParts, oddMarkdown, orderFiles, typing } from './rule-load'
+import { parseTree, readDocument } from '../src/shared/blocks'
 import { compareBlocks } from '../src/shared/compare'
 import { changesFromTexts } from '../src/shared/lines'
 import { rank } from '../src/shared/rank'
@@ -756,6 +756,7 @@ test('the rules: work on the heaviest inputs stays within its time', async () =>
       reasonsFor(order, 'go.sum', 10)
     }), 1000)
   }
+  for (const [name, text] of [...oddMarkdown(), ...manyParts]) hold('rules', `read a comment with odd Markdown: ${name}`, times(() => parseTree(text)), 1000)
   const [ref, head] = [{ host: 'gitlab.com', project: 'parcels/api', iid: 12 }, at('head')]
   const first = setup({}, 0, createFake(manyFiles()))
   await first.reviews.open(link)

@@ -7,3 +7,11 @@ Names between quotes are scenarios in `specs/`. Tests use the fake GitLab with i
 - [x] 1.1 One rule says what is only a comment. Verify "Words between two comments" in `src/shared/blocks.test.ts`.
 - [x] 1.2 A changed file shows every word. Verify "Comment in a changed file" and "Words between two comments" in `tests/odd-text.spec.ts`.
 - [ ] 1.3 Look at a changed file with comments in the running app, in the three themes.
+
+## 2. Too much to lay out
+
+- [x] 2.1 The parser has a limit for depth, for signs, for lines, and for headings, quotes and lists. Verify "text that is too much to lay out" in `src/shared/blocks.test.ts`, with "Too many quotes or lists", and the time in `tests/speed.spec.ts`.
+- [x] 2.2 The page shows such a part as it was written. Verify the same two scenarios in `tests/odd-text.spec.ts`.
+- [x] 2.3 A text that cannot be drawn leaves the rest of the page. Verify "Text that cannot be drawn" in `tests/odd-text.spec.ts`.
+- [x] 2.4 A window that cannot be drawn has a way back, and keeps what the user typed. Verify "Page that cannot be drawn" in `tests/odd-text.spec.ts`.
+- [x] 2.5 Look at both states in the running app, in the three themes and at 700 px.

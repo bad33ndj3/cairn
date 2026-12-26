@@ -25,3 +25,26 @@ The system SHALL show every word of the source on the page of a changed Markdown
 #### Scenario: Comment on hidden text
 - **WHEN** the user wants to comment on a block that GitLab hides
 - **THEN** cairn says to comment on the text beside it
+
+### Requirement: Text that is too much to lay out
+The system SHALL lay out Markdown up to 100 levels deep, and SHALL limit the work that grows faster than the length of the text. A part above a limit SHALL show as it was written, with all its words and a line that says why. The rest of the text SHALL be laid out as always, unless the text has thousands of underlined headings, or thousands of quotes or lists beside or inside each other: then all of it shows as it was written. This SHALL hold for a file, a description and a comment.
+
+#### Scenario: Too many levels
+- **WHEN** a comment has more than 100 quotes or lists inside each other
+- **THEN** that part stands there as it was written, after "This part has too many levels, signs or lines to lay out."
+- **AND** the text before and after it is laid out, and the other comments can be read
+
+#### Scenario: Too many signs
+- **WHEN** one paragraph of a file has more signs that open bold or slanted text than cairn lays out
+- **THEN** that paragraph stands there as it was written
+- **AND** the user can comment on it, and on the blocks around it
+
+#### Scenario: Too many quotes or lists
+- **WHEN** a text has more separate quotes or lists than cairn lays out
+- **THEN** all of it stands there as it was written
+- **AND** a mail with 1,000 answers, or a list of 8,000 items, is laid out as always
+
+#### Scenario: Text that cannot be drawn
+- **WHEN** something goes wrong while cairn draws a comment, a description or a block of a file
+- **THEN** its words stand there after "cairn could not lay out this text."
+- **AND** the rest of the page stays

@@ -770,7 +770,7 @@ function oldAndNew(before: Block, after: Block) {
   // The words can be the same when only the signs changed, such as a link or bold text.
   const signs = before.text === after.text
   const text = (b: Block) => (signs ? b.key.slice(b.key.indexOf(' ', 2) + 1) : plainText(b.node, true))
-  const code = signs || after.node.type === 'code' || after.node.type === 'table' || after.node.type === 'front'
+  const code = signs || after.node.type === 'code' || after.node.type === 'source' || after.node.type === 'table' || after.node.type === 'front'
   const result = { before, words: compareWords(text(before), text(after), code), code }
   compared.set(after, result)
   return result

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { manyParts, oddMarkdown } from '../../tests/rule-load'
 import { blocksAt, frontMatterRows, isComment, parseTree, plainText, readDocument } from './blocks'
 
 const places = (text: string) => readDocument(text).blocks.map((b) => [b.start, b.end, b.marker ?? b.node.type, b.indent, b.text])
@@ -39,6 +40,44 @@ describe('blocks know their lines', () => {
     expect(places('-\n- a\n')).toEqual([[1, 1, '•', 0, ''], [2, 2, '•', 0, 'a']])
     expect(readDocument('')).toMatchObject({ blocks: [], lineCount: 0 })
     expect(readDocument('a\nb').lineCount).toBe(2)
+  })
+})
+
+describe('text that is too much to lay out', () => {
+  const kinds = (text: string) => readDocument(text).blocks.map((b) => [b.start, b.end, b.node.type])
+  test.each(oddMarkdown())('%s: that part stays as it was written, and the rest is a page', (_, odd) => {
+    const { blocks } = readDocument(`# Head\n\n${odd}\n\nLast **words**.\n`)
+    const between = blocks.slice(1, -1)
+    expect(new Set(between.map((b) => b.node.type))).toEqual(new Set(['source']))
+    expect(between.map((b) => b.text).join('\n')).toBe(odd)
+    expect(blocks[0].node.type).toBe('heading')
+    expect(blocks.at(-1)!).toMatchObject({ start: odd.split('\n').length + 4, text: 'Last words.', node: { type: 'paragraph' } })
+    // A description and a comment are read in the same way.
+    expect(plainText(parseTree(odd))).toBe(odd)
+  })
+  test.each(manyParts)('very many %s: the whole text stays as it was written', (_, text) => {
+    expect(kinds(text)).toEqual([[1, text.split('\n').length, 'source']])
+  })
+  test('many headings, quotes and lists of a normal size are laid out', () => {
+    expect(new Set(kinds('Head\n===\n\nWords\n\n'.repeat(300)).map((k) => k[2]))).toEqual(new Set(['heading', 'paragraph']))
+    const mail = 'I would keep the old number here.\n\n> How many times do we try a parcel again?\n> And who decides that?\n>\n> - the shop\n> - the courier\n\n'.repeat(1000)
+    expect(new Set(kinds(mail).map((k) => k[2]))).toEqual(new Set(['paragraph', 'blockquote']))
+    const changes = '## 1.2.3\n\n- Send a parcel again\n  after an hour\n\n- Ask the shop\n  - by mail\n  - by phone\n\n10. Tell the courier\n\n'.repeat(800)
+    expect(new Set(kinds(changes).map((k) => k[2]))).toEqual(new Set(['heading', 'paragraph']))
+    // The items of one list never count, however many there are.
+    expect(new Set(kinds('- Send a parcel again\n\n'.repeat(8000)).map((k) => k[2]))).toEqual(new Set(['paragraph']))
+  })
+  test('text around it keeps its own form', () => {
+    expect(kinds(`- one\n# ${'*a_ '.repeat(4000)}\nnext\n\n5. five`)).toEqual([[1, 1, 'paragraph'], [2, 2, 'source'], [3, 3, 'paragraph'], [5, 5, 'paragraph']])
+    expect(readDocument(`1. one\n\n${'*a_ '.repeat(4000)}\n\n5. five`).blocks.map((b) => b.marker)).toEqual(['1.', undefined, '5.'])
+  })
+  test('text of a normal size is never too much', () => {
+    const deep = `${'> '.repeat(20)}a\n\n${Array.from({ length: 20 }, (_, i) => `${'  '.repeat(i)}- a`).join('\n')}\n`
+    const code = `\`\`\`json\n${'{ "a_b": [1, [2]], "c*d": "`" }\n'.repeat(5000)}\`\`\`\n`
+    const table = `| a | b |\n| - | - |\n${'| `a_b` | **c** [d](e) |\n'.repeat(2000)}`
+    const lines = 'a line of a normal paragraph, that ends here\n'.repeat(500)
+    const words = 'A **normal** sentence with `code`, a [link](https://docs.example.net/a_b) and *more*. '.repeat(20)
+    expect(new Set(kinds(`${deep}\n${code}\n${table}\n${lines}\n${words}\n`).map((k) => k[2]))).toEqual(new Set(['blockquote', 'paragraph', 'code', 'table']))
   })
 })
 

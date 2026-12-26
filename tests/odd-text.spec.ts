@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
-import { newFolder, openFile, start, test } from './app'
-import { createFake, link, type Fake } from './fake-gitlab'
+import { newFolder, openFile, picture, start, test } from './app'
+import { createFake, discussion, link, people, type Fake } from './fake-gitlab'
 
 const launch = async (fake: Fake) => {
   const run = await start(newFolder(), fake)
@@ -84,5 +84,75 @@ the last words
     await expect(conversation).not.toContainText('not for the page')
     await expect(conversation).not.toContainText('not this either')
     await expect(conversation).not.toContainText('Hidden in GitLab')
+  })
+})
+
+test.describe('text that is too much', () => {
+  const written = (page: Page) => page.getByRole('region', { name: 'Text as it was written' })
+  /** Without this, a change in the code that no longer uses the function would look like a fault in what the user sees. */
+  const failed = (page: Page) => expect.poll(() => page.evaluate(() => (window as any).failed), { message: 'The page did not use the function that this test breaks. Break another one.' }).toBe(true)
+  const deep = '>'.repeat(150) + ' the deepest word'
+  test('Too many levels: that part stands there as it was written, and the rest can be read', async () => {
+    const fake = createFake({ 'docs/a.md': { new: '# A\n' } }, `Why **we** do this.\n\n${deep}\n\nThe _last_ line.`)
+    fake.change((s) => s.discussions.push(discussion(people.sam, `${'- '.repeat(150)}a list`), discussion(people.sam, 'A **normal** comment')))
+    const { page } = await launch(fake)
+    await expect(written(page)).toHaveText([deep, `${'- '.repeat(150)}a list`])
+    await expect(page.getByText('This part has too many levels, signs or lines to lay out.')).toHaveCount(2)
+    await expect(page.locator('.description .text strong')).toHaveText('we')
+    await expect(page.locator('.description .text em')).toHaveText('last')
+    await expect(page.locator('.text strong', { hasText: 'normal' })).toBeVisible()
+  })
+  test('Too many signs: the paragraph of a file stands there as it was written, and takes a comment', async () => {
+    const many = '*a_ '.repeat(4000).trim()
+    const { page } = await launch(createFake({ 'docs/a.md': { old: `# Head\n\n${many}\n\nSend it 3 times.\n`, new: `# Head\n\n${many}\n\nSend it **8** times.\n` } }))
+    await openFile(page, 'a.md')
+    await expect(written(page)).toHaveText(many)
+    await expect(page.locator('.row.changed strong')).toHaveText('8')
+    await written(page).click()
+    await page.keyboard.press('c')
+    await expect(page.getByRole('textbox', { name: 'Comment on line 3' })).toBeFocused()
+  })
+  test('Text that cannot be drawn: only that text says so, and its words are there', async () => {
+    const { page } = await launch(createFake({ 'docs/a.md': { new: '# Head\n\nWords and ![a picture](odd.png).\n\nThe last line.\n' } }))
+    // No text is known that does this, so one function of the window fails for this picture.
+    await page.evaluate(() => {
+      const own = RegExp.prototype.test
+      RegExp.prototype.test = function (text) {
+        if (text === 'odd.png') {
+          Object.assign(window, { failed: true })
+          throw new Error('test')
+        }
+        return own.call(this, text)
+      }
+    })
+    await openFile(page, 'a.md')
+    await failed(page)
+    await expect(page.getByText('cairn could not lay out this text.')).toHaveCount(1)
+    await expect(written(page)).toHaveText('Words and a picture.')
+    await expect(page.getByText('The last line.')).toBeVisible()
+  })
+  test('Page that cannot be drawn: the window says so, and the typed words are there after the way back', async () => {
+    const { page } = await launch(createFake({ 'docs/a.md': { new: '# Head\n' } }))
+    await page.getByTestId('conversation').getByRole('button', { name: 'Write a comment' }).click()
+    await page.keyboard.type('Typed, and not sent.')
+    // No text is known that does this, so one function of the window fails until the test repairs it.
+    await page.evaluate(() => {
+      const own = Array.prototype.reduce
+      Object.assign(window, { repair: () => (Array.prototype.reduce = own) })
+      Array.prototype.reduce = () => {
+        Object.assign(window, { failed: true })
+        throw new Error('test')
+      }
+    })
+    await page.locator('.files-tab').click()
+    await failed(page)
+    const back = page.getByRole('button', { name: 'Back to the list' })
+    await expect(page.getByRole('alert')).toContainText('cairn could not show this page')
+    await expect(back).toBeFocused()
+    await picture(page, 'page-stopped')
+    await page.evaluate(() => (window as any).repair())
+    await back.click()
+    await open(page)
+    await expect(page.getByRole('textbox', { name: 'General comment' })).toHaveValue('Typed, and not sent.')
   })
 })

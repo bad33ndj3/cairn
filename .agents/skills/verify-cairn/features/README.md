@@ -28,6 +28,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Read on with the keyboard](reading-order.md) | appearance | Read on in a file that just opened | [Keeper](../../../../src/renderer/keeper.ts) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'Space reads on in a file'` |
 | [Markdown](markdown.md) | markdown-view | Mermaid diagram | [Page](../../../../src/renderer/MarkdownFile.tsx) | `npm run test:app -- tests/app.spec.ts -g 'everything on a page'` |
 | [Hidden in GitLab](markdown.md) | markdown-view | Comment in a changed file | [Text](../../../../src/renderer/render.tsx) | `npm run test:app -- tests/odd-text.spec.ts -g 'Comment in a changed file:'` |
+| [Too much to lay out](markdown.md) | markdown-view | Too many levels | [Limits](../../../../src/shared/markdown-tree.ts) | `npm run test:app -- tests/odd-text.spec.ts -g 'Too many levels:'` |
 | [Compare a spec](spec-compare.md) | markdown-view | Modified requirement | [Match](../../../../src/shared/openspec.ts) | `npm run test:app -- tests/app.spec.ts -g 'Modified requirement:'` |
 | [File tree](file-tree.md) | reading-order | Switch to the tree | [List](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/reading-order.spec.ts -g 'Switch to the tree, First time'` |
 | [File type icons](file-tree.md) | reading-order | Icons for known types | [Icon](../../../../src/renderer/FileIcon.tsx) | `npm run test:app -- tests/file-type-icons.spec.ts -g 'Icons for known types'` |
@@ -80,6 +81,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Intact release](updates.md) | app-updates | Damaged or other app | [Updater](../../../../src/main/updates.ts) | `npm run test:app -- tests/app-updates.spec.ts -g 'Damaged or other app:'` |
 | [Settings](settings.md) | settings-page | Pick a theme | [Settings](../../../../src/renderer/Settings.tsx) | `npm run test:app -- tests/settings.spec.ts -g 'Open settings, Pick a theme'` |
 | [No access](states.md) | states-and-failures | Merge request that GitLab does not give | [No access](../../../../src/renderer/NoAccess.tsx) | `npm run test:app -- tests/states.spec.ts -g 'No access:'` |
+| [Page that stopped](states.md) | states-and-failures | Page that cannot be drawn | [Boundary](../../../../src/renderer/Boundary.tsx) | `npm run test:app -- tests/odd-text.spec.ts -g 'Page that cannot be drawn:'` |
 | [Offline](states.md) | states-and-failures | Offline | [Status bar](../../../../src/renderer/Frame.tsx) | `npm run test:app -- tests/states.spec.ts -g 'Offline:'` |
 | [Not on this computer](states.md) | start-and-connection | Never opened, and GitLab does not answer | [Open](../../../../src/main/reviews.ts) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'Not on this computer:'` |
 | [Too many requests](states.md) | states-and-failures | Too many requests | [List](../../../../src/renderer/Overview.tsx) | `npm run test:app -- tests/states.spec.ts -g 'Too many requests:'` |

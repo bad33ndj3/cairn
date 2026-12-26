@@ -1,6 +1,7 @@
 import { createElement, Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { definitionsOf, frontMatterRows, isComment, parseTree, plainText, type Block, type Node } from '../shared/blocks'
 import { pathsOf, slugOf, targetOf, type Target } from '../shared/link'
+import { Boundary } from './Boundary'
 import { StateCard } from './StateCard'
 import { draw, type Drawing } from './draw'
 import { highlight, knows } from './highlight'
@@ -24,6 +25,15 @@ export type TextContext = {
 
 /** What GitLab hides, in the text of a changed file. */
 const Hidden = ({ words, ...at }: { words: string } & Lines) => <span {...at} className="muted small">Hidden in GitLab: {words}</span>
+
+/** Words that cairn does not lay out, with the reason. All of them are there, so the user can still read and comment. */
+const AsWritten = ({ words, children, ...at }: { words: string; children: string } & Lines) => (
+  <div>
+    <p className="muted small">{children} It stands here as it was written.</p>
+    <pre {...at} className="wide" tabIndex={0} role="region" aria-label="Text as it was written">{words}</pre>
+  </div>
+)
+const failed = 'cairn could not lay out this text.'
 
 /** The words around code that GitLab does not show: after its language, and the comments in a diagram. */
 function besideCode({ lang, meta, value }: Node) {
@@ -63,6 +73,8 @@ export function render(node: Node, key: number, c: TextContext): ReactNode {
       const hidden = c.whole ? besideCode(node) : []
       return hidden.length ? <Fragment key={key}><p><Hidden words={hidden.join('\n')} /></p>{code}</Fragment> : code
     }
+    case 'source':
+      return <AsWritten {...at} words={node.value!}>This part has too many levels, signs or lines to lay out.</AsWritten>
     case 'front':
       return <FrontMatter {...at} value={node.value!} />
     case 'inlineCode':
@@ -286,13 +298,21 @@ function Diagram({ source, parts: wanted, ...at }: { source: string; parts?: boo
 }
 
 /** The content of one block of a page. */
-export const BlockText = memo(({ block, c }: { block: Block; c: TextContext }) => render(block.node, 0, c) as ReactNode)
+export const BlockText = memo(({ block, c }: { block: Block; c: TextContext }) => (
+  <Boundary about={block} fallback={() => <AsWritten data-start={block.start} data-end={block.end} words={plainText(block.node, true)}>{failed}</AsWritten>}><Drawn node={block.node} c={c} /></Boundary>
+))
+const Drawn = ({ node, c }: { node: Node; c: TextContext }) => render(node, 0, c)
 
 /** A comment or a description. */
-export const Text = memo(({ text, c }: { text: string; c: Omit<TextContext, 'definitions'> }) => {
+export const Text = memo((props: { text: string; c: Omit<TextContext, 'definitions'> }) => (
+  <div className="text">
+    <Boundary about={props.text} fallback={() => <AsWritten words={props.text}>{failed}</AsWritten>}><Parsed {...props} /></Boundary>
+  </div>
+))
+function Parsed({ text, c }: { text: string; c: Omit<TextContext, 'definitions'> }) {
   const [tree, context] = useMemo(() => {
     const tree = parseTree(text)
     return [tree, { ...c, definitions: definitionsOf(tree) }]
   }, [text, c])
-  return <div className="text">{render(tree, 0, context)}</div>
-})
+  return render(tree, 0, context)
+}

@@ -1,8 +1,6 @@
-import remarkGfm from 'remark-gfm'
-import remarkParse from 'remark-parse'
-import { unified } from 'unified'
+import { treeOf } from './markdown-tree'
 
-/** A part of the Markdown tree. Only the fields we use. */
+/** A part of the Markdown tree. Only the fields we use. The type `source` is ours: a part that is too much to lay out, as it was written. */
 export type Node = {
   type: string
   children?: Node[]
@@ -46,12 +44,10 @@ export type Block = {
 
 export type Document = { blocks: Block[]; definitions: Map<string, string>; lineCount: number }
 
-const parser = unified().use(remarkParse).use(remarkGfm)
-
 /** Only a line feed ends a line for GitLab. A lone carriage return would shift all numbers. */
 const clean = (text: string) => text.replace(/\r(?!\n)/g, ' ')
 
-export const parseTree = (text: string) => parser.parse(clean(text)) as Node
+export const parseTree = (text: string) => treeOf(clean(text))
 
 const frontMatter = /^---[ \t]*\r?\n([\s\S]*?\n)?---[ \t]*(?=\r?\n|$)/
 
@@ -99,7 +95,7 @@ export function readDocument(source: string, prefix = 'n'): Document {
   const add = (node: Node, indent: number, extra: Partial<Block> = {}) => {
     const [from, to] = [node.position!.start.offset, node.position!.end.offset]
     const raw = text.slice(from, to)
-    const words = node.type === 'code' ? raw.replace(/\r/g, '').replace(/^[ \t]+/gm, (s) => s.slice(Math.min(s.length, indent * 2))) : raw.replace(/\s+/g, ' ')
+    const words = node.type === 'code' || node.type === 'source' ? raw.replace(/\r/g, '').replace(/^[ \t]+/gm, (s) => s.slice(Math.min(s.length, indent * 2))) : raw.replace(/\s+/g, ' ')
     blocks.push({
       id: `${prefix}${blocks.length}`,
       start: node.position!.start.line,
@@ -136,7 +132,7 @@ export function readDocument(source: string, prefix = 'n'): Document {
   }
   const front = frontMatter.exec(text)
   // Blank lines keep the numbers of all other lines right.
-  const tree = parser.parse(front ? front[0].replace(/[^\n]/g, ' ') + text.slice(front[0].length) : text) as Node
+  const tree = treeOf(front ? front[0].replace(/[^\n]/g, ' ') + text.slice(front[0].length) : text)
   if (front) {
     const value = front[1] ?? ''
     const lines = front[0].split('\n').length

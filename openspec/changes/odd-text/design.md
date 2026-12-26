@@ -15,3 +15,22 @@ A comment on a hidden part has no place, because its block belongs to the text a
 [CommonMark](https://spec.commonmark.org/0.31.2/#html-blocks) starts a block of HTML at a line with `<!--`, and ends it at the end of the line with `-->`. So one block can have words between two comments. GitLab [lets raw HTML through](https://gitlab.com/gitlab-org/gitlab/-/blob/v18.0.0-ee/lib/banzai/filter/markdown_engines/glfm_markdown.rb) and takes only the comments out, so it shows those words. cairn hides a block only when it is nothing but comments. It shows any other block as it was written.
 
 Browsers and CommonMark do not agree about every end of a comment. Where they differ, and where a comment never ends, cairn shows the text. Showing too much costs a line. Hiding too much costs a review.
+
+### 3. A limit in the parse, and a net under the drawing
+
+The parser and the drawing go one step deeper for each quote, list and bold text inside another, and a paragraph costs time for each of its signs and lines times its length. The end of a quote or a list costs time for all lines of the text. So `markdown-tree.ts` has four limits, for every text that cairn reads:
+
+- 100 levels. The items of a list count, and so do quotes, bold text and links.
+- About half a second for one text: the signs of a paragraph times its length, 50 million in all. A line counts for an eighth of a sign, and a `<` for four. A paragraph below 100,000 does not count, so a long file with normal paragraphs never comes near.
+- About a second for headings with a line of `=` or `-` below them: their number times the lines of the text, 30 million in all. That is 3,000 such headings in 10,000 lines. Above it the whole text stays as it was written.
+- About one to one and a half seconds for quotes and lists: the number that starts times the lines of the text, 50 million in all. The next item of the same list does not count. That is 5,000 separate quotes in 10,000 lines. Above it the whole text stays as it was written. A mail with 1,000 answers and a list of changes of 800 versions stay below it. The Markdown files of cairn and its packages, almost 400, stay 200 times below it.
+
+For the first two, only the part that is over the limit, a whole list, quote, table or paragraph, becomes text as it was written, with a line that says why. To find it, cairn reads such a text twice, the first time with each line of a sentence as one piece. A text that is nowhere near the limit is read once, as before. The other way was to show the whole text as it was written. In a file that would take the marks away from all other changes.
+
+These limits are for work that grows faster than the length. A very long text can still take seconds: a megabyte of normal list items takes about two, and of very short items or footnotes six to eight. A limit there would take the layout away from long texts that people do write.
+
+The limits stop what we know. For the rest there are two error boundaries: one around each text, and one around the window. The boundary of a text keeps the page. The boundary of the window has one button, which starts the screens again on the list. The merge request that was open then opens on its conversation, and not on the file of last time, because that would most likely fail again.
+
+### 4. What the user was typing
+
+A field sends its words to the main process at each key, and that stores them on this computer (see `write-review`). The boundary of the window therefore has nothing to save. The place in the file is stored at most 0.15 s later, and the screen also stores it when it goes away, so also when the boundary takes it away. When the user opens the merge request again, the field is there with its words. A link in the field of the list, and words to search for, are not kept.

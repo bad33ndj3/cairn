@@ -14,6 +14,8 @@ Click `page.locator(".file", { hasText: "design.md" })`. Wait for `getByAltText(
 
 For hidden text, open a changed file with an HTML comment, as in `tests/odd-text.spec.ts`. Wait for “Hidden in GitLab” in `.doc`.
 
+For a part that is too much to lay out, wait for `getByRole('region', { name: 'Text as it was written' })`. `oddMarkdown` in `tests/rule-load.ts` has such texts.
+
 ## Gotchas
 
 The sample picture from another host stays blocked. Only the explicit load button may try it. The test intercepts the request locally and expects a load error.

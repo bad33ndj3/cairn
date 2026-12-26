@@ -50,6 +50,26 @@ export function hostileDescriptions(): [string, string][] {
   ]
 }
 
+/** Markdown that is too deep, or has too many signs in one sentence, to lay out in full. */
+export const oddMarkdown = (): [string, string][] => [
+  ['quotes in quotes', '>'.repeat(150) + ' a'],
+  ['lists in lists', '- '.repeat(150) + 'a'],
+  ['lists in lists, each on a line of its own', Array.from({ length: 300 }, (_, i) => `${'  '.repeat(i)}- a`).join('\n')],
+  ['bold in bold', '**a '.repeat(150) + 'a**'.repeat(150)],
+  ['signs that open and never close', '*a_ '.repeat(4000)],
+  ['the same in a table', `| a |\n| - |\n| ${'*a_ '.repeat(4000)} |`],
+  ['brackets', ']'.repeat(8000)],
+  ['one paragraph of very many lines', 'some words\n'.repeat(8000).trim()],
+]
+/** The parser goes through the whole text again for each of these headings, quotes and lists. */
+export const manyParts: [string, string][] = [
+  ['underlined headings', 'Head\n===\n'.repeat(4000)],
+  ['short quotes', '> a\n\n'.repeat(5500)],
+  ['short lists in lists', '- a\n  - b\n'.repeat(3600)],
+  ['short lists in one item', '- - a\n'.repeat(7500)],
+  ['short lists with a line between them', '1. a\n\nb\n\n'.repeat(3600)],
+]
+
 /** A merge request of 200 files, with 50,000 lines in all. */
 export const manyFiles = (): Files => Object.fromEntries(Array.from({ length: 200 }, (_, f) => [
   `src/part${f}/parcel${f}.ts`,
