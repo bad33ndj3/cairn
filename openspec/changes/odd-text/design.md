@@ -6,7 +6,15 @@
 
 A reviewer approves the source, so a changed file shows its whole source. `read-merge-request` hides HTML comments everywhere, as GitLab does. That stays so for a description, for a comment and for a file that is not changed.
 
-The text that GitLab hides is: an HTML comment, the address of a link that stands on its own, the words after the language of code, a language that has no colours, and a comment in a diagram. Raw HTML, with its attributes, already shows as text. The words that GitLab shows on hover, such as the title of a link, cairn shows on hover too.
+The text that GitLab hides is: an HTML comment, the address of a link that stands on its own, the address of a link without words, the words after the language of code, a language that has no colours, and a comment in a diagram. Raw HTML, with its attributes, already shows as text. The words that GitLab shows on hover, such as the title of a link, cairn shows on hover too.
+
+GitLab shows a picture itself, and cairn first shows only its description. So until the picture is loaded, its address and title stand beside it. A picture inside the text itself (`data:`) has no address to show.
+
+`src/renderer/render.test.ts` has a list of every kind of part that the parser can give, with each field that holds words or an address. The type check fails when the parser gets a new kind, and the test fails when a field does not reach the page.
+
+"Show old text" compares words. It takes addresses, titles and the language of code along only when they differ between the old and the new block. Otherwise a long address would stand between the words for nothing.
+
+The words "Hidden in GitLab" come from the style, so they are not in a text that the user selects or quotes.
 
 A comment on a hidden part has no place, because its block belongs to the text around it. cairn says that, instead of doing nothing.
 

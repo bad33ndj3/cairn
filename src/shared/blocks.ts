@@ -67,19 +67,40 @@ export function isComment(html: string) {
   }
 }
 
-/** The address of a link, as it stands in the source. */
-const address = ({ label, url, title }: Node) => `[${label}]: ${url}${title ? ` "${title}"` : ''}`
+/** Where a link or a picture goes to, as in the source: its address and title, or the name of an address that stands elsewhere. */
+export const addressOf = ({ label, url, title }: Node) => (url === undefined ? `[${label}]` : `${url}${title ? ` "${title}"` : ''}`)
 
-/** The words of a part that a reader sees in GitLab. `all`: also the words that GitLab hides. */
-export function plainText(node: Node, all = false): string {
+/** A link without a word of its own, such as one around a picture. A reader sees nothing to point at. */
+export const isWordless = (node: Node): boolean =>
+  /^image/.test(node.type) || (node.children ? node.children.every(isWordless) : !/[\p{L}\p{N}\p{P}\p{S}]/u.test(plainText(node)))
+
+/** What a reader of GitLab finds only on hover or in the source: addresses, titles and the language of code. */
+export const besidesWords = (node: Node): string[] => [
+  ...(node.type !== 'definition' && (node.url !== undefined || /Reference$/.test(node.type)) ? [addressOf(node)] : node.lang ? [node.lang] : []),
+  ...(node.children ?? []).flatMap(besidesWords),
+]
+
+/** The words of a part that a reader sees in GitLab. `all`: also the words that GitLab hides. `besides`: also `besidesWords`, as in the source. */
+export function plainText(node: Node, all = false, besides = all): string {
   if (node.type === 'html') return !all && isComment(node.value!) ? '' : node.value!
-  if (all && node.type === 'definition') return address(node)
-  if (all && node.meta) return `${node.lang} ${node.meta}\n${node.value}`
+  if (all && node.type === 'definition') return `[${node.label}]: ${addressOf(node)}`
+  if ((all && node.meta) || (besides && node.lang)) return `${[node.lang, node.meta].filter(Boolean).join(' ')}\n${node.value}`
+  if (besides && node.type === 'footnoteReference') return `[^${node.label}]`
+  if (besides && node.type === 'footnoteDefinition') return `[^${node.label}]: ${wordsIn(node, all, besides)}`
+  if (besides && /^(link|image)/.test(node.type)) {
+    const words = node.alt ?? wordsIn(node, all, besides)
+    // An address that is its own words stands there once.
+    if ([words, `http://${words}`, `mailto:${words}`].includes(node.url!) && !node.title) return words
+    return `${/^image/.test(node.type) ? '!' : ''}[${words}]${node.url === undefined ? addressOf(node) : `(${addressOf(node)})`}`
+  }
   if (node.type === 'image' || node.type === 'imageReference') return node.alt ?? ''
   if (node.type === 'break') return '\n'
   if (node.value !== undefined) return node.value
+  return wordsIn(node, all, besides)
+}
+function wordsIn(node: Node, all: boolean, besides: boolean) {
   const between = node.type === 'table' ? '\n' : node.type === 'tableRow' ? ' | ' : /^(blockquote|list|listItem|root)$/.test(node.type) ? '\n' : ''
-  return (node.children ?? []).map((child) => plainText(child, all)).join(between)
+  return (node.children ?? []).map((child) => plainText(child, all, besides)).join(between)
 }
 
 /** The addresses of links that stand elsewhere in the text: `[name]: address`. */

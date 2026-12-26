@@ -27,8 +27,8 @@ let core: Promise<HighlighterCore> | undefined
 const longest = 100_000
 
 const nameOf = (language: string) => lookup(other, language.toLowerCase()) ?? language.toLowerCase()
-/** A language that has colors here, or that becomes a diagram. */
-export const knows = (language: string) => language.toLowerCase() === 'mermaid' || Object.hasOwn(languages, nameOf(language))
+/** A language that has colors here, that becomes a diagram, or that says that it has no language. */
+export const knows = (language: string) => /^(mermaid|text|txt|plaintext)$/i.test(language) || Object.hasOwn(languages, nameOf(language))
 
 /** The same text in pieces with a color. Undefined for a language we do not know. */
 export async function highlight(code: string, language: string): Promise<ThemedToken[][] | undefined> {

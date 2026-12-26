@@ -6,7 +6,8 @@ The text of a merge request comes from other people, and it can be odd: with com
 
 ## What Changes
 
-- The page of a changed Markdown file shows what GitLab hides, muted and with the words "Hidden in GitLab".
+- The page of a changed Markdown file shows what GitLab hides, muted and with the words "Hidden in GitLab". That includes the address of a picture that is not loaded, and of a link without words.
+- "Show old text" also shows that the address of a link or a picture changed.
 - A part of a text that is too deep, or that has too many signs or lines, shows as it was written. The rest of the text is laid out as always.
 - When a text still cannot be drawn, only that text says so, and shows its words. When the window cannot be drawn, it says so, and has a way back to the list.
 - A job log, a specification and the settings above a file take a time that grows with their length only.

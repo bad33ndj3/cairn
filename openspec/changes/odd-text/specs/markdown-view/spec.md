@@ -3,12 +3,20 @@
 ## ADDED Requirements
 
 ### Requirement: What GitLab hides
-The system SHALL show every word of the source on the page of a changed Markdown file. Text that GitLab does not show SHALL be muted, at its own place, after the words "Hidden in GitLab". The page of a file that is not changed, a description and a comment SHALL show the same words as GitLab.
+The system SHALL show every word and every address of the source on the page of a changed Markdown file. Text that GitLab does not show SHALL be muted, at its own place, after the words "Hidden in GitLab". The address of a link with words, and a title, MAY show on hover, as in GitLab. The page of a file that is not changed, a description and a comment SHALL show the same words as GitLab.
 
 #### Scenario: Comment in a changed file
 - **WHEN** a changed file has an HTML comment in a sentence, a heading, a list, a table or a quote, or as a block of its own
 - **THEN** the page shows the whole comment at that place, muted, after "Hidden in GitLab"
 - **AND** it does so in a new file, and when only other text of the file changed
+
+#### Scenario: Picture that is not loaded
+- **WHEN** a changed file has a picture that cairn has not loaded
+- **THEN** its description, its address and its title are on the page
+
+#### Scenario: Link without words
+- **WHEN** a changed file has a link with nothing between its brackets
+- **THEN** its address is on the page, muted, after "Hidden in GitLab"
 
 #### Scenario: Words between two comments
 - **WHEN** a line has two comments with words between them
@@ -21,6 +29,11 @@ The system SHALL show every word of the source on the page of a changed Markdown
 #### Scenario: Old and new words with a comment
 - **WHEN** the visible words and a comment of the same block changed, and the user shows the old text
 - **THEN** the old and the new words of both are there
+
+#### Scenario: Another address
+- **WHEN** the address or the title of a link or a picture changed, and the user shows the old text
+- **THEN** the old and the new address are there
+- **AND** they are not there when only other words of the block changed
 
 #### Scenario: Comment on hidden text
 - **WHEN** the user wants to comment on a block that GitLab hides

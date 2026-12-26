@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { longText, manyParts, oddMarkdown } from '../../tests/rule-load'
-import { blocksAt, frontMatterRows, isComment, parseTree, plainText, readDocument } from './blocks'
+import { besidesWords, blocksAt, frontMatterRows, isComment, parseTree, plainText, readDocument } from './blocks'
+import { compareWords } from './compare'
 
 const places = (text: string) => readDocument(text).blocks.map((b) => [b.start, b.end, b.marker ?? b.node.type, b.indent, b.text])
 
@@ -124,6 +125,19 @@ describe('text that GitLab hides', () => {
     ['in a table', '| a |\n| - |\n| b <!-- secret --> |', 'a\nb <!-- secret -->'],
     ['the address of a link in a quote', '> [a]: https://x.nl "secret"', '[a]: https://x.nl "secret"'],
     ['the words after the language of code', '```ts secret\nlet a\n```', 'ts secret\nlet a'],
-    ['a comment in a diagram', '```mermaid\nflowchart LR\n  %% secret\n  A --> B\n```', 'flowchart LR\n  %% secret\n  A --> B'],
+    ['a comment in a diagram', '```mermaid\nflowchart LR\n  %% secret\n  A --> B\n```', 'mermaid\nflowchart LR\n  %% secret\n  A --> B'],
+    ['a link and a picture', '[one](https://x.nl/a "secret") ![two](b.png)', '[one](https://x.nl/a "secret") ![two](b.png)'],
+    ['links that are their own words', 'https://x.nl www.x.nl <a@x.nl>', 'https://x.nl www.x.nl a@x.nl'],
+    ['links to an address that stands elsewhere', '[one][a] ![two][a]\n\n[a]: https://x.nl', '[one][a] ![two][a]'],
   ])('all words of a block, also what GitLab hides: %s', (_, text, all) => expect(plainText(readDocument(text).blocks[0].node, true)).toBe(all))
+
+  test('Another address: the addresses are apart from the words, so the old and the new words can show them', () => {
+    const block = (address: string, times: number) => readDocument(`Read [the guide](${address}) in ${times} minutes.`).blocks[0].node
+    const [before, after] = [block('https://x.nl/one', 3), block('https://x.nl/two "new"', 8)]
+    expect(besidesWords(before)).toEqual(['https://x.nl/one'])
+    const changes = compareWords(plainText(before, true), plainText(after, true)).filter((w) => w.change !== 'same')
+    expect(changes.map((w) => w.text.trim())).toEqual(['one', 'two "new"', '3', '8'])
+    expect(plainText(after, true, false)).toBe('Read the guide in 8 minutes.')
+    expect(besidesWords(readDocument('```ts\na\n```').blocks[0].node)).toEqual(['ts'])
+  })
 })

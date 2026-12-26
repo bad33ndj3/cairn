@@ -16,10 +16,13 @@ const open = async (page: Page) => {
 
 test.describe('what GitLab hides', () => {
   const long = `<!-- ${'a long comment '.repeat(20)}and its end -->`
-  const hidden = ['<!-- in a heading -->', '<!-- in a sentence -->', '<!-- in a quote -->', '<!-- in a table -->', '<!-- in a list -->', long, '[ref]: https://docs.example.net "a title"', 'ts after the language', '%% in a diagram']
+  const picture = 'https://pictures.example.net/plan.png "the title of a picture"'
+  const hidden = ['<!-- in a heading -->', '<!-- in a sentence -->', '<!-- in a quote -->', '<!-- in a table -->', '<!-- in a list -->', long, '[ref]: https://docs.example.net "a title"', 'ts after the language', '%% in a diagram', picture, 'https://docs.example.net/empty "a link without words"']
   const text = (last: string) => `# Guide <!-- in a heading -->
 
 One <!-- in a sentence --> two.
+
+![plan](${picture}) and [](https://docs.example.net/empty "a link without words") here.
 
 > Quote
 >
@@ -57,12 +60,14 @@ ${last}
 the last words
 `
   test('Comment in a changed file: every word is on the page, also in a new file', async () => {
-    const { page } = await launch(createFake({ 'docs/changed.md': { old: text('Send it 3 times.'), new: text('Send it 8 times.') }, 'docs/new.md': { new: text('Send it 8 times.') } }))
-    for (const name of ['changed.md', 'new.md']) {
+    const { page } = await launch(createFake({ 'docs/changed.md': { old: text('Send it 3 times.'), new: text('Send it 8 times.') }, 'docs/new.md': { new: text('Send it 5 times.') } }))
+    // Another last line, so the second page is really there before its words are read.
+    for (const [name, last] of [['changed.md', 'Send it 8 times.'], ['new.md', 'Send it 5 times.']]) {
       await openFile(page, name)
       const doc = page.locator('.doc')
-      await expect(doc).toContainText('Send it 8 times.')
-      for (const words of hidden) await expect(doc).toContainText(`Hidden in GitLab: ${words}`)
+      await expect(doc).toContainText(last)
+      for (const words of hidden) await expect(doc.locator('.hidden-text', { hasText: words })).toHaveCount(1)
+      expect(await doc.locator('.hidden-text').first().evaluate((e) => getComputedStyle(e, '::before').content)).toContain('Hidden in GitLab: ')
       for (const words of ['<!-- first --> words between <!-- second -->', '<details hidden title="an attribute"> Folded words', '<!-- never closed the last words']) await expect(doc).toContainText(words)
     }
   })
@@ -77,6 +82,17 @@ the last words
     await expect(page.locator('.said')).toHaveText('You cannot comment on text that GitLab hides. Comment on the text beside it.')
     await expect(page.getByRole('textbox', { name: /^Comment on/ })).toHaveCount(0)
   })
+  test('Another address: the old and the new one are there, and only when it changed', async () => {
+    const old = 'Read [the guide](https://docs.example.net/one) in 3 minutes.\n\nAsk [the shop](https://docs.example.net/shop) 3 times.\n'
+    const { page } = await launch(createFake({ 'docs/a.md': { old, new: old.replace('/one)', '/two)').replaceAll('3', '8') } }))
+    await openFile(page, 'a.md')
+    await page.getByRole('button', { name: 'Show old text' }).click()
+    const [guide, shop] = [page.locator('.row.changed', { hasText: 'the guide' }), page.locator('.row.changed', { hasText: 'the shop' })]
+    await expect(guide.locator('del')).toHaveText(['one', '3'])
+    await expect(guide.locator('ins')).toHaveText(['two', '8'])
+    await expect(shop.locator('del')).toHaveText('3')
+    await expect(shop).not.toContainText('docs.example.net')
+  })
   test('Words between two comments in the description: only the words that GitLab shows are there', async () => {
     const { page } = await launch(createFake({ 'docs/a.md': { new: '# A\n' } }, 'One <!-- not for the page --> two.\n\n<!-- not this either -->\n\n<!-- first --> words between <!-- second -->\n\n<!-- never closed'))
     const conversation = page.getByTestId('conversation')
@@ -84,7 +100,7 @@ the last words
     await expect(conversation).toContainText('<!-- never closed')
     await expect(conversation).not.toContainText('not for the page')
     await expect(conversation).not.toContainText('not this either')
-    await expect(conversation).not.toContainText('Hidden in GitLab')
+    await expect(conversation.locator('.hidden-text')).toHaveCount(0)
   })
 })
 
@@ -129,7 +145,7 @@ test.describe('text that is too much', () => {
     await openFile(page, 'a.md')
     await failed(page)
     await expect(page.getByText('cairn could not lay out this text.')).toHaveCount(1)
-    await expect(written(page)).toHaveText('Words and a picture.')
+    await expect(written(page)).toHaveText('Words and ![a picture](odd.png).')
     await expect(page.getByText('The last line.')).toBeVisible()
   })
   test('Page that cannot be drawn: the window says so, and the typed words are there after the way back', async () => {

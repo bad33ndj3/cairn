@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { useCairn } from './account'
 import { BarTools } from './BarTools'
-import { plainText, type Block } from '../shared/blocks'
+import { besidesWords, plainText, type Block } from '../shared/blocks'
 import { compareBlocks, compareWords, type Row, type Words } from '../shared/compare'
 import { connectors } from '../shared/connectors'
 import { slugOf, type Target } from '../shared/link'
@@ -743,7 +743,7 @@ const RowView = memo(
         <div className={`block is-${block.node.type}${block.marker ? ' item' : ''}`} data-side={spec?.elsewhere ? 'current' : side} data-marker={block.checked == null ? block.marker : undefined}>
           {block.checked != null && <Check checked={block.checked} />}
           {folded ? (
-            <button className="gone" ref={holds(() => plainText(block.node, true))} data-start={block.start} data-end={block.end} onClick={() => onToggle(block.id)}>Removed: {block.hidden ? 'hidden text' : block.text.replace(/\s+/g, ' ').slice(0, 80) || block.node.type}</button>
+            <button className="gone" ref={holds(() => plainText(block.node, true, false))} data-start={block.start} data-end={block.end} onClick={() => onToggle(block.id)}>Removed: {block.hidden ? 'hidden text' : block.text.replace(/\s+/g, ' ').slice(0, 80) || block.node.type}</button>
           ) : old && change === 'changed' && oldOpen ? (
             <OldAndNew before={old} after={block} />
           ) : (
@@ -769,7 +769,9 @@ function oldAndNew(before: Block, after: Block) {
   if (known?.before === before) return known
   // The words can be the same when only the signs changed, such as a link or bold text.
   const signs = before.text === after.text
-  const text = (b: Block) => (signs ? b.key.slice(b.key.indexOf(' ', 2) + 1) : plainText(b.node, true))
+  // Addresses are only in the way when they are the same.
+  const besides = besidesWords(before.node).join('\n') !== besidesWords(after.node).join('\n')
+  const text = (b: Block) => (signs ? b.key.slice(b.key.indexOf(' ', 2) + 1) : plainText(b.node, true, besides))
   const code = signs || after.node.type === 'code' || after.node.type === 'source' || after.node.type === 'table' || after.node.type === 'front'
   const result = { before, words: compareWords(text(before), text(after), code), code }
   compared.set(after, result)
