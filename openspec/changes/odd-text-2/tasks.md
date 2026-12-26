@@ -27,3 +27,8 @@ Names between quotes are scenarios in `specs/`. Tests use the fake GitLab with i
 
 - [x] 5.1 Opening and closing a damaged file changes nothing that is in it, and it can go to a folder of its own. Verify "Damaged database" in `src/main/store.test.ts`.
 - [x] 5.2 The dialog says what happened and where the file is. Verify "Damaged database" in `tests/states.spec.ts`.
+
+## 6. Hidden characters
+
+- [x] 6.1 A rule finds the changed lines, and says nothing about normal text. Verify `src/shared/unseen.test.ts`.
+- [x] 6.2 A card above code and Markdown goes to those lines. Verify "Hidden characters" in `tests/odd-text.spec.ts`.

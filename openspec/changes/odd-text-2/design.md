@@ -37,3 +37,9 @@ Every screen reads from the store, so without it there is nothing to show. A dia
 The damaged file goes to a new folder, `damaged-1`, `damaged-2` and so on, with the file beside it that holds the last changes. SQLite writes that second file into the database when the last reader closes. In a damaged database that could write over what a repair needs. So after a failure `store.ts` closes its own connection while a reader is still there.
 
 This is about the file that cairn opens at the start. Another account whose file does not open gives an error in its own screens, as before. So does a damaged part that SQLite only finds later, when it reads it.
+
+### 6. Hidden characters get a card, not a mark in the line
+
+A line can have characters that show nothing, or that turn the order of the text around. Then a reader and a computer read something else. `unseen.ts` finds them with a list that Unicode keeps itself, so cairn has no list of its own that gets old. That list also has characters that belong in normal text: in an emoji, in Arabic or Hindi, or as a place to end a line in Thai. Those give no card, because a card that is often there gets no attention.
+
+Only changed lines count, and the name of the file. The card stands above the file with a link to each line, ten at most. A mark at the character itself is not there: the rows of code belong to the diff library. The card is not there for the name of a branch, a description or a comment.

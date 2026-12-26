@@ -11,6 +11,7 @@ import { reasonsFor, type Lines, type Reason } from '../shared/reading-order'
 import { pinLimit, pinOf } from '../shared/pin'
 import { placeAt, placeThreads, rowsAt, threadsByFile, type Placed } from '../shared/threads'
 import type { ChangedFile, Draft, FileText, Problem, ReadingPlace, Side, Thread } from '../shared/types'
+import { unseenLines } from '../shared/unseen'
 import { knows } from './highlight'
 import { PlaceKeeper } from './keeper'
 import { useOffer } from './actions'
@@ -20,6 +21,7 @@ import { BlockText, Check, type TextContext } from './render'
 import { parse } from './parse'
 import { PinIcon } from './Pin'
 import { ReasonCard, TopReasons } from './ReadingOrder'
+import { UnseenCard } from './UnseenCard'
 import { lineName, selectorOf, spotIn, useReview, type Target as PageTarget } from './review-context'
 import { boxAt, offsetIn, quoteAt } from './text'
 import { Composer, ThreadCard } from './Threads'
@@ -137,6 +139,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
   const { snapshot, drafts, begin, text, order, pinned } = useReview()
   const { rows, source } = page
   const { head, base } = snapshot.refs
+  const unseen = useMemo(() => (unchanged ? [] : unseenLines(source.old, source.new)), [source.old, source.new, unchanged])
   const scroller = useRef<HTMLDivElement>(null)
   const doc = useRef<HTMLDivElement>(null)
   const adder = useRef<HTMLDivElement>(null)
@@ -245,6 +248,14 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     activate(next)
     next.focus({ preventScroll: true })
     next.scrollIntoView({ block })
+  }
+  /** The block with this line, or the nearest one when it is between two blocks. */
+  const goToLine = (line: number, side: Side = 'new') => {
+    const far = (r: Row) => Math.max(r.block.start - line, line - r.block.end, 0)
+    const near = rows.flatMap((r, i) => (sideOf(r) === side && !r.spec?.elsewhere && !r.block.hidden ? [i] : [])).sort((a, b) => far(rows[a]) - far(rows[b]))[0]
+    const row = near === undefined ? undefined : element(near)
+    if (row) goTo(row, 'center')
+    return row
   }
   const goToHeading = (name: string) => {
     const wanted = slugOf(name)
@@ -525,13 +536,8 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
   }, [heading])
   useEffect(() => {
     if (target && 'line' in target) {
-      // The block with this line, or the nearest one when it is between two blocks.
-      const far = (r: Row) => Math.max(r.block.start - target.line, target.line - r.block.end, 0)
-      const side = target.side ?? 'new'
-      const near = rows.flatMap((r, i) => (sideOf(r) === side && !r.spec?.elsewhere && !r.block.hidden ? [i] : [])).sort((a, b) => far(rows[a]) - far(rows[b]))[0]
-      const row = near === undefined ? undefined : element(near)
+      const row = goToLine(target.line, target.side)
       if (!row) return
-      goTo(row, 'center')
       lineShown()
       // The cards above still get their old lines. They must not push this one away.
       const text = row.querySelector<HTMLElement>('.block [data-start]')
@@ -630,6 +636,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
         reasons={why.top}
         beside={why.beside.map((b) => ({ name: lineName(b.start, b.end), level: b.reason.level, go: () => goTo(element(rows.findIndex((r) => r.block.id === b.row))!, 'center') }))}
       />
+      {!unchanged && <UnseenCard path={path} lines={unseen} go={goToLine} />}
       {(above.length > 0 || lost.length > 0) && (
         <section className="above" aria-label="Comments without a place in the text">
           <h2>Comments without a place in this text</h2>

@@ -28,7 +28,8 @@
 .reason { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); border-left: 3px solid var(--text-muted); }
 .reasons .reason { padding: 0; border: 0; background: transparent; }
 .reason-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); font-size: var(--text-small); }
-.reason-links { display: flex; flex-wrap: wrap; gap: var(--space-6) var(--space-16); }
+.sheet-head ~ .state-card { margin-top: var(--space-16); }
+.reason-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-6) var(--space-16); }
 .viewed-label { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--accent); font-size: var(--text-small); }
 .viewed-label svg { width: var(--size-icon); height: var(--size-icon); }
 

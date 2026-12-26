@@ -39,6 +39,28 @@ test('Picture that is at another website: cairn asks again, with the name of tha
   expect(await asked()).toEqual(['https://pictures.example.net/plan.png', 'https://other.example.org/plan.png'])
 })
 
+test('Hidden characters: the file says which lines have them, and a click goes there', async () => {
+  const lines = Array.from({ length: 80 }, (_, i) => `send(${i + 1})`)
+  const now = lines.map((line, i) => (i === 69 ? 'send(parcel\u200bs)' : i === 39 ? 'send("\u2067one\u2069")' : line))
+  const { page } = await launch(createFake({
+    'src/send.ts': { old: lines.join('\n') + '\n', new: now.join('\n') + '\n' },
+    'docs/a.md': { new: '# A\n\nOne\n\nTwo\u202e.\n' },
+    'src/usual.ts': { old: "say('\u200bold')\nsend(1)\n", new: "say('\u200bold')\nsend('\u{1f469}\u200d\u{1f467}')\n" },
+  }))
+  const card = page.getByRole('status', { name: 'Hidden characters' })
+  await openFile(page, 'send.ts')
+  await expect(card.getByRole('button')).toHaveText(['line 40', 'line 70'])
+  await picture(page, 'odd-text-2-hidden-characters')
+  await card.getByRole('button', { name: 'line 70' }).click()
+  await expect(page.locator('[data-additions] [data-content] > [data-line="70"], [data-unified] [data-content] > [data-line="70"]').first()).toBeFocused()
+  await openFile(page, 'a.md')
+  await card.getByRole('button', { name: 'line 5' }).click()
+  await expect(page.locator('.row', { hasText: 'Two' })).toBeFocused()
+  await openFile(page, 'usual.ts')
+  await expect(page.getByText("send('\u{1f469}\u200d\u{1f467}')").first()).toBeVisible()
+  await expect(card).toHaveCount(0)
+})
+
 test.describe('what GitLab hides', () => {
   const long = `<!-- ${'a long comment '.repeat(20)}and its end -->`
   const van = 'https://pictures.example.net/plan.png "the title of a picture"'

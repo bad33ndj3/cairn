@@ -14,6 +14,8 @@ Click `page.locator(".file", { hasText: "design.md" })`. Wait for `getByAltText(
 
 For hidden text, open a changed file with an HTML comment, as in `tests/odd-text.spec.ts`. Wait for `.doc .hidden-text`. The words “Hidden in GitLab” come from the style, so a text locator does not find them. A picture that is not loaded has its address there too. For another address, click “Show old text” in the same test file. Hidden words have the label there too: wait for `.row.changed .hidden-text`.
 
+For hidden characters, wait for `getByRole('status', { name: 'Hidden characters' })` above a code file or a Markdown file. Write them as `\u200b` in a test, so a reader of the test sees them.
+
 For a part that is too much to lay out, wait for `getByRole('region', { name: 'Text as it was written' })`. `oddMarkdown` in `tests/rule-load.ts` has such texts.
 
 ## Gotchas

@@ -12,6 +12,7 @@ Somebody who reads a change trusts what cairn says about it. In a few places cai
 - "Show old text" says which words GitLab hides, as the page does. The find bar also finds an address in a removed block.
 - A large diff in a code block has its layout again.
 - When the stored file does not open, cairn says so and where it is. The user chooses what to do. cairn never removes the file.
+- A card above a file names the changed lines with characters that a reader cannot see, or that change the order of the text.
 
 It is ready when each scenario below has a test that passes.
 
@@ -19,7 +20,7 @@ It is ready when each scenario below has a test that passes.
 
 ### New Capabilities
 
-None.
+- `hidden-characters`: which lines of a file have them.
 
 ### Modified Capabilities
 
@@ -31,8 +32,8 @@ None.
 ## Impact
 
 - Main: `reviews.ts` and `faces.ts`, for a picture from a website. `store.ts` and `main.ts`, for a stored file that does not open.
-- Shared: `checks.ts`, `blocks.ts`, `markdown-tree.ts` and `reading-order.ts`, and with that the script of the `reading-order` skill.
-- Renderer: `ReadingOrder.tsx`, `render.tsx` and `MarkdownFile.tsx`.
+- Shared: a new rule `unseen.ts`, `checks.ts`, `blocks.ts`, `markdown-tree.ts` and `reading-order.ts`, and with that the script of the `reading-order` skill.
+- Renderer: a new card `UnseenCard.tsx`, `ReadingOrder.tsx`, `render.tsx`, `CodeFile.tsx` and `MarkdownFile.tsx`.
 - No new dependency, no new token.
 
 ## Open Questions
