@@ -84,7 +84,7 @@ Titles, paths and lines are React text, never HTML. The words in a line are mark
 
 ### 8. Settings lies over a review
 
-A review that is closed and opened again loses its trail for Back. So Settings lies over it, and the review is `inert` below. Its keys, its offer and the Cmd+F bar leave an inert screen alone.
+A review that is closed and opened again loses its trail for Back. So Settings lies over it, and the review is `inert` and unseen below. Its keys, its offer and the Cmd+F bar leave an inert screen alone.
 
 ## Measured
 

@@ -4,7 +4,7 @@ import type { AccountKey } from '../shared/account'
 import { inPlay } from '../shared/account'
 import { keyOf, linkOf } from '../shared/link'
 import type { Review as ReviewData } from '../shared/types'
-import { AccountContext, askAccounts, useAccounts, useChosen } from './account'
+import { AccountContext, accountsNow, askAccounts, useAccounts, useChosen } from './account'
 import { Covered, useOffer } from './actions'
 import { appActions } from './appActions'
 import { Boundary, Stopped } from './Boundary'
@@ -45,7 +45,7 @@ function App({ last, stopped }: { last: RefObject<string | undefined>; stopped?:
   const account = review?.account ?? chosen
   // Another merge request from Cmd+K starts a new review screen.
   const [opened, setOpened] = useState(0)
-  // Outside a merge request: the list or the settings page.
+  // The list or the settings page. A merge request takes the place of the list, and Settings can lie over it.
   const [place, setPlace] = useState<Place>('start')
   // A link that GitLab does not give. It covers the screen until Back.
   const [tools, setTools] = useState<HTMLDivElement | null>(null)
@@ -61,7 +61,10 @@ function App({ last, stopped }: { last: RefObject<string | undefined>; stopped?:
     setOpened((n) => n + 1)
     setPlace('start')
   }
+  /** The account of the open merge request was signed in when Settings came over it. A stored one can be open without a login. */
+  const [wasIn, setWasIn] = useState(false)
   const go = (next: Place) => {
+    setWasIn(inPlay(accountsNow()).some((a) => a.key === review?.account))
     setPlace(next)
     // Settings says how many texts stay here after signing out, and the user can just have written one.
     setSpot({})
@@ -74,7 +77,7 @@ function App({ last, stopped }: { last: RefObject<string | undefined>; stopped?:
   const leave = () => (setReview(undefined), setPlace('start'))
   // In Settings the account of the review can be signed out or removed. Its review goes then.
   const accounts = useAccounts()
-  if (review && accounts && !inPlay(accounts).some((a) => a.key === review.account)) setReview(undefined)
+  if (covered && wasIn && accounts && !inPlay(accounts).some((a) => a.key === review.account)) setReview(undefined)
   useOffer({ extras: () => appActions((part) => (go('settings'), setSpot({ part })), review ? undefined : chosen) })
   const miss = (link: string) => setMissing({ link, account, list: chosen })
   return (
@@ -82,7 +85,7 @@ function App({ last, stopped }: { last: RefObject<string | undefined>; stopped?:
       <div className="frame">
         <Band place={review ? undefined : place} onPlace={go} onTools={setTools} />
         <div className="screen">
-          <div className="screen-body" inert={!!missing || covered}>
+          <div className={covered ? 'screen-body covered' : 'screen-body'} inert={!!missing || covered}>
             {review ? <Covered value={covered}><Review key={opened} first={review} onLeave={leave} onMissing={() => (miss(linkOf(review.snapshot.ref)), leave())} /></Covered> : place === 'start' && <Start key={chosen} tools={tools} covered={!!missing} onOpen={open} onMissing={miss} />}
           </div>
           {place === 'settings' && (

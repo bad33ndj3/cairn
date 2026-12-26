@@ -776,7 +776,7 @@ test('Switch account from Search anything: the other account by its name, and no
   const { page } = await two(twoLists())
   const switchTo = async (user: User) => {
     await page.keyboard.press('ControlOrMeta+k')
-    await page.getByRole('combobox', { name: 'Search anything' }).fill('switch')
+    await page.getByRole('combobox', { name: 'Search anything' }).fill(user.username)
     await expect(page.getByRole('listbox', { name: 'Results' }).locator('.sa-name')).toHaveText([`Switch to @${user.username}`])
     await page.keyboard.press('Enter')
     await expect(who(page)).toHaveText(`@${user.username}`)

@@ -899,6 +899,12 @@ test.describe('The app itself', () => {
   }
   const root = (page: Page) => page.evaluate(() => ({ theme: document.documentElement.dataset.theme, text: document.documentElement.dataset.text }))
 
+  const open_ = async (page: Page, file: string) => {
+    if (!(await page.locator('.band').getByRole('button', { name: 'Merge requests', exact: true }).isVisible()) || (await page.getByLabel('Link to a merge request').isVisible())) return open(page, file)
+    await openFile(page, file)
+    await page.getByTestId('page').or(page.locator('main .reader')).first().waitFor()
+  }
+
   test('Go to Settings: "settings" on the start screen gives Settings first, and opens it', async () => {
     const { page } = await launch(createFake(sample))
     await page.getByLabel('Link to a merge request').waitFor()
@@ -919,9 +925,12 @@ test.describe('The app itself', () => {
     const comment = page.getByRole('textbox', { name: 'Comment on line 10' })
     await comment.fill('Why again?')
     const reader = page.locator('main .reader')
-    await reader.evaluate((e) => void (e.scrollTop = 900))
+    // With the wheel, as a user: cairn then knows that this is the place to keep.
+    await reader.hover()
+    await page.mouse.wheel(0, 900)
+    await expect.poll(() => reader.evaluate((e) => e.scrollTop)).toBeGreaterThan(500)
+    await page.waitForTimeout(500)
     const at = await reader.evaluate((e) => e.scrollTop)
-    expect(at).toBeGreaterThan(500)
     await choose(page, 'settings', 'Settings')
     await expect(settings(page).getByRole('heading', { name: 'Settings', level: 1 })).toBeFocused()
     await expect(comment).toBeHidden()
@@ -943,7 +952,8 @@ test.describe('The app itself', () => {
     await expect(page.getByRole('tree', { name: 'File tree' })).toBeVisible()
     await expect.poll(() => reader.evaluate((e) => e.scrollTop)).toBe(at)
     // The field is further up, where cairn does not draw it until it is in sight.
-    await reader.evaluate((e) => void (e.scrollTop = 0))
+    await reader.hover()
+    await page.mouse.wheel(0, -5000)
     await expect(comment).toHaveValue('Why again?')
     await expect(page.locator('main textarea')).toHaveCount(1)
     expect(fake.writes()).toEqual([])
@@ -953,7 +963,9 @@ test.describe('The app itself', () => {
     await expect(page.getByLabel('Link to a merge request')).toBeVisible()
     await page.getByLabel('Link to a merge request').fill(link)
     await page.getByRole('button', { name: 'Open', exact: true }).click()
-    await expect.poll(() => reader.evaluate((e) => e.scrollTop)).toBeGreaterThan(500)
+    // cairn goes back to the place it kept. Then the user scrolls up to the field.
+    await expect(reader.locator('diffs-container')).toBeVisible()
+    await page.waitForTimeout(1000)
     await reader.hover()
     await page.mouse.wheel(0, -5000)
     await expect(comment).toHaveValue('Why again?')
@@ -967,6 +979,36 @@ test.describe('The app itself', () => {
     await expect(page.getByRole('button', { name: 'Back to the review' })).toHaveCount(0)
     await expect(settings(page)).toContainText('You are signed out.')
     await expect(page.locator('.band').getByRole('button', { name: 'Settings', exact: true })).toHaveAttribute('aria-current', 'page')
+    // A stored review of a signed-out account still opens, and Settings over it keeps it.
+    await page.locator('.band').getByRole('button', { name: 'Merge requests', exact: true }).click()
+    await page.getByRole('region', { name: 'Recently opened' }).getByRole('button').first().click()
+    await page.getByTestId('conversation').waitFor()
+    await choose(page, 'settings', 'Settings')
+    await page.getByRole('button', { name: 'Back to the review' }).click()
+    await expect(page.getByTestId('conversation')).toBeVisible()
+  })
+
+  test('Settings over a page: Cmd+F finds nothing of the page behind it', async () => {
+    const { page } = await launch(createFake(sample))
+    const errors: Error[] = []
+    page.on('pageerror', (error) => errors.push(error))
+    for (const [file, word] of [['proposal.md', 'parcel'], ['retry.ts', 'const']]) {
+      await open_(page, file)
+      await page.keyboard.press('ControlOrMeta+f')
+      await bar(page).fill(word)
+      await expect(page.getByRole('search')).not.toContainText('No matches')
+      await page.keyboard.press('Escape')
+      await choose(page, 'settings', 'Settings: Version')
+      await expect(page.locator('main .sheet-head').first()).toBeHidden()
+      await page.keyboard.press('ControlOrMeta+f')
+      await bar(page).fill(word)
+      await expect(page.getByRole('search')).toContainText('No matches')
+      await page.keyboard.press('Enter')
+      await page.keyboard.press('Escape')
+      if (file === 'proposal.md') await picture(page, 'settings-over-review')
+      await page.getByRole('button', { name: 'Back to the review' }).click()
+    }
+    expect(errors).toEqual([])
   })
 
   test('A part of Settings: every part is found by its own words, and has the focus', async () => {
