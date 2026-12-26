@@ -11,7 +11,7 @@ const short = (commit: string) => commit.slice(0, 8)
 export const anythingNew = (since: Since | null | undefined): since is Since => !!since && !since.missing && since.commits.length + since.files.length + since.gone.length > 0
 
 /** Above every page: what is new since the last review, and the threads that wait for the user. */
-export function SinceBar({ since, problem, view, threads, first, onView, onAgain, onThread, onFirst }: {
+export function SinceBar({ since, problem, view, threads, first, changed, onView, onChanged, onAgain, onThread, onFirst }: {
   since?: Since | null
   problem?: Problem
   view: View
@@ -19,7 +19,10 @@ export function SinceBar({ since, problem, view, threads, first, onView, onAgain
   threads?: number
   /** After the last thread: the first file to read. */
   first?: string
+  /** The open file has no news. This one has, and the user did not read it yet. */
+  changed?: string
   onView(view: View): void
+  onChanged(path: string): void
   onAgain(): void
   onThread(): void
   onFirst(): void
@@ -47,6 +50,7 @@ export function SinceBar({ since, problem, view, threads, first, onView, onAgain
             <button className="btn-small" aria-pressed={view === 'since'} onClick={() => onView('since')}>Since your review</button>
             <button className="btn-small" aria-pressed={view === 'all'} onClick={() => onView('all')}>All changes</button>
           </div>
+          {changed && !(threads === 0 && first) && <button className="btn-small" title={changed} onClick={() => onChanged(changed)}>Next changed file: {shortName(changed).name}</button>}
         </>
       )}
       {threads !== undefined && (

@@ -15,7 +15,7 @@ import { bodyOf, isOpen, keepPlaces, threadsByFile } from '../shared/threads'
 import { foldersOf } from '../shared/tree'
 import { nextUnread, viewState } from '../shared/viewed'
 import { carry, createWatch } from '../shared/watch'
-import type { ChangedFile, Commit, Draft, HowToMerge, Marks, Finished, Problem, PipelineRow, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Since, Snapshot } from '../shared/types'
+import type { ChangedFile, Commit, Draft, FileText, HowToMerge, Marks, Finished, Problem, PipelineRow, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Since, Snapshot } from '../shared/types'
 import { diagramKeyLines, keyLines, treeKeyLines, useOffer, type KeyLine } from './actions'
 import { Commits } from './Commits'
 import { Conversation, talkPlace, type TalkPlace } from './Conversation'
@@ -92,6 +92,11 @@ function useFileList() {
   return [choice?.wide === wide ? choice.shown : wide, show] as const
 }
 
+/** The user does something. A place that comes back scrolls by itself, so scrolling is not in this list. */
+const onTouch = (then: () => void, signal: AbortSignal) => {
+  for (const name of ['pointerdown', 'keydown', 'wheel', 'click', 'input']) addEventListener(name, then, { capture: true, passive: true, signal })
+}
+
 const statusNames: Record<string, string> = { opened: 'Open', merged: 'Merged', closed: 'Closed', locked: 'Locked' }
 
 export function Review({ first, onLeave, onMissing }: {
@@ -103,7 +108,10 @@ export function Review({ first, onLeave, onMissing }: {
   const { ref } = first.snapshot
   /** The version on screen. A newer one waits until the user asks for it. */
   const [snapshot, setSnapshot] = useState(first.snapshot)
-  const [newer, setNewer] = useState<Snapshot>()
+  const [incoming, setIncoming] = useState<Snapshot>()
+  /** cairn still looks whether the newer version can come by itself. Until then the user does not hear of it. */
+  const [comparing, setComparing] = useState(false)
+  const newer = comparing ? undefined : incoming
   const [stale, setStale] = useState(first.stale)
   /** GitLab did not confirm yet that this is the newest version. Until then, cairn asks nothing else about a stored one. */
   const [unsure, setUnsure] = useState(first.unsure)
@@ -145,7 +153,11 @@ export function Review({ first, onLeave, onMissing }: {
   useEffect(() => {
     let here = true
     // Without GitLab there is no answer. After the next refresh there is.
-    if (sure) void window.cairn.since(ref, snapshot.refs).then((a) => here && setLook({ head, ...(a.ok ? { since: a.value } : { problem: a.problem }) }))
+    if (sure) void window.cairn.since(ref, snapshot.refs).then((a) => {
+      if (!here) return
+      setLook({ head, ...(a.ok ? { since: a.value } : { problem: a.problem }) })
+      if (a.ok) goToNews(a.value)
+    })
     return () => void (here = false)
   }, [head, base, snapshot.reviewed?.note, looks, sure])
   /** The commits and pipelines, for the counts of their tabs. They come after the page, and only read. */
@@ -265,15 +277,18 @@ export function Review({ first, onLeave, onMissing }: {
 
   const shown = useRef(snapshot)
   shown.current = snapshot
+  const isOther = (now: Snapshot, latest: Snapshot) => latest.refs.head !== now.refs.head || latest.refs.base !== now.refs.base
+  const incomingNow = useRef<Snapshot>(undefined)
+  const keepIncoming = (latest?: Snapshot) => setIncoming((incomingNow.current = latest))
   /** Takes over what GitLab has now, without changing the text the user reads. */
   const take = (latest: Snapshot) => {
     const now = shown.current
-    const same = latest.refs.head === now.refs.head && latest.refs.base === now.refs.base
+    const same = !isOther(now, latest)
     // Keep the files on screen. Checks always reads the complete latest snapshot.
     const { state, draft, title, standing, reviewed, threads } = latest
     shown.current = carry(now, same ? latest : { ...now, state, draft, title, standing, reviewed, threads: keepPlaces(now.threads, threads) })
     setSnapshot(shown.current)
-    setNewer(same ? undefined : latest)
+    keepIncoming(same ? undefined : latest)
     readAt(latest.fetched)
   }
   const readAt = (at: string) => setFetched((now) => (at > now ? at : now))
@@ -325,24 +340,51 @@ export function Review({ first, onLeave, onMissing }: {
   }
   /** The user did something here since the page opened. */
   const touched = useRef(false)
+  /** Does the page on the screen look the same in both versions? In doubt it does not, and then the user chooses when the newer version comes. */
+  const looksSame = async (now: Snapshot, latest: Snapshot, drafts: Draft[]) => {
+    const { path, part, target, together } = pageNow.current
+    if (touched.current || part || target || latest.description !== now.description) return false
+    if (!path) return true
+    // The file of last time. A pinned text and text that is not sent belong to the version on the screen.
+    if (together || progress.current.pin || list.current.length || drafts.length) return false
+    const file = (s: Snapshot) => s.files.find((f) => pathOf(f) === path)
+    const about = (s: Snapshot) => JSON.stringify([file(s), threadsByFile(s.threads, s.files).byFile.get(path)])
+    const open = file(latest)
+    // Two pictures can be the same as text. A file that is too large for a diff can be a picture too.
+    if (!open || ['binary', 'too-large'].includes(viewOf(open)) || about(now) !== about(latest)) return false
+    const text = ({ old, new: now, current }: FileText) => JSON.stringify([old, now, current])
+    // The news does not wait long for this: with a slow GitLab, the user chooses.
+    return Promise.race([
+      Promise.all([now, latest].map(({ refs }) => window.cairn.file(ref, refs, path, false))).then(([a, b]) =>
+        // A picture in the text can be another one while its address is the same.
+        a.ok && b.ok && text(a.value) === text(b.value) && !(isMarkdown(path) && text(b.value).includes('!['))),
+      new Promise<false>((done) => setTimeout(done, 1000, false)),
+    ])
+  }
   /** What this computer had is on the screen. Now what GitLab has. */
   const confirm = async () => {
     const answer = await window.cairn.confirm(ref)
     // The user can have left while GitLab answered.
     if (left.current) return
+    if (answer.ok) {
+      const { snapshot: latest, drafts } = answer.value
+      const before = shown.current
+      setComparing(isOther(before, latest))
+      // At once, as every answer: they come in order, so nothing older can replace what the user does from here on.
+      take(latest)
+      takeDrafts(drafts)
+      const same = isOther(before, latest) && await looksSame(before, latest, drafts)
+      if (left.current) return
+      setComparing(false)
+      // The user can have done something meanwhile, or a look can have brought a version that cairn did not compare.
+      if (same && !touched.current && incomingNow.current === latest) {
+        setSnapshot((shown.current = latest))
+        keepIncoming()
+      }
+    }
     setUnsure(undefined)
     watch.current?.done(answer.ok ? undefined : answer.problem)
     if (!answer.ok) return answer.problem.kind === 'no-access' ? onMissing() : setStale(answer.problem)
-    const { snapshot: latest, drafts } = answer.value
-    const now = shown.current
-    const { path, part, target } = pageNow.current
-    const other = latest.refs.head !== now.refs.head || latest.refs.base !== now.refs.base
-    // The text on the screen is the same in both versions, and the user did not touch it. In every other case, the user chooses when the newer version comes.
-    if (other && !touched.current && !path && !part && !target && latest.description === now.description) {
-      setSnapshot((shown.current = latest))
-      readAt(latest.fetched)
-    } else take(latest)
-    takeDrafts(drafts)
   }
   const left = useRef(false)
   const confirmNow = useRef(confirm)
@@ -351,7 +393,7 @@ export function Review({ first, onLeave, onMissing }: {
     left.current = false
     if (!first.unsure) return
     const stop = new AbortController()
-    for (const name of ['pointerdown', 'keydown', 'wheel']) addEventListener(name, () => (touched.current = true), { capture: true, passive: true, signal: stop.signal })
+    onTouch(() => void (touched.current = true), stop.signal)
     // The page goes first.
     const timer = setTimeout(() => void confirmNow.current().finally(() => stop.abort()))
     return () => {
@@ -585,7 +627,21 @@ export function Review({ first, onLeave, onMissing }: {
   const goOnFile = last && all.includes(last) && !viewed(last) ? last : nextUnread(all, viewed, last)
   const goOn = goOnFile && stopOf(goOnFile)
   const changed = (path: string) => news!.files.includes(path)
-  const nextChanged = news && (nextUnread(all, (p) => !changed(p) || viewed(p), page.path) ?? nextUnread(all, (p) => !changed(p), page.path))
+  const unreadChanged = ({ files }: Since) => nextUnread(all, (p) => !files.includes(p) || viewed(p), page.path)
+  const anyChanged = (since: Since) => unreadChanged(since) ?? nextUnread(all, (p) => !since.files.includes(p), page.path)
+  const nextChanged = news && anyChanged(news)
+  /** The user asked for what is new on this visit, before cairn knew which files that are. */
+  const wantsNews = useRef<{ visit: number; readsOn?: boolean }>(undefined)
+  const goToNews = (since: Since | null) => {
+    const { path, visit } = pageNow.current
+    const asked = wantsNews.current
+    wantsNews.current = undefined
+    if (asked?.visit !== visit || !path || !anythingNew(since) || since.files.includes(path)) return
+    // The user reads on in this file. The bar has the way to the other one.
+    if (asked.readsOn) return setWanted('all')
+    const to = anyChanged(since)
+    if (to) openPage(to)
+  }
 
   const choose = (to: View) => {
     if (to === view) return
@@ -783,8 +839,16 @@ export function Review({ first, onLeave, onMissing }: {
     if (!newer) return
     if (timer.current) save()
     if (view) setWanted(view)
+    if (view === 'since') {
+      const asked: typeof wantsNews.current = (wantsNews.current = { visit: page.visit })
+      const stop = new AbortController()
+      onTouch(() => {
+        asked.readsOn = true
+        stop.abort()
+      }, stop.signal)
+    }
     setSnapshot((shown.current = newer))
-    setNewer(undefined)
+    keepIncoming()
     setPage((now) => ({ ...now, back: undefined }))
     if (listed && !newer.files.some((f) => pathOf(f) === page.path)) openPage(undefined)
   }
@@ -1063,7 +1127,12 @@ export function Review({ first, onLeave, onMissing }: {
           view={view}
           threads={hadThreads ? waiting.length : undefined}
           first={firstFile}
+          changed={news && own && view === 'all' && !changed(own) ? unreadChanged(news) : undefined}
           onView={choose}
+          onChanged={(path) => {
+            setWanted('since')
+            openPage(path)
+          }}
           onAgain={() => setLooks((n) => n + 1)}
           onThread={nextThread}
           onFirst={() => (news ? openPage(firstFile) : openStop(firstFile && stopOf(firstFile)))}
