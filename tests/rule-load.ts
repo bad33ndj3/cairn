@@ -98,3 +98,69 @@ export const manyFiles = (): Files => Object.fromEntries(Array.from({ length: 20
   `src/part${f}/parcel${f}.ts`,
   { new: Array.from({ length: 250 }, (_, i) => `  const parcel${i} = await courier.send({ id: ${f * 1000 + i}, retry: true })\n`).join('') },
 ]))
+
+/** The comment of a review bot, with an end tag that is broken. */
+export const botComment = `**Bot review** · **Approve** · No issues found.
+
+<details><summary>Details</summary>
+
+**Scope:** also raises \`VERSION\` 1.0 → 1.1.
+
+**Notes**
+- One point with \`code\`.
+- Another point.
+
+Reviewed 1/1 files. 0 minor issues not.
+
+</detailsreed.
+
+<sub>Coverage may be incomplete: a tool was denied (grep "a\\|b" -- "*.yaml").</sub>
+
+<sub>some-model · 210838 tokens · [job log](https://example.com/jobs/1)</sub>
+
+<!-- bot-review -->`
+
+/** HTML that is made to be slow to read or too deep to draw. `size`: how many times its part is there. */
+export const hostileTags: [string, (size: number) => string][] = [
+  ['start tags without an end', (size) => `<div>x</div>${'<b>'.repeat(size)}`],
+  ['end tags without a start', (size) => `<div>x</div>${'</b>'.repeat(size)}`],
+  ['start tags of one kind and end tags of another', (size) => `<div>x</div>${'<b>'.repeat(size)}${'</i>'.repeat(size)}`],
+  ['details in each other', (size) => '<details>'.repeat(size)],
+  ['details in each other, each a block', (size) => '<details>\n\n'.repeat(size)],
+  ['pairs in each other', (size) => `${'<div>'.repeat(size)}x${'</div>'.repeat(size)}`],
+  ['pairs beside each other', (size) => `<div>${'<b>x</b>'.repeat(size)}</div>`],
+  ['tags that never close', (size) => `<div>${'<b '.repeat(size)}`],
+  ['attributes that never close', (size) => `<div>${'<b a="'.repeat(size)}`],
+  ['quotes in quotes', (size) => `<div>${`<b a=" c=' d=" e='`.repeat(size)}`],
+  ['spaces in a tag', (size) => `<div><b${' '.repeat(size * 4)}`],
+  ['comments that never close', (size) => `<div>${'<!--'.repeat(size)}`],
+  ['scripts that never close', (size) => `<div>${'<script>'.repeat(size)}`],
+  ['scripts that never close, and an end that is not one', (size) => `<div>${'<script></script '.repeat(size)}`],
+  ['scripts beside each other', (size) => `<div>${'<script>x</script>'.repeat(size)}</div>`],
+]
+
+/** Each would leave a mark in the window when something of it ran: `window.ran`. */
+const run = "(window.ran=(window.ran||0)+1)"
+/** Words in a complete script or style. Nobody may see or find them. */
+export const leftOutMarks = ['leftoutone', 'leftouttwo', 'leftoutthree', 'leftoutfour', 'leftoutfive', 'leftoutsix']
+export const hostileHtml = [
+  `<script>${run}; leftoutone</script>`,
+  `A sentence <ScRiPt type="module">${run}; leftouttwo</sCrIpT > goes on.`,
+  `<details open><summary>Folded</summary><script>\n${run}\n\nleftoutthree\n</script>\n\n<b onclick="${run}">bold</b> <img src="x" onerror="${run}">\n\n</details>`,
+  `<table><tr><td><script src="https://bad.example/a.js">leftoutfour</script><img src=x onerror=${run}></td></tr></table>`,
+  `<style>* { display: none } leftoutfive</style>`,
+  `<scr<script>leftoutsix</script>ipt>${run}</script>`,
+  `<details ontoggle="${run}" open><summary>Toggle</summary>text</details>`,
+  `<img src="https://bad.example/a.png" onload="${run}">`,
+  `<IMG\nSRC="x"\nOnErRoR="${run}">`,
+  `<a href="javascript:${run}">script link</a> <a href=" JaVaScRiPt:${run}">spaced link</a> <a href="java&#x73;cript:${run}">coded link</a> [Markdown link](javascript:${run})`,
+  `<a href="data:text/html,<script>${run}</script>">data link</a> <img src="data:text/html,<script>${run}</script>" alt="data picture">`,
+  `<svg onload="${run}"><script>${run}</script></svg>`,
+  `<iframe srcdoc="<script>parent.ran=1</script>" src="https://bad.example/b"></iframe>`,
+  `<object data="https://bad.example/c"></object><embed src="https://bad.example/d">`,
+  `<meta http-equiv="refresh" content="0;url=https://bad.example/e"><base href="https://bad.example/">`,
+  `<link rel="stylesheet" href="https://bad.example/f.css"><video src="https://bad.example/g" onerror="${run}"></video>`,
+  `<form action="https://bad.example/h"><input name="q" autofocus onfocus="${run}"><button formaction="javascript:${run}">Send</button></form>`,
+  `<div style="background:url(https://bad.example/i)" id="root" class="page">styled</div>`,
+  `<b <script>${run}`,
+]

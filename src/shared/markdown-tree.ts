@@ -118,6 +118,9 @@ const source = (text: string, { start, end }: NonNullable<Node['position']>): No
 
 const whole = (text: string): Node => ({ type: 'root', children: [source(text, { start: { line: 1, offset: 0 }, end: { line: text.split('\n').length, offset: text.length } })] })
 
+/** The same tree, with each part that is too deep as it was written. */
+export const withinLimit = (text: string, tree: Node): Node => ({ ...tree, children: tree.children!.map((node) => (tooDeep(node) ? source(text, node.position!) : node)) })
+
 /** The lines that are too deep, those that follow each other as one part. */
 function deepLines(text: string) {
   const found: NonNullable<Node['position']>[] = []
@@ -167,8 +170,8 @@ export function treeOf(text: string): Node {
       // An empty heading in its place keeps the parts around it apart.
       rest = without(rest, [...heavy.values()], '#')
     }
-    const tree = parser.parse(rest) as Node
-    const children = tree.children!.map((node) => heavy.get(node.position!.start.offset) ?? (tooDeep(node) ? source(rest, node.position!) : node))
+    const tree = withinLimit(rest, parser.parse(rest) as Node)
+    const children = tree.children!.map((node) => heavy.get(node.position!.start.offset) ?? node)
     return { ...tree, children: deep.length ? [...children, ...deep].sort((a, b) => a.position!.start.offset - b.position!.start.offset) : children }
   } catch (error) {
     if (!(error instanceof RangeError)) throw error

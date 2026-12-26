@@ -18,6 +18,8 @@ export type TextContext = {
   go(target: Target): void
   /** Not there inside a link, because a link cannot stand in a link. */
   find?: Find
+  /** Inside a link. Another link in it is only words. */
+  linked?: boolean
   /** The reader can comment on a part of a diagram here. The screen listens for a click on `[data-part]`. */
   parts?: boolean
   /** The text of a changed file. What GitLab hides stands on the page too, so the reader reviews every word. */
@@ -100,9 +102,12 @@ export function render(node: Node, key: number, c: TextContext): ReactNode {
       return <Fragment key={key}><br />{'\n'}</Fragment>
     case 'thematicBreak':
       return <hr {...at} />
+    case 'element':
+      return <Laid key={key} node={node}>{children()}</Laid>
     case 'link':
     case 'linkReference': {
-      const inside = { ...c, find: undefined }
+      if (c.linked) return <Fragment key={key}>{children()}</Fragment>
+      const inside = { ...c, find: undefined, linked: true }
       const link = <Link key={key} url={node.url ?? c.definitions.get(node.identifier!) ?? ''} title={node.title} c={c}>{inner(node, inside)}</Link>
       return c.whole && isWordless(node) ? <Fragment key={key}>{link} <Hidden words={addressOf(node)} /></Fragment> : link
     }
@@ -120,6 +125,13 @@ export function render(node: Node, key: number, c: TextContext): ReactNode {
     default:
       return children() ?? node.value
   }
+}
+
+/** A tag of HTML. Its name and attributes come from the lists in `html.ts`. A folded part is the browser's own, so the keyboard works and it stays open. */
+function Laid({ node: { tag, attributes }, children }: { node: Node; children: ReactNode }) {
+  const wide = tag === 'pre' && { className: 'wide', tabIndex: 0, role: 'region', 'aria-label': 'Code' }
+  const element = createElement(tag!, { ...attributes, className: /^(dd|details|div|p|td|th)$/.test(tag!) ? 'laid' : undefined, ...wide }, children)
+  return tag === 'table' ? <div className="wide" tabIndex={0} role="region" aria-label="Table">{element}</div> : element
 }
 
 export const Check = ({ checked }: { checked: boolean }) => <input type="checkbox" checked={checked} readOnly disabled aria-label={checked ? 'Done' : 'Not done'} />

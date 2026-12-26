@@ -75,7 +75,7 @@ export function drawnUnits(root: Element): Drawn[] {
 
 /** A piece of text of the page. Without a text node, the element stands for it. */
 type Piece = Words & { node?: Text; element?: Element }
-const blocks = 'p, li, td, th, pre, h1, h2, h3, h4, h5, h6, blockquote, div, button'
+const blocks = 'p, li, td, th, pre, h1, h2, h3, h4, h5, h6, blockquote, div, details, summary, dt, dd, button'
 /** Messages and buttons of cairn between the words of the author. */
 const notText = 'button, [role="status"]'
 
@@ -331,6 +331,7 @@ export class PageSearch {
         return
       }
       const first = parts?.find((p) => p.node || p.element)
+      unfold(first?.node ?? first?.element)
       // Colors and heights can still arrive, so it looks a few times.
       if (!this.bringInView(first?.node ? rangeOf(first.node, first.from, first.to) : (first?.element ?? unit.parts[0]))) calm = 0
       if (calm++ < 8) again()
@@ -364,6 +365,14 @@ export class PageSearch {
     // At the top or the end of the page it cannot scroll further, so the bar goes to the other side.
     if (covers()) finder.toggleAttribute('data-low', what.getBoundingClientRect().top < (top + bottom) / 2)
     return root.scrollTop === before
+  }
+}
+
+/** Opens the folded parts of a comment or a description around this. The line of a folded part itself is always on the page. */
+function unfold(node: Node | undefined) {
+  for (let inside = node; inside?.parentElement; inside = inside.parentElement) {
+    const around = inside.parentElement
+    if (around instanceof HTMLDetailsElement && around.closest('.text') && inside.nodeName !== 'SUMMARY') around.open = true
   }
 }
 
