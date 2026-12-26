@@ -19,3 +19,11 @@ A step with a missing file takes its whole group along, so the card of that grou
 The button names the website, because that computer sees the address of the user. So cairn does not let the network code go on to another website by itself. It follows a new address on the same website, five times at most. For another website it gives the address back to the screen, and the same button then has the new name. The other way was an error. Then the user could not see a picture that a normal website moved.
 
 The size of a picture has a limit already. cairn now stops reading at that limit, instead of measuring afterwards.
+
+### 4. The same words, with and without the old text
+
+"Show old text" compares the words of two versions, so it has only words and no layout. `plainText` puts a sign before what GitLab hides, and the screen draws the label at that sign. The sign takes part in the comparison. So a sentence that becomes a comment shows as a change of the label. The sign is one that Markdown cannot have, and `clean` in `blocks.ts` replaces it in every text. When the words of a block are the same and only its Markdown changed, the block shows as it was written, without a label.
+
+A folded removed block is not on the page, so the find bar reads its words from the tree. Those words now include the addresses that the open block shows.
+
+The limits for lists, quotes and headings count lines, before the text has a tree. They now skip the lines of a code block that starts and ends beyond doubt. In doubt every line counts, as before, so the limit still protects.

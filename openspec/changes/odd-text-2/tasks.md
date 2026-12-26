@@ -15,3 +15,10 @@ Names between quotes are scenarios in `specs/`. Tests use the fake GitLab with i
 
 - [x] 3.1 cairn asks no other website than the one on the button. Verify "Picture that is at another website" in `src/main/reviews.test.ts`.
 - [x] 3.2 The button gets the name of the other website. Verify the same scenario in `tests/odd-text.spec.ts`.
+
+## 4. Hidden text and code blocks
+
+- [x] 4.1 "Show old text" has the label before hidden text. Verify "Old and new words with hidden text" in `tests/odd-text.spec.ts`.
+- [x] 4.2 The find bar finds the address in a folded removed block. Verify "Address in a removed block" in the same test, and in `src/shared/blocks.test.ts`.
+- [x] 4.3 Lines in a code block do not count for the limits. Verify "Large diff in a code block" in `src/shared/blocks.test.ts`.
+- [x] 4.4 Every kind of link without words shows its address on the page. Verify "the address of a link without words is on the page itself" in `src/renderer/render.test.ts`.

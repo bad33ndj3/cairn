@@ -44,8 +44,10 @@ export type Block = {
 
 export type Document = { blocks: Block[]; definitions: Map<string, string>; lineCount: number }
 
-/** Only a line feed ends a line for GitLab. A lone carriage return would shift all numbers. */
-const clean = (text: string) => text.replace(/\r(?!\n)/g, ' ')
+/** Stands before the words that GitLab hides, for who asks for it in `plainText`. No text has it, because `clean` takes it out. */
+export const hiddenMark = '\0'
+/** Only a line feed ends a line for GitLab. A lone carriage return would shift all numbers. A sign 0 is this other sign in Markdown. */
+const clean = (text: string) => text.replace(/\r(?!\n)/g, ' ').replaceAll(hiddenMark, '\ufffd')
 
 export const parseTree = (text: string) => treeOf(clean(text))
 
@@ -80,15 +82,21 @@ export const besidesWords = (node: Node): string[] => [
   ...(node.children ?? []).flatMap(besidesWords),
 ]
 
-/** The words of a part that a reader sees in GitLab. `all`: also the words that GitLab hides. `besides`: also `besidesWords`, as in the source. */
-export function plainText(node: Node, all = false, besides = all): string {
-  if (node.type === 'html') return !all && isComment(node.value!) ? '' : node.value!
-  if (all && node.type === 'definition') return `[${node.label}]: ${addressOf(node)}`
-  if ((all && node.meta) || (besides && node.lang)) return `${[node.lang, node.meta].filter(Boolean).join(' ')}\n${node.value}`
+/** The addresses that stand on the page of a changed file: of a picture that waits for a click, and of a link without words. */
+export const shownAddresses = (node: Node): string[] => [
+  ...((node.type.startsWith('image') ? /^(?!data:)[a-z][\w+.-]*:/i.test(node.url ?? 'elsewhere:') : node.type.startsWith('link') && isWordless(node)) ? [addressOf(node)] : []),
+  ...(node.children ?? []).flatMap(shownAddresses),
+]
+
+/** The words of a part that a reader sees in GitLab. `all`: also the words that GitLab hides, with `mark` before them. `besides`: also `besidesWords`, as in the source. */
+export function plainText(node: Node, all = false, besides = all, mark = ''): string {
+  if (node.type === 'html') return !isComment(node.value!) ? node.value! : all ? mark + node.value! : ''
+  if (all && node.type === 'definition') return `${mark}[${node.label}]: ${addressOf(node)}`
+  if ((all && node.meta) || (besides && node.lang)) return `${mark}${[node.lang, node.meta].filter(Boolean).join(' ')}\n${node.value}`
   if (besides && node.type === 'footnoteReference') return `[^${node.label}]`
-  if (besides && node.type === 'footnoteDefinition') return `[^${node.label}]: ${wordsIn(node, all, besides)}`
+  if (besides && node.type === 'footnoteDefinition') return `[^${node.label}]: ${wordsIn(node, all, besides, mark)}`
   if (besides && /^(link|image)/.test(node.type)) {
-    const words = node.alt ?? wordsIn(node, all, besides)
+    const words = node.alt ?? wordsIn(node, all, besides, mark)
     // An address that is its own words stands there once.
     if ([words, `http://${words}`, `mailto:${words}`].includes(node.url!) && !node.title) return words
     return `${/^image/.test(node.type) ? '!' : ''}[${words}]${node.url === undefined ? addressOf(node) : `(${addressOf(node)})`}`
@@ -96,11 +104,11 @@ export function plainText(node: Node, all = false, besides = all): string {
   if (node.type === 'image' || node.type === 'imageReference') return node.alt ?? ''
   if (node.type === 'break') return '\n'
   if (node.value !== undefined) return node.value
-  return wordsIn(node, all, besides)
+  return wordsIn(node, all, besides, mark)
 }
-function wordsIn(node: Node, all: boolean, besides: boolean) {
+function wordsIn(node: Node, all: boolean, besides: boolean, mark: string) {
   const between = node.type === 'table' ? '\n' : node.type === 'tableRow' ? ' | ' : /^(blockquote|list|listItem|root)$/.test(node.type) ? '\n' : ''
-  return (node.children ?? []).map((child) => plainText(child, all, besides)).join(between)
+  return (node.children ?? []).map((child) => plainText(child, all, besides, mark)).join(between)
 }
 
 /** The addresses of links that stand elsewhere in the text: `[name]: address`. */

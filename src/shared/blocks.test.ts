@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { longText, manyParts, oddMarkdown } from '../../tests/rule-load'
-import { besidesWords, blocksAt, frontMatterRows, isComment, parseTree, plainText, readDocument } from './blocks'
+import { besidesWords, blocksAt, frontMatterRows, hiddenMark, isComment, parseTree, plainText, readDocument, shownAddresses } from './blocks'
 import { compareWords } from './compare'
 
 const places = (text: string) => readDocument(text).blocks.map((b) => [b.start, b.end, b.marker ?? b.node.type, b.indent, b.text])
@@ -72,6 +72,15 @@ describe('text that is too much to lay out', () => {
     // The items of one list never count, however many there are.
     expect(new Set(kinds('- Send a parcel again\n\n'.repeat(8000)).map((k) => k[2]))).toEqual(new Set(['paragraph']))
   })
+  test('Large diff in a code block: it is laid out, and the lists after it still count', () => {
+    const diff = `\`\`\`diff\n${'-  - a parcel\n+ - b\n-\n> c\n'.repeat(3000)}\`\`\`\n`
+    expect(kinds(`One\n\n${diff}\nTwo\n`).map((k) => k[2])).toEqual(['paragraph', 'code', 'paragraph'])
+    for (const [, text] of manyParts) {
+      expect(kinds(`${diff}\n${text}`).map((k) => k[2])).toEqual(['source'])
+      // Not a code block: the fence is in raw HTML, in an item, or has another sign in its line.
+      for (const top of ['<!--\n```\n-->\n\n', '<div>\n```\n\n', '- a\n  ```\n\n', '``` a`b\n\n']) expect(kinds(top + text).map((k) => k[2]), top).toEqual(['source'])
+    }
+  })
   test('text around it keeps its own form', () => {
     expect(kinds(`- one\n# ${'*a_ '.repeat(4000)}\nnext\n\n5. five`)).toEqual([[1, 1, 'paragraph'], [2, 2, 'source'], [3, 3, 'paragraph'], [5, 5, 'paragraph']])
     expect(readDocument(`1. one\n\n${'*a_ '.repeat(4000)}\n\n5. five`).blocks.map((b) => b.marker)).toEqual(['1.', undefined, '5.'])
@@ -98,6 +107,22 @@ test('a line always finds a block', () => {
 })
 
 describe('text that GitLab hides', () => {
+  test('the words of a block can have a mark before what GitLab hides', () => {
+    const marked = (text: string) => plainText(readDocument(text).blocks[0].node, true, false, hiddenMark)
+    expect(marked('One <!-- two --> three')).toBe(`One ${hiddenMark}<!-- two --> three`)
+    expect(marked('```ts four\nfive\n```')).toBe(`${hiddenMark}ts four\nfive`)
+    expect(marked('[six]: seven')).toBe(`${hiddenMark}[six]: seven`)
+    // No text from outside has the mark.
+    expect(marked(`One${hiddenMark}`)).toBe('One\ufffd')
+    expect(readDocument(`---\na: ${hiddenMark}\n---\n`).blocks[0].text).not.toContain(hiddenMark)
+  })
+  test('the addresses that stand on the page of a changed file', () => {
+    const shown = (text: string) => readDocument(text).blocks.flatMap((b) => shownAddresses(b.node))
+    expect(shown('![a](https://x.nl/a.png "b") and [](https://x.nl/c) and [words](https://x.nl/d)')).toEqual(['https://x.nl/a.png "b"', 'https://x.nl/c'])
+    // Those of the repository load by themselves, and then show no address.
+    expect(shown('![a](./a.png) ![b](data:image/png;base64,AAAA)')).toEqual([])
+    expect(shown('[![a](https://x.nl/a.png)](https://x.nl/b)')).toEqual(['https://x.nl/b', 'https://x.nl/a.png'])
+  })
   test.each([
     ['one comment', '<!-- a -->', true],
     ['more comments', ' <!-- a --> <!-- b\nc -->\n<!-- d -->\n', true],

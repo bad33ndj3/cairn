@@ -62,15 +62,39 @@ function tooDeep(node: Node) {
   return false
 }
 
+/**
+ * The lines, but those of a code block are empty: the parser does not look for a list or a heading there, such as in a diff.
+ * Only a fence at the start of a line counts. After a fence that may or may not count, because of spaces or raw HTML before it,
+ * no other one does. So a line that is not code never gets lost.
+ */
+function withoutCode(text: string) {
+  let [fence, html, sure] = ['', false, true]
+  return text.split('\n').map((line) => {
+    if (fence) {
+      if (/^ {0,3}(`{3,}|~{3,})[ \t]*\r?$/.exec(line)?.[1].startsWith(fence)) fence = ''
+      return ''
+    }
+    if (/^[ \t\r]*$/.test(line)) html = false
+    else if (/^ {0,3}(?:```|~~~)/.test(line)) {
+      if (html || line[0] === ' ') sure = false
+      if (sure) fence = /^(?:`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[0] ?? ''
+    } else if (/^ {0,3}<(?!!--(?!-?>).*-->)/.test(line)) {
+      html = true
+      // These end at a sign of their own, and not at an empty line.
+      if (/^ {0,3}<(?:[!?]|(?:script|pre|style|textarea)(?![\w-]))/i.test(line)) sure = false
+    }
+    return fence || line
+  })
+}
+
 /** For each line below a heading of two lines, the parser goes through all lines before it. */
 const underline = /^[ \t>]*(?:=+|-+)[ \t\r]*$/gm
-const tooManyHeadings = (text: string) => (text.match(underline)?.length ?? 0) * text.split('\n').length > 3e7
+const tooManyHeadings = (lines: string[]) => (lines.join('\n').match(underline)?.length ?? 0) * lines.length > 3e7
 
 /** The quotes, items and footnotes that start on a line. */
 const within = /^(?:[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)]|\[\^[^\]\s]{1,999}\]:)(?=[ \t\r]|$))){1,100}/
 /** For each quote or list that ends, the parser goes through all lines before it. The next item of the same list does not count. */
-function tooManyQuotes(text: string) {
-  const lines = text.split('\n')
+function tooManyQuotes(lines: string[]) {
   let [count, last, column] = [0, '', 0]
   for (const line of lines) {
     const found = within.exec(line)?.[0]
@@ -126,7 +150,8 @@ function without(text: string, parts: Node[], first = ' ') {
  * The whole text becomes one when it has too many underlined headings, quotes or lists, or when the parser cannot take it at all.
  */
 export function treeOf(text: string): Node {
-  if (tooManyHeadings(text) || tooManyQuotes(text)) return whole(text)
+  const lines = withoutCode(text)
+  if (tooManyHeadings(lines) || tooManyQuotes(lines)) return whole(text)
   try {
     const deep = deepLines(text).map((lines) => source(text, lines))
     let rest = deep.length ? without(text, deep) : text

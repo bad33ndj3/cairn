@@ -9,6 +9,8 @@ Somebody who reads a change trusts what cairn says about it. In a few places cai
 - The Checks card says "Approvals not known" and "Conflicts not known" as long as GitLab did not say it.
 - A line of the reading order that is not a step shows with its own words, below the skipped steps. A second reading order stays in the description.
 - "Load it from" a website asks only that website. When the picture is at another one now, cairn asks again with its name.
+- "Show old text" says which words GitLab hides, as the page does. The find bar also finds an address in a removed block.
+- A large diff in a code block has its layout again.
 
 It is ready when each scenario below has a test that passes.
 
@@ -22,13 +24,13 @@ None.
 
 - `conversation`: what the Checks card says when it does not know.
 - `reading-order`: lines that are not used.
-- `markdown-view`: a picture that is at another website.
+- `markdown-view`: a picture that is at another website, hidden text in old and removed text, and a large code block.
 
 ## Impact
 
 - Main: `reviews.ts` and `faces.ts`, for a picture from a website.
-- Shared: `checks.ts` and `reading-order.ts`, and with that the script of the `reading-order` skill.
-- Renderer: `ReadingOrder.tsx` and `render.tsx`.
+- Shared: `checks.ts`, `blocks.ts`, `markdown-tree.ts` and `reading-order.ts`, and with that the script of the `reading-order` skill.
+- Renderer: `ReadingOrder.tsx`, `render.tsx` and `MarkdownFile.tsx`.
 - No new dependency, no new token.
 
 ## Open Questions

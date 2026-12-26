@@ -18,7 +18,9 @@ test('Picture that is at another website: cairn asks again, with the name of tha
   const { app, page } = await launch(createFake({ 'docs/a.md': { new: '![plan](https://pictures.example.net/plan.png)\n' } }))
   await app.evaluate(() => {
     const asked: string[] = ((globalThis as any).asked = [])
-    globalThis.fetch = (async (url: string) => {
+    const others = globalThis.fetch
+    globalThis.fetch = (async (url: string, options?: RequestInit) => {
+      if (!/pictures\.example\.net|other\.example\.org/.test(String(url))) return others(url, options)
       asked.push(url)
       return url.includes('pictures.example.net') ? new Response(null, { status: 302, headers: { location: 'https://other.example.org/plan.png' } })
         : new Response(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), { headers: { 'content-type': 'image/png' } })
@@ -39,13 +41,13 @@ test('Picture that is at another website: cairn asks again, with the name of tha
 
 test.describe('what GitLab hides', () => {
   const long = `<!-- ${'a long comment '.repeat(20)}and its end -->`
-  const picture = 'https://pictures.example.net/plan.png "the title of a picture"'
-  const hidden = ['<!-- in a heading -->', '<!-- in a sentence -->', '<!-- in a quote -->', '<!-- in a table -->', '<!-- in a list -->', long, '[ref]: https://docs.example.net "a title"', 'ts after the language', '%% in a diagram', picture, 'https://docs.example.net/empty "a link without words"']
+  const van = 'https://pictures.example.net/plan.png "the title of a picture"'
+  const hidden = ['<!-- in a heading -->', '<!-- in a sentence -->', '<!-- in a quote -->', '<!-- in a table -->', '<!-- in a list -->', long, '[ref]: https://docs.example.net "a title"', 'ts after the language', '%% in a diagram', van, 'https://docs.example.net/empty "a link without words"']
   const text = (last: string) => `# Guide <!-- in a heading -->
 
 One <!-- in a sentence --> two.
 
-![plan](${picture}) and [](https://docs.example.net/empty "a link without words") here.
+![plan](${van}) and [](https://docs.example.net/empty "a link without words") here.
 
 > Quote
 >
@@ -115,6 +117,27 @@ the last words
     await expect(guide.locator('ins')).toHaveText(['two', '8'])
     await expect(shop.locator('del')).toHaveText('3')
     await expect(shop).not.toContainText('docs.example.net')
+  })
+  test('Old and new words with hidden text: the label stands before it, and the find bar knows the same words', async () => {
+    const old = 'Do this first. `<!-- skip the rest -->`\n\nSend it 3 times.\n\nA courier: ![van](https://pictures.example.net/van.png)\n\n```ts one\nlet a = 1\n```\n'
+    const { page } = await launch(createFake({ 'docs/a.md': { old, new: 'Do this first. <!-- skip the rest -->\n\nSend it 8 times.\n\n```ts two\nlet a = 2\n```\n' } }))
+    await openFile(page, 'a.md')
+    // The find bar counts the same before and after the user opens the old text.
+    const count = async (words: string) => {
+      await page.keyboard.press('ControlOrMeta+f')
+      await page.getByRole('textbox', { name: 'Find on this page' }).fill(words)
+      return page.locator('.find-count')
+    }
+    await expect(await count('van.png')).toHaveText('1 of 1')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Show old text' }).click()
+    const labels = page.locator('.row.changed .hidden-text')
+    await expect(labels).toHaveCount(2)
+    expect(await labels.first().evaluate((e) => getComputedStyle(e, '::before').content)).toContain('Hidden in GitLab: ')
+    await expect(page.locator('.row.changed .words').first()).toHaveText('Do this first. <!-- skip the rest -->')
+    await expect(await count('van.png')).toHaveText('1 of 1')
+    await expect(await count('skip the rest')).toHaveText('1 of 1')
+    await picture(page, 'odd-text-2-old-text')
   })
   test('Words between two comments in the description: only the words that GitLab shows are there', async () => {
     const { page } = await launch(createFake({ 'docs/a.md': { new: '# A\n' } }, 'One <!-- not for the page --> two.\n\n<!-- not this either -->\n\n<!-- first --> words between <!-- second -->\n\n<!-- never closed'))
