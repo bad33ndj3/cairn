@@ -16,3 +16,7 @@ Names between quotes are scenarios in `specs/`. Tests use the fake GitLab with i
 ## 3. The certificate of GitLab
 
 - [x] 3.1 The variable is gone before the first request. Verify "Certificates" in `tests/safer-reading.spec.ts`, which starts cairn as `npm start` does.
+
+## 4. The install guide
+
+- [x] 4.1 The guide uses a new folder. Verify "Download the script" in `src/main/release-feed.test.ts`.

@@ -9,6 +9,7 @@ A reader trusts that cairn shows everything that matters about a file. This chan
 - A label above a file says that a new file is a link to another place or a program, and that the mode of a file changed.
 - cairn stops reading a picture or a text of the repository at its limit. The words on the screen stay the same.
 - cairn always checks the certificate of GitLab, also when `NODE_TLS_REJECT_UNAUTHORIZED` is set in the terminal.
+- The guide for agents downloads the install script to a new folder that only the user can write in.
 
 It is ready when each scenario below has a test that passes.
 
@@ -22,6 +23,7 @@ It is ready when each scenario below has a test that passes.
 
 - `markdown-view`: a large picture or text of the repository.
 - `start-and-connection`: the certificate of GitLab.
+- `mac-app`: the guide to install it with an agent.
 
 ## Impact
 

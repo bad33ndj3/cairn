@@ -23,3 +23,7 @@ cairn counts the bytes while a file comes in, and stops at the limit. It does th
 cairn always checks the certificate of GitLab. A variable of the terminal can change that for Node, so `main.ts` removes it before the first request. There is no message: that variable is for another tool.
 
 Somebody whose company has a certificate of its own uses `NODE_EXTRA_CA_CERTS` with `npm start`. That one adds a certificate, and leaves the check on.
+
+### 4. A new folder for the install script
+
+An agent reads the script before it runs it. `mktemp -d` makes a folder that only this user can open, so it runs the file that it read. The command prints the path, because an agent often starts a new shell for each command.

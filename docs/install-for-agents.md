@@ -6,14 +6,16 @@ You are a coding agent, and the user asked you to install [cairn](https://github
 
 It needs a Mac with Apple silicon and macOS 13 or later. The script checks this. It needs no `sudo`, and only changes `/Applications/cairn.app`.
 
-Download the script and read it before you run it:
+Download the script to a new folder. This prints where it is:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/bad33ndj3/cairn/main/install.sh -o /tmp/install-cairn.sh
+dir=$(mktemp -d) && curl -fsSL https://raw.githubusercontent.com/bad33ndj3/cairn/main/install.sh -o "$dir/install-cairn.sh" && echo "$dir/install-cairn.sh"
 ```
 
+Read it. Then run it, with the path that you got:
+
 ```sh
-sh /tmp/install-cairn.sh
+sh <the path>
 ```
 
 It downloads the newest release from GitHub and checks its checksum and signature. The app has no Apple developer certificate. Tell the user this: macOS does not check an app that is installed this way, so the user trusts this repository.
