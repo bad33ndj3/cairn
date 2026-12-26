@@ -114,7 +114,7 @@ test.describe('Pictures of people', () => {
       await close(app)
     })
     await test.step('Pictures seen today: the next visit asks for none', async () => {
-      const { app, page } = await start(at, fake, {}, { keepLogin: true })
+      const { app, page } = await start(at, fake)
       const before = fake.log().length
       await again(page)
       await confirmed(page)
@@ -124,7 +124,7 @@ test.describe('Pictures of people', () => {
       await close(app)
     })
     fake.change((s) => void (s.cut = true))
-    const { page } = await start(at, fake, {}, { keepLogin: true })
+    const { page } = await start(at, fake)
     await again(page)
     await expect(page.getByRole('alert')).toContainText('You read the version of')
     await expect(face(page, 'Sam').locator('img')).toBeVisible()
