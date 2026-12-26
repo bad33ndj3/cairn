@@ -1,9 +1,12 @@
 import { Fragment, useRef, useState, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { AccountKey } from '../shared/account'
+import { inPlay } from '../shared/account'
 import { keyOf, linkOf } from '../shared/link'
 import type { Review as ReviewData } from '../shared/types'
-import { AccountContext, askAccounts, useChosen } from './account'
+import { AccountContext, askAccounts, useAccounts, useChosen } from './account'
+import { Covered, useOffer } from './actions'
+import { appActions } from './appActions'
 import { Boundary, Stopped } from './Boundary'
 import { Find } from './Find'
 import { Band, StatusBar, type Place } from './Frame'
@@ -61,17 +64,32 @@ function App({ last, stopped }: { last: RefObject<string | undefined>; stopped?:
   const go = (next: Place) => {
     setPlace(next)
     // Settings says how many texts stay here after signing out, and the user can just have written one.
+    setSpot({})
     if (next === 'settings') void askAccounts()
   }
+  /** The part of Settings to land on. A new object each time, also for the same part. */
+  const [spot, setSpot] = useState<{ part?: string }>({})
+  /** Settings lies over an open review, which keeps its place and its text. */
+  const covered = !!review && place === 'settings'
+  const leave = () => (setReview(undefined), setPlace('start'))
+  // In Settings the account of the review can be signed out or removed. Its review goes then.
+  const accounts = useAccounts()
+  if (review && accounts && !inPlay(accounts).some((a) => a.key === review.account)) setReview(undefined)
+  useOffer({ extras: () => appActions((part) => (go('settings'), setSpot({ part })), review ? undefined : chosen) })
   const miss = (link: string) => setMissing({ link, account, list: chosen })
   return (
     <AccountContext value={account}>
       <div className="frame">
         <Band place={review ? undefined : place} onPlace={go} onTools={setTools} />
         <div className="screen">
-          <div className="screen-body" inert={!!missing}>
-            {review ? <Review key={opened} first={review} onLeave={() => setReview(undefined)} onMissing={() => (miss(linkOf(review.snapshot.ref)), setReview(undefined))} /> : place === 'settings' ? <Settings /> : <Start key={chosen} tools={tools} covered={!!missing} onOpen={open} onMissing={miss} />}
+          <div className="screen-body" inert={!!missing || covered}>
+            {review ? <Covered value={covered}><Review key={opened} first={review} onLeave={leave} onMissing={() => (miss(linkOf(review.snapshot.ref)), leave())} /></Covered> : place === 'start' && <Start key={chosen} tools={tools} covered={!!missing} onOpen={open} onMissing={miss} />}
           </div>
+          {place === 'settings' && (
+            <div className={review ? 'settings-over' : 'screen-body'} inert={!!missing}>
+              <AccountContext value={chosen}><Settings spot={spot} onBack={review && (() => setPlace('start'))} /></AccountContext>
+            </div>
+          )}
           {missing && <AccountContext value={missing.account}><NoAccess key={missing.link} link={missing.link} onBack={() => setMissing(undefined)} onOpen={open} /></AccountContext>}
         </div>
         <StatusBar />

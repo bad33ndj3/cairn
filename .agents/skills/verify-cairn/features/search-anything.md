@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-Cmd+K (Ctrl+K on Linux) opens one window for an action, a recent merge request, a changed file or words in all changed files. Arrows choose, Enter does it. A text result opens its file at the line, with the Cmd+F bar on the same words. After a file or a text result, Back (`b`) returns to the same place in the page before it.
+Cmd+K (Ctrl+K on Linux) opens one window for an action, a recent merge request, a changed file or words in all changed files. Arrows choose, Enter does it. A text result opens its file at the line, with the Cmd+F bar on the same words. Typed words also find Settings, each part of it, its choices, "Check for updates" and, with two accounts, "Switch to @name". From a review, Settings lies over it and "Back to the review" returns. After a file or a text result, Back (`b`) returns to the same place in the page before it.
 
 ## How to get to it (user POV)
 

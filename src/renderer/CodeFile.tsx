@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { onStored, useStored, wideWindow } from './look'
 import { useAccount, useCairn } from './account'
 import { BarTools } from './BarTools'
 import { asNewLines, countLines, findLine, hunksOf, linesAround, pickLines, rowsOf, showMore, viewOf, type CodeRow, type Gap, type Hunk, type Range } from '../shared/code'
@@ -225,24 +226,27 @@ function HiddenLines({ count, first, last, onShow }: { count: number; first: boo
 /** The unchanged lines that the user asked for, by account. They stay until cairn closes, also when the user reads another file in between. */
 const asked = new Map<string, Range[]>()
 
-const wideWindow = matchMedia('(min-width: 1201px)')
 /**
  * The layout of a wide window is remembered. A narrow window opens every file inline,
  * and what the user chooses there says nothing about a wide window.
  */
 function useLayout() {
   const [wide, setWide] = useState(wideWindow.matches)
-  const [preferred, setPreferred] = useState<Layout>(() => (localStorage.getItem('layout') === 'unified' ? 'unified' : 'split'))
+  const [preferred, choosePreferred] = useStored('layout', ['split', 'unified'])
   const [narrow, setNarrow] = useState<Layout>('unified')
   useEffect(() => {
     const change = () => setWide(wideWindow.matches)
     wideWindow.addEventListener('change', change)
-    return () => wideWindow.removeEventListener('change', change)
+    // A choice from Search anything also counts for a narrow window.
+    const stop = onStored('layout', (next) => !wideWindow.matches && setNarrow(next as Layout))
+    return () => {
+      stop()
+      wideWindow.removeEventListener('change', change)
+    }
   }, [])
   const choose = (layout: Layout) => {
     if (!wide) return setNarrow(layout)
-    localStorage.setItem('layout', layout)
-    setPreferred(layout)
+    choosePreferred(layout)
   }
   return [wide ? preferred : narrow, choose] as const
 }

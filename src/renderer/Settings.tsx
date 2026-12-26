@@ -6,39 +6,30 @@ import type { Person, Problem } from '../shared/types'
 import { versionText, type Build } from '../shared/version'
 import { AccountContext, accountsNow, askAccounts, chosenAccount, useAccount, useAccounts, useCairn, useNamed } from './account'
 import { CopyButton } from './CopyButton'
-import { chooseTextSize, chooseTheme, useLook } from './look'
+import { chooseTextSize, chooseTheme, useLook, useStored } from './look'
 import { forgetOverview } from './Overview'
 import { AddAccount, SignIn } from './SignIn'
 
 const check = 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7'
 const dash = 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 12h8'
 
-/** One choice of the review, kept in local storage where the review reads it. */
-function useStored<T extends string>(key: string, values: readonly T[], fallback: T) {
-  const [value, setValue] = useState<T>(() => values.find((v) => v === localStorage.getItem(key)) ?? fallback)
-  const choose = (next: T) => {
-    localStorage.setItem(key, next)
-    setValue(next)
-  }
-  return [value, choose] as const
-}
-
 /** The build fills this in. */
 declare const __BUILD__: Build
 const build = versionText(__BUILD__)
 
 /** Every choice on one page. Each change works at once. */
-export function Settings() {
+export function Settings({ spot, onBack }: { spot: { part?: string }; onBack?(): void }) {
   const account = useAccount()
   const named = useNamed()
   const { theme, textSize } = useLook()
-  const [fileList, setFileList] = useStored('fileList', ['order', 'tree'], 'order')
-  const [layout, setLayout] = useStored('layout', ['split', 'unified'], 'split')
+  const [fileList, setFileList] = useStored('fileList', ['order', 'tree'])
+  const [layout, setLayout] = useStored('layout', ['split', 'unified'])
   const heading = useRef<HTMLHeadingElement>(null)
-  // A screen reader hears where it is.
-  useEffect(() => heading.current?.focus(), [])
+  // A screen reader hears where it is: the page, or the part that Search anything asked for.
+  useEffect(() => (spot.part ? document.querySelector<HTMLElement>(`.settings-part[aria-label="${spot.part}"]`) : heading.current)?.focus(), [spot])
   return (
     <main className="settings">
+      {onBack && <div><button className="btn" onClick={onBack}>Back to the review</button></div>}
       <h1 ref={heading} tabIndex={-1}>Settings</h1>
       <Part title="Theme" note="Changes colours only. The layout stays the same.">
         <div className="theme-cards" role="group" aria-label="Theme">
@@ -88,7 +79,7 @@ export function Settings() {
 
 function Part({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
-    <section className="settings-part" aria-label={title}>
+    <section className="settings-part" aria-label={title} tabIndex={-1}>
       <div>
         <h2>{title}</h2>
         {note && <p className="muted">{note}</p>}

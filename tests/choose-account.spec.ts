@@ -771,3 +771,20 @@ test.describe('Sign out', () => {
     await expect(page.locator('.rail .file', { hasText: 'worker.ts' })).toContainText('Not sent')
   })
 })
+
+test('Switch account from Search anything: the other account by its name, and not in a merge request', async () => {
+  const { page } = await two(twoLists())
+  const switchTo = async (user: User) => {
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('combobox', { name: 'Search anything' }).fill('switch')
+    await expect(page.getByRole('listbox', { name: 'Results' }).locator('.sa-name')).toHaveText([`Switch to @${user.username}`])
+    await page.keyboard.press('Enter')
+    await expect(who(page)).toHaveText(`@${user.username}`)
+  }
+  await switchTo(home)
+  await switchTo(robin)
+  await openReview(page)
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByRole('combobox', { name: 'Search anything' }).fill('switch')
+  await expect(page.getByRole('listbox', { name: 'Results' }).getByRole('group', { name: 'Actions' })).toHaveCount(0)
+})

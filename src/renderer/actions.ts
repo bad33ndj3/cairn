@@ -1,5 +1,5 @@
 // What cairn can do, in one list. The Keys panel shows its keys, and Search anything offers the actions that a screen can do now.
-import { useLayoutEffect, useRef } from 'react'
+import { createContext, use, useLayoutEffect, useRef } from 'react'
 import type { MrRef, VersionId } from '../shared/types'
 
 export type ActionId =
@@ -53,9 +53,9 @@ const buttons: { id: ActionId; name: string }[] = [
   { id: 'keys', name: 'Keys' },
 ]
 
-export type Action = { id: ActionId; name: string; keys: string[] }
+export type Action = { id: string; name: string; keys: string[] }
 /** Every action, in the order of the window. */
-export const actionList: Action[] = [...keyLines.flatMap((l) => (l.action ? [{ ...l.action, keys: l.keys }] : [])), ...buttons.map((b) => ({ ...b, keys: [] }))]
+export const actionList: (Action & { id: ActionId })[] = [...keyLines.flatMap((l) => (l.action ? [{ ...l.action, keys: l.keys }] : [])), ...buttons.map((b) => ({ ...b, keys: [] }))]
 
 /** The open merge request, for the files and the text in it. */
 export type OpenReview = {
@@ -71,18 +71,26 @@ export type OpenReview = {
   openLine(path: string, line: number, deleted: boolean, words: string): void
 }
 
+/** A choice of the app itself. `words`: what a user would also type. */
+export type Extra = { id: string; name: string; words: string; run(): void }
+
 /** What a screen offers while it is on the screen. */
 export type Offer = {
   actions?: Partial<Record<ActionId, (() => void) | false | undefined>>
   review?: OpenReview
+  /** Only found by typing, so that an empty field stays calm. */
+  extras?(): Extra[]
 }
 
 const offers: { current: Offer }[] = []
+/** A screen that another one covers offers nothing. */
+export const Covered = createContext(false)
 
 /** Offers the things of a screen while it is there. The newest screen goes first. */
 export function useOffer(offer: Offer) {
+  const covered = use(Covered)
   const own = useRef(offer)
-  own.current = offer
+  own.current = covered ? {} : offer
   useLayoutEffect(() => {
     const entry = own
     offers.unshift(entry)
@@ -91,10 +99,11 @@ export function useOffer(offer: Offer) {
 }
 
 /** The actions that can be done now, with what they do. */
-export function available(): (Action & { run(): void })[] {
-  return actionList.flatMap((a) => {
+export function available(): (Action & { words?: string; run(): void })[] {
+  const own = actionList.flatMap((a) => {
     const run = offers.map((o) => o.current.actions?.[a.id]).find((r) => typeof r === 'function')
     return run ? [{ ...a, run }] : []
   })
+  return [...own, ...offers.flatMap((o) => o.current.extras?.() ?? []).map((e) => ({ ...e, keys: [] }))]
 }
 export const openReview = () => offers.map((o) => o.current.review).find(Boolean)

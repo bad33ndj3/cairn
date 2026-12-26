@@ -72,6 +72,45 @@ The system SHALL offer the actions of cairn that can be done on the screen now, 
 - **THEN** the screen to finish the review opens
 - **AND** nothing is sent to GitLab until the user sends it there
 
+### Requirement: The app itself
+The system SHALL find Settings, every part of it and its choices. It SHALL NOT offer signing out, removing an account, or anything that sends to GitLab.
+
+#### Scenario: Go to Settings
+- **WHEN** the user types "settings" and chooses "Settings"
+- **THEN** the settings page opens
+
+#### Scenario: Settings from a review
+- **WHEN** the user opens Settings while a merge request is open
+- **THEN** Settings lies over the review, which takes no keys and offers no actions or files
+- **AND** "Back to the review" shows the review as it was, with its place and the text that is not sent
+- **AND** "Merge requests" in the band leaves the review, as before
+
+#### Scenario: Signed out in Settings
+- **WHEN** the user signs out or removes the account of the open merge request, in Settings over it
+- **THEN** that review closes and Settings stays
+
+#### Scenario: A part of Settings
+- **WHEN** the user types the name of a part, or a word such as "font", "dark", "account" or "update", and chooses it
+- **THEN** Settings opens and that part has the focus
+
+#### Scenario: A choice at once
+- **WHEN** the user chooses a theme, a text size, reading order or file tree, side by side or inline, or "Check for updates"
+- **THEN** cairn does the same as its button
+- **AND** the choice that is on now is not offered. A narrow window shows code inline, so there both layouts are offered
+
+#### Scenario: Switch account
+- **WHEN** two or more accounts are signed in, no merge request is open, and the user chooses "Switch to @name"
+- **THEN** the list is of that account, as with the name in the band
+
+#### Scenario: Signing out is not offered
+- **WHEN** the user types "sign out", "remove" or words about sending
+- **THEN** no action does it, and nothing is sent to GitLab
+
+#### Scenario: Empty field without the app
+- **WHEN** the field is empty
+- **THEN** these choices are not shown, so that the actions, merge requests and files stay in sight
+- **AND** the Keys panel stays the same
+
 ### Requirement: Merge requests
 The system SHALL find the merge requests in the recent list of cairn by title, number and project, and SHALL open the chosen one.
 

@@ -538,6 +538,7 @@ function Diff(props: Props & { first?: { hunks: Hunk[]; diff: FileDiffMetadata }
   const keys = useRef<(event: KeyboardEvent) => void>(undefined)
   keys.current = (event) => {
     const on = event.composedPath()[0] as HTMLElement
+    if (outer.current!.closest('[inert]')) return
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || !(on instanceof HTMLElement) || on.closest('input, textarea, select, [popover]')) return
     if (event.key === 'Escape') {
       if (chosen.current) {

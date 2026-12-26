@@ -206,7 +206,8 @@ export class PageSearch {
     this.clear()
   }
 
-  private root = () => document.querySelector('.reader, .page, .start')
+  // Not on a screen that another one covers.
+  private root = () => [...document.querySelectorAll('.reader, .page, .start')].find((e) => !e.closest('[inert]')) ?? null
   private drawn = () => partly?.drawn() ?? drawnUnits(this.root() ?? document.body)
 
   private read() {

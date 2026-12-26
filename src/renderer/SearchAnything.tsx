@@ -166,7 +166,8 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
     run()
   }
 
-  const actions = open ? available() : []
+  // The choices of the app show once the user types.
+  const actions = open ? available().filter((a) => a.words === undefined || words.trim()) : []
   /** An action does what the screen behind offers now, not what it offered when the result was drawn. */
   const act = (id: string) => () => available().find((a) => a.id === id)?.run()
   const value = text?.words === wanted ? text.value : undefined
@@ -174,7 +175,7 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
   const options = useMemo(() => {
     const options: Option[] = []
     if (!open) return options
-    for (const action of rank(actions, words, (a) => a.name)) {
+    for (const action of rank(actions, words, (a) => (a.words ? `${a.name} ${a.words}` : a.name))) {
       options.push({
         key: `action:${action.id}`,
         looks: '',

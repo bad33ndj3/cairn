@@ -82,6 +82,10 @@ The window listens for Cmd+K on the window before everything else, as the Cmd+F 
 
 Titles, paths and lines are React text, never HTML. The words in a line are marked by cutting the string into pieces, not by building markup. Each line stands in a `<bdi>` element, so characters that change the direction stay inside that line. A line longer than 200 characters is cut around the match.
 
+### 8. Settings lies over a review
+
+A review that is closed and opened again loses its trail for Back. So Settings lies over it, and the review is `inert` below. Its keys, its offer and the Cmd+F bar leave an inert screen alone.
+
 ## Measured
 
 On this Mac (Apple silicon), 18 December. No worker thread is needed: the slowest search takes 14 ms, far below 200 ms.

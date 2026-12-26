@@ -40,3 +40,8 @@ Names between quotes are requirements or scenarios in `specs/`. A task is ticked
 
 - [x] 5.1 Go from Cmd+K to a word in another file and through its matches, with only the keyboard. Verify with screenshots that the window and the Cmd+F bar cover no button and the current match stands out. Proof: `cmd-k-courier.png`, `cmd-f-first-match.png` and `cmd-f-next-match.png` in `.verify/evidence/fa20d190-35b4-4c08-99fe-a1e28b713b07`; the test checks that the bar covers no button.
 - [x] ~~5.2 Search with VoiceOver. Verify that the number of results and the group of the chosen result are read, and that typing is not interrupted.~~ Dropped by the owner on 18-12: no VoiceOver check. Task 2.3 tests the status text and `aria-activedescendant`.
+
+## 6. The app itself
+
+- [x] 6.1 Offer Settings, its parts and its choices, only for typed words. Verify "The app itself" with one test per scenario. Proof: the tests under "The app itself" in `tests/search-anything.spec.ts`, and "Switch account" in `tests/choose-account.spec.ts`.
+- [x] 6.2 Open Settings over a review and keep the review. Verify "Settings from a review" and "Signed out in Settings".

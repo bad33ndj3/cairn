@@ -29,6 +29,7 @@ import { Count, FileTree, Tick } from './FileTree'
 import { Finish } from './Finish'
 import { MergeDialog } from './Merge'
 import { useScreenFacts } from './facts'
+import { useStored } from './look'
 import { MarkdownFile } from './MarkdownFile'
 import { PinStrip, usePin } from './Pin'
 import { Pipelines } from './Pipelines'
@@ -690,11 +691,7 @@ export function Review({ first, onLeave, onMissing }: {
   const firstFile = news ? nextUnread(all, (p) => !changed(p) || viewed(p)) : nextUnread(all, viewed)
 
   /** Reading order or file tree. One choice on this computer, for every merge request. */
-  const [fileList, setFileList] = useState<'order' | 'tree'>(() => (localStorage.getItem('fileList') === 'tree' ? 'tree' : 'order'))
-  const chooseList = (to: 'order' | 'tree') => {
-    localStorage.setItem('fileList', to)
-    setFileList(to)
-  }
+  const [fileList, chooseList] = useStored('fileList', ['order', 'tree'])
   /**
    * The folders the user opened or closed, for this merge request. A small one starts with all folders open,
    * a large one with only the folders of the open file, or of the first file to read when the conversation opens.
