@@ -53,6 +53,9 @@ describe('Characters that do not read as they are', () => {
     expect(unseenLines(old, old.replace('c', `c${at(0x202e)}`).replace('d', 'e'))).toEqual([3])
     expect(unseenLines(undefined, `\ufeffa\nb${at(0x200b)}\nc${at(0x2066)}\n`)).toEqual([2, 3])
     expect(unseenLines(old, undefined)).toEqual([])
+    // Changes of more lines, a change that only removes, and lines between them that did not change.
+    const [a, b, z] = ['a', 'b', 'z'].map((name) => `${name}${at(0x200b)}`)
+    expect(unseenLines([z, 'gone', z, 'c', 'c', z, 'd'].join('\n'), [z, z, a, 'x', b, z, a].join('\n'))).toEqual([3, 5, 7])
     // Windows ends a line with two characters.
     expect(unseenLines('', 'a\r\nb\rc\r\nd\r')).toEqual([2])
   })

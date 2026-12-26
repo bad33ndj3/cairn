@@ -42,5 +42,10 @@ export function unseenLines(before: string | undefined, after: string | undefine
   const found = splitLines(text).flatMap((line, i) => (hasUnseen(line) ? [i + 1] : []))
   if (!found.length) return found
   const changed = changes ?? changesFromTexts(before ?? '', after ?? '')
-  return found.filter((line) => changed.some((c) => c.new <= line && line < c.new + c.newCount))
+  // Both are in the order of the file, so one walk is enough. A large file can have thousands of each.
+  let at = 0
+  return found.filter((line) => {
+    while (at < changed.length && changed[at].new + changed[at].newCount <= line) at++
+    return at < changed.length && changed[at].new <= line
+  })
 }
