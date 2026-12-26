@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { newFolder, openFile, outside, picture, start, test } from './app'
 import { createFake, discussion, link, people, type Fake, type Files } from './fake-gitlab'
-import { botComment, hostileHtml, leftOutMarks } from './rule-load'
+import { botComment, hostileHtml, hostileScripts, leftOutMarks } from './rule-load'
 
 const launch = async (fake: Fake) => {
   const run = await start(newFolder(), fake)
@@ -59,6 +59,18 @@ test('Comment of a review bot: a folded part that opens with the keyboard, small
   await expect(text.getByText('Another point.')).toBeVisible()
 })
 
+test('Blocks in small text: each line has room, and a sentence with small words keeps its height', async () => {
+  const { page } = await launch(withComment('<sub>\n\nCoverage may be incomplete.\n\n- A tool was denied.\n- One file was not read.\n\n</sub>\n\nPlain words.\n\nWords<sup>2</sup> and<sub>3</sub>.'))
+  const text = page.locator('.thread .text')
+  const height = async (part: Locator) => (await part.boundingBox())!.height
+  await expect(text.locator('sub li')).toHaveCount(2)
+  const [first, second] = await text.locator('sub li').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().top))
+  expect(second - first).toBeGreaterThan(12)
+  expect(await height(text.locator('sub p').first())).toBeGreaterThan(12)
+  expect(Math.abs((await height(text.locator('p', { hasText: /^Words/ }))) - (await height(text.locator('p', { hasText: 'Plain words.' }))))).toBeLessThan(2)
+  await picture(page, 'html-small-blocks')
+})
+
 test('Table of a bot, a link and a picture: they are those of cairn, and a website is asked for first', async () => {
   const danger = `<table>\n  <thead>\n    <tr>\n      <th width="5%"></th>\n      <th width="95%" data-danger-table="true" data-kind="Warning">1 Warning</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <td>1</td>\n      <td data-sticky="false">\n\n  Say **why** in \`CHANGELOG.md\`.\n  </td>\n    </tr>\n  </tbody>\n</table>\n\n<p align="right" data-meta="made_by_a_bot">\n  Made by <a href="https://bot.example.com/">a bot</a> <img src="https://bot.example.com/a.png" width="20" alt="mark">\n</p>`
   const { page } = await launch(withComment(danger))
@@ -92,6 +104,12 @@ test.describe('Words in a folded part', () => {
     await expect(page.locator('main .thread').last()).toHaveAttribute('data-later')
     await find(page, 'another harbour', '1 of 1')
     await seen(page)
+  })
+  test('In a second summary: only the first one is always there, so the part opens', async () => {
+    const { page } = await launch(withComment('<details><summary>One</summary><summary>needle</summary>hay</details>'))
+    await find(page, 'needle', '1 of 1')
+    await seen(page)
+    expect(await isOpen(page.locator('.thread details'))).toBe(true)
   })
 
   const code = Array.from({ length: 60 }, (_, i) => `send(${i + 1})`).join('\n') + '\n'
@@ -144,8 +162,9 @@ test.describe('Words in a folded part', () => {
   })
 })
 
-test('Hostile HTML: nothing runs, nothing is asked, a script and a style show nothing, and the second lock holds', async () => {
-  const all = [...hostileHtml, ...hostileHtml.map((html) => `<details open><summary>In a folded part</summary>\n\n${html}\n\n</details>`), ...hostileHtml.map((html) => `> <table><tr><td>\n>\n> ${html.replaceAll('\n', '\n> ')}\n>\n> </td></tr></table>`)]
+test('Hostile HTML: nothing runs, nothing is asked, a script shows nothing, and the second lock holds', async () => {
+  const placed = (parts: string[]) => [...parts, ...parts.map((html) => `<details open><summary>In a folded part</summary>\n\n${html}\n\n</details>`), ...parts.map((html) => `> <table><tr><td>\n>\n> ${html.replaceAll('\n', '\n> ')}\n>\n> </td></tr></table>`)]
+  const all = [...placed(hostileScripts), ...placed(hostileHtml)]
   const fake = createFake({ 'docs/a.md': { new: '# A\n' } }, all.join('\n\n'))
   fake.change((s) => (s.discussions = all.map((html) => discussion(people.sam, `${html}\n\nThe last words.`))))
   const { app, page } = await launch(fake)
@@ -172,7 +191,7 @@ test('Hostile HTML: nothing runs, nothing is asked, a script and a style show no
   expect(await page.evaluate(() => (window as any).ran)).toBeUndefined()
   expect(await outside(app)).toEqual([])
 
-  await test.step('A complete script or style is not on the page, not in the search and not in what a reader copies', async () => {
+  await test.step('A complete script is not on the page, not in the search and not in what a reader copies', async () => {
     const page_ = await page.locator('.conversation').evaluate((e) => e.textContent!)
     const copied = await page.evaluate(() => {
       getSelection()!.selectAllChildren(document.querySelector('.conversation')!)

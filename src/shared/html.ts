@@ -1,9 +1,9 @@
 /**
  * Lays out the HTML in a description or a comment, as GitLab does, from a fixed list of tags. The text is not trusted:
  * nothing here gives HTML to the window. It makes parts of the tree, and `render.tsx` makes an element of each.
- * What is not on the list, or has no partner, stays the text that it is. Only a complete script or style shows nothing, see `withoutCode`.
+ * What is not on the list, or has no partner, stays the text that it is. Only a comment and a complete script show nothing, see `whatHides`.
  */
-import type { Node } from './blocks'
+import { isComment, type Node } from './blocks'
 
 const same = 'a blockquote br code dd del details div dl dt em h1 h2 h3 h4 h5 h6 hr img ins kbd li ol p pre strong sub summary sup table tbody td tfoot th thead tr ul'
 /** The tags on the list, each with the one that cairn makes of it. */
@@ -19,18 +19,20 @@ const within: Record<string, string[] | undefined> = {
 }
 
 /**
- * A comment, or a tag with its attributes. The last group is there when the tag is complete.
+ * A comment, a tag, or another sign that starts like one. It reads a tag as a browser does: up to its `>`, whatever stands in it.
+ * The attributes are there when cairn can read them. The last two groups say that the tag is complete.
  * It takes what it read of a tag that is not complete too. So no sign is read twice, and the time grows with the text.
  */
-const sign = /<!--[^]*?(?:-->|$)|<(\/?)([a-z][a-z\d-]*)((?:\s+[a-z_:@][\w.:@-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?>)?/gi
+const sign = /<!--[^]*?(?:-->|$)|<(\/?)([a-z][a-z\d-]*)(?:((?:\s+[a-z_:@][\w.:@-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?>)|[^>"']*(>)?)|<[a-z/!?]/gi
 const attribute = /([^\s=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+)))?/g
 
 const named: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' }
 /** Signs with a name or a number. The parser does this in Markdown, but not between the tags of a block. */
-const decoded = (text: string) => text.replace(/&(?:(amp|lt|gt|quot|apos|nbsp)|#(\d{1,7})|#x([\da-f]{1,6}));/gi, (all, name?: string, ten?: string, hex?: string) => {
+const decoded = (text: string) => text.replace(/&(?:(amp|lt|gt|quot|apos|nbsp)|#(\d{1,7})|#x([\da-f]{1,6}));/gi, (_, name?: string, ten?: string, hex?: string) => {
   if (name) return named[name.toLowerCase()]
   const code = ten ? Number(ten) : parseInt(hex!, 16)
-  return code && code <= 0x10ffff ? String.fromCodePoint(code) : all
+  // What is no sign, such as half of one, becomes the sign for that, as in a browser. An address with half a sign cannot be asked for.
+  return code && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : '\ufffd'
 })
 
 /** Undefined when the tag or an attribute is not on the list. */
@@ -57,6 +59,64 @@ function partOf(name: string, words: string): Node | undefined {
   return { type: 'element', tag, attributes, children: [] }
 }
 
+/** A browser reads what is in these in another way, so what looks like a script in one may be words. GitLab and cairn do not read `<script/>` the same. */
+const other = /^<(?:(?:title|textarea|style|xmp|iframe|noembed|noframes|noscript|plaintext|svg|math)(?![\w-])|script\/)/i
+const scriptEnd = /<\/script(?=[\s/>])(\s*>)?/gi
+type Hides = { scripts: { from: number; to: number }[]; sure: number }
+
+/**
+ * Where the complete scripts are, and up to where cairn is `sure` of what a browser hides. Behind that, a comment and a script are text.
+ * So no words go away that GitLab shows. It reads the HTML of the whole text in its order, because a script or a comment
+ * can go on in another part of the tree, such as after an empty line. What only stands in code is not HTML in the tree.
+ */
+function whatHides(tree: Node): Hides {
+  const scripts: Hides['scripts'] = []
+  let script: number | undefined
+  /** Gives the place where cairn is no longer sure. */
+  const read = (node: Node, inside = 'root', moved = false): number | undefined => {
+    const from = node.position?.start.offset ?? 0
+    // GitLab puts a footnote at the end of the page.
+    const note = node.type === 'footnoteDefinition'
+    if (node.type === 'source' || (note && script !== undefined) || (moved && node.type === 'html')) return script ?? from
+    for (const child of node.children ?? []) {
+      const place = read(child, node.type, moved || note)
+      if (place !== undefined) return place
+    }
+    if (node.type !== 'html') return
+    // In a sentence, GitLab takes a comment with one more stripe at its end for words.
+    if (node.value!.endsWith('--->') && !/^(root|blockquote|listItem)$/.test(inside)) return script ?? from
+    for (let at = 0; ; ) {
+      const reads = script === undefined ? sign : scriptEnd
+      reads.lastIndex = at
+      const match = reads.exec(node.value!)
+      if (!match) return
+      at = reads.lastIndex
+      if (script !== undefined) {
+        if (!match[1]) return script
+        scripts.push({ from: script, to: from + at })
+        script = undefined
+      } else {
+        const [all, slash, name, , closed, ends] = match
+        if (name ? !(closed ?? ends) || other.test(all) : !isComment(all)) return from + match.index
+        if (closed && !slash && name.toLowerCase() === 'script') script = from + match.index
+      }
+    }
+  }
+  const sure = read(tree) ?? script ?? Infinity
+  return { scripts, sure }
+}
+
+/** The script that this place is in. */
+function scriptAt({ scripts }: Hides, place: number) {
+  let [low, high] = [0, scripts.length]
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (scripts[middle].to > place) high = middle
+    else low = middle + 1
+  }
+  return scripts[low]?.from <= place ? scripts[low] : undefined
+}
+
 type Piece = {
   /** What stands there when the piece is not a tag that cairn lays out. */
   node: Node
@@ -73,10 +133,7 @@ type Piece = {
   placed?: boolean
 }
 
-/** What stands in the place of a script or a style. An empty comment shows nothing, and keeps the parts around it apart. */
-const nothing = '<!-- -->'
-
-function split(node: Node): Piece[] {
+function split(node: Node, hides: Hides): Piece[] {
   const text = node.value!
   const { start, end } = node.position!
   const of = { node, used: false }
@@ -84,15 +141,26 @@ function split(node: Node): Piece[] {
   const position = (from: number, to: number) => ({ start: { line: start.line, offset: start.offset + from }, end: { line: end.line, offset: start.offset + to } })
   let at = 0
   const words = (to: number) => to > at && pieces.push({ of, node: { type: 'text', value: decoded(text.slice(at, to)), position: position(at, to) } })
+  /** Goes on behind a script. */
+  const pass = (from: number) => {
+    const script = scriptAt(hides, start.offset + from)
+    if (!script) return false
+    words(from)
+    at = sign.lastIndex = script.to - start.offset
+    return (of.used = true)
+  }
   sign.lastIndex = 0
-  for (let match; (match = sign.exec(text)); ) {
+  pass(0)
+  for (let match; at < text.length && (match = sign.exec(text)); ) {
+    if (pass(match.index)) continue
     const [all, slash, name, attributes, closed] = match
     words(match.index)
     at = sign.lastIndex
-    const piece: Piece = { of, node: { type: 'html', value: all, position: position(match.index, at) } }
+    // A comment behind the place where cairn is sure is text, so its piece stands apart.
+    const shows = start.offset + match.index >= hides.sure && isComment(all)
+    of.used ||= shows
+    const piece: Piece = { of, node: { type: shows ? 'text' : 'html', value: all, position: position(match.index, at) } }
     pieces.push(piece)
-    // Its own piece, or it shows with the text around it.
-    if (all === nothing) of.used = true
     if (!closed || (slash && attributes)) continue
     piece.name = name.toLowerCase()
     if (slash) piece.ends = true
@@ -127,14 +195,14 @@ function pair(pieces: Piece[]) {
   while (open.length) close()
 }
 
-function laidOut(nodes: Node[]): Node[] {
-  const pieces = nodes.flatMap((node): Piece[] => (node.type === 'html' ? split(node) : [{ node }]))
+function laidOut(nodes: Node[], hides: Hides): Node[] {
+  const pieces = nodes.flatMap((node): Piece[] => (node.type === 'html' ? split(node, hides) : [{ node }]))
   pair(pieces)
   const root: Node = { type: 'root', children: [] }
   const open: Piece[] = [{ node: root, made: root }]
   const close = (end?: Node) => {
     const { made } = open.pop()!
-    if (end) made!.position = { start: made!.position!.start, end: end.position!.end }
+    if (end?.position) made!.position = { start: made!.position!.start, end: end.position.end }
   }
   for (const piece of pieces) {
     const { node, of, made, start } = piece
@@ -155,45 +223,19 @@ function laidOut(nodes: Node[]): Node[] {
   return root.children!
 }
 
-/** The tree with an `element`, `link`, `image` and so on for the tags of its HTML. */
-export function withTags(node: Node): Node {
-  if (!node.children) return node
-  const children = node.children.map(withTags)
-  return { ...node, children: children.some((child) => child.type === 'html') ? laidOut(children) : children }
-}
-
-const code = new RegExp(`<(script|style)(?=[\\s/>])|${sign.source}`, 'gi')
-const codeEnd = /<\/(script|style)(?=[\s/>])[^<>]*>/gi
-/**
- * The text with `nothing` in the place of each complete script and style, so nothing of it shows. A start without an end stays.
- * `tree` is the tree of this text: it knows what is HTML, and what only stands in a block of code or between backticks.
- * It looks at the text, because a script can end in another part of the tree than where it starts, such as after an empty line.
- */
-export function withoutCode(text: string, tree: Node): string {
-  if (!/<\/(?:script|style)/i.test(text)) return text
-  const parts: { from: number; html: string }[] = []
-  for (const todo = [tree]; todo.length; ) {
-    const { type, position, children } = todo.pop()!
-    if (type === 'html') parts.push({ from: position!.start.offset, html: text.slice(position!.start.offset, position!.end.offset) })
-    for (let i = (children?.length ?? 0) - 1; i >= 0; i--) todo.push(children![i])
+/** The tree with an `element`, `link`, `image` and so on for the tags of its HTML, and without its scripts. */
+export function withTags(tree: Node): Node {
+  const hides = whatHides(tree)
+  const lay = (node: Node): Node => {
+    if (!node.children) return node
+    let end = node.position?.start.offset ?? 0
+    const children = node.children.filter((child) => {
+      // The parser gives no place to an address in a sentence that it made a link of.
+      const script = scriptAt(hides, child.position?.start.offset ?? end)
+      end = child.position?.end.offset ?? end
+      return !script || end > script.to
+    }).map(lay)
+    return { ...node, children: children.some((child) => child.type === 'html') ? laidOut(children, hides) : children }
   }
-  const ends = { script: [] as { from: number; to: number }[], style: [] as { from: number; to: number }[] }
-  const nameOf = (match: RegExpExecArray) => match[1]?.toLowerCase() as keyof typeof ends | undefined
-  for (const { from, html } of parts) for (const match of html.matchAll(codeEnd)) ends[nameOf(match)!].push({ from: from + match.index, to: from + match.index + match[0].length })
-  const next = { script: 0, style: 0 }
-  let [rest, at] = ['', 0]
-  for (const { from, html } of parts) {
-    code.lastIndex = Math.max(0, at - from)
-    for (let match; (match = code.exec(html)); ) {
-      const name = nameOf(match)
-      if (!name) continue
-      while (ends[name][next[name]]?.from < from + code.lastIndex) next[name]++
-      const end = ends[name][next[name]]
-      if (!end) continue
-      rest += `${text.slice(at, from + match.index)}${nothing}`
-      at = end.to
-      code.lastIndex = at - from
-    }
-  }
-  return rest + text.slice(at)
+  return lay(tree)
 }

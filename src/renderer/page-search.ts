@@ -368,11 +368,11 @@ export class PageSearch {
   }
 }
 
-/** Opens the folded parts of a comment or a description around this. The line of a folded part itself is always on the page. */
+/** Opens the folded parts of a comment or a description around this. Its first `summary` is always on the page. */
 function unfold(node: Node | undefined) {
   for (let inside = node; inside?.parentElement; inside = inside.parentElement) {
     const around = inside.parentElement
-    if (around instanceof HTMLDetailsElement && around.closest('.text') && inside.nodeName !== 'SUMMARY') around.open = true
+    if (around instanceof HTMLDetailsElement && around.closest('.text') && inside !== around.querySelector(':scope > summary')) around.open = true
   }
 }
 

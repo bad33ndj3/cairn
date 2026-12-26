@@ -141,15 +141,18 @@ export const hostileTags: [string, (size: number) => string][] = [
 
 /** Each would leave a mark in the window when something of it ran: `window.ran`. */
 const run = "(window.ran=(window.ran||0)+1)"
-/** Words in a complete script or style. Nobody may see or find them. */
-export const leftOutMarks = ['leftoutone', 'leftouttwo', 'leftoutthree', 'leftoutfour', 'leftoutfive', 'leftoutsix']
-export const hostileHtml = [
+/** Words in a complete script. Nobody may see or find them. */
+export const leftOutMarks = ['leftoutone', 'leftouttwo', 'leftoutthree', 'leftoutfour']
+export const hostileScripts = [
   `<script>${run}; leftoutone</script>`,
   `A sentence <ScRiPt type="module">${run}; leftouttwo</sCrIpT > goes on.`,
   `<details open><summary>Folded</summary><script>\n${run}\n\nleftoutthree\n</script>\n\n<b onclick="${run}">bold</b> <img src="x" onerror="${run}">\n\n</details>`,
   `<table><tr><td><script src="https://bad.example/a.js">leftoutfour</script><img src=x onerror=${run}></td></tr></table>`,
-  `<style>* { display: none } leftoutfive</style>`,
-  `<scr<script>leftoutsix</script>ipt>${run}</script>`,
+]
+/** Behind some of these cairn is not sure what a script is, so a script there is text. */
+export const hostileHtml = [
+  `<style>* { display: none }</style>`,
+  `<scr<script>gone</script>ipt>${run}</script>`,
   `<details ontoggle="${run}" open><summary>Toggle</summary>text</details>`,
   `<img src="https://bad.example/a.png" onload="${run}">`,
   `<IMG\nSRC="x"\nOnErRoR="${run}">`,

@@ -7,8 +7,6 @@ const short = (node: Node): string => {
   const inside = () => node.children!.map(short).join('')
   if (node.type === 'text') return node.value!.replace(/\s+/g, ' ')
   if (node.type === 'root') return inside().trim()
-  // An empty comment stands where a script was.
-  if (node.value === '<!-- -->') return ''
   if (node.type === 'html') return `⟨${node.value}⟩`
   if (node.type === 'image') return `image(${node.url})`
   const more = [...Object.entries(node.attributes ?? {}).map(([name, value]) => `${name}=${value}`), ...(node.type === 'link' ? [node.url] : [])].join(' ')
@@ -43,7 +41,7 @@ describe('HTML in a description or a comment', () => {
     ['lists', '<ul><li>a</li></ul><ol start="3"><li>b</li></ol>', 'ul(li(a))ol[start=3](li(b))'],
     ['a table with Markdown in it', '<table><tr><th width="50">a</th></tr><tr><td colspan="2">\n\n**b**\n\n</td></tr></table>', 'table(tr(th(a))tr(td[colSpan=2](paragraph(strong(b)))))'],
     ['a link and a picture', '<a href="https://a.example/?b=1&amp;c=2" target="_blank"><img src="d.png" width="20" alt="e"></a>', 'paragraph(link[https://a.example/?b=1&c=2](image(d.png)))'],
-    ['signs with a name', '<div>a &lt;b&gt; &amp; &#99; &#x64; &unknown; &#0; &#x110000;</div>', 'div(a <b> & c d &unknown; &#0; &#x110000;)'],
+    ['signs with a name', '<div>a &lt;b&gt; &amp; &#99; &#x64; &unknown; &#0; &#x110000;</div>', 'div(a <b> & c d &unknown; \ufffd \ufffd)'],
     ['a hidden comment in a block', '<div><!-- <b> -->a</div>', 'div(⟨<!-- <b> -->⟩a)'],
   ])('%s', (_, text, wanted) => expect(shape(text)).toBe(wanted))
 
@@ -63,15 +61,14 @@ describe('HTML in a description or a comment', () => {
 
   test.each([
     ['a script', '<script>\nalert("a")\n\n**b**\n</script>\n\nc', 'paragraph(c)'],
-    ['a style', 'a <style>b { color: red }</style> c', 'paragraph(a  c)'],
     ['in details', '<details><summary>a</summary><script src="b">c</script>\n\nd\n\n</details>', 'details(summary(a)paragraph(d))'],
     ['in a table', '<table><tr><td><SCRIPT type=module>a</Script ></td></tr></table>', 'table(tr(td()))'],
     ['with Markdown in it', 'a <script>b *c* `d` <b>e</script> f', 'paragraph(a  f)'],
-    ['over blocks', '<div><script>a\n\n**b**\n\n<b>c</b>\n\n</script></div>\n\nd', 'div()paragraph(d)'],
+    ['over blocks', '<div>\n<script>a\n\n**b**\n\n<b>c</b>\n\n</script>\n</div>\n\nd', 'div(  )paragraph(d)'],
     ['with an end between quotes', '<div><script>a<b c="</script>d"</div>', 'div(d")'],
-    ['over blocks, with the end in a paragraph', '<details>\n<script>\na\n\nb\n</script>\n</details>\n\n**c**', 'details(  )paragraph(strong(c))'],
-    ['with an end that is only in code', '<div><script>a\n\n`</script>`\n\n</script></div>', 'div()'],
-    ['in a script, or made of the pieces around one', '<div><scr<script>a</script>ipt>b</div>', 'div(⟨<scr⟩ipt>b)'],
+    ['over blocks, with the end in a paragraph', '<details>\n<script>\na\n\nb\n</script>\n</details>\n\n**c**', 'details( )paragraph(strong(c))'],
+    ['with an end that is only in code', '<div>\n<script>a\n\n`</script>`\n\n</script>\n</div>', 'div(  )'],
+    ['with an address in it', 'a <script>https://b.example</script> https://c.example', 'paragraph(a  link[https://c.example](https://c.example))'],
     ['two', '<div><script>a</script>b<script>c</script></div>', 'div(b)'],
     ['with words behind it', '<script>a</script> b [c](d)', 'b [c](d)'],
     ['in a tag that stays text', '<form><script>a</script>b</form>', '⟨<form>⟩b⟨</form>⟩'],
@@ -79,11 +76,35 @@ describe('HTML in a description or a comment', () => {
   test.each([
     ['a script without an end', 'a <script>b\n\n**c**', 'paragraph(a ⟨<script>⟩b)paragraph(strong(c))'],
     ['a script without an end, as a block', '<script>a\n\n**b**', '⟨<script>a\n\n**b**⟩'],
-    ['a style with the end of a script', 'a <style>b</script> c', 'paragraph(a ⟨<style>⟩b⟨</script>⟩ c)'],
+    ['a style', 'a <style>b { color: red }</style> c', 'paragraph(a ⟨<style>⟩b { color: red }⟨</style>⟩ c)'],
+    ['a tag with a script in its name, as in GitLab', '<div><scr<script>a</script>ipt>b</div>', 'div(⟨<scr<script>⟩a⟨</script>⟩ipt>b)'],
     ['between backticks', '`<script>a</script>`', 'paragraph(inlineCode(<script>a</script>))'],
     ['in a block of code', '```html\n<script>a</script>\n```', 'code(<script>a</script>)'],
   ])('shows as it was written: %s', (_, text, wanted) => expect(shape(text)).toBe(wanted))
 
+  // GitLab shows `Note.` in each of these. Checked with its own parser and cleaner.
+  test.each([
+    ['a script in a comment that goes over an empty line', '<div><!--\n\n<script>\n\n-->\n\nNote.\n\n<b></script></b></div>'],
+    ['a script in an instruction', '<?a <script> ?> Note. </script>'],
+    ['a script in CDATA', '<div><![CDATA[ <script> ]]> Note. </script></div>'],
+    ['a script in a title', '<title><script></title>\n\nNote.\n\n<b></script></b>'],
+    ['a comment in a tag', '<div>a <b =<!-- >Note.</b>--></div>'],
+    ['a script behind the start of a comment', 'a <!-- Note. <script>b</script> c'],
+    ['a script that ends in a tag', '<div><script>a</script <b>Note.<b></script></b></div>'],
+    ['a script around a footnote', 'a[^1] <script>b\n\n[^1]: Note.\n\nc</script>'],
+    ['a script in a footnote', 'a[^1]\n\n[^1]: <b><script></b>\n\nNote.\n\n<b></script></b>'],
+    ['a script that closes itself', '<script/>a\n</script > Note. <b></script></b>'],
+    ['a comment with one more stripe in a sentence', 'a <!-- Note. ---> b'],
+    ['a comment in a style', '<style><!-- Note. --></style>'],
+    ['a style', '<style>Note.</style>'],
+  ])('no words go away that GitLab shows: %s', (_, text) => expect(plainText(parseTree(text))).toContain('Note.'))
+  test('a folded part without an end can end with an address', () => {
+    expect(shape('a <details>b https://c.example')).toBe('paragraph(a details(b link[https://c.example](https://c.example)))')
+  })
+  test('half a sign in an address is no address that stops the text', () => {
+    const urls = (node: Node): string[] => [node.url ?? [], (node.children ?? []).map(urls)].flat(9)
+    expect(urls(parseTree('<img src="&#xD800;.png"> <a href="&#56320;.md">a</a>\n\n![](&#xD800;.png)'))).toEqual(['\ufffd.png', '\ufffd.md', '\ufffd.png'])
+  })
   test('a file keeps every tag as text, also a script', () => {
     const { blocks } = readDocument('<details><summary>a</summary>\n\n<b>b</b>\n\n<script>c</script>\n\n</details>')
     expect(blocks.map((block) => block.text)).toEqual(['<details><summary>a</summary>', '<b>b</b>', '<script>c</script>', '</details>'])

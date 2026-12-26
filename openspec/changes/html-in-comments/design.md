@@ -29,13 +29,25 @@ These stay text, also where GitLab lays them out: `span`, `small`, `mark`, `q`, 
 
 A tag without its partner stays text. Only `details` goes on, to the end of what it stands in, as in GitLab. A bot can write a broken end tag, and that tag is then text in the block. A part of a table or a list outside one stays text too.
 
-### 4. A complete script or style shows nothing
+### 4. A complete script shows nothing
 
-Such code never ran. Now it is not on the page either, and the find bar and a copy do not have it. This is the one place where words of the author go away without a sign, by choice of the owner. Without an end tag it stays text, so it never takes the rest of the comment with it. With an end tag further on, everything between the two goes, also words of a sentence. GitLab does the same. In a block of code and between backticks it shows as always.
+Such code never ran. Now it is not on the page either, and the find bar and a copy do not have it. This is the one place where words of the author go away without a sign, by choice of the owner. GitLab does the same. In a block of code and between backticks it shows as always.
 
-A script can end in another block than where it starts, because Markdown ends a block at an empty line. So `withoutCode` takes it out of the text, with the tree to know what is code, and the text is read once more. That happens only for a text with a script or a style in it.
+**Words that GitLab shows never go away.** A stranger could else hide a note from the reviewer. So a comment and a script are hidden only as far as cairn is sure of how a browser reads the text. `html.ts` reads the HTML once, in its order. It stops being sure at:
 
-**Known limit:** a part that is too much to lay out stands there as it was written, so also with its script. With more than 100 levels of tags, an empty comment (`<!-- -->`) stands where the script was.
+- a script without an end, or with an end that is not just `</script>`;
+- a comment or a tag that never closes, or a tag with quotes in an odd place;
+- a sign such as `<?` or `<!`;
+- a tag in which a browser reads other rules, such as `title`, `style` or `svg`, and `<script/>`;
+- HTML in a footnote, or a script around one, because GitLab puts footnotes at the end;
+- a comment in a sentence that ends with `--->`, which GitLab shows;
+- a part that is too much to lay out.
+
+From there to the end of the text, every script and every comment is text. The other tags are still laid out. So cairn can show more than GitLab, such as a hidden mark of a bot, and never less.
+
+**`style` is text**, like every tag that is not on the list. GitLab takes away the tag and shows the words in it, so hiding them would hide words that others see.
+
+A script can end in another block than where it starts, because Markdown ends a block at an empty line. The rule looks at places in the whole text, so that works too. A tag beside the script in such a last block can stay text.
 
 ### 5. A file stays text
 

@@ -15,7 +15,7 @@ The system SHALL lay out the HTML of a fixed list of tags in a description and a
 - **THEN** they look like those of Markdown, and the picture is loaded only after a click
 
 #### Scenario: Words in a folded part
-- **WHEN** the find bar goes to a word in a folded part, also in a thread that is not drawn yet
+- **WHEN** the find bar goes to a word in a folded part, also in a thread that is not drawn yet or in a second `summary`
 - **THEN** the part opens and the word is on the screen
 
 #### Scenario: Hostile HTML
@@ -23,10 +23,23 @@ The system SHALL lay out the HTML of a fixed list of tags in a description and a
 - **THEN** nothing of it runs, and cairn asks no website
 - **AND** the page has only elements and attributes of the list, and the rest is text
 
-#### Scenario: Script or style in a comment
-- **WHEN** a description or a comment has a complete `script` or `style`
+#### Scenario: Script in a comment
+- **WHEN** a description or a comment has a complete `script`
 - **THEN** nothing of it is on the page, in the find bar or in a copy
 - **AND** without an end tag, in a block of code or between backticks it shows as it was written
+
+#### Scenario: Words around a script or a comment
+- **WHEN** a description or a comment has HTML of which cairn is not sure what a browser hides, such as a script in a comment that is not closed
+- **THEN** every script and every HTML comment from there on shows as text
+- **AND** no words are gone that GitLab shows
+
+#### Scenario: Style in a comment
+- **WHEN** a description or a comment has a `style`
+- **THEN** the tag and the words in it are text
+
+#### Scenario: Blocks in small text
+- **WHEN** a `sub` or a `sup` has a paragraph or a list in it
+- **THEN** each line has its own room
 
 ### Requirement: HTML in a file
 The system SHALL show every tag in a Markdown file as text, also a script.

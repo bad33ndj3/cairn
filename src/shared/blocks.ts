@@ -1,4 +1,4 @@
-import { withoutCode, withTags } from './html'
+import { withTags } from './html'
 import { treeOf, withinLimit } from './markdown-tree'
 
 /** A part of the Markdown tree. Only the fields we use. Two types are ours. `source`: a part that is too much to lay out, as it was written. `element`: a tag of HTML, see `html.ts`. */
@@ -57,9 +57,7 @@ const clean = (text: string) => text.replace(/\r(?!\n)/g, ' ').replaceAll(hidden
 export function parseTree(source: string): Node {
   const text = clean(source)
   const tree = treeOf(text)
-  if (!text.includes('<')) return tree
-  const rest = withoutCode(text, tree)
-  return withinLimit(rest, withTags(rest === text ? tree : treeOf(rest)))
+  return text.includes('<') ? withinLimit(text, withTags(tree)) : tree
 }
 
 const frontMatter = /^---[ \t]*\r?\n([\s\S]*?\n)?---[ \t]*(?=\r?\n|$)/

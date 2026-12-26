@@ -9,7 +9,7 @@ Bots write their comments with a little HTML: a part that folds, small text, a t
 - A description and a comment lay out the HTML of a fixed list of harmless tags. Markdown between the tags still works.
 - A part that folds opens with the mouse, the keyboard, or because the find bar goes to a word in it.
 - Every other tag stays text, as before. So does a tag with an attribute that is not on the list, and a tag without its partner.
-- A complete script or style shows nothing, like an HTML comment. Before, its code was on the page as text.
+- A complete script shows nothing, like an HTML comment. Before, its code was on the page as text. When cairn is not sure what the script is, it stays text.
 - Text in a file keeps every tag as text.
 
 It is ready when each scenario below has a test that passes.

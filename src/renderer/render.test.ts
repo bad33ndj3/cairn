@@ -2,7 +2,7 @@ import type { Nodes } from 'mdast'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test, vi } from 'vitest'
-import { hostileHtml, leftOutMarks } from '../../tests/rule-load'
+import { hostileHtml, hostileScripts, leftOutMarks } from '../../tests/rule-load'
 import { parseTree, plainText, readDocument, type Node } from '../shared/blocks'
 import { BlockText, Text, type TextContext } from './render'
 
@@ -113,7 +113,7 @@ describe('HTML in a description or a comment', () => {
     expect(page('<a href="https://a.example">https://b.example</a>').match(/<a /g)).toHaveLength(1)
   })
   test('hostile: no element, no attribute and no address of the text gets through', () => {
-    const text = hostileHtml.join('\n\n')
+    const text = [...hostileScripts, ...hostileHtml].join('\n\n')
     const tags = page(text).match(/<[a-z][^>]*>/g)!
     expect([...new Set(tags.map((tag) => /^<([a-z\d]+)/.exec(tag)![1]))].filter((tag) => !/^(a|br|button|details|div|em|kbd|p|span|strong|summary|table|tbody|td|tr)$/.test(tag))).toEqual([])
     expect(tags.filter((tag) => / (on\w+|style|src|srcdoc|id|action|formaction)=| href="(?!https:|#)/i.test(tag))).toEqual([])

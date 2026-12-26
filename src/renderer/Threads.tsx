@@ -39,8 +39,8 @@ export function threadWords(thread: Thread, me: number) {
 /** The words of a pending comment, or of a field. */
 export const draftWords = (draft: Draft, words: string) => (draft.pending ? plainText(parseTree(ownWords(words))) : words)
 
-/** The words of a comment as they were written, which costs no time. Only for one with a script or a style it leaves that out, as on the card. */
-const rawWords = (body: string) => (/<\/(?:script|style)/i.test(body) ? plainText(parseTree(body)) : body)
+/** The words of a comment as they were written, which costs no time. Only for one with a script it leaves that out, as on the card. */
+const rawWords = (body: string) => (/<\/script/i.test(body) ? plainText(parseTree(body)) : body)
 
 /** The first own words, for a thread that is only one line. */
 function firstWords(note: Note) {
