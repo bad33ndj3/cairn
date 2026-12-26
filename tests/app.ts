@@ -134,7 +134,7 @@ export async function signOut(page: Page, user = 'robin') {
 }
 
 /** How a test starts the app: only its own folder, the fake GitLab and the sign-in server of this computer. */
-export function launchOptions(folder: string, fake: Fake | undefined, oauth: FakeOAuth, env: Record<string, string> = {}, { shown = false, keepLogin = false } = {}) {
+export function launchOptions(folder: string, fake: Fake | undefined, oauth: FakeOAuth, env: Record<string, string> = {}, { shown = false, keepLogin = true } = {}) {
   // The key of the login goes to a keychain of this folder, never to the login keychain. A test may name another one, and it always exists:
   // a missing keychain makes macOS show a dialog.
   const keychain: Record<string, string> = process.platform === 'darwin' ? { CAIRN_KEYCHAIN: testKeychain(env.CAIRN_KEYCHAIN ?? `${folder}.keychain-db`)! } : {}
@@ -156,9 +156,10 @@ export function launchOptions(folder: string, fake: Fake | undefined, oauth: Fak
 /**
  * Starts a new process. The folder is the only thing that survives. It signs in with cairn's own login on the fake of this test,
  * unless the folder already holds a login, or `signedOut` is set. `shown`: a window on the screen, without the focus, to measure frames.
- * `keepLogin`: also a Linux computer without a key store keeps the login after a restart.
+ * The login stays after a restart, also on a Linux computer without a key store (keep-login.cjs stores it as plain text there).
+ * `keepLogin: false`: for a test about the real storing of the login.
  */
-export async function start(folder: string, fake: Fake | undefined, env: Record<string, string> = {}, { signedOut = false, shown = false, keepLogin = false } = {}): Promise<Run> {
+export async function start(folder: string, fake: Fake | undefined, env: Record<string, string> = {}, { signedOut = false, shown = false, keepLogin = true } = {}): Promise<Run> {
   for (const name of ['CAIRN_CLIENT_ID', 'CAIRN_OAUTH_SERVER']) if (name in env) throw new Error(`start() sets ${name} itself`)
   // The app does not read it anymore. A test that sets it still thinks glab matters.
   if ('CAIRN_GLAB' in env) throw new Error('cairn does not use glab')

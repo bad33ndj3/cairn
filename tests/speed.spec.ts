@@ -38,7 +38,7 @@ const ready = async (page: Page) => {
   expect(fps, 'The window is not drawn at a normal speed, so its numbers are wrong').toBeGreaterThan(githubMac ? 20 : 40)
 }
 /** A check on a Mac keeps the window hidden, which macOS still draws. To measure frames, it is on the screen. On Linux `start` shows it on a screen that nobody sees. */
-const onScreen = { shown: measuring && process.platform !== 'linux', keepLogin: true }
+const onScreen = { shown: measuring && process.platform !== 'linux' }
 /**
  * `limit` is the promise, and `npm run measure` compares with it. `guard` is what `./check` holds: a check runs on any computer, also a busy
  * one, so a short time may take twice as long. A promise that cairn does not keep yet has its own guard, just above the best number.

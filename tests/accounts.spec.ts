@@ -60,7 +60,7 @@ test.describe('Two accounts on one computer', () => {
   test('Same merge request with two accounts: what one wrote and viewed is not there for the other, and comes back', async () => {
     const fake = createFake(files)
     const folder = newFolder()
-    const run = await start(folder, fake, {}, { signedOut: true, keepLogin: true })
+    const run = await start(folder, fake, {}, { signedOut: true })
     const { page } = run
     await test.step('As @robin: a pending comment, a text that is not sent, and 3 viewed files', async () => {
       await signInAs(run, robin)
@@ -119,7 +119,7 @@ test.describe('Two accounts on one computer', () => {
       await back(page)
       await picture(page, 'accounts-back')
       await close(run.app)
-      const next = await start(folder, fake, {}, { signedOut: true, keepLogin: true })
+      const next = await start(folder, fake, {}, { signedOut: true })
       await expect(bar(next.page)).toBeVisible()
       await back(next.page)
     })
@@ -174,7 +174,7 @@ test.describe('Two accounts on one computer', () => {
   test('Update without a connection: what is stored is there, and nothing goes out before cairn knows who it is', async () => {
     const fake = createFake(files)
     const folder = newFolder()
-    const before = await start(folder, fake, {}, { keepLogin: true })
+    const before = await start(folder, fake)
     await openReview(before.page)
     await openFile(before.page, 'queue.ts')
     await expect(before.page.getByText('queue(20)').first()).toBeVisible()
@@ -184,7 +184,7 @@ test.describe('Two accounts on one computer', () => {
     changeOwner(folder, "DELETE FROM setting WHERE name = 'account'")
     const log = fake.log().length
     fake.change((s) => (s.faults = [{ match: '', times: 9999, act: 'drop' }]))
-    const { page } = await start(folder, fake, {}, { signedOut: true, keepLogin: true })
+    const { page } = await start(folder, fake, {}, { signedOut: true })
     // Nobody said yet whose folder it is, so the bar gives no name.
     await expect(page.locator('.status-bar').getByText('gitlab.com', { exact: true })).toBeVisible()
     await recent(page).getByRole('button').click()
@@ -203,21 +203,21 @@ test.describe('Two accounts on one computer', () => {
   test('Someone else signed in on the older version: the window starts again as the account of that login', async () => {
     const fake = createFake(files)
     const folder = newFolder()
-    const before = await start(folder, fake, {}, { keepLogin: true })
+    const before = await start(folder, fake)
     await openReview(before.page)
     await close(before.app)
     // The folder is of @robin-home, and the login in it is of @robin.
     changeOwner(folder, "UPDATE setting SET value = json_set(value, '$.user', '3', '$.username', 'robin-home') WHERE name = 'account'")
     // GitLab says who it is when the window is there.
     fake.change((s) => (s.hold = 'user'))
-    const { page, app } = await start(folder, fake, {}, { signedOut: true, keepLogin: true })
+    const { page, app } = await start(folder, fake, {}, { signedOut: true })
     fake.change((s) => (s.hold = undefined))
     await expect.poll(() => page.evaluate(() => localStorage.getItem('account'))).toBe('gitlab_gitlab.com_1')
     await expect(bar(page)).toBeVisible()
     await openReview(page)
     expect(new Set(fake.log().map((l) => l.user))).toEqual(new Set(['robin']))
     await close(app)
-    const next = await start(folder, fake, {}, { signedOut: true, keepLogin: true })
+    const next = await start(folder, fake, {}, { signedOut: true })
     await expect(bar(next.page)).toBeVisible()
     await expect(recent(next.page).locator('li')).toHaveCount(1)
   })

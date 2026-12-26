@@ -49,7 +49,7 @@ async function add(run: Run, user: User) {
   await expect(page.getByText(`@${user.username} is signed in.`)).toBeInViewport({ ratio: 1 })
 }
 async function two(fake: Fake, folder = newFolder(), env: Record<string, string> = {}) {
-  const run = await start(folder, fake, env, { keepLogin: true })
+  const run = await start(folder, fake, env)
   await add(run, home)
   await goList(run.page)
   await expect(who(run.page)).toHaveText('@robin')
@@ -170,7 +170,7 @@ test.describe('The name of the account', () => {
     })
     const folder = newFolder()
     for (const width of ['1440', '700']) {
-      const run = await start(folder, fake, { CAIRN_WIDTH: width }, { keepLogin: true })
+      const run = await start(folder, fake, { CAIRN_WIDTH: width })
       const { page } = run
       if (width === '1440') await add(run, home)
       await goList(page)
@@ -196,7 +196,7 @@ test.describe('Add an account', () => {
   test('Help before the browser opens, Add a second account, Several accounts: both are there, also after a restart, and the list does not change', async () => {
     const fake = twoLists()
     const folder = newFolder()
-    const run = await start(folder, fake, {}, { keepLogin: true })
+    const run = await start(folder, fake)
     const { page } = run
     await expect(list(page)).toHaveCount(1)
     await goSettings(page)
@@ -225,7 +225,7 @@ test.describe('Add an account', () => {
     await expect(who(page)).toHaveText('@robin')
     await expect(list(page)).toHaveText([/Count parcels/])
     await close(run.app)
-    const next = await start(folder, fake, {}, { keepLogin: true })
+    const next = await start(folder, fake)
     await expect(who(next.page)).toHaveText('@robin')
     await goSettings(next.page)
     await both(next.page)
@@ -355,7 +355,7 @@ test.describe('Choose the account of the list', () => {
       await expect(page.locator('.status-bar')).not.toContainText('Checking')
       await close(run.app)
       fake.change((s) => (s.hold = 'graphql'))
-      const next = await start(folder, fake, {}, { keepLogin: true })
+      const next = await start(folder, fake)
       await expect(who(next.page)).toHaveText('@robin-home')
       await expect(list(next.page)).toHaveCount(2)
       await pick(next.page, robin)
