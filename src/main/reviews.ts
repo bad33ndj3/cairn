@@ -7,11 +7,12 @@ import { currentSpecOf, isDelta } from '../shared/openspec'
 import { isMarkdown, pathOf } from '../shared/order'
 import { baseOf, bodyFor, choices, isReady, noPlace, placeRefused, reconcile, resolves, sameList, toPush, type RemoteDraft, type StoredDraft } from '../shared/pending'
 import { newCommits, onNewBase, versionAt, whatHappened } from '../shared/since'
+import { lookup } from '../shared/table'
 import { bodyOf, findArrived, hasRange, isOpen, lastNote, toPerson } from '../shared/threads'
 import { changedLines, countViewed, viewState } from '../shared/viewed'
 import { summaryOf, verdictOf } from '../shared/checks'
 import { mergeAction, newerCommit } from '../shared/merge'
-import type { Added, ChangedFile, HowToMerge, Commit, Decision, Draft, Excerpt, FileSizes, FileText, Finished, Happened, Looked, Marks, MrRef, Note, Problem, Progress, Refs, Review, Seen, Sent, Side, Since, Snapshot, TextSearch, Thread, ThreadPlace, VersionId } from '../shared/types'
+import type { Added, ChangedFile, HowToMerge, Commit, Decision, Draft, Excerpt, FileSizes, FileText, Finished, Happened, Looked, Mark, Marks, MrRef, Note, Problem, Progress, Refs, Review, Seen, Sent, Side, Since, Snapshot, TextSearch, Thread, ThreadPlace, VersionId } from '../shared/types'
 import { fail, ProblemError } from './problem'
 import { changesOf, filePosition, positionOf, type GitLab } from './gitlab'
 import type { Lane } from './budget'
@@ -230,7 +231,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       if (file.print) return file
       const path = pathOf(file)
       const lines = changedLines(file.diff)
-      const mark = marks[path]
+      const mark = lookup(marks, path)
       const needed = mark?.print && viewState(mark, file, s.refs) !== 'viewed'
       // Without an answer, the user hears that the file changed. That is the safe side.
       const print = lines ? hash(lines + modesOf(file)) : (known.get(path) ?? (needed ? await printOfContent(s, file).catch(() => undefined) : undefined))
@@ -778,7 +779,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       }
       const from = file ? (side === 'old' ? file.oldPath : file.newPath) : path
       const full = target.startsWith('/') ? posix.normalize(target.slice(1)) : posix.join(posix.dirname(from), target)
-      const type = pictures[posix.extname(full).slice(1).toLowerCase()] ?? fail('other', 'This is not a picture that cairn can show.')
+      const type = lookup(pictures, posix.extname(full).slice(1).toLowerCase()) ?? fail('other', 'This is not a picture that cairn can show.')
       const body = await gitlab.raw(ref, full, side === 'old' ? s.refs.base : s.refs.head)
       if (body.length > pictureLimit) fail('other', 'This picture is too large.')
       return dataUrl(type, body)
@@ -1005,22 +1006,23 @@ export function createReviews(gitlab: GitLab, store: Store) {
         store.dropMarks(key, paths)
         return {}
       }
-      const marks: Marks = Object.fromEntries(files.map(({ print }, i) => [paths[i], { head: s.refs.head, base: s.refs.base, ...(print && { print }), ...(as !== undefined && { as }) }]))
-      store.putMarks(key, marks)
+      const marks = new Map<string, Mark>(files.map(({ print }, i) => [paths[i], { head: s.refs.head, base: s.refs.base, ...(print && { print }), ...(as !== undefined && { as }) }]))
+      store.putMarks(key, Object.fromEntries(marks))
       await Promise.all(files.map(async (file, i) => {
         const path = paths[i]
         if (file.print) return
         // For a group, the page that the user opens next goes before these.
         const read = () => printOfContent(s, file)
         const print = await (files.length > 1 ? gitlab.details(read) : read()).catch(() => undefined)
-        const now = store.marks(key)[path]
-        delete marks[path]
-        if (now) marks[path] = now
+        const now = lookup(store.marks(key), path)
+        if (now) marks.set(path, now)
+        else marks.delete(path)
         // The user can take the mark away while GitLab answers.
         if (!print || now?.head !== s.refs.head || now.base !== s.refs.base) return
-        store.putMarks(key, { [path]: (marks[path] = { ...now, print }) })
+        marks.set(path, { ...now, print })
+        store.putMarks(key, { [path]: { ...now, print } })
       }))
-      return marks
+      return Object.fromEntries(marks)
     },
 
     /** Only after the user typed words, and only while the window of the search is open. */

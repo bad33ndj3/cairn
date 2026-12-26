@@ -49,7 +49,7 @@ describe('can it be merged', () => {
     expect(verdictOf(about({ status: '' }))).toEqual({ kind: 'checking' })
     expect(verdictOf(about({ status: 'requested_changes' }))).toEqual({ kind: 'other', status: 'requested_changes' })
     expect(summaryOf({ kind: 'other', status: 'requested_changes' }, words).reason).toBe('A reviewer asked for changes.')
-    expect(summaryOf({ kind: 'other', status: 'jira_association_missing' }, words).reason).toBe('GitLab does not allow the merge yet.')
+    for (const status of ['jira_association_missing', 'constructor']) expect(summaryOf({ kind: 'other', status }, words).reason).toBe('GitLab does not allow the merge yet.')
   })
 })
 

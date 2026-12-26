@@ -173,3 +173,17 @@ test('Very long line in a log: the log shows as fast as another one, with its en
   await expect(lines.last()).toHaveClass(/danger/)
   await expect(lines).toHaveCount(3)
 })
+
+test('File with the name of a word of JavaScript: it opens, and only the user marks it as viewed', async () => {
+  const { page } = await launch(createFake({ constructor: { old: 'Send 3 parcels.\n', new: 'Send 8 parcels.\n' }, 'src/a.ts': { new: 'let a = 1\n' } }))
+  await openFile(page, 'constructor')
+  await expect(page.locator('[data-content] > [data-line]')).toHaveText(['Send 3 parcels.', 'Send 8 parcels.'])
+  await expect(page.locator('.file.viewed')).toHaveCount(0)
+  await expect(page.getByText('Changed since you viewed it')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Viewed, next' }).click()
+  await expect(page.locator('.file[aria-current="page"] .name')).toHaveText('a.ts')
+  await expect(page.locator('.file.viewed .name')).toHaveText('constructor')
+  await openFile(page, 'constructor')
+  await page.getByRole('button', { name: 'Mark as not viewed' }).click()
+  await expect(page.locator('.file.viewed')).toHaveCount(0)
+})

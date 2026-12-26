@@ -40,3 +40,11 @@ A field sends its words to the main process at each key, and that stores them on
 The main process reads job logs and specifications for the whole window, so a slow line there stops everything. A pattern is slow when two parts of it can take the same characters, or when it starts again at each character and then does not find its end. So the patterns for a job log, a specification, the settings above a file and the fences of a comment have one way to match each part, and look for an end only when there is one. The colours of a log come from one pass over its codes.
 
 All patterns in `src/` that read text from outside were timed on a megabyte. `tests/rule-load.ts` has the lines that ask the most of them. The other way was a limit on the length of a line. That would cut lines that people do need, such as a long JSON line in a log.
+
+### 6. One way to ask a table for a name from outside
+
+The marks and the reading places are tables with a path as the name, and some words of GitLab have a table too. A plain object also answers to names that nobody put in it. `lookup` in `src/shared/table.ts` gives only what is in the table. All tables that are asked with a path, a commit, a status, a language or an extension from outside use it. The marks are written with `withMarks`, which keeps every name.
+
+The other way was a `Map` for each table. The tables also go through the store and between the processes as plain objects, so that would add a step to each of those places.
+
+Two kinds of tables stay as they are: those with only names of cairn itself, and those whose names always hold a slash or start with a dot, such as the address of a merge request. No word of JavaScript looks like that.

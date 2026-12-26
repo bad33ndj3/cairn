@@ -22,3 +22,8 @@ Names between quotes are scenarios in `specs/`. Tests use the fake GitLab with i
 - [x] 3.2 So are a specification, the settings above a file and the fences of a comment. Verify "a line of a megabyte" in `src/shared/openspec.test.ts`, "a setting with a value of a megabyte" in `src/shared/blocks.test.ts` and "a comment never runs a command of GitLab" in `src/shared/body.test.ts`.
 - [ ] 3.3 Each takes at most a second. Verify "the rules" in `tests/speed.spec.ts`.
 - [x] 3.4 The window shows such a log. Verify "Very long line in a log" in `tests/odd-text.spec.ts`.
+
+## 4. Names from outside
+
+- [x] 4.1 One function asks a table for a name. Verify the tests with "a word of JavaScript" in `src/shared/viewed.test.ts`, `src/shared/watch.test.ts` and `src/main/reviews.test.ts`, and the unknown statuses in `src/shared/pipelines.test.ts` and `src/shared/checks.test.ts`.
+- [x] 4.2 The window opens such a file, and marks it only when the user does. Verify "File with the name of a word of JavaScript" in `tests/odd-text.spec.ts`.

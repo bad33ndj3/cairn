@@ -1,5 +1,6 @@
 import { createCssVariablesTheme, createHighlighterCore, type HighlighterCore, type LanguageRegistration, type ThemedToken } from 'shiki/core'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
+import { lookup } from '../shared/table'
 
 const languages: Record<string, () => Promise<{ default: LanguageRegistration[] }>> = {
   bash: () => import('shiki/langs/bash.mjs'),
@@ -25,10 +26,7 @@ const other: Record<string, string> = { sh: 'bash', shell: 'bash', zsh: 'bash', 
 let core: Promise<HighlighterCore> | undefined
 const longest = 100_000
 
-const nameOf = (language: string) => {
-  const name = language.toLowerCase()
-  return Object.hasOwn(other, name) ? other[name] : name
-}
+const nameOf = (language: string) => lookup(other, language.toLowerCase()) ?? language.toLowerCase()
 /** A language that has colors here, or that becomes a diagram. */
 export const knows = (language: string) => language.toLowerCase() === 'mermaid' || Object.hasOwn(languages, nameOf(language))
 

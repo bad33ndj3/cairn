@@ -33,6 +33,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [File tree](file-tree.md) | reading-order | Switch to the tree | [List](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/reading-order.spec.ts -g 'Switch to the tree, First time'` |
 | [File type icons](file-tree.md) | reading-order | Icons for known types | [Icon](../../../../src/renderer/FileIcon.tsx) | `npm run test:app -- tests/file-type-icons.spec.ts -g 'Icons for known types'` |
 | [Reading order](reading-order.md) | reading-order | Block with steps | [Order](../../../../src/renderer/ReadingOrder.tsx) | `npm run test:app -- tests/reading-order.spec.ts -g 'Block with steps'` |
+| [File with any name](reading-order.md) | reading-order | File with the name of a word of JavaScript | [Tables](../../../../src/shared/table.ts) | `npm run test:app -- tests/odd-text.spec.ts -g 'File with the name of a word of JavaScript:'` |
 | [Reading order skill](reading-order.md) | reading-order | Local reading order check | [Checker](../../../../src/skill/reading-order.ts) | `npm run test:app -- tests/skill.spec.ts -g 'Local reading order check'` |
 | [Continue reading](reading-order.md) | reading-order | Interrupted review | [Place](../../../../src/renderer/keeper.ts) | `npm run test:app -- tests/offline.spec.ts -g 'design.md line'` |
 | [Code diff](code-diff.md) | code-diff | Switch layout | [Diff](../../../../src/renderer/CodeDiff.tsx) | `npm run test:app -- tests/code.spec.ts -g 'Switch layout:'` |

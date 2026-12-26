@@ -95,7 +95,7 @@ export function MarkdownFile({ file, unchanged, reviewed = false, place, target,
   // A comment on a version we did not see before. Ask what changed since.
   const asked = useRef(new Set<string>())
   const unknown = page && [...snapshot.threads.filter((t) => t.place && (t.place.newPath === file.newPath || t.place.oldPath === file.oldPath)).map((t) => t.place!.head), ...drafts.filter((d) => d.path === path).map((d) => d.head!)]
-    .find((head) => head !== snapshot.refs.head && !(head in page.source.since) && !asked.current.has(head))
+    .find((head) => head !== snapshot.refs.head && !Object.hasOwn(page.source.since, head) && !asked.current.has(head))
   useEffect(() => {
     if (!unknown) return
     asked.current.add(unknown)

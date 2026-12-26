@@ -16,6 +16,7 @@ describe('the words of a pipeline', () => {
     expect(lookOf('manual')).toBe('manual')
     expect(lookOf('canceled')).toBe('skipped')
     expect(lookOf('unknown')).toBe('waiting')
+    expect([statusWord('constructor'), lookOf('constructor')]).toEqual(['Constructor', 'waiting'])
   })
   test('where it came from', () => {
     expect(sourceWord('merge_request_event')).toBe('merge request')

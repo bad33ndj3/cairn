@@ -13,10 +13,11 @@ import { ago } from '../shared/overview'
 import { noEdits, sameEdits } from '../shared/same-edit'
 import { goThrough, needsYou } from '../shared/since'
 import { bodyOf, isOpen, keepPlaces, threadsByFile } from '../shared/threads'
+import { lookup } from '../shared/table'
 import { foldersOf } from '../shared/tree'
-import { nextUnread, viewState } from '../shared/viewed'
+import { nextUnread, viewState, withMarks } from '../shared/viewed'
 import { carry, createWatch } from '../shared/watch'
-import type { ChangedFile, Commit, Draft, FileText, HowToMerge, Marks, Finished, Problem, PipelineRow, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Since, Snapshot } from '../shared/types'
+import type { ChangedFile, Commit, Draft, FileText, HowToMerge, Finished, Problem, PipelineRow, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Since, Snapshot } from '../shared/types'
 import { diagramKeyLines, keyLines, treeKeyLines, useOffer, type KeyLine } from './actions'
 import { Commits } from './Commits'
 import { Conversation, talkPlace, type TalkPlace } from './Conversation'
@@ -258,7 +259,7 @@ export function Review({ first, onLeave, onMissing }: {
     // High above the code, no line is on the screen. Then the last line that was, says nothing about where the user is.
     const above = scroller?.querySelector('.code-top')
     const noLine = above && above.getBoundingClientRect().bottom >= scroller!.getBoundingClientRect().bottom
-    setTrail((now) => [...now, { path: from, together, part, place: from && !noLine ? progress.current.places[from] : undefined, scroll: scroller?.scrollTop ?? 0, ...(!from && scroller?.scrollTop && { talk: talkPlace(scroller) }) }])
+    setTrail((now) => [...now, { path: from, together, part, place: from && !noLine ? lookup(progress.current.places, from) : undefined, scroll: scroller?.scrollTop ?? 0, ...(!from && scroller?.scrollTop && { talk: talkPlace(scroller) }) }])
     showNow.current({ path, ...to })
   }
   const goToPin = () => {
@@ -612,8 +613,10 @@ export function Review({ first, onLeave, onMissing }: {
   const all = files.map(pathOf)
   /** The user goes through the files that are in the list. */
   const paths = inView.map(pathOf)
-  const states = useMemo(() => new Map(files.map((f) => [pathOf(f), viewState(marks[pathOf(f)], f, snapshot.refs)])), [files, marks, snapshot.refs])
+  const states = useMemo(() => new Map(files.map((f) => [pathOf(f), viewState(lookup(marks, pathOf(f)), f, snapshot.refs)])), [files, marks, snapshot.refs])
   const state = (path: string) => states.get(path)
+  /** The page with the same edit that the user read instead of this file. */
+  const readAs = (path: string) => lookup(marks, path)?.as
   const viewed = (path: string) => state(path) === 'viewed'
   const numberOfViewed = all.filter(viewed).length
   /** The pages of the reading order: a group stands once, at the place of its first file. */
@@ -733,15 +736,7 @@ export function Review({ first, onLeave, onMissing }: {
   const mark = async (paths: string[], on: boolean, as?: string) => {
     const before = marks
     const { head, base } = snapshot.refs
-    const put = (value: (path: string) => Marks[string] | undefined) => setMarks((now) => {
-      const next = { ...now }
-      for (const path of paths) {
-        const mark = value(path)
-        if (mark) next[path] = mark
-        else delete next[path]
-      }
-      return next
-    })
+    const put = (value: Parameters<typeof withMarks>[2]) => setMarks((now) => withMarks(now, paths, value))
     put(() => (on ? { head, base, ...(as !== undefined && { as }) } : undefined))
     setMarkProblem(undefined)
     const name = paths.length === 1 ? paths[0] : `${paths.length} files`
@@ -749,10 +744,13 @@ export function Review({ first, onLeave, onMissing }: {
     const answer = await cairn.mark(ref, snapshot.refs, paths, on, as)
     if (answer.ok) {
       // The fingerprint comes later. The user can have taken the mark away since.
-      setMarks((now) => ({ ...now, ...Object.fromEntries(Object.entries(answer.value).flatMap(([path, { print }]) => (print && now[path]?.head === head && now[path].base === base ? [[path, { ...now[path], print }]] : []))) }))
+      setMarks((now) => withMarks(now, Object.keys(answer.value), (path) => {
+        const [mark, print] = [lookup(now, path), lookup(answer.value, path)?.print]
+        return print && mark?.head === head && mark.base === base ? { ...mark, print } : mark
+      }))
       return
     }
-    put((path) => before[path])
+    put((path) => lookup(before, path))
     setMarkProblem(`cairn could not remember ${on ? 'that you viewed' : 'that you did not view'} ${name}.`)
   }
   /** The view has nothing of this file, so the page only says that. */
@@ -762,7 +760,7 @@ export function Review({ first, onLeave, onMissing }: {
     if (!own) return
     // Its text is not on the screen, so it does not count as viewed.
     if (notNew) return nextChanged ? openPage(nextChanged) : undefined
-    const left = group ? group.paths.filter((path) => !viewed(path)) : viewed(own) && !marks[own].as ? [] : [own]
+    const left = group ? group.paths.filter((path) => !viewed(path)) : viewed(own) && !readAs(own) ? [] : [own]
     if (left.length) void mark(left, true, group?.first)
     // After the last file, the conversation says what is left.
     openStop(next)
@@ -771,7 +769,7 @@ export function Review({ first, onLeave, onMissing }: {
   const notViewed = () => {
     if (!own) return
     const paths = group?.paths ?? [own]
-    const together = paths.filter((path) => marks[path]?.as)
+    const together = paths.filter(readAs)
     void mark(together.length ? together : paths, false)
   }
   /**
@@ -914,10 +912,10 @@ export function Review({ first, onLeave, onMissing }: {
     <>
       <button
         className="btn-small viewed-label"
-        aria-label={`${!group && marks[own].as ? 'Viewed as the same edit' : 'Viewed'}. Mark ${group ? 'these files ' : ''}as not viewed`}
-        title={!group && marks[own].as ? `You read this edit once, at ${marks[own].as}. Mark as not viewed` : `Mark ${group ? `these ${group.paths.length} files ` : ''}as not viewed`}
+        aria-label={`${!group && readAs(own) ? 'Viewed as the same edit' : 'Viewed'}. Mark ${group ? 'these files ' : ''}as not viewed`}
+        title={!group && readAs(own) ? `You read this edit once, at ${readAs(own)}. Mark as not viewed` : `Mark ${group ? `these ${group.paths.length} files ` : ''}as not viewed`}
         onClick={notViewed}
-      ><Tick />{!group && marks[own].as ? 'Viewed as the same edit' : 'Viewed'}</button>
+      ><Tick />{!group && readAs(own) ? 'Viewed as the same edit' : 'Viewed'}</button>
       {next && <button className="btn-small" title={next} onClick={() => openStop(next)}>Next: {wordsOf(next)}</button>}
     </>
   ) : !notNew && (
@@ -962,7 +960,7 @@ export function Review({ first, onLeave, onMissing }: {
     const seen = state(path)
     const unexplained = order.from === 'description' && !reasons.length
     const word = edits.beside(path)?.word
-    const same = seen === 'viewed' && !!marks[path]?.as
+    const same = seen === 'viewed' && !!readAs(path)
     const about = f.kind !== 'changed' || threads > 0 || same || (word && word !== 'apart')
     return (
       <>
@@ -995,7 +993,7 @@ export function Review({ first, onLeave, onMissing }: {
   const about = { viewed, threads: count, pending: (path: string) => ownAt(path).filter((d) => d.pending).length }
   const rowFacts = {
     viewed,
-    same: (path: string) => !!marks[path]?.as,
+    same: (path: string) => !!readAs(path),
     changed: (path: string) => state(path) === 'changed',
     threads: count,
     comments: (path: string) => !!homes.byFile.get(path)?.length || ownAt(path).length > 0,
@@ -1086,7 +1084,7 @@ export function Review({ first, onLeave, onMissing }: {
           </div>
           <div className="about">
             <p className="wants">
-              <strong>{snapshot.draft && snapshot.state === 'opened' ? 'Draft' : (statusNames[snapshot.state] ?? snapshot.state)}</strong>
+              <strong>{snapshot.draft && snapshot.state === 'opened' ? 'Draft' : (lookup(statusNames, snapshot.state) ?? snapshot.state)}</strong>
               {' · '}<strong>{mine ? 'You' : snapshot.author.name}</strong> {snapshot.state !== 'opened' ? 'asked' : mine ? 'want' : 'wants'} to merge <code className="branch" title={snapshot.sourceBranch}>{cutMiddle(snapshot.sourceBranch)}</code> into <code className="branch" title={snapshot.targetBranch}>{cutMiddle(snapshot.targetBranch)}</code>
               {' · '}opened <time dateTime={snapshot.created}>{ago(snapshot.created)}</time>
             </p>
@@ -1183,7 +1181,7 @@ export function Review({ first, onLeave, onMissing }: {
                 unchanged={!listed}
                 reviewed={!!listed && view === 'since'}
                 bar={bar}
-                place={placeIn(page.back ? page.back.place : page.heading || page.target ? undefined : progress.current.places[pathOf(file)])}
+                place={placeIn(page.back ? page.back.place : page.heading || page.target ? undefined : lookup(progress.current.places, pathOf(file)))}
                 target={page.target}
                 heading={page.heading}
                 onPlace={keepPlace}
@@ -1196,7 +1194,7 @@ export function Review({ first, onLeave, onMissing }: {
                 reviewed={view === 'since'}
                 bar={bar}
                 together={group && { name: groupTitle(group), top: <SameTop group={group} onOpen={openMember} />, bottom: <SameBottom group={group} viewed={viewed} onOpen={openMember} />, lines: <EditLines lines={group.lines} /> }}
-                place={placeIn(page.back ? page.back.place : page.target ? undefined : progress.current.places[pathOf(file)])}
+                place={placeIn(page.back ? page.back.place : page.target ? undefined : lookup(progress.current.places, pathOf(file)))}
                 scroll={page.back?.scroll}
                 target={page.target}
                 onPlace={keepPlace}

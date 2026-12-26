@@ -1,3 +1,5 @@
+import { lookup } from './table'
+
 /** What GitLab says about merging one merge request. It is about the latest commit, whatever version the user reads. */
 export type MergeFacts = {
   /** `detailed_merge_status` in the words of GitLab, such as `mergeable`, `need_rebase` or `not_approved`. Empty when GitLab did not say. */
@@ -66,7 +68,7 @@ const otherWords: Record<string, string> = {
 export function summaryOf(verdict: Verdict, { target, openThreads, approvals }: { target: string; openThreads: number; approvals?: MergeFacts['approvals'] }): { head: string; reason?: string } {
   if (verdict.kind === 'ready') return { head: 'Ready to merge' }
   if (verdict.kind === 'checking') return { head: 'Checking if it can be merged', reason: 'GitLab is still checking.' }
-  if (verdict.kind === 'other') return { head: 'Not ready to merge', reason: otherWords[verdict.status] ?? 'GitLab does not allow the merge yet.' }
+  if (verdict.kind === 'other') return { head: 'Not ready to merge', reason: lookup(otherWords, verdict.status) ?? 'GitLab does not allow the merge yet.' }
   const given = approvals ? approvals.required - approvals.left : 0
   const reason: Record<Blocker, string> = {
     'pipeline-failed': 'The pipeline failed.',
@@ -94,7 +96,7 @@ export function checksOf({ merge, pipeline, draft }: About, { target, openThread
       : pipeline === 'success' ? { name: 'pipeline', tone: 'success', icon: 'ok', head: 'Pipeline passed' }
         : pipeline === 'failed' ? { name: 'pipeline', tone: 'danger', icon: 'fail', head: 'Pipeline failed' }
           : running.has(pipeline) ? { name: 'pipeline', tone: 'muted', icon: 'run', head: 'Pipeline running' }
-            : { name: 'pipeline', tone: 'muted', icon: 'skip', head: pipelineWords[pipeline] ?? `Pipeline ${pipeline}` },
+            : { name: 'pipeline', tone: 'muted', icon: 'skip', head: lookup(pipelineWords, pipeline) ?? `Pipeline ${pipeline}` },
   )
   const a = merge.approvals
   const by = a?.by.length ? `${a.by.join(', ')} approved` : 'Nobody approved yet'

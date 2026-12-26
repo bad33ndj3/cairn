@@ -1,3 +1,4 @@
+import { lookup } from '../shared/table'
 import type { AccountCalls, MrRef, Result, VersionId } from '../shared/types'
 
 type Kind = 'file' | 'folder'
@@ -21,7 +22,7 @@ export function createFind(cairn: Pick<AccountCalls, 'find'>, ref: MrRef, now: (
     }
     next.paths.push(path)
     const answer = await next.answer
-    if (answer.ok) return Object.hasOwn(answer.value, path) ? answer.value[path] : undefined
+    if (answer.ok) return lookup(answer.value, path)
     known.delete(`${at.head} ${path}`)
     throw new Error(answer.problem.message)
   }

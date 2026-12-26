@@ -2,6 +2,7 @@ import { useReducer, useRef, useState } from 'react'
 import { linkOf } from '../shared/link'
 import { pathOf, shortName } from '../shared/order'
 import { choices } from '../shared/pending'
+import { lookup } from '../shared/table'
 import { isOpen } from '../shared/threads'
 import type { Decision, Draft, Problem, Snapshot } from '../shared/types'
 import { useNamed } from './account'
@@ -87,7 +88,7 @@ export function Finish({ total, viewed, onNewer }: { total: number; viewed: numb
           </div>
           <p className="muted">{pending.length ? `${pending.length} pending ${pending.length === 1 ? 'comment' : 'comments'}, only you can see ${pending.length === 1 ? 'it' : 'them'}` : 'No pending comments'}</p>
           <p className="muted small">
-            {[`${viewed} of ${total} viewed`, `${threads} open ${threads === 1 ? 'thread' : 'threads'}`, pipeline ? `Pipeline ${pipelines[pipeline] ?? pipeline}` : 'No pipeline'].join(' · ')}
+            {[`${viewed} of ${total} viewed`, `${threads} open ${threads === 1 ? 'thread' : 'threads'}`, pipeline ? `Pipeline ${lookup(pipelines, pipeline) ?? pipeline}` : 'No pipeline'].join(' · ')}
           </p>
           {pending.length > 0 && (
             <ul className="pending-list">

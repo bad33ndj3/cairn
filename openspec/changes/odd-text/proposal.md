@@ -10,6 +10,7 @@ The text of a merge request comes from other people, and it can be odd: with com
 - A part of a text that is too deep, or that has too many signs or lines, shows as it was written. The rest of the text is laid out as always.
 - When a text still cannot be drawn, only that text says so, and shows its words. When the window cannot be drawn, it says so, and has a way back to the list.
 - A job log, a specification and the settings above a file take a time that grows with their length only.
+- A file, a status or a language can have any name, also one that is a word of JavaScript.
 
 Not in this change:
 
@@ -31,11 +32,13 @@ None.
 - `markdown-view`: what GitLab hides, and what is too much to lay out.
 - `states-and-failures`: a page that cannot be drawn.
 - `commits-and-pipelines`: a job log with very long lines.
+- `reading-order`: a file with any name.
 
 ## Impact
 
-- Shared: `blocks.ts`, and `markdown-tree.ts` for the parser and its limits. The patterns in `pipelines.ts`, `openspec.ts` and `body.ts`.
-- Renderer: `render.tsx`, `MarkdownFile.tsx`, `highlight.ts`, `main.tsx`, and `Boundary.tsx`.
+- Shared: `blocks.ts`, and `markdown-tree.ts` for the parser and its limits. The patterns in `pipelines.ts`, `openspec.ts` and `body.ts`. `table.ts`, for each table that is asked with a name from outside.
+- Renderer: `render.tsx`, `MarkdownFile.tsx`, `highlight.ts`, `main.tsx`, and `Boundary.tsx`. `Review.tsx`, for the marks of files.
+- Main: `reviews.ts`, for the same marks.
 - No new dependency, no new token, nothing else stored on this computer.
 
 ## Open Questions

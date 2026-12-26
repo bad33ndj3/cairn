@@ -1,4 +1,5 @@
 /** Pipelines, jobs and their logs, in the words of the screen. Plain functions, without a window or GitLab. */
+import { lookup } from './table'
 import type { Job, LogLine } from './types'
 
 /** The look of a status: the icon and its colour. */
@@ -19,7 +20,7 @@ const looks: Record<string, Look> = {
   canceling: 'skipped',
 }
 /** The look of a status of GitLab. A failed job that may fail is a warning. An unknown word waits. */
-export const lookOf = (status: string, allowFailure = false): Look => (status === 'failed' && allowFailure ? 'warning' : (looks[status] ?? 'waiting'))
+export const lookOf = (status: string, allowFailure = false): Look => (status === 'failed' && allowFailure ? 'warning' : (lookup(looks, status) ?? 'waiting'))
 
 /** A look in words, for a screen reader. */
 export const lookWords: Record<Look, string> = { passed: 'passed', failed: 'failed', warning: 'passed with warnings', running: 'running', manual: 'manual', waiting: 'waiting', skipped: 'skipped' }
@@ -39,7 +40,7 @@ const words: Record<string, string> = {
   canceling: 'Canceling',
 }
 /** One word for a status, such as "Passed". */
-export const statusWord = (status: string) => words[status] ?? status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ')
+export const statusWord = (status: string) => lookup(words, status) ?? status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ')
 
 /** Where a pipeline came from, as the design writes it. */
 export function sourceWord(source: string): string {
