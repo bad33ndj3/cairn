@@ -12,8 +12,8 @@ const files: Files = {
   'src/other.ts': { old: 'const a = 1\n', new: 'const a = 2\n' },
 }
 
-const launch = async (fake: Fake, at = newFolder(), options = {}) => {
-  const run = await start(at, fake, {}, options)
+const launch = async (fake: Fake, at = newFolder()) => {
+  const run = await start(at, fake)
   await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 900))
   return { ...run, at }
 }
@@ -142,7 +142,7 @@ test.describe('pending comments', () => {
 
   test('Offline, and then a restart: kept on this computer, and in GitLab when it answers again', async () => {
     const fake = createFake(files)
-    const { page, app, at } = await launch(fake, newFolder(), { keepLogin: true })
+    const { page, app, at } = await launch(fake)
     await open(page)
     await file(page, 'worker.ts')
     await expect(number(page, 36)).toBeVisible()
@@ -151,7 +151,7 @@ test.describe('pending comments', () => {
     await expect(pending(page, 'Written in the train')).toContainText('Only on this computer')
     await expect(page.locator('.banner')).toContainText('Your pending comments are kept on this computer.')
     await close(app)
-    const again = await launch(fake, at, { keepLogin: true })
+    const again = await launch(fake, at)
     await again.page.getByRole('button', { name: /Send failed/ }).click()
     await expect(pending(again.page, 'Written in the train')).toContainText('Only on this computer')
     expect(fake.state.drafts).toEqual([])

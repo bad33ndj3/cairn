@@ -26,4 +26,4 @@ While the pointer or the focus is on a row, no row moves or hides. A test that w
 
 Run `npx vitest run src/main/overview.test.ts` for an expired login and a rate limit while loading statuses.
 
-Use the search field in the band to filter or open a link. “Progress after reading” marks three files, returns to the list and checks the dots and risk count. Sign out uses the labelled exit icon beside search.
+Use the search field in the band to filter or open a link. “Progress after reading” marks three files, returns to the list and checks the dots and risk count.

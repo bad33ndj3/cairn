@@ -21,9 +21,9 @@ The screen on top tells its facts with `useScreenFacts` (`src/renderer/facts.ts`
 - `navigator.onLine` is false: "You are offline. You can read on."
 - No login, or the login ended: "gitlab.com · not signed in". Never said out loud, because the start screen or the banner asks to sign in.
 - A failed check: the words the review already used: "GitLab does not answer. cairn keeps trying." or "GitLab asks cairn to wait.".
-- Otherwise only the account: "gitlab.com · you".
+- Otherwise only the account: "gitlab.com · @robin".
 
-The account is always in the bar, next to the words of a problem. The name of the service comes from one place, `gitlab` in the same file: the host for the account and the name for every sentence. Another service, such as GitHub, is another value of that type, and the bar then says "github.com · you" and "GitHub does not answer." With two accounts the bar shows both, each with its own words when it has a problem.
+The account is always in the bar, next to the words of a problem. The name of the service comes from one place, `gitlab` in the same file: the host for the account and the name for every sentence. Another service, such as GitHub, is another value of that type, and the bar then says "github.com · @robin" and "GitHub does not answer." With two accounts the bar shows the one on the screen: see `multiple-accounts`.
 
 Only a problem of a check in the background is said out loud. A refresh that the user asked for already has a banner, which is an alert. The live region is always in the page and empty when there is nothing to say, so the time of the check is never announced.
 

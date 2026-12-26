@@ -11,15 +11,20 @@ import { testClient, type FakeOAuth } from './fake-oauth'
 export type Logins = Map<string, string>
 export const memoryVault = (logins: Logins, name: string): Vault => ({ load: async () => logins.get(name), save: async (text) => (logins.set(name, text), true), clear: async () => void logins.delete(name) })
 
-export function startAccounts(oauth: FakeOAuth, folder: string, logins: Logins, vault = memoryVault) {
+export function startAccounts(oauth: FakeOAuth, folder: string, logins: Logins, vault = memoryVault, openBrowser: (url: string) => Promise<void> = async (url) => void fetch(url).catch(() => {})) {
   /** The accounts that the window started again as. */
   const restarts: (AccountKey | undefined)[] = []
+  /** The addresses that went to the clipboard. */
+  const copied: string[] = []
+  let changes = 0
   const accounts = createAccounts({
     folder,
     clientId: testClient,
     vault: (at) => vault(logins, at.slice(folder.length)),
-    openBrowser: async (url) => void fetch(url).catch(() => {}),
+    openBrowser,
+    copyAddress: async (url) => void copied.push(url),
     showFace: () => {},
+    changed: () => changes++,
     startAgain: (account) => restarts.push(account),
     server: oauth.url,
   })
@@ -30,8 +35,15 @@ export function startAccounts(oauth: FakeOAuth, folder: string, logins: Logins, 
   return {
     accounts,
     restarts,
+    copied,
+    /** How often the window heard that something changed in the list of accounts. */
+    changes: () => changes,
     ask,
+    /** What the store of the logins says of one account. */
+    login: (account: AccountKey) => accounts.of(account).oauth.login(),
     signIn: (user: User) => ((oauth.browser = user), accounts.signIn()),
+    /** The user copied the address, and opens it in a window where they are signed in to GitLab as this user. */
+    openCopied: (user: User) => ((oauth.browser = user), fetch(copied.at(-1)!)),
     /** The first request of a start. When cairn sorted something, it refuses what the window asked before that, and the window starts again. */
     first: (account = firstAccount): Promise<User> =>
       ask(account, 'checkConnection').catch((error) => (error.problem?.kind === 'cancelled' ? ask(account, 'checkConnection') : Promise.reject(error))),

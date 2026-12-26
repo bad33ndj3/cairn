@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
-import { close, newFolder, oauthOf, start, test, openFile } from './app'
+import { close, newFolder, oauthOf, start, states, test, openFile } from './app'
 import { createFake, link } from './fake-gitlab'
 import { testClient, type FakeOAuth } from './fake-oauth'
 import { testKeychain } from './keychain'
@@ -104,7 +104,7 @@ test('starts with the environment of Finder and opens a merge request', async ()
   const oauth = await oauthOf(fake)
   const asked = oauth.api.length
   const app = await launch(folder, oauth)
-  await expect(app.page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
+  await expect(app.page.locator('.status-bar').getByText('gitlab.com · @robin')).toBeVisible()
   await shot(app.page, 'start.png')
   await open(app.page)
   await expect(app.page.getByTestId('conversation')).toContainText('Please read the spec first')
@@ -153,8 +153,10 @@ test('Login from `npm start`: the packaged app asks once to sign in when it cann
   // Without its keychain, the key of the stored login is gone. `finder()` makes a new, empty keychain.
   rmSync(`${folder}.keychain-db`)
   const app = await launch(folder, await oauthOf(fake))
-  expect(await app.page.evaluate(() => (window as any).cairn.login('first'))).toEqual({ ok: true, value: 'out' })
+  // `out` is only for a user who signed out. Here the login is gone, but the account is still the one of this folder.
+  expect(await states(app.page)).toEqual(['ended'])
   await expect(app.page.getByRole('button', { name: 'Sign in with GitLab' })).toHaveCount(1)
+  await expect(app.page.getByText('Your login on gitlab.com has ended.', { exact: true })).toBeVisible()
   await expect(app.page.getByRole('alert')).toHaveCount(0)
   await shot(app.page, 'login-unreadable.png')
 })
@@ -162,7 +164,7 @@ test('Login from `npm start`: the packaged app asks once to sign in when it cann
 test('Sign in from Finder: the start screen offers to sign in, and asks for no other program', async () => {
   // A fresh folder, without a login, and nothing on the short PATH that cairn could use.
   const app = await launch(newFolder(), await oauthOf(undefined))
-  expect(await app.page.evaluate(() => (window as any).cairn.login('first'))).toEqual({ ok: true, value: 'out' })
+  expect(await states(app.page)).toEqual(['out'])
   await expect(app.page.getByRole('button', { name: 'Sign in with GitLab' })).toBeVisible()
   await expect(app.page.locator('body')).not.toContainText(/glab|install/i)
   await shot(app.page, 'sign-in.png')

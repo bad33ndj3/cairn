@@ -12,7 +12,6 @@ type Told = { [Name in keyof AccountCalls]: ReturnType<AccountCalls[Name]> exten
 
 // A call that is in the type and not here does not compile.
 const asked: Record<Exclude<keyof AccountCalls, Told>, Work> = {
-  login: ({ oauth }) => oauth.login(),
   signOut: async ({ store, faces, overview, reviews, oauth, gitlab }) => {
     faces.forget()
     overview.forget()
@@ -75,6 +74,7 @@ const asked: Record<Exclude<keyof AccountCalls, Told>, Work> = {
   jobLog: ({ jobLog }, ref, job, before) => jobLog(check.ref(ref), check.number(job), check.maybeLine(before)),
 }
 const told: Record<Told, Work> = {
+  leave: ({ reviews }) => reviews.forgetAhead(),
   // The screen says when the list is on it. A hidden window reads nothing ahead.
   listShown: ({ reviews, overview }) => reviews.visitAhead(overview.top()),
   readAhead: ({ reviews }, ref, at, paths) => reviews.readAhead(check.ref(ref), check.version(at), check.paths(paths)),

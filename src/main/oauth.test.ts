@@ -83,7 +83,7 @@ describe('sign in', () => {
     expect(await later.oauth.login()).toBe('in')
     expect((await later.get()).status).toBe(200)
   })
-  test('an answer with the wrong state is not used, and the right one still works', async () => {
+  test('Sign-in that does not finish: an answer with the wrong state is not used, and the right one still works', async () => {
     let address = ''
     const { oauth, port } = await setup({ openBrowser: async (url) => void (address = url) })
     const done = oauth.signIn()
@@ -98,7 +98,7 @@ describe('sign in', () => {
     await done
     expect(await oauth.login()).toBe('in')
   })
-  test('the user says no', async () => {
+  test('Sign-in that does not finish: the user says no', async () => {
     fake.deny = true
     const { oauth, pages } = await setup()
     expect(await problem(oauth.signIn())).toEqual({ kind: 'sign-in', message: 'You did not give cairn access in GitLab.' })
@@ -107,7 +107,7 @@ describe('sign in', () => {
     await oauth.signIn()
     expect(await oauth.login()).toBe('in')
   })
-  test('no answer in time, and stopping', async () => {
+  test('Sign-in that does not finish: no answer in time, and stopping', async () => {
     const { oauth } = await setup({ limit: 40, openBrowser: async () => {} })
     expect(await problem(oauth.signIn())).toMatchObject({ kind: 'sign-in', message: expect.stringContaining('too long') })
     const slow = await setup({ openBrowser: async () => {} })
@@ -143,7 +143,7 @@ describe('sign in', () => {
     await Promise.all([oauth.signIn(), oauth.signIn()])
     expect(opened).toBe(1)
   })
-  test('without a safe place, the login is only in memory', async () => {
+  test('No safe place for the login: it is only in memory', async () => {
     const { oauth, box, get } = await setup({}, memory(false))
     await oauth.signIn()
     expect(await oauth.login()).toBe('in-until-quit')
@@ -228,7 +228,7 @@ describe('refresh', () => {
 })
 
 describe('the token goes only to GitLab', () => {
-  test('a project that moved is followed, another host is not', async () => {
+  test('GitLab sends the request elsewhere: a project that moved is followed, another host is not', async () => {
     const { oauth, get } = await setup()
     await oauth.signIn()
     fake.moveTo = `${fake.url}/api/v4/projects/7`

@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { close, newFolder, picture, start, test, toFiles } from './app'
+import { close, newFolder, picture, signOut, start, test, toFiles } from './app'
 import { createFake, discussion, link, other, people, sha, type Fake, type Files } from './fake-gitlab'
 
 // What this computer has is on the screen before GitLab answers, and the screen says that it is stored.
@@ -17,9 +17,9 @@ const open = async (page: Page) => {
 }
 const again = (page: Page) => page.getByRole('button', { name: /Send failed parcels again/ }).last().click()
 /** Opened once, and then cairn started again. */
-const before = async (fake: Fake, options = {}) => {
+const before = async (fake: Fake) => {
   const at = newFolder()
-  const { page, app } = await start(at, fake, {}, options)
+  const { page, app } = await start(at, fake)
   await open(page)
   // GitLab confirmed what is on the screen: the bar has no word about the check, and the tooltip of Refresh has its time.
   await expect(bar(page).locator('.sb-check')).toHaveAttribute('data-check', 'confirmed')
@@ -46,9 +46,9 @@ test.describe('Open what this computer has', () => {
   })
   test('No internet: the stored version stays, and cairn says why', async () => {
     const fake = createFake(files, 'Please read the spec first.')
-    const at = await before(fake, { keepLogin: true })
+    const at = await before(fake)
     fake.change((s) => void (s.cut = true))
-    const { page } = await start(at, fake, {}, { keepLogin: true })
+    const { page } = await start(at, fake)
     await again(page)
     await expect(talk(page)).toContainText('Please read the spec first.')
     await expect(page.getByRole('alert')).toContainText('You read the version of')
@@ -163,14 +163,14 @@ test.describe('The last list', () => {
   test('After a restart it is there with its statuses before GitLab answers, and says that it is stored', async () => {
     const fake = list()
     const at = newFolder()
-    const first = await start(at, fake, {}, { keepLogin: true })
+    const first = await start(at, fake)
     await expect(row(first.page, 'Count parcels')).toContainText('Pipeline failed')
     await close(first.app)
     fake.change((s) => {
       s.hold = 'graphql'
       s.others![0].mr.head_pipeline.status = 'success'
     })
-    const { page } = await start(at, fake, {}, { keepLogin: true })
+    const { page } = await start(at, fake)
     await expect(rows(page)).toHaveCount(3)
     await expect(row(page, 'Count parcels')).toContainText('Pipeline failed')
     await expect(bar(page)).toContainText(stored)
@@ -179,7 +179,10 @@ test.describe('The last list', () => {
     await expect(row(page, 'Count parcels')).toContainText('Waiting for approval')
     await expect(bar(page)).not.toContainText('Stored')
     await test.step('Signing out takes it away', async () => {
-      await page.getByRole('button', { name: 'Sign out' }).click()
+      await signOut(page)
+      await expect(page.getByText('You are signed out.')).toBeVisible()
+      await page.getByRole('button', { name: 'Merge requests', exact: true }).click()
+      await expect(page.getByRole('region', { name: 'Connect to GitLab' })).toBeVisible()
       await expect(rows(page)).toHaveCount(0)
       await page.reload()
       await expect(page.getByRole('button', { name: 'Sign in with GitLab' })).toBeVisible()

@@ -50,6 +50,29 @@
 .band-search input::-webkit-search-cancel-button { display: none; }
 .band-search kbd { flex: none; border-color: var(--border); color: var(--text-muted); }
 
+/* With two or more accounts: who you are. The last thing in the band, so it stands at the same place on every screen, with and without its arrow. */
+.account-name { flex: none; display: inline-flex; align-items: center; gap: var(--space-8); max-width: min(var(--size-column), 24vw); padding: 0 var(--space-8); font-weight: var(--weight-strong); white-space: nowrap; }
+.account-name.band-button { anchor-name: --account; }
+span.account-name { padding-right: calc(2 * var(--space-8) + var(--size-icon)); border: 1px solid transparent; }
+/* On a small window the search field gives way, not the name. */
+.band:has(.account-name) .band-search { min-width: var(--size-control); }
+.band:has(.account-name) .band-search input { text-overflow: ellipsis; }
+/* No room for whole words: only the icon. The field lies over it, so it keeps its name, its keys and its click. On the start screen it stays wide, to type in, so the key beside it goes too. */
+@media (max-width: 899px) {
+  .band:has(.account-name) .band-search kbd, .band:has(.account-name) .search-key { display: none; }
+  .band:has(.account-name) .band-search input::placeholder { opacity: 0; }
+  .band:has(.account-name) > .band-search { position: relative; flex: none; justify-content: center; width: var(--size-control); padding: 0; }
+  .band:has(.account-name) > .band-search input { position: absolute; inset: 0; width: 100%; opacity: 0; }
+}
+/* The page itself starts with this title. */
+@media (max-width: 799px) { .band:has(.account-name) .band-path { display: none; } }
+.account-menu { position-anchor: --account; position-area: bottom span-left; inset: auto; width: var(--size-picker); margin: var(--space-8) 0 0; padding: var(--space-8); }
+.account-menu button { width: 100%; }
+.band .account-menu :focus-visible { outline-color: var(--accent); }
+.account-row { display: grid; min-width: 0; padding: var(--space-6) 0; }
+.account-row .muted { font-weight: var(--weight-regular); }
+.account-mark { flex: none; width: var(--size-icon); height: var(--size-icon); margin-left: auto; color: var(--accent); }
+
 /* The status bar. Refresh stands first, so it never moves. Words grow to the right of the account, into free room. */
 .status-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-16); min-height: var(--size-status-bar); padding: 0 var(--space-12) 0 var(--space-4); box-shadow: inset 0 var(--size-rule) 0 var(--border); background: var(--bg-bar); color: var(--text-muted); font-size: var(--text-small); }
 .sb-item { display: inline-flex; align-items: center; gap: var(--space-6); white-space: nowrap; }

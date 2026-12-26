@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { close, newFolder, picture, signIn, start, test, openFile, toFiles } from './app'
+import { close, newFolder, picture, signIn, signOut, start, test, openFile, toFiles } from './app'
 import { createFake, fifty, link, people, type Files } from './fake-gitlab'
 import { sample } from './sample'
 
@@ -223,10 +223,12 @@ test.describe('First run', () => {
     await expect(page.getByRole('region', { name: 'Recently opened' })).toBeVisible()
     await picture(page, 'settings-and-first-run-first-run')
     await signIn(run, card.getByRole('button', { name: 'Sign in with GitLab' }))
-    await expect(page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
+    await expect(page.locator('.status-bar').getByText('gitlab.com · @robin')).toBeVisible()
     await expect(card).toHaveCount(0)
     await expect(page.getByRole('region', { name: 'Merge requests that need you' })).toBeVisible()
-    await page.getByRole('button', { name: 'Sign out' }).click()
+    await signOut(page)
+    await expect(page.getByText('You are signed out.')).toBeVisible()
+    await goList(page)
     await expect(card).toBeVisible()
     await expect(card).toContainText('You are signed out.')
   })
@@ -237,7 +239,9 @@ test.describe('First run', () => {
     await page.getByRole('button', { name: 'Open', exact: true }).click()
     await expect(page.getByTestId('conversation')).toBeVisible()
     await goList(page)
-    await page.getByRole('button', { name: 'Sign out' }).click()
+    await signOut(page)
+    await expect(page.getByText('You are signed out.')).toBeVisible()
+    await goList(page)
     const title = page.locator('.recently .recent-title')
     await expect(title).toHaveText('Send failed parcels again !12')
     await picture(page, 'recent-signed-out')

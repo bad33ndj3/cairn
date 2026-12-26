@@ -1,6 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
-import { parseLink } from '../shared/link'
-
+import type { ReactNode } from 'react'
 import type { CheckIcon, CheckTone } from '../shared/checks'
 
 /** The icons of the design. Each status pairs one with a word. */
@@ -28,25 +26,5 @@ export function StateCard({ icon, tone, head, children, actions, alert, label }:
       </div>
       {actions && <div className="state-actions">{actions}</div>}
     </div>
-  )
-}
-
-/**
- * A merge request that GitLab does not give: it does not exist, or the account has no access. GitLab says the same 404 for both,
- * so cairn cannot tell them apart. The whole screen says it; Back goes to where the user was.
- */
-export function NoAccess({ link, onBack }: { link: string; onBack(): void }) {
-  const back = useRef<HTMLButtonElement>(null)
-  // After Search anything closes, the focus would go back to the screen behind this one.
-  useEffect(() => back.current?.focus(), [])
-  const ref = parseLink(link)
-  return (
-    <main className="state-screen" aria-label="Cannot open the merge request">
-      <div role="alert">
-        <StateCard icon="fail" tone="danger" head={ref ? `You cannot open !${ref.iid} in ${ref.project}` : 'You cannot open this merge request'} actions={<button ref={back} className="btn" onClick={onBack}>Back</button>}>
-          <p>It does not exist, or your account has no access.</p>
-        </StateCard>
-      </div>
-    </main>
   )
 }

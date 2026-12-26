@@ -6,41 +6,47 @@ import {
   listEvery,
 } from '../shared/overview'
 import type { Overview as Answer, OverviewItem, Problem } from '../shared/types'
-import { callsOf, pageAccount, useCairn } from './account'
+import type { AccountKey } from '../shared/account'
+import { askAccounts, callsOf, chosenAccount, useAccount, useCairn } from './account'
 import { StateCard } from './StateCard'
 import { Avatar } from './Threads'
 import { useScreenFacts } from './facts'
 
 // The last list stays while the user reads a review. With 50 merge requests a check takes seconds, so the start screen shows it at once.
-let last: Answer | undefined
-let lastStates: Record<string, Status | null> = {}
-/** `last` comes from this computer, and GitLab did not confirm it since cairn started. */
-let stored = false
-/** The last list of the time before. It is asked at once, so it is there with the start screen. */
-export const storedList = callsOf(pageAccount).lastOverview().then((a) => {
-  if (!a.ok || !a.value || last) return
-  last = a.value
-  lastStates = a.value.states ?? {}
-  stored = true
-}, () => {})
-export const hasList = () => !!last
-/** What the user chose in the list. It stays while a review is open, so coming back finds the same place. */
-const view: { scope: Scope; filter?: Filter; project: string; folded: Partial<Record<Section, boolean>>; scroll: number } = {
-  scope: 'all', project: '', folded: { bots: true, drafts: true }, scroll: 0,
+type Kept = {
+  last?: Answer
+  states: Record<string, Status | null>
+  /** `last` comes from this computer, and GitLab did not confirm it since cairn started. */
+  stored: boolean
+  /** What the user chose in the list. It stays while a review is open, so coming back finds the same place. */
+  view: { scope: Scope; filter?: Filter; project: string; folded: Partial<Record<Section, boolean>>; scroll: number }
+  /** The list of the time before arrived, or there is none. */
+  ready: boolean
+  asked: Promise<void>
 }
-/** After signing out, the next login can be someone else. */
-export const forgetOverview = () => {
-  last = undefined
-  lastStates = {}
-  stored = false
-  Object.assign(view, { scope: 'all', filter: undefined, project: '', folded: { bots: true, drafts: true }, scroll: 0 })
+const nothing = () => ({ last: undefined, states: {}, stored: false, view: { scope: 'all' as const, project: '', folded: { bots: true, drafts: true }, scroll: 0 } })
+/** Each account has its own, so no list ever shows as the one of someone else. */
+const lists = new Map<AccountKey, Kept>()
+/** The first time, it asks for the last list of the time before. */
+export function listOf(account: AccountKey): Kept {
+  const known = lists.get(account)
+  if (known) return known
+  const own: Kept = { ...nothing(), ready: false, asked: callsOf(account).lastOverview().then((a) => {
+    if (a.ok && a.value && !own.last) Object.assign(own, { last: a.value, states: a.value.states ?? {}, stored: true })
+  }, () => {}).finally(() => void (own.ready = true)) }
+  lists.set(account, own)
+  return own
 }
+// Asked at once, so it is there with the start screen.
+listOf(chosenAccount())
+/** After signing out, nothing of the list stays. */
+export const forgetOverview = (account: AccountKey) => void Object.assign(listOf(account), nothing())
 /** For ArrowDown in the field above the list: the first merge request, not the head of its group. */
 export const focusFirstRow = () => rowsOnScreen().find((el) => el.classList.contains('mr-row'))?.focus()
 const rowsOnScreen = () => [...document.querySelectorAll<HTMLElement>('.overview [data-row]')].filter((el) => el.getClientRects().length > 0)
 
 /** The merge requests that wait for the user. It asks only while the start screen is open. */
-export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }: {
+export function Overview({ words, busy, onOpen, onClear, onFirst }: {
   /** What the user typed in the field: words to search, or a link. */
   words: string
   busy: string
@@ -48,12 +54,14 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
   onClear(): void
   /** The first merge request that is shown, for Enter in the field. */
   onFirst(address: string | undefined): void
-  onSignedOut(): void
 }) {
   const cairn = useCairn()
-  const [answer, setAnswer] = useState<Answer | undefined>(last)
-  const [states, setStates] = useState(lastStates)
-  const [unsure, setUnsure] = useState(stored)
+  const account = useAccount()
+  const own = listOf(account)
+  const { view } = own
+  const [answer, setAnswer] = useState(own.last)
+  const [states, setStates] = useState(own.states)
+  const [unsure, setUnsure] = useState(own.stored)
   const [problem, setProblem] = useState<Problem>()
   const [checking, setChecking] = useState(false)
   const [now, setNow] = useState(Date.now())
@@ -102,8 +110,8 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
       setAsking(true)
       const asked = cairn.overview()
       // Nothing to show yet: the rows come first, and what GitLab says about each of them later.
-      if (!last) void cairn.overviewSoon().then((soon) => {
-        if (request !== generation || last || !soon.ok || !soon.value) return
+      if (!own.last) void cairn.overviewSoon().then((soon) => {
+        if (request !== generation || own.last || !soon.ok || !soon.value) return
         take(soon.value)
         setStates(soon.value.states ?? {})
       })
@@ -113,10 +121,10 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
       setNow(Date.now())
       let problem: Problem
       if (answer.ok) {
-        take((last = answer.value))
-        setUnsure((stored = false))
+        take((own.last = answer.value))
+        setUnsure((own.stored = false))
         // Statuses that came with the list are new. The others stay until the new ones arrive.
-        setStates((lastStates = { ...lastStates, ...answer.value.states }))
+        setStates((own.states = { ...own.states, ...answer.value.states }))
         setProblem(undefined)
         // The list does not know the pipeline. Keep the last states until the new ones arrive.
         const found = await cairn.overviewStates()
@@ -124,7 +132,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
         setAsking(false)
         if (found.ok) {
           fails = 0
-          setStates((lastStates = found.value))
+          setStates((own.states = found.value))
           if (document.visibilityState === 'visible') cairn.listShown()
           return
         }
@@ -133,9 +141,9 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
       setAsking(false)
       setProblem(problem)
       if (problem.kind === 'sign-in') {
-        forgetOverview()
-        onSignedOut()
-        return
+        forgetOverview(account)
+        // The start screen asks to sign in, and takes this list away. When a keychain only answered late, the login is still there, and the list tries again.
+        void askAccounts()
       }
       retry = setTimeout(again, retryIn(fails++, problem))
     }
@@ -157,8 +165,8 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
   useLayoutEffect(() => {
     const box = list.current?.closest<HTMLElement>('.start')
     if (!box) return
-    if (last) box.scrollTop = view.scroll
-    const keep = () => void (view.scroll = box.scrollTop)
+    if (own.last) box.scrollTop = own.view.scroll
+    const keep = () => void (own.view.scroll = box.scrollTop)
     box.addEventListener('scroll', keep, { passive: true })
     return () => box.removeEventListener('scroll', keep)
   }, [])
@@ -198,11 +206,11 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
   opens.current = onOpen
   const openRow = useCallback((address: string) => opens.current(address), [])
   const row = (item: OverviewItem) => <Item key={linkOf(item.ref)} item={item} status={statusOf(item)} waits={waits(item)} now={now} busy={busy} onOpen={openRow} />
-  const remember = <K extends 'scope' | 'filter' | 'project'>(name: K, value: (typeof view)[K], set: (value: (typeof view)[K]) => void) => {
-    view[name] = value
+  const remember = <K extends 'scope' | 'filter' | 'project'>(name: K, value: Kept['view'][K], set: (value: Kept['view'][K]) => void) => {
+    own.view[name] = value
     set(value)
   }
-  const fold = (group: Section, closed: boolean) => setFolded((view.folded = { ...view.folded, [group]: closed }))
+  const fold = (group: Section, closed: boolean) => setFolded((own.view.folded = { ...own.view.folded, [group]: closed }))
   const narrowed = scope !== 'all' || !!filter || !!picked
   const line = problem && problem.kind !== 'sign-in' && listLine(problem, answer && ago(answer.checked, now))
 

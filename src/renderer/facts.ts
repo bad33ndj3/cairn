@@ -1,6 +1,6 @@
 // What the band and the status bar show. Every screen tells its own facts while it is on the screen.
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
-import type { Login, Problem } from '../shared/types'
+import type { Problem } from '../shared/types'
 
 /** The facts of the screen on top. Functions are called through the newest render of that screen. */
 export type ScreenFacts = {
@@ -20,25 +20,15 @@ export type ScreenFacts = {
   pipelineFailed?(): void
 }
 
-type Frame = ScreenFacts & { login?: Login }
-
-let frame: Frame = {}
-let login: Login | undefined
+let frame: ScreenFacts = {}
 const listeners = new Set<() => void>()
-const tell = (next: Frame) => {
+const tell = (next: ScreenFacts) => {
   frame = next
   for (const listener of listeners) listener()
 }
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => void listeners.delete(listener)
-}
-
-/** The login is the same on every screen. */
-export function tellLogin(now: Login) {
-  if (now === login) return
-  login = now
-  tell({ ...frame, login })
 }
 
 export const useFrame = () => useSyncExternalStore(subscribe, () => frame)
@@ -77,11 +67,11 @@ export function useScreenFacts(facts: ScreenFacts) {
     }
     if (same(next, told.current)) return
     told.current = next
-    tell({ ...(next as ScreenFacts), login })
+    tell(next as ScreenFacts)
   })
   // A layout effect, so that it ends before the next screen tells its facts.
   useLayoutEffect(() => () => {
     told.current = {}
-    tell({ login })
+    tell({})
   }, [])
 }

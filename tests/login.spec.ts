@@ -1,7 +1,7 @@
 import { expect, type ElectronApplication, type Page } from '@playwright/test'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, close, newFolder, outside, picture, start, openFile } from './app'
+import { test, close, newFolder, outside, picture, signOut, start, openFile } from './app'
 import { createFake, discussion, link, people } from './fake-gitlab'
 import { testClient, type FakeOAuth } from './fake-oauth'
 import { description, folder, sample } from './sample'
@@ -13,7 +13,7 @@ let oauth: FakeOAuth
 let printed = ''
 const launch = async (fake: ReturnType<typeof createFake>, at = newFolder()) => {
   // These tests sign in themselves.
-  const run = await start(at, fake, {}, { signedOut: true })
+  const run = await start(at, fake, {}, { signedOut: true, keepLogin: false })
   oauth = run.oauth
   for (const stream of [run.app.process().stdout, run.app.process().stderr]) stream?.on('data', (part) => (printed += part))
   await noBrowser(run.app)
@@ -56,7 +56,7 @@ test('sign in from the start screen, restart, and sign out. No token is readable
   await app.evaluate(() => void ((globalThis as any).__browser = []))
   await signIn(page).click()
   expect(await visit(app)).toContain('You are signed in')
-  await expect(page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
+  await expect(page.locator('.status-bar').getByText('gitlab.com · @robin')).toBeVisible()
   await open(page)
   await expect(page.getByTestId('conversation')).toContainText('Good idea.')
   oauth.expire()
@@ -69,7 +69,7 @@ test('sign in from the start screen, restart, and sign out. No token is readable
   const seen = await page.evaluate(async () => {
     const ref = { host: 'gitlab.com', project: 'parcels/api', iid: 12 }
     const c = (window as any).cairn
-    const answers = await Promise.all([c.login('first'), c.recent('first'), c.refresh('first', ref), c.open('first', 'https://gitlab.com/parcels/api/-/merge_requests/12')])
+    const answers = await Promise.all([c.accounts(), c.recent('first'), c.refresh('first', ref), c.open('first', 'https://gitlab.com/parcels/api/-/merge_requests/12')])
     return JSON.stringify(answers) + document.documentElement.outerHTML + JSON.stringify({ ...localStorage, ...sessionStorage }) + document.cookie
   })
   const clean = () => {
@@ -90,18 +90,20 @@ test('sign in from the start screen, restart, and sign out. No token is readable
 
   ;({ app, page } = await launch(fake, at))
   await keyring(app)
-  await expect(page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
+  await expect(page.locator('.status-bar').getByText('gitlab.com · @robin')).toBeVisible()
   await page.getByRole('button', { name: /Send failed parcels again/ }).click()
   await expect(page.locator('.doc .row').first()).toBeVisible()
   await page.getByRole('button', { name: 'Merge requests' }).click()
-  await page.getByRole('button', { name: 'Sign out' }).click()
+  await signOut(page)
+  await expect(page.getByText('You are signed out.')).toBeVisible()
+  await page.getByRole('button', { name: 'Merge requests', exact: true }).click()
   await expect(page.getByText('You are signed out.')).toBeVisible()
   await expect(signIn(page)).toBeVisible()
   expect(oauth.revoked).toHaveLength(2)
   expect(readdirSync(at).filter((f) => f.startsWith('login'))).toEqual([])
 })
 
-test('opening a link asks to sign in, and goes on after it', async () => {
+test('Not signed in on gitlab.com: opening a link asks to sign in, and goes on after it', async () => {
   const fake = createFake(sample, description)
   const { app, page } = await launch(fake)
   await open(page)
@@ -123,7 +125,7 @@ test('when the login ends while writing, the text stays and is sent after signin
   const { app, page } = await launch(fake)
   await signIn(page).click()
   await visit(app)
-  await expect(page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
+  await expect(page.locator('.status-bar').getByText('gitlab.com · @robin')).toBeVisible()
   await open(page)
   await openFile(page, 'design.md')
   await page.locator('.row .block').nth(2).click()
@@ -153,7 +155,7 @@ test('No command line tool: a glab with a login on the PATH changes nothing, and
   const bin = newFolder()
   writeFileSync(join(bin, 'glab'), '#!/bin/sh\necho "$@" >> "$0.calls"\necho "Logged in to gitlab.com as sam"\n', { mode: 0o755 })
   const { page } = await start(newFolder(), createFake(sample, description), { PATH: `${bin}:${process.env.PATH}` })
-  await expect(page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
+  await expect(page.locator('.status-bar').getByText('gitlab.com · @robin')).toBeVisible()
   await open(page)
   await expect(page.getByTestId('conversation')).toBeVisible()
   await expect(page.locator('body')).not.toContainText(/glab|command line/i)
@@ -192,7 +194,7 @@ test.describe('Migration from safeStorage', () => {
     const at = newFolder()
     await oldLogin(fake, at)
     const { app, page } = await launch(fake, at)
-    await expect(page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
+    await expect(page.locator('.status-bar').getByText('gitlab.com · @robin')).toBeVisible()
     await expect.poll(() => readdirSync(at).filter((f) => f.startsWith('login'))).toEqual(['login-sealed'])
     await open(page)
     await expect(page.getByTestId('conversation')).toBeVisible()
@@ -200,7 +202,7 @@ test.describe('Migration from safeStorage', () => {
     await close(app)
     // The next start reads only the new file.
     const again = await launch(fake, at)
-    await expect(again.page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
+    await expect(again.page.locator('.status-bar').getByText('gitlab.com · @robin')).toBeVisible()
   })
 
   test('Old login cannot be read: it goes, and the user signs in again', async () => {

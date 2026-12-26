@@ -70,7 +70,7 @@ test.describe('the frame of every screen', () => {
       await expect(band(page).getByRole('searchbox', { name: 'Search, or paste a GitLab link' })).toBeVisible()
       // Refresh stands first, then the account. Nothing else while all is well.
       await quiet(page)
-      await expect(bar(page)).toHaveText('Refreshgitlab.com · you')
+      await expect(bar(page)).toHaveText('Refreshgitlab.com · @robin')
       await expect(refresh(page)).toBeVisible()
       expect((await band(page).boundingBox())!.height).toBe(44)
       expect((await bar(page).boundingBox())!.height).toBe(32)
@@ -85,7 +85,7 @@ test.describe('the frame of every screen', () => {
       await expect(band(page).getByRole('button', { name: 'Open in GitLab' })).toBeVisible()
       await expect(band(page).getByRole('searchbox', { name: 'Search files and words' })).toBeVisible()
       await quiet(page)
-      await expect(bar(page)).toHaveText('Refreshgitlab.com · you')
+      await expect(bar(page)).toHaveText('Refreshgitlab.com · @robin')
       expect((await band(page).boundingBox())!.height).toBe(44)
       expect((await bar(page).boundingBox())!.height).toBe(32)
       // The bar sits at the bottom of the window.
@@ -246,7 +246,7 @@ test.describe('the frame of every screen', () => {
     fake.change((s) => (s.cut = false))
     // After one failure the next check waits twice as long.
     await nextLook(page, fake, 61)
-    await expect(bar(page)).toContainText('gitlab.com · you')
+    await expect(bar(page)).toContainText('gitlab.com · @robin')
     await expect(bar(page).getByRole('status')).toHaveText('')
     await quiet(page)
   })
@@ -269,7 +269,7 @@ test.describe('the frame of every screen', () => {
     await test.step('One missed check: the problem at once, no word about the age', async () => {
       await nextLook(page, fake)
       await expect(bar(page).getByRole('status')).toHaveText('GitLab does not answer. cairn keeps trying.')
-      await expect(bar(page)).toContainText('Refreshgitlab.com · youGitLab does not answer. cairn keeps trying.')
+      await expect(bar(page)).toContainText('Refreshgitlab.com · @robinGitLab does not answer. cairn keeps trying.')
       await expect(bar(page)).not.toContainText('behind')
       await expect(check(page)).toHaveAttribute('data-check', 'failed')
       await expect(check(page)).toHaveAttribute('title', /^Last checked at \d\d:\d\d:\d\d\.$/)
@@ -337,7 +337,7 @@ test.describe('the frame of every screen', () => {
       await expect(bar(page)).not.toContainText('behind')
       await page.clock.runFor(1_500)
       await expect(bar(page).locator('time')).toHaveText('3 h behind')
-      await expect(bar(page)).toHaveText('Refreshgitlab.com · you3 h behind')
+      await expect(bar(page)).toHaveText('Refreshgitlab.com · @robin3 h behind')
       await sameClock(page)
       fake.change((s) => void (s.hold = undefined))
       await quiet(page)
@@ -362,11 +362,11 @@ test.describe('the frame of every screen', () => {
       await expect(check(page)).toHaveAttribute('data-check', 'checking')
       await expect(refresh(page)).toBeEnabled()
       expect(JSON.stringify(await refresh(page).boundingBox())).toBe(box)
-      await expect(bar(page)).toHaveText('Refreshgitlab.com · you')
+      await expect(bar(page)).toHaveText('Refreshgitlab.com · @robin')
       // The user presses it: now the bar says in words that cairn is on it.
       await refresh(page).focus()
       await page.keyboard.press('Enter')
-      await expect(bar(page)).toHaveText('Refreshgitlab.com · youChecking GitLab…')
+      await expect(bar(page)).toHaveText('Refreshgitlab.com · @robinChecking GitLab…')
       await expect(refresh(page)).toBeFocused()
       expect(JSON.stringify(await refresh(page).boundingBox())).toBe(box)
       fake.change((s) => void (s.hold = undefined))

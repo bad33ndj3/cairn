@@ -339,7 +339,7 @@ describe('Many files with one question', () => {
   }
   const numbered = (count: number): Files => Object.fromEntries(Array.from({ length: count }, (_, i) => [`src/f${String(i).padStart(3, '0')}.ts`, { new: `courier ${i}\n` }]))
 
-  test('250 files: three questions, and no request for a file', async () => {
+  test('Files of a text search: 250 files are three questions, and no request for a file', async () => {
     const run = withQuestions(numbered(250))
     await run.reviews.open(link)
     const answer = await done(run, 'courier')
@@ -381,7 +381,7 @@ describe('Many files with one question', () => {
     expect(await done(run, 'courier')).toMatchObject({ total: 60, searched: 60 })
     expect([questions(run.fake), asked(run.fake)]).toEqual([3, []])
   })
-  test('GitLab does not answer such a question: one by one, and cairn asks it once', async () => {
+  test('Question for files refused: one by one, and cairn asks it once', async () => {
     const run = setup(createFake(numbered(250)))
     await run.reviews.open(link)
     expect(await done(run, 'courier')).toMatchObject({ total: 250, searched: 250 })

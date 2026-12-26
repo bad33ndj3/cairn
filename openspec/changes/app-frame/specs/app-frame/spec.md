@@ -12,13 +12,13 @@ The system SHALL show the same band of 44 px on top and the same status bar of 3
 #### Scenario: Start screen
 - **WHEN** the user is on the start screen
 - **THEN** the band shows the stones mark, the wordmark "cairn" and a search field "Search, or paste a GitLab link"
-- **AND** the bar shows Refresh and "gitlab.com · you", and no word about the check
+- **AND** the bar shows Refresh and "gitlab.com · @robin", and no word about the check
 
 #### Scenario: In a merge request
 - **WHEN** the user opens a merge request
 - **THEN** the band also shows "Merge requests", which goes back to the start screen, the project and number of the merge request, and Open in GitLab
 - **AND** the search field says "Search files and words"
-- **AND** the bar shows Refresh and "gitlab.com · you", and no word about the check
+- **AND** the bar shows Refresh and "gitlab.com · @robin", and no word about the check
 
 #### Scenario: Pending comments
 - **WHEN** the user has pending comments in the open merge request
@@ -51,7 +51,7 @@ The system SHALL say in the status bar when the last check of the screen did not
 - **WHEN** GitLab cannot be reached while a merge request is open
 - **THEN** after the next check the bar says "GitLab does not answer. cairn keeps trying."
 - **AND** the time of the last check stays the time of the data on the screen, and no banner appears
-- **AND** after the next check that reaches GitLab, the bar says "gitlab.com · you" again
+- **AND** after the next check that reaches GitLab, the bar says "gitlab.com · @robin" again
 
 #### Scenario: Offline computer
 - **WHEN** the computer has no network at all

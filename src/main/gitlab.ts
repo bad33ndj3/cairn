@@ -97,6 +97,9 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     })
   }
 
+  /** Can this login read this merge request? One question, and nobody gets the answer of GitLab itself. */
+  const canRead = (ref: MrRef): Promise<boolean> => get(ref.host, mergeRequest(ref), 'GET', 0).then(() => true).catch(nothing).then((yes) => !!yes)
+
   const me = (host: string) => {
     const known = people.get(host) ?? get(host, 'user').then((a) => {
       const user = json(a)
@@ -496,6 +499,7 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     /** After signing in or out, it can be someone else. */
     forgetPeople: () => people.clear(),
     me,
+    canRead,
     overview,
     /** Open merge requests on the whole server. `query` comes from cairn, never from a screen. */
     openMergeRequests: async (host: string, query: string) => {

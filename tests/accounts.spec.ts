@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
-import { close, newFolder, openFile, picture, signIn, start, test, toFiles, type Run } from './app'
+import { close, newFolder, openFile, picture, signIn, signOut as leave, start, test, toFiles, type Run } from './app'
 import { createFake, link, people, type Fake, type Files, type User } from './fake-gitlab'
 
 // Two accounts of the same person: @robin and @robin-home. All names, words and code are invented.
@@ -11,7 +11,7 @@ const files: Files = Object.fromEntries(['worker', 'limits', 'queue', 'courier']
 const title = 'Send failed parcels again'
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
-const bar = (page: Page) => page.locator('.status-bar').getByText('gitlab.com · you')
+const bar = (page: Page, user: User = robin) => page.locator('.status-bar').getByText(`gitlab.com · @${user.username}`, { exact: true })
 const field = (page: Page) => page.getByLabel('Link to a merge request')
 const recent = (page: Page) => page.getByRole('region', { name: 'Recently opened' })
 
@@ -19,12 +19,15 @@ const recent = (page: Page) => page.getByRole('region', { name: 'Recently opened
 async function signInAs(run: Run, user: User) {
   run.oauth.browser = user
   await signIn(run)
-  await expect(bar(run.page)).toBeVisible()
+  await expect(bar(run.page, user)).toBeVisible()
   await expect(button(run.page, 'Sign in with GitLab')).toHaveCount(0)
 }
-async function signOut(page: Page) {
-  if (!(await button(page, 'Sign out').count())) await button(page, 'Merge requests').click()
-  await button(page, 'Sign out').click()
+/** The only account signs out. The list then asks to sign in. */
+async function signOut(page: Page, user: User = robin) {
+  if (!(await button(page, 'Settings').count())) await button(page, 'Merge requests').click()
+  await leave(page, user.username)
+  await expect(page.getByText('You are signed out.')).toBeVisible()
+  await button(page, 'Merge requests').click()
   await expect(button(page, 'Sign in with GitLab')).toBeVisible()
 }
 async function openLink(page: Page) {
@@ -57,7 +60,7 @@ test.describe('Two accounts on one computer', () => {
   test('Same merge request with two accounts: what one wrote and viewed is not there for the other, and comes back', async () => {
     const fake = createFake(files)
     const folder = newFolder()
-    const run = await start(folder, fake, {}, { signedOut: true, keepLogin: true })
+    const run = await start(folder, fake, {}, { signedOut: true })
     const { page } = run
     await test.step('As @robin: a pending comment, a text that is not sent, and 3 viewed files', async () => {
       await signInAs(run, robin)
@@ -98,7 +101,7 @@ test.describe('Two accounts on one computer', () => {
       expect(sent(fake)).toEqual([{ user: 'robin', words: 'Why 20, asks robin' }, { user: 'robin-home', words: 'Fine, says home' }])
       // GitLab still has the comment that waits, of @robin.
       expect(fake.state.drafts).toMatchObject([{ author_id: robin.id }])
-      await signOut(page)
+      await signOut(page, home)
     })
     const back = async (page: Page) => {
       await openReview(page)
@@ -116,7 +119,7 @@ test.describe('Two accounts on one computer', () => {
       await back(page)
       await picture(page, 'accounts-back')
       await close(run.app)
-      const next = await start(folder, fake, {}, { signedOut: true, keepLogin: true })
+      const next = await start(folder, fake, {}, { signedOut: true })
       await expect(bar(next.page)).toBeVisible()
       await back(next.page)
     })
@@ -132,7 +135,7 @@ test.describe('Two accounts on one computer', () => {
     await openReview(page)
     await openFile(page, 'worker.ts')
     await expect(page.getByText('worker(20)').first()).toBeVisible()
-    await signOut(page)
+    await signOut(page, home)
     await signInAs(run, robin)
     const nothing = async () => {
       await expect(page.getByRole('alert').first()).toBeVisible()
@@ -159,7 +162,9 @@ test.describe('Two accounts on one computer', () => {
     await openReview(page)
     await write(page, 'limits.ts', 'Not ready, says robin', false)
     await signOut(page)
-    await signInAs(run, { ...robin, username: 'robin-new' })
+    const renamed = { ...robin, username: 'robin-new' }
+    fake.change((s) => (s.me = renamed))
+    await signInAs(run, renamed)
     await expect(recent(page).locator('li')).toHaveCount(1)
     await openReview(page)
     await toFiles(page)
@@ -169,7 +174,7 @@ test.describe('Two accounts on one computer', () => {
   test('Update without a connection: what is stored is there, and nothing goes out before cairn knows who it is', async () => {
     const fake = createFake(files)
     const folder = newFolder()
-    const before = await start(folder, fake, {}, { keepLogin: true })
+    const before = await start(folder, fake)
     await openReview(before.page)
     await openFile(before.page, 'queue.ts')
     await expect(before.page.getByText('queue(20)').first()).toBeVisible()
@@ -179,8 +184,9 @@ test.describe('Two accounts on one computer', () => {
     changeOwner(folder, "DELETE FROM setting WHERE name = 'account'")
     const log = fake.log().length
     fake.change((s) => (s.faults = [{ match: '', times: 9999, act: 'drop' }]))
-    const { page } = await start(folder, fake, {}, { signedOut: true, keepLogin: true })
-    await expect(bar(page)).toBeVisible()
+    const { page } = await start(folder, fake, {}, { signedOut: true })
+    // Nobody said yet whose folder it is, so the bar gives no name.
+    await expect(page.locator('.status-bar').getByText('gitlab.com', { exact: true })).toBeVisible()
     await recent(page).getByRole('button').click()
     await write(page, 'queue.ts', 'Written on the train, says robin', true)
     await toFiles(page)
@@ -197,21 +203,21 @@ test.describe('Two accounts on one computer', () => {
   test('Someone else signed in on the older version: the window starts again as the account of that login', async () => {
     const fake = createFake(files)
     const folder = newFolder()
-    const before = await start(folder, fake, {}, { keepLogin: true })
+    const before = await start(folder, fake)
     await openReview(before.page)
     await close(before.app)
     // The folder is of @robin-home, and the login in it is of @robin.
     changeOwner(folder, "UPDATE setting SET value = json_set(value, '$.user', '3', '$.username', 'robin-home') WHERE name = 'account'")
     // GitLab says who it is when the window is there.
     fake.change((s) => (s.hold = 'user'))
-    const { page, app } = await start(folder, fake, {}, { signedOut: true, keepLogin: true })
+    const { page, app } = await start(folder, fake, {}, { signedOut: true })
     fake.change((s) => (s.hold = undefined))
     await expect.poll(() => page.evaluate(() => localStorage.getItem('account'))).toBe('gitlab_gitlab.com_1')
     await expect(bar(page)).toBeVisible()
     await openReview(page)
     expect(new Set(fake.log().map((l) => l.user))).toEqual(new Set(['robin']))
     await close(app)
-    const next = await start(folder, fake, {}, { signedOut: true, keepLogin: true })
+    const next = await start(folder, fake, {}, { signedOut: true })
     await expect(bar(next.page)).toBeVisible()
     await expect(recent(next.page).locator('li')).toHaveCount(1)
   })

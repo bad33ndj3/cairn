@@ -206,7 +206,7 @@ describe.each(olds)('Two users before the update, as %s stored it', (_, old) => 
     await useAll(c, cairn, firstAccount)
     const before = look(c.folder).texts.filter((t) => t.where === '')
     await cairn.ask(firstAccount, 'signOut')
-    expect(await cairn.signIn(home)).toEqual({ account: homeKey, login: 'in' })
+    expect(await cairn.signIn(home)).toEqual({ account: homeKey, login: 'in', already: false })
     const n = c.gitlab.log().length
     await useAll(c, cairn, homeKey)
     expect(new Set(c.gitlab.log().slice(n).map((l) => l.user))).toEqual(new Set(['robin-home']))
@@ -446,7 +446,7 @@ describe('Update with one user', () => {
   test.each(olds)('%s: still signed in, and nothing that is stored changes', async (_, old) => {
     const c = await computer(old, robin, alone)
     const cairn = start(c)
-    expect(await cairn.ask(firstAccount, 'login')).toBe('in')
+    expect(await cairn.login(firstAccount)).toBe('in')
     await cairn.first()
     await cairn.ask(firstAccount, 'projects')
     await cairn.stop()
@@ -471,7 +471,7 @@ describe('Update with one user', () => {
     await expect(cairn.first()).rejects.toMatchObject({ problem: { kind: 'sign-in' } })
     await cairn.stop()
     const again = start(c)
-    expect(await again.signIn(robin)).toEqual({ account: firstAccount, login: 'in' })
+    expect(await again.signIn(robin)).toEqual({ account: firstAccount, login: 'in', already: false })
     await again.stop()
     expect(look(c.folder).all[' draft']).toEqual(c.rows.draft)
     expect(look(c.folder).all[' recent']).toEqual(c.rows.recent)
@@ -488,7 +488,7 @@ describe('Update with one user', () => {
       throw new TypeError('fetch failed')
     })
     const cairn = start(c)
-    expect(await cairn.ask(firstAccount, 'login')).toBe('in')
+    expect(await cairn.login(firstAccount)).toBe('in')
     expect(await cairn.ask(firstAccount, 'recent')).toHaveLength(1)
     expect((await cairn.ask(firstAccount, 'lastOverview')).items).toHaveLength(1)
     const opened = await cairn.ask(firstAccount, 'open', 'https://gitlab.com/parcels/api/-/merge_requests/12')
@@ -504,30 +504,30 @@ describe('Update with one user', () => {
     expect(look(c.folder).texts.find((t) => t.text === 'Never left by robin')!.draft).toMatchObject({ pending: true, remote: expect.anything() })
   })
 
-  test('signed out at the update: the first one who signs in gets the folder', async () => {
+  test('Signed out at the update: the first one who signs in gets the folder', async () => {
     const c = await computer(olds[0][1], undefined, alone)
     const cairn = start(c)
-    expect(await cairn.ask(firstAccount, 'login')).toBe('out')
-    expect(await cairn.signIn(robin)).toEqual({ account: firstAccount, login: 'in' })
+    expect(await cairn.login(firstAccount)).toBe('out')
+    expect(await cairn.signIn(robin)).toEqual({ account: firstAccount, login: 'in', already: false })
     expect(existsSync(join(c.folder, 'accounts'))).toBe(false)
     expect((await cairn.ask(firstAccount, 'recent'))).toHaveLength(1)
   })
 
-  test.each(olds)('%s: signed out at the update, and someone else signs in first: all of it stays with the only person who read here', async (_, old) => {
+  test.each(olds)('%s: Signed out at the update, and someone else signs in first: all of it stays with the only person who read here', async (_, old) => {
     const c = await computer(old, undefined, long)
     const cairn = start(c)
-    expect(await cairn.signIn(home)).toEqual({ account: homeKey, login: 'in' })
+    expect(await cairn.signIn(home)).toEqual({ account: homeKey, login: 'in', already: false })
     expect(await cairn.ask(homeKey, 'recent')).toEqual([])
     expect(cairn.accounts.of(firstAccount).store.account()).toMatchObject({ username: 'robin', signedOut: true })
     // That someone uses cairn now does not mean that they wrote in the older one. So the texts of robin stay in the review.
     expect(look(c.folder).all[' draft']).toEqual(c.rows.draft)
     expect(look(c.folder).all[' recent']).toEqual(c.rows.recent)
-    expect(await cairn.signIn(robin)).toEqual({ account: firstAccount, login: 'in' })
+    expect(await cairn.signIn(robin)).toEqual({ account: firstAccount, login: 'in', already: false })
     expect(cairn.accounts.of(firstAccount).store.account()!.signedOut).toBeUndefined()
     expect(cairn.restarts).toEqual([])
   })
 
-  test.each(olds)('%s: the login of someone else is there, and only robin read here: robin keeps the folder, and no text goes out by itself', async (_, old) => {
+  test.each(olds)('%s: Login of someone else at the update, and only robin read here: robin keeps the folder, and no text goes out by itself', async (_, old) => {
     const c = await computer(old, home, long)
     const cairn = start(c)
     await vi.waitFor(() => expect(cairn.restarts).toEqual([homeKey]))
@@ -535,7 +535,7 @@ describe('Update with one user', () => {
     expect(cairn.accounts.of(firstAccount).store.account()).toMatchObject({ username: 'robin', signedOut: true })
     // Someone else used the older cairn too, so nothing says who wrote what.
     expect(goAlong(c)).toEqual([])
-    expect(await cairn.signIn(robin)).toEqual({ account: firstAccount, login: 'in' })
+    expect(await cairn.signIn(robin)).toEqual({ account: firstAccount, login: 'in', already: false })
     expect(words(look(c.folder).texts)).toEqual(words(oldWords(c)))
     expect([12, 14].map((iid) => where(c.folder, iid))).toEqual([[''], ['']])
     expect((await cairn.ask(firstAccount, 'recent')).map((r: any) => r.ref.iid)).toEqual((c.rows.recent as Row[]).map((r) => Number(String(r.mr).split('!')[1])).sort())
@@ -554,7 +554,7 @@ describe('Update with one user', () => {
     await cairn.ask(firstAccount, 'signOut')
     c.gitlab.change((s) => (s.hold = undefined))
     await vi.waitFor(() => expect(cairn.accounts.of(firstAccount).store.account()).toMatchObject({ username: 'robin', signedOut: true }))
-    await cairn.ask(firstAccount, 'login')
+    await cairn.login(firstAccount)
     expect([c.logins.size, existsSync(join(c.folder, 'accounts')), goAlong(c)]).toEqual([0, false, []])
     expect(cairn.restarts).toEqual([undefined])
   })
@@ -567,17 +567,17 @@ describe('Update with one user', () => {
     await cairn.ask(firstAccount, 'signOut')
     c.gitlab.change((s) => (s.hold = undefined))
     await vi.waitFor(() => expect(cairn.accounts.of(firstAccount).store.account()).toMatchObject({ username: 'robin', signedOut: true }))
-    expect(await cairn.ask(firstAccount, 'login')).toBe('out')
+    expect(await cairn.login(firstAccount)).toBe('out')
     await cairn.stop()
     expect(c.logins.size).toBe(0)
     expect(look(c.folder).all[' draft']).toEqual(c.rows.draft)
     const next = start(c)
-    await next.ask(firstAccount, 'login')
+    await next.login(firstAccount)
     expect(next.accounts.of(firstAccount).store.account()).toMatchObject({ signedOut: true })
   })
 })
 
-describe('A keychain that does not answer at once', () => {
+describe('Keychain that does not answer at once', () => {
   const [, old] = olds[1]
   /** The first `times` questions for the login of the first folder fail. */
   const locked = (times: number): typeof memoryVault => (logins, name) => {
@@ -639,7 +639,7 @@ test('GitLab did not answer at the start, and someone else signs in: the login t
   c.gitlab.change((s) => s.faults.push({ match: 'user', times: 1, act: 'drop' }))
   const cairn = start(c)
   await vi.waitFor(() => expect(c.oauth.api).toHaveLength(1))
-  expect(await cairn.signIn(home)).toEqual({ account: homeKey, login: 'in' })
+  expect(await cairn.signIn(home)).toEqual({ account: homeKey, login: 'in', already: false })
   expect(await cairn.first()).toMatchObject({ username: 'robin' })
   expect(await cairn.first(homeKey)).toMatchObject({ username: 'robin-home' })
   expect(c.oauth.revoked).toEqual([])
@@ -689,8 +689,8 @@ describe('Back to an older cairn', () => {
     older(c, (db) => db.prepare("INSERT OR REPLACE INTO setting VALUES ('projects', ?)").run(JSON.stringify({ open: { 'home/secret-garden': 2 }, off: ['parcels/old'] })))
     const two = start(c)
     await vi.waitFor(() => expect(two.restarts).toEqual([homeKey]))
-    expect(await two.ask(firstAccount, 'login')).toBe('out')
-    expect(await two.ask(homeKey, 'login')).toBe('in')
+    expect(await two.login(firstAccount)).toBe('out')
+    expect(await two.login(homeKey)).toBe('in')
     expect(await two.ask(firstAccount, 'lastOverview')).toBeNull()
     expect(await two.ask(firstAccount, 'projects')).toEqual([{ name: 'parcels/old', open: 0, on: false }])
     await two.first(homeKey)
@@ -703,7 +703,7 @@ describe('Back to an older cairn', () => {
     // The list that was made with that login is gone from the first folder.
     expect(look(c.folder).all[' setting'].map((row) => row.name)).not.toContain('overview')
     // robin signs in again, in the first folder.
-    expect(await two.signIn(robin)).toEqual({ account: firstAccount, login: 'in' })
+    expect(await two.signIn(robin)).toEqual({ account: firstAccount, login: 'in', already: false })
   })
 
   test('robin signs in while cairn still asks whose the old login is: each login ends up in its own folder', async () => {
@@ -728,7 +728,7 @@ describe('Back to an older cairn', () => {
     const signing = two.signIn(robin)
     await new Promise((done) => setTimeout(done, 300))
     answer()
-    expect(await signing).toEqual({ account: firstAccount, login: 'in' })
+    expect(await signing).toEqual({ account: firstAccount, login: 'in', already: false })
     expect(await two.first()).toMatchObject({ username: 'robin' })
     expect(await two.first(homeKey)).toMatchObject({ username: 'robin-home' })
     expect(['', `/accounts/${homeKey}`].map((name) => JSON.parse(c.logins.get(name)!).user)).toEqual(['1', '3'])
