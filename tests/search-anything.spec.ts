@@ -929,8 +929,8 @@ test.describe('The app itself', () => {
     await reader.hover()
     await page.mouse.wheel(0, 900)
     await expect.poll(() => reader.evaluate((e) => e.scrollTop)).toBeGreaterThan(500)
-    await page.waitForTimeout(500)
-    const at = await reader.evaluate((e) => e.scrollTop)
+    let at = 0
+    await expect.poll(async () => at === (at = await reader.evaluate((e) => e.scrollTop)), { intervals: [200] }).toBe(true)
     await choose(page, 'settings', 'Settings')
     await expect(settings(page).getByRole('heading', { name: 'Settings', level: 1 })).toBeFocused()
     await expect(comment).toBeHidden()
@@ -963,12 +963,12 @@ test.describe('The app itself', () => {
     await expect(page.getByLabel('Link to a merge request')).toBeVisible()
     await page.getByLabel('Link to a merge request').fill(link)
     await page.getByRole('button', { name: 'Open', exact: true }).click()
-    // cairn goes back to the place it kept. Then the user scrolls up to the field.
-    await expect(reader.locator('diffs-container')).toBeVisible()
-    await page.waitForTimeout(1000)
-    await reader.hover()
-    await page.mouse.wheel(0, -5000)
-    await expect(comment).toHaveValue('Why again?')
+    // cairn goes back to the place it kept, and can still be doing so. The user scrolls up to the field.
+    await expect(async () => {
+      await reader.hover()
+      await page.mouse.wheel(0, -5000)
+      await expect(comment).toHaveValue('Why again?', { timeout: 1000 })
+    }).toPass()
   })
 
   test('Signed out in Settings: the review of that account goes, and Settings stays', async () => {
