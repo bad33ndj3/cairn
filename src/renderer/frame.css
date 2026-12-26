@@ -57,9 +57,9 @@ span.account-name { padding-right: calc(2 * var(--space-8) + var(--size-icon)); 
 /* On a small window the search field gives way, not the name. */
 .band:has(.account-name) .band-search { min-width: var(--size-control); }
 .band:has(.account-name) .band-search input { text-overflow: ellipsis; }
-/* No room for whole words: only the icon. The field lies over it, so it keeps its name, its keys and its click. On the start screen it stays wide, to type in. */
+/* No room for whole words: only the icon. The field lies over it, so it keeps its name, its keys and its click. On the start screen it stays wide, to type in, so the key beside it goes too. */
 @media (max-width: 899px) {
-  .band:has(.account-name) .band-search kbd { display: none; }
+  .band:has(.account-name) .band-search kbd, .band:has(.account-name) .search-key { display: none; }
   .band:has(.account-name) .band-search input::placeholder { opacity: 0; }
   .band:has(.account-name) > .band-search { position: relative; flex: none; justify-content: center; width: var(--size-control); padding: 0; }
   .band:has(.account-name) > .band-search input { position: absolute; inset: 0; width: 100%; opacity: 0; }
