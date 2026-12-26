@@ -53,6 +53,8 @@ export class PlaceKeeper {
     scroller.addEventListener('focusout', () => (this.field = undefined), options)
     // Where the user types is where the user sees the field, also after the page brought it into view.
     scroller.addEventListener('input', (e) => this.field?.element === e.target && (this.field.top = topOf(this.field.element)), options)
+    // A file that just opened: Space, Page Down and End read on at once. A button, a row, a field or an open panel keeps the focus.
+    if (document.activeElement === document.body && !document.querySelector(':popover-open')) scroller.focus({ preventScroll: true })
   }
 
   get place() {

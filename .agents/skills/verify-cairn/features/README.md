@@ -22,8 +22,10 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Copy links](copy-links.md) | copy-links | Copy the link of a comment | [Button](../../../../src/renderer/CopyButton.tsx) | `npm run test:app -- tests/copy-links.spec.ts -g 'Copy the link of a comment:'` |
 | [Overview](overview.md) | overview | Your review is needed | [Overview](../../../../src/renderer/Overview.tsx) | `npm run test:app -- tests/overview.spec.ts -g 'your own that can be merged'` |
 | [Recent progress](list.md) | start-and-connection | Reading progress | [Recent](../../../../src/main/reviews.ts) | `npm run test:app -- tests/app.spec.ts -g 'Reading progress:'` |
+| [Recent while signed out](list.md) | start-and-connection | Recently opened while signed out | [Style](../../../../src/renderer/list.css) | `npm run test:app -- tests/settings.spec.ts -g 'Recently opened while signed out:'` |
 | [Failed pipeline](finish-review.md) | merge-request-conversation | Failed pipeline in the status bar | [Bar](../../../../src/renderer/Frame.tsx) | `npm run test:app -- tests/review.spec.ts -g 'Failed pipeline in the status bar:'` |
 | [Narrow file list](reading-order.md) | reading-order | Narrow window | [List](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/app.spec.ts -g 'Narrow window:'` |
+| [Read on with the keyboard](reading-order.md) | appearance | Read on in a file that just opened | [Keeper](../../../../src/renderer/keeper.ts) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'Space reads on in a file'` |
 | [Markdown](markdown.md) | markdown-view | Mermaid diagram | [Page](../../../../src/renderer/MarkdownFile.tsx) | `npm run test:app -- tests/app.spec.ts -g 'everything on a page'` |
 | [Compare a spec](spec-compare.md) | markdown-view | Modified requirement | [Match](../../../../src/shared/openspec.ts) | `npm run test:app -- tests/app.spec.ts -g 'Modified requirement:'` |
 | [File tree](file-tree.md) | reading-order | Switch to the tree | [List](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/reading-order.spec.ts -g 'Switch to the tree, First time'` |
@@ -33,6 +35,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Continue reading](reading-order.md) | reading-order | Interrupted review | [Place](../../../../src/renderer/keeper.ts) | `npm run test:app -- tests/offline.spec.ts -g 'design.md line'` |
 | [Code diff](code-diff.md) | code-diff | Switch layout | [Diff](../../../../src/renderer/CodeDiff.tsx) | `npm run test:app -- tests/code.spec.ts -g 'Switch layout:'` |
 | [Hidden lines](code-diff.md) | code-diff | Hidden lines | [Row](../../../../src/renderer/CodeFile.tsx) | `npm run test:app -- tests/code.spec.ts -g 'Hidden lines, Inline'` |
+| [Next change](code-diff.md) | code-diff | Next change side by side | [Diff](../../../../src/renderer/CodeDiff.tsx) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'Side by side: n goes'` |
 | [Comments](comments.md) | writing-comments | Start a thread | [Threads](../../../../src/renderer/Threads.tsx) | `npm run test:app -- tests/app.spec.ts -g 'on a block, with the button'` |
 | [Typing while sending](comments.md) | writing-comments | Typing while a comment is on its way | [Reviews](../../../../src/main/reviews.ts) | `npm run test:app -- tests/text-never-lost.spec.ts -g 'Typing while a comment'` |
 | [More lines after a lost answer](comments.md) | writing-comments | More lines after a lost answer | [Reviews](../../../../src/main/reviews.ts) | `npm run test:app -- tests/text-never-lost.spec.ts -g 'More lines after'` |
@@ -45,6 +48,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Approve after another target branch](finish-review.md) | finishing-a-review | Another target branch just before approving | [Reviews](../../../../src/main/reviews.ts) | `npm run test:app -- tests/text-never-lost.spec.ts -g 'Another target branch'` |
 | [Approval only in GitLab](finish-review.md) | finishing-a-review | Approval that GitLab refuses until the next push | [Finish](../../../../src/renderer/Finish.tsx) | `npm run test:app -- tests/text-never-lost.spec.ts -g 'Approval that GitLab refuses'` |
 | [Finish review button](finish-review.md) | finishing-a-review | Reading comes first | [Header](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/review.spec.ts -g 'Reading comes first:'` |
+| [After the decision](finish-review.md) | finishing-a-review | Back to the list after a decision | [Card](../../../../src/renderer/ReadingOrder.tsx) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'Approve with every file viewed:'` |
 | [Find on the page](find.md) | find-on-page | Next and previous | [Find](../../../../src/renderer/page-search.ts) | `npm run test:app -- tests/search.spec.ts -g 'Next and previous'` |
 | [Search anything](search-anything.md) | search-anything | Open at the line | [Window](../../../../src/renderer/SearchAnything.tsx) | `npm run test:app -- tests/search-anything.spec.ts -g 'Open at the line:'` |
 | [Speed](speed.md) | speed | List after a restart | [Budget](../../../../src/main/budget.ts) | `npm run test:app -- tests/instant.spec.ts -g 'After a restart it is there'` |
@@ -52,6 +56,8 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Long conversation](speed.md) | speed | Find a comment that is not drawn | [Near](../../../../src/renderer/near.ts) | `npm run test:app -- tests/instant.spec.ts -g 'finds a comment that is not drawn yet'` |
 | [Pinned requirement](pinned-requirement.md) | pinned-requirement | Pin a scenario | [Strip](../../../../src/renderer/Pin.tsx) | `npm run test:app -- tests/pinned-requirement.spec.ts -g 'Pin a scenario, and read it above'` |
 | [Coming back to a review](return.md) | return-visit | One new commit | [Since](../../../../src/renderer/Since.tsx) | `npm run test:app -- tests/return.spec.ts -g 'One new commit:'` |
+| [Back in the file of last time](return.md) | return-visit | Push in another file | [Review](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'A push in another file, and'` |
+| [A file without news](return.md) | return-visit | Viewed on a page without news | [Review](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'File that is not new:'` |
 | [Staying up to date](watch.md) | start-and-connection | Something new | [Watch](../../../../src/shared/watch.ts) | `npm run test:app -- tests/watch.spec.ts -g 'Something new:'` |
 | [Login](login.md) | start-and-connection | Sign in on gitlab.com | [Login](../../../../src/main/oauth.ts) | `npm run test:app -- tests/login.spec.ts -g 'sign in from the start'` |
 | [Login expired](login.md) | start-and-connection | Login expired | [Login](../../../../src/main/oauth.ts) | `npm run test:app -- tests/watch.spec.ts -g 'Login expired:'` |
@@ -65,6 +71,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Settings](settings.md) | settings-page | Pick a theme | [Settings](../../../../src/renderer/Settings.tsx) | `npm run test:app -- tests/settings.spec.ts -g 'Open settings, Pick a theme'` |
 | [No access](states.md) | states-and-failures | Merge request that GitLab does not give | [State card](../../../../src/renderer/StateCard.tsx) | `npm run test:app -- tests/states.spec.ts -g 'No access:'` |
 | [Offline](states.md) | states-and-failures | Offline | [Status bar](../../../../src/renderer/Frame.tsx) | `npm run test:app -- tests/states.spec.ts -g 'Offline:'` |
+| [Not on this computer](states.md) | start-and-connection | Never opened, and GitLab does not answer | [Open](../../../../src/main/reviews.ts) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'Not on this computer:'` |
 | [Too many requests](states.md) | states-and-failures | Too many requests | [List](../../../../src/renderer/Overview.tsx) | `npm run test:app -- tests/states.spec.ts -g 'Too many requests:'` |
 | [Commits](commits-and-pipelines.md) | commits-and-pipelines | Commits by day | [Commits](../../../../src/renderer/Commits.tsx) | `npm run test:app -- tests/commits-and-pipelines.spec.ts -g 'Commits by day:'` |
 | [Pipelines](commits-and-pipelines.md) | commits-and-pipelines | 15 pipelines | [Pipelines](../../../../src/renderer/Pipelines.tsx) | `npm run test:app -- tests/commits-and-pipelines.spec.ts -g '15 pipelines:'` |

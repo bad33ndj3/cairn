@@ -610,7 +610,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
 
   const near = useNear([...notes.values()].reduce((sum, n) => sum + n.threads.length, 0) > many, scroller, () => new Set(), 'ask')
   return (
-    <NearContext value={near}><div className="page" ref={scroller} data-testid="page" role="region" aria-label={path} onFocus={() => keeper.current?.userMoves()}>
+    <NearContext value={near}><div className="page" ref={scroller} data-testid="page" role="region" aria-label={path} tabIndex={-1} onFocus={(event) => event.target !== event.currentTarget && keeper.current?.userMoves()}>
       <div className="sheet-head">
         <BarTools value={{
           extra: !page.plain && changes.length > 0 && <>

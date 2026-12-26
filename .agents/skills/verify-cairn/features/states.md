@@ -19,3 +19,5 @@ Behind the cover the screen is `inert`: fill the link field only after Back. A f
 “No access blocks shortcuts” checks v and Search anything with Back focused, then v again after Back.
 
 “Too many requests” now checks the card and its Retry button above the retained list. “Offline” checks the local storage message before and after the first pending comment.
+
+“Not on this computer” cuts the fake GitLab and opens !77, which was never stored, from Search anything and from the start screen. Then !12, opened before, still opens.

@@ -595,7 +595,10 @@ export function createReviews(gitlab: GitLab, store: Store) {
         else unsure = 'part'
         // Read again when what was read ahead did not come.
         const pending = ahead ? undefined : look(ref)
-        const read = await (ahead?.found.catch(() => gitlab.read(ref)) ?? gitlab.read(ref))
+        const read = await (ahead?.found.catch(() => gitlab.read(ref)) ?? gitlab.read(ref)).catch((error) => {
+          if (!(error instanceof ProblemError) || error.problem.kind !== 'offline') throw error
+          throw new ProblemError({ ...error.problem, message: `${error.problem.message} !${ref.iid} is not on this computer. You can open it when GitLab answers again.` }, error.status)
+        })
         s = accept(await withPrints(read.snapshot))
         Object.assign(open.get(key)!, { extras: read.extras, pending })
       }
