@@ -30,7 +30,7 @@ It is ready when each scenario below has a test that passes.
 - Shared: `files.ts` knows the modes and their words. `same-edit.ts` and `viewed.ts` use them.
 - Main: `gitlab.ts` and `reviews.ts` read the files again when an older cairn stored them without the mode. `rawUpTo` in `gitlab.ts` reads up to a limit.
 - Renderer: a label in `Review.tsx`, and a sentence in `SameEdit.tsx`.
-- No new dependency, no new token.
+- No new dependency, no new token. `overrides` in `package.json` gives OpenSpec a newer `skills`. It is only for `./check`, and can go when OpenSpec asks for that version itself.
 
 ## Open Questions
 
