@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { behind, behindAfter, nextChange, slept, type Age } from '../shared/behind'
 import { checkingWords, connection, pendingShort, pendingWords } from '../shared/connection'
 import * as map from '../shared/height-map.made'
+import { useMe } from './account'
+import { AccountName } from './AccountName'
 import { useFrame } from './facts'
 import { openSearchAnything } from './SearchAnything'
 
@@ -99,6 +101,8 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
           Open in GitLab
         </button>
       )}
+      {/* The last one, so it stands at the same place on every screen. */}
+      <AccountName choice={!!place && !review} />
     </header>
   )
 }
@@ -129,7 +133,8 @@ function Words({ id, children }: { id: string; children: ReactNode }) {
  * Words come only when the screen is behind or has a problem. A failed pipeline and pending comments stand at the right end.
  */
 export function StatusBar() {
-  const { login, checked, checking, stored, problem, background, refresh, review, pending = 0, pipelineFailed } = useFrame()
+  const me = useMe()
+  const { checked, checking, stored, problem, background, refresh, review, pending = 0, pipelineFailed } = useFrame()
   const [online, setOnline] = useState(navigator.onLine)
   const [now, setNow] = useState(Date.now())
   /** When the window came back, or the computer woke up. */
@@ -166,7 +171,7 @@ export function StatusBar() {
     // Nothing started: nothing to say.
     setTimeout(() => running.current || setAsked(false), 500)
   }
-  const { tone, text, account, announce } = connection({ online, login, problem, background })
+  const { tone, text, account, announce } = connection({ online, me, problem, background })
   const warn = tone === 'warn'
   const age: Age = { checked, now, limit: behindAfter[review ? 'review' : 'list'], back, failed: warn || stored }
   const late = behind(age)

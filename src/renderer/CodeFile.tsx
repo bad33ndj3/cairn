@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useCairn } from './account'
+import { useAccount, useCairn } from './account'
 import { BarTools } from './BarTools'
 import { asNewLines, countLines, findLine, hunksOf, linesAround, pickLines, rowsOf, showMore, viewOf, type CodeRow, type Gap, type Hunk, type Range } from '../shared/code'
 import { changesFromDiff, changesFromTexts, nearNew, splitLines } from '../shared/lines'
@@ -238,7 +238,7 @@ function HiddenLines({ count, first, last, onShow }: { count: number; first: boo
   )
 }
 
-/** The unchanged lines that the user asked for. They stay until cairn closes, also when the user reads another file in between. */
+/** The unchanged lines that the user asked for, by account. They stay until cairn closes, also when the user reads another file in between. */
 const asked = new Map<string, Range[]>()
 
 const wideWindow = matchMedia('(min-width: 1201px)')
@@ -264,6 +264,7 @@ function useLayout() {
 }
 
 function Sheet({ file, reviewed, place, scroll, target, bar, together, onPlace, source }: Props & { source: FileText }) {
+  const account = useAccount()
   const { snapshot, drafts, begin, write, words, order } = useReview()
   const path = pathOf(file)
   const { head, base } = snapshot.refs
@@ -286,7 +287,7 @@ function Sheet({ file, reviewed, place, scroll, target, bar, together, onPlace, 
   const own = useMemo(() => threadsByFile(snapshot.threads, snapshot.files).byFile.get(path) ?? [], [snapshot.threads, snapshot.files, path])
   const near = useNear(own.length > many, useRef(null), () => new Set(target && 'thread' in target ? [target.thread] : []))
   /** Unchanged lines that the user wants to see. */
-  const id = JSON.stringify([snapshot.ref, head, path, reviewed])
+  const id = JSON.stringify([account, snapshot.ref, head, path, reviewed])
   const lineSide = target && 'line' in target ? (target.side ?? 'new') : 'new'
   const line = target && 'line' in target ? Math.max(1, Math.min(target.line, texts[lineSide].length)) : undefined
   const [more, setMore] = useState<Range[]>(() => [...(asked.get(id) ?? []), ...(start?.lines ? [linesAround(...start.lines)] : []), ...(line ? [linesAround(line, line)] : [])])

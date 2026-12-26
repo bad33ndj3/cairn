@@ -311,7 +311,7 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
         {review && wanted && (text?.problem || value) && (
           <div className="sa-progress" aria-label="Text in all files">
             {text?.problem?.kind === 'sign-in' || value?.problem ? (
-              <Help problem={(value?.problem ?? text!.problem)!} again={() => setAgain((n) => n + 1)} onLogin={() => setAgain((n) => n + 1)} />
+              <Help problem={(value?.problem ?? text!.problem)!} again={() => setAgain((n) => n + 1)} />
             ) : text?.problem ? (
               <p className="sa-message">{text.problem.message}</p>
             ) : (

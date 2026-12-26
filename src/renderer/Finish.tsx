@@ -4,6 +4,7 @@ import { pathOf, shortName } from '../shared/order'
 import { choices } from '../shared/pending'
 import { isOpen } from '../shared/threads'
 import type { Decision, Draft, Problem, Snapshot } from '../shared/types'
+import { useNamed } from './account'
 import { StateCard, StateIcon } from './StateCard'
 import { useReview } from './review-context'
 import { Composer } from './Threads'
@@ -32,6 +33,7 @@ const pipelines: Record<string, string> = { success: 'passed', running: 'is runn
 /** Everything that is pending, and the decision. It stays as it was when the user closes it and comes back. */
 export function Finish({ total, viewed, onNewer }: { total: number; viewed: number; onNewer(): void }) {
   const { snapshot, drafts, words, write, finish, openPage } = useReview()
+  const named = useNamed()
   const panel = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -141,9 +143,10 @@ export function Finish({ total, viewed, onNewer }: { total: number; viewed: numb
             </div>
           )}
           {viewed < total && <p className="unread"><StateIcon icon="warn" tone="attention" />{total - viewed} {total - viewed === 1 ? 'file' : 'files'} not viewed yet</p>}
+          {named && <p className="sends-as">Sends as <strong>{named}</strong></p>}
           <div className="actions">
             {decisions.map(([decision, name]) => (
-              <button key={decision} className={decision === 'approve' ? 'btn-primary' : 'btn'} disabled={busy || !!why[decision]} aria-describedby={why[decision] && 'finish-why'} onClick={() => go(decision)}>{name}</button>
+              <button key={decision} className={decision === 'approve' ? 'btn-primary' : 'btn'} disabled={busy || !!why[decision]} aria-describedby={why[decision] && 'finish-why'} onClick={() => go(decision)}>{decision === 'approve' && named ? `${name} as ${named}` : name}</button>
             ))}
           </div>
           {busy && <p className="small" role="status">Sending your review.</p>}

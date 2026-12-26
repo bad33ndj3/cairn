@@ -340,8 +340,8 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 .one-line:hover { background: var(--bg-hover); }
 .one-line .cut { flex: 1; color: var(--text-muted); }
 .comment { display: grid; gap: var(--space-6); }
-.comment header { display: flex; align-items: center; gap: var(--space-8); }
-.comment header strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:is(.comment, .composer) header { display: flex; align-items: center; gap: var(--space-8); }
+:is(.comment, .composer) header strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* It keeps its place while it is not shown, so nothing moves. It is as high as the avatar. */
 .comment header .copy-button { min-height: var(--size-control-small); width: var(--size-control-small); margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)) auto; opacity: 0; }
 .comment:hover .copy-button, .comment header .copy-button:focus-visible, .comment header .copied { opacity: 1; }

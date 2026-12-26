@@ -9,7 +9,7 @@ import { createReviews } from './reviews'
 import { openStore } from './store'
 
 describe('Reading ahead stays small', () => {
-  test('429 while reading ahead: it stops at once, and does not try again', async () => {
+  test('Too many requests while reading ahead: it stops at once, and does not try again', async () => {
     const own = setup()
     await own.reviews.begin(link)
     await own.reviews.confirm(ref)

@@ -33,7 +33,10 @@
 .account-words { flex: 1; display: grid; justify-items: start; gap: var(--space-4); }
 .account-words strong { font-weight: var(--weight-strong); }
 .account-words p:empty { display: none; }
-.account .btn { flex: none; }
+.account > .btn { flex: none; }
+/* Below the words, far from the button at the right. */
+.sign-out { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); margin-top: var(--space-8); }
+.add-account { justify-self: stretch; display: grid; justify-items: start; gap: var(--space-8); }
 
 /* Projects: one row per project with a switch. */
 .projects { justify-self: stretch; padding: 0; list-style: none; }

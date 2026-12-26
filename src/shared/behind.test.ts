@@ -46,7 +46,7 @@ describe('Behind in the status bar', () => {
 
   test('a wait that the service asks for shows at once, and the age joins it after the limit', () => {
     const problem = { kind: 'too-many' as const, message: 'Too many requests.', wait: 3600 }
-    expect(connection({ online: true, login: 'in', problem, background: true })).toMatchObject({ tone: 'warn', text: 'GitLab asks cairn to wait.' })
+    expect(connection({ online: true, problem, background: true })).toMatchObject({ tone: 'warn', text: 'GitLab asks cairn to wait.' })
     expect(review(every, { failed: true })).toBe('')
     expect(review(40 * minutes, { failed: true })).toBe('40 min behind')
   })

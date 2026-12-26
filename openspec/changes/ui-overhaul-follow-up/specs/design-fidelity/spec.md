@@ -44,7 +44,7 @@ A rate limit SHALL keep the dated list under a card with Retry. Offline status S
 - **THEN** the last data stays visible with the retry or local storage message
 
 ### Requirement: Search in the band
-Home SHALL use one search field for links and list filtering. Sign out SHALL remain accessible by name.
+Home SHALL use one search field for links and list filtering. Sign out SHALL be in Settings, with words (see `multiple-accounts`).
 
 #### Scenario: Keyboard from the band
 - **WHEN** a signed-in user filters the list in the band and presses Down

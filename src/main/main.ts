@@ -90,6 +90,8 @@ function listen(updater: Updater) {
     clientId: env.CAIRN_CLIENT_ID || clientId,
     vault: openVaults(testKeychain()),
     openBrowser: (url) => shell.openExternal(url),
+    copyAddress: async (url) => clipboard.writeText(url),
+    changed: () => window?.webContents.send('accounts:changed'),
     showFace: (account, person, picture) => window?.webContents.send('face:changed', account, person, picture),
     startAgain: (account) => void window?.loadURL(account ? `${page}?account=${account}` : page),
     server: testServer(),
@@ -123,8 +125,10 @@ function listen(updater: Updater) {
   for (const { name, work } of calls.asked) on(name, work)
   for (const { name, work } of calls.told) tell(name, work)
 
-  on('signIn', async () => {
-    const signedIn = await accounts.signIn()
+  on('accounts', () => accounts.list())
+  on('whoCanOpen', (account, link) => accounts.whoCanOpen(account, check.text(link)))
+  on('signIn', async (copy) => {
+    const signedIn = await accounts.signIn(copy === true)
     if (!quiet) {
       app.focus({ steal: true })
       window?.show()

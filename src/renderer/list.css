@@ -26,9 +26,9 @@
 .picker svg { width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; }
 .picker-menu { position: absolute; right: 0; top: calc(100% + var(--space-4)); z-index: 5; display: grid; width: var(--size-picker); max-height: 380px; overflow: auto; padding: var(--space-8); border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg-bar); box-shadow: var(--shadow-panel); }
 .picker-menu input { margin-bottom: var(--space-8); }
-.picker-menu button { display: flex; align-items: center; gap: var(--space-12); min-height: var(--size-control); padding: 0 var(--space-12); border: 0; border-radius: var(--radius-medium); background: transparent; text-align: left; }
-.picker-menu button:hover, .picker-menu button[aria-pressed='true'] { background: var(--bg-hover); }
-.picker-menu button[aria-pressed='true'] { font-weight: var(--weight-strong); }
+:is(.picker-menu, .account-menu) button { display: flex; align-items: center; gap: var(--space-12); min-height: var(--size-control); padding: 0 var(--space-12); border: 0; border-radius: var(--radius-medium); background: transparent; text-align: left; }
+:is(.picker-menu, .account-menu) button:is(:hover, [aria-pressed='true']) { background: var(--bg-hover); }
+:is(.picker-menu, .account-menu) button[aria-pressed='true'] { font-weight: var(--weight-strong); }
 .picker-menu .count { margin-left: auto; }
 .picker-menu p { padding: var(--space-8) var(--space-12) var(--space-4); }
 .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

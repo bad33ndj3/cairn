@@ -1,5 +1,5 @@
 /** Types that main, preload and renderer share. */
-import type { AccountKey } from './account'
+import type { Account, AccountKey, WhoCanOpen } from './account'
 import type { MergeFacts } from './checks'
 import type { Change } from './lines'
 import type { Updates } from './updates'
@@ -381,9 +381,19 @@ export type Login = 'out' | 'in' | 'in-until-quit'
 
 /** What belongs to the app, and not to an account. */
 export type AppCalls = {
-  /** Opens the browser, and answers when the user is back. The browser decides who it is, so it can be another account than the one on the screen. */
-  signIn(): Promise<Result<{ account: AccountKey; login: Login }>>
+  /** Every account on this computer, the oldest first. It asks GitLab nothing. */
+  accounts(): Promise<Result<Account[]>>
+  /** Calls `listener` when that list can be another one now. */
+  onAccounts(listener: () => void): void
+  /**
+   * Opens the browser, and answers when the user is back. The browser decides who it is, so it can be another account than the one on the screen.
+   * With `copy`, the address goes to the clipboard and the browser stays closed. While a sign-in waits, both use the address of that one.
+   * `already`: this account was signed in before.
+   */
+  signIn(copy?: boolean): Promise<Result<{ account: AccountKey; login: Login; already: boolean }>>
   stopSignIn(): void
+  /** Asks GitLab which other accounts can read this merge request. Nothing of the merge request comes back, and nothing is stored. */
+  whoCanOpen(account: AccountKey, link: string): Promise<Result<WhoCanOpen>>
   /** Calls `listener` when somebody has another picture now in this account, or none. */
   onFace(listener: (account: AccountKey, person: number, picture: string | null) => void): void
   copy(text: string): Promise<Result<null>>
@@ -404,9 +414,10 @@ export type AppCalls = {
 
 /** What belongs to one account. */
 export type AccountCalls = {
-  login(): Promise<Result<Login>>
   /** False: GitLab did not confirm that the login has ended there. */
   signOut(): Promise<Result<boolean>>
+  /** Another account is on the screen now. What was read ahead for this one goes. */
+  leave(): void
   recent(): Promise<Result<Recent[]>>
   /** The merge requests that wait for the user. Only for gitlab.com. */
   overview(): Promise<Result<Overview>>

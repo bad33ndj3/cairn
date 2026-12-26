@@ -62,6 +62,12 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Staying up to date](watch.md) | start-and-connection | Something new | [Watch](../../../../src/shared/watch.ts) | `npm run test:app -- tests/watch.spec.ts -g 'Something new:'` |
 | [Login](login.md) | start-and-connection | Sign in on gitlab.com | [Login](../../../../src/main/oauth.ts) | `npm run test:app -- tests/login.spec.ts -g 'sign in from the start'` |
 | [Accounts](accounts.md) | accounts | Same merge request with two accounts | [Accounts](../../../../src/main/accounts.ts) | `npm run test:app -- tests/accounts.spec.ts -g 'Same merge request with two accounts:'` |
+| [Add an account](accounts.md) | accounts | Add a second account | [Settings](../../../../src/renderer/Settings.tsx) | `npm run test:app -- tests/choose-account.spec.ts -g 'Add a second account,'` |
+| [Name of the account](accounts.md) | accounts | Name on every screen | [Name](../../../../src/renderer/AccountName.tsx) | `npm run test:app -- tests/choose-account.spec.ts -g 'at 700 px it stands'` |
+| [Choose an account](accounts.md) | accounts | Choose another account | [Name](../../../../src/renderer/AccountName.tsx) | `npm run test:app -- tests/choose-account.spec.ts -g 'Choose another account,'` |
+| [Send as an account](accounts.md) | accounts | Finish review | [Finish](../../../../src/renderer/Finish.tsx) | `npm run test:app -- tests/choose-account.spec.ts -g 'Comment, Finish review:'` |
+| [Link for another account](accounts.md) | accounts | Another account has access | [No access](../../../../src/renderer/NoAccess.tsx) | `npm run test:app -- tests/choose-account.spec.ts -g 'Another account has access,'` |
+| [Sign out](accounts.md) | accounts | Sign out of the account on the screen | [Settings](../../../../src/renderer/Settings.tsx) | `npm run test:app -- tests/choose-account.spec.ts -g 'What signing out leaves,'` |
 | [Data of an older cairn](accounts.md) | accounts | Update without a connection | [Store](../../../../src/main/store.ts) | `npm run test:app -- tests/accounts.spec.ts -g 'Update without a connection:'` |
 | [Login expired](login.md) | start-and-connection | Login expired | [Login](../../../../src/main/oauth.ts) | `npm run test:app -- tests/watch.spec.ts -g 'Login expired:'` |
 | [Other server](login.md) | start-and-connection | Link to another server | [Host check](../../../../src/main/oauth.ts) | `npm run test:app -- tests/app.spec.ts -g 'Link to another server:'` |
@@ -72,7 +78,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Check for updates](updates.md) | app-updates | Up to date | [Line](../../../../src/renderer/UpdateLine.tsx) | `npm run test:app -- tests/app-updates.spec.ts -g 'Already the newest:'` |
 | [Intact release](updates.md) | app-updates | Damaged or other app | [Updater](../../../../src/main/updates.ts) | `npm run test:app -- tests/app-updates.spec.ts -g 'Damaged or other app:'` |
 | [Settings](settings.md) | settings-page | Pick a theme | [Settings](../../../../src/renderer/Settings.tsx) | `npm run test:app -- tests/settings.spec.ts -g 'Open settings, Pick a theme'` |
-| [No access](states.md) | states-and-failures | Merge request that GitLab does not give | [State card](../../../../src/renderer/StateCard.tsx) | `npm run test:app -- tests/states.spec.ts -g 'No access:'` |
+| [No access](states.md) | states-and-failures | Merge request that GitLab does not give | [No access](../../../../src/renderer/NoAccess.tsx) | `npm run test:app -- tests/states.spec.ts -g 'No access:'` |
 | [Offline](states.md) | states-and-failures | Offline | [Status bar](../../../../src/renderer/Frame.tsx) | `npm run test:app -- tests/states.spec.ts -g 'Offline:'` |
 | [Not on this computer](states.md) | start-and-connection | Never opened, and GitLab does not answer | [Open](../../../../src/main/reviews.ts) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'Not on this computer:'` |
 | [Too many requests](states.md) | states-and-failures | Too many requests | [List](../../../../src/renderer/Overview.tsx) | `npm run test:app -- tests/states.spec.ts -g 'Too many requests:'` |

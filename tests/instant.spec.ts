@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { close, newFolder, picture, start, test, toFiles } from './app'
+import { close, newFolder, picture, signOut, start, test, toFiles } from './app'
 import { createFake, discussion, link, other, people, sha, type Fake, type Files } from './fake-gitlab'
 
 // What this computer has is on the screen before GitLab answers, and the screen says that it is stored.
@@ -179,7 +179,10 @@ test.describe('The last list', () => {
     await expect(row(page, 'Count parcels')).toContainText('Waiting for approval')
     await expect(bar(page)).not.toContainText('Stored')
     await test.step('Signing out takes it away', async () => {
-      await page.getByRole('button', { name: 'Sign out' }).click()
+      await signOut(page)
+      await expect(page.getByText('You are signed out.')).toBeVisible()
+      await page.getByRole('button', { name: 'Merge requests', exact: true }).click()
+      await expect(page.getByRole('region', { name: 'Connect to GitLab' })).toBeVisible()
       await expect(rows(page)).toHaveCount(0)
       await page.reload()
       await expect(page.getByRole('button', { name: 'Sign in with GitLab' })).toBeVisible()

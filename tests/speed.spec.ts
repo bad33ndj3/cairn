@@ -9,7 +9,7 @@ import { createRequire } from 'node:module'
 import { DatabaseSync } from 'node:sqlite'
 import { cpus } from 'node:os'
 import { join } from 'node:path'
-import { close, launchOptions, newFolder, oauthOf, start, test } from './app'
+import { close, launchOptions, newFolder, oauthOf, signIn, start, test } from './app'
 import { at, createFake, discussion, link, people, sha, type Fake } from './fake-gitlab'
 import { heavy, small } from './load'
 import { frameRate, load as computerLoad, measuring, memory, numbers, runs, scroll, tools } from './speed'
@@ -140,6 +140,54 @@ for (const [load, make] of loads) {
       hold(load, 'very first list: all rows', fresh.map((x) => x.list), big ? 700 : 500)
       hold(load, 'very first list: all statuses', fresh.map((x) => x.statuses), big ? 700 : 500)
       hold(load, 'very first list: requests', fresh.map((x) => x.asked), 10, 'requests')
+    })
+
+    test(`${load}: the first pick of another account after a start`, async () => {
+      const fake = make()
+      // The other account has a list that is just as long. Only the name of the first one differs.
+      fake.change((s) => {
+        for (const { reviewers } of s.others ?? []) reviewers.push({ user: people.home, state: 'unreviewed' })
+        s.reviewers.push({ user: people.home, state: 'unreviewed' })
+      })
+      const folder = newFolder()
+      const first = await start(folder, fake, {}, onScreen)
+      const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+      const pick = (page: Page, name: string) => page.evaluate(async (name) => {
+        const w = window as any
+        document.querySelector<HTMLElement>('button.account-name')!.click()
+        const row = [...document.querySelectorAll<HTMLElement>('.account-menu button')].find((b) => b.querySelector('.cut')!.textContent === name)!
+        return w.timed(() => row.click(), () => document.querySelector('.band .account-name .cut')!.textContent === name && document.querySelector('.mr-row'))
+      }, name) as Promise<number>
+      await button(first.page, 'Settings').click()
+      await button(first.page, 'Add another account').click()
+      first.oauth.browser = people.home
+      await signIn(first, button(first.page, 'Open in the browser'))
+      await button(first.page, 'Merge requests').click()
+      await tools(first.page)
+      for (const name of ['@robin-home', '@robin']) {
+        await first.page.locator('button.account-name').waitFor()
+        await pick(first.page, name)
+        await first.page.locator('.mr-row').first().waitFor()
+        await settled(fake)
+      }
+      await close(first.app)
+      const [once, again, used]: number[][] = [[], [], []]
+      for (let i = 0; i < runs; i++) {
+        const { app, page } = await start(folder, fake, {}, onScreen)
+        await ready(page)
+        await page.locator('button.account-name').waitFor()
+        await page.locator('.mr-row').first().waitFor()
+        await settled(fake)
+        once.push(await pick(page, '@robin-home'))
+        await settled(fake)
+        again.push(await pick(page, '@robin'))
+        await settled(fake)
+        used.push(await memory(app))
+        await close(app)
+      }
+      hold(load, 'pick another account: its stored list, the first time', once, 50)
+      hold(load, 'pick another account: its list, after that', again, 50)
+      hold(load, 'memory with the lists of two accounts', used, 500, 'MB')
     })
 
     test(`${load}: the overview, the first visit and coming back`, async () => {

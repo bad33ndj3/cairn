@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import skill from '../../skills/reading-order/SKILL.md?raw'
 import { textSizes, themes, type ProjectChoice } from '../shared/settings'
-import type { Login, Person, Problem } from '../shared/types'
+import { inPlay, isIn, type Account } from '../shared/account'
+import type { Person, Problem } from '../shared/types'
 import { versionText, type Build } from '../shared/version'
-import { useCairn } from './account'
+import { AccountContext, accountsNow, askAccounts, chosenAccount, useAccount, useAccounts, useCairn, useNamed } from './account'
 import { CopyButton } from './CopyButton'
-import { tellLogin } from './facts'
 import { chooseTextSize, chooseTheme, useLook } from './look'
-import { SignIn } from './Start'
+import { forgetOverview } from './Overview'
+import { AddAccount, SignIn } from './SignIn'
 
 const check = 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7'
 const dash = 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 12h8'
@@ -28,6 +29,8 @@ const build = versionText(__BUILD__)
 
 /** Every choice on one page. Each change works at once. */
 export function Settings() {
+  const account = useAccount()
+  const named = useNamed()
   const { theme, textSize } = useLook()
   const [fileList, setFileList] = useStored('fileList', ['order', 'tree'], 'order')
   const [layout, setLayout] = useStored('layout', ['split', 'unified'], 'split')
@@ -72,8 +75,8 @@ export function Settings() {
           <button aria-pressed={layout === 'unified'} onClick={() => setLayout('unified')}>Inline</button>
         </div>
       </Part>
-      <Part title="Accounts"><Account /></Part>
-      <Part title="Projects" note="Merge requests from these projects show up in your list."><Projects /></Part>
+      <Part title="Accounts"><Accounts /></Part>
+      <Part title="Projects" note={named ? `Merge requests from these projects show up in the list of ${named}.` : 'Merge requests from these projects show up in your list.'}><Projects key={account} /></Part>
       <Part title="Reading order from your agent"><Skill /></Part>
       <Part title="Version">
         <div><strong>{build.name}</strong><p className="muted">{build.note}</p></div>
@@ -99,14 +102,29 @@ const Icon = ({ d, className }: { d: string; className?: string }) => (
   <svg className={`settings-icon${className ? ' ' + className : ''}`} viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>
 )
 
+/** Every account of this computer, also one that the user signed out. This is the only place to sign out. */
+function Accounts() {
+  const all = useAccounts()
+  if (!all) return null
+  const known = all.filter((a) => a.user || isIn(a))
+  return (
+    <>
+      {(known.length ? known : all).map((account) => <AccountContext key={account.key} value={account.key}><AccountRow account={account} /></AccountContext>)}
+      {!!known.length && <AddAccount />}
+    </>
+  )
+}
+
+const leftHere = (n: number) => `${n === 1 ? '1 text that you did not send stays' : `${n} texts that you did not send stay`} on this computer until you sign in again.`
+
 /** cairn signs in with its own login in the browser. It never shows the token. */
-function Account() {
+function AccountRow({ account }: { account: Account }) {
   const cairn = useCairn()
-  const [login, setLogin] = useState<Login>()
+  const { key, host, user, state, unsent } = account
   const [checking, setChecking] = useState(false)
   const [answer, setAnswer] = useState<{ person?: Person; problem?: Problem }>()
-  useEffect(() => void cairn.login().then((r) => r.ok && setLogin(r.value)), [])
-  useEffect(() => void (login && tellLogin(login)), [login])
+  const [said, setSaid] = useState('')
+  const [leaving, setLeaving] = useState(false)
   const checkNow = async () => {
     setChecking(true)
     setAnswer(undefined)
@@ -114,29 +132,50 @@ function Account() {
     setChecking(false)
     setAnswer(r.ok ? { person: r.value } : { problem: r.problem })
   }
-  if (!login) return null
-  if (login === 'out') {
+  const signOut = async () => {
+    const before = chosenAccount()
+    setLeaving(true)
+    setAnswer(undefined)
+    const r = await cairn.signOut()
+    forgetOverview(key)
+    const next = (await askAccounts()).find((a) => a.key === chosenAccount())
+    setLeaving(false)
+    // Then nobody knows whether the login is gone. The list says it, and both kinds of row show what went wrong.
+    if (!r.ok) return setAnswer({ problem: r.problem })
+    const who = inPlay(accountsNow()).length ? `@${user?.username} is` : 'You are'
+    const list = before === key && next?.user && next.key !== key ? ` The list is now of @${next.user.username}.` : ''
+    setSaid(r.value ? `${who} signed out.${list}` : `${who} signed out here, but GitLab did not confirm it. Remove cairn under Applications in your GitLab profile to be sure.${list}`)
+  }
+  const name = user ? `@${user.username}` : 'GitLab'
+  if (!isIn(account)) {
     return (
-      <div className="settings-box account">
+      <div className="settings-box account" role="group" aria-label={name}>
         <Icon d={dash} />
         <div className="account-words">
-          <strong>GitLab</strong>
-          <span className="muted">gitlab.com, not signed in. Your browser opens to sign in; cairn never sees your password.</span>
-          <SignIn onDone={(now) => setLogin(now)} />
+          <strong>{name}</strong>
+          <span className="muted">{host}, {state === 'ended' ? 'the login has ended' : 'not signed in'}. Your browser opens to sign in; cairn never sees your password.</span>
+          {/* A check of the connection can find that the login ended. Then this row is the place of its answer. */}
+          <p role="status">{said || answer?.problem?.message}</p>
+          <SignIn inRow onDone={() => (setSaid(''), setAnswer(undefined))} />
+          {unsent > 0 && <span className="muted">{leftHere(unsent)}</span>}
         </div>
       </div>
     )
   }
   return (
-    <div className="settings-box account">
+    <div className="settings-box account" role="group" aria-label={name}>
       <Icon d={check} className="ok" />
       <div className="account-words">
-        <strong>GitLab</strong>
-        <span className="muted">gitlab.com, signed in as you. Uses cairn's own login in your browser.</span>
+        <strong>{name}</strong>
+        <span className="muted">{host}, signed in{state === 'in-until-quit' && ' until cairn stops'}. Uses cairn's own login in your browser.</span>
         <p role="status" className={answer?.problem ? 'problem' : undefined}>
           {answer?.person && `The connection works. Signed in as ${answer.person.name}${answer.person.username ? ` (@${answer.person.username})` : ''}.`}
           {answer?.problem?.message}
         </p>
+        <div className="sign-out">
+          <button className="btn-small" disabled={leaving} onClick={signOut}>{leaving ? 'Signing out…' : 'Sign out'}</button>
+          {unsent > 0 && <span className="muted">{leftHere(unsent)}</span>}
+        </div>
       </div>
       <button className="btn" disabled={checking} onClick={checkNow}>{checking ? 'Checking…' : 'Check connection'}</button>
     </div>

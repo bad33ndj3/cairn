@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { mergeAction, mergeSentence, newerCommit } from '../shared/merge'
 import { isOpen } from '../shared/threads'
 import type { HowToMerge, Problem, Snapshot } from '../shared/types'
+import { useNamed } from './account'
 import { StateCard } from './StateCard'
 
 /**
@@ -9,6 +10,7 @@ import { StateCard } from './StateCard'
  * `newer`: a newer version waits that the user did not read, so it cannot merge.
  */
 export function MergeDialog({ snapshot, newer, onMerge, onNewer }: { snapshot: Snapshot; newer: boolean; onMerge(how: HowToMerge): Promise<Problem | undefined>; onNewer(): void }) {
+  const named = useNamed()
   const panel = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -87,6 +89,7 @@ export function MergeDialog({ snapshot, newer, onMerge, onNewer }: { snapshot: S
               <p>{problem.message}</p>
             </StateCard>
           )}
+          {named && <p className="sends-as">Merges as <strong>{named}</strong></p>}
           <div className="actions">
             <button className="btn-merge" disabled={busy || stale || !action || problem?.kind === 'unknown-result'} onClick={go}>
               {busy ? 'Merging…' : whenReady ? 'Merge when ready' : 'Merge now'}

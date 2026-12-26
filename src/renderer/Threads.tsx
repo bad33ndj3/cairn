@@ -5,7 +5,7 @@ import { readMarker } from '../shared/body'
 import { plainText, parseTree } from '../shared/blocks'
 import { hasRange } from '../shared/threads'
 import type { ChangedFile, Draft, Happened as What, Note, Person, Problem, Thread } from '../shared/types'
-import { useCairn } from './account'
+import { useCairn, useNamed } from './account'
 import { useFace } from './faces'
 import { commentWords, holds } from './page-search'
 import { NearContext } from './near'
@@ -215,6 +215,13 @@ type ComposerProps = {
   inList?: ReactNode
 }
 
+/** Above the own words. With two or more accounts it says as whom they go out. */
+function You() {
+  const { snapshot } = useReview()
+  const named = useNamed()
+  return <><Avatar person={snapshot.me} /><strong title={named}>You{named && `, as ${named}`}</strong></>
+}
+
 /** A comment that is not sent yet: a field to write in, or a card when it waits for the rest of the review. */
 export function Composer(props: ComposerProps) {
   const { editing } = useReview()
@@ -224,7 +231,7 @@ export function Composer(props: ComposerProps) {
 }
 
 function PendingCard({ draft, label, warning, quoteForFile, inList }: ComposerProps) {
-  const { snapshot, words, write, add, edit, remove, takesFocus, text } = useReview()
+  const { words, write, add, edit, remove, takesFocus, text } = useReview()
   const [sure, setSure] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<Problem>()
@@ -243,7 +250,7 @@ function PendingCard({ draft, label, warning, quoteForFile, inList }: ComposerPr
   return (
     <article className="comment pending" ref={card} data-draft={inList ? undefined : draft.id} tabIndex={-1} aria-label={`Pending: ${label}`}>
       <header>
-        {inList ?? <><Avatar person={snapshot.me} /><strong>You</strong></>}
+        {inList ?? <You />}
         <span className="label" title="Only you can see this">Pending</span>
       </header>
       {draft.quote && <blockquote className="quote">{draft.quote.replace(/\s+/g, ' ').slice(0, 300)}</blockquote>}
@@ -265,6 +272,7 @@ function PendingCard({ draft, label, warning, quoteForFile, inList }: ComposerPr
 /** A field for a comment that is not sent yet. Every key is stored, so the words are never lost. */
 function Field({ draft, label, notice, warning, quoteForFile, inList }: ComposerProps) {
   const { words, write, remove, send, add, takesFocus } = useReview()
+  const named = useNamed()
   const [text, setText] = useState(() => words(draft.id))
   const [folded, setFolded] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -335,7 +343,7 @@ function Field({ draft, label, notice, warning, quoteForFile, inList }: Composer
     )
   return (
     <div className="composer" ref={box} data-draft={inList ? undefined : draft.id}>
-      {inList && <header>{inList}</header>}
+      {(inList || named) && <header>{inList ?? <You />}</header>}
       {draft.quote && <blockquote className="quote">{draft.quote.replace(/\s+/g, ' ').slice(0, 300)}</blockquote>}
       {warning && <p className="warning">{warning}</p>}
       <textarea

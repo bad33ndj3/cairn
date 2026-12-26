@@ -61,6 +61,7 @@ export function openStore(folder: string) {
     drafts: db.prepare('SELECT value FROM draft WHERE mr = ? ORDER BY rowid'),
     putDraft: db.prepare('INSERT INTO draft VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value'),
     dropDraft: db.prepare('DELETE FROM draft WHERE mr = ? AND id = ?'),
+    texts: db.prepare("SELECT COUNT(*) AS count FROM draft WHERE json_valid(value) AND NOT COALESCE(json_extract(value, '$.gone'), 0) AND trim(json_extract(value, '$.text'), char(32, 9, 10, 13)) <> ''"),
     getProgress: db.prepare('SELECT value FROM progress WHERE mr = ?'),
     putProgress: db.prepare('INSERT OR REPLACE INTO progress VALUES (?, ?)'),
     marks: db.prepare('SELECT path, value FROM viewed WHERE mr = ?'),
@@ -135,6 +136,8 @@ export function openStore(folder: string) {
     draft: (mr: string, id: string) => read<StoredDraft>(sql.getDraft.get(mr, id)),
     putDraft: (mr: string, draft: StoredDraft) => void sql.putDraft.run(mr, draft.id, JSON.stringify(draft)),
     dropDraft: (mr: string, id: string) => void sql.dropDraft.run(mr, id),
+    /** How many texts of the user are here, in all merge requests. A pending comment counts too: the others do not see it yet. */
+    texts: () => (sql.texts.get() as { count: number }).count,
     progress: (mr: string) => read<Progress>(sql.getProgress.get(mr)),
     putProgress: (mr: string, progress: Progress) => void sql.putProgress.run(mr, JSON.stringify(progress)),
     /** The files that the user viewed. A refresh never removes them. */

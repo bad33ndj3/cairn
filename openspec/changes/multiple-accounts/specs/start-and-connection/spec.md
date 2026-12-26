@@ -31,6 +31,7 @@ The system SHALL have its own login on gitlab.com for each account, which the us
 - **WHEN** the user signs out of an account
 - **THEN** its login is removed from this computer and ended at GitLab
 - **AND** the system says so when GitLab did not confirm this
+- **AND** with no other account signed in, the start screen asks to connect again and says that the user is signed out
 
 #### Scenario: GitLab sends the request elsewhere
 - **WHEN** GitLab answers a request with a redirect to an address outside its API

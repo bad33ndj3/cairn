@@ -79,7 +79,7 @@ Someone who signs in for the first time after the update is no proof that two pe
 | Its stored version was read by the owner, and a second person was there: a stored version or the login is of someone else | It stays. Words that would go out by themselves become a normal text, see below |
 | Its stored version was read by someone else | All its rows go to the folder of that person. A folder that is made for this gets the mark "signed out", so no choice of account appears |
 | Nothing says who read it, and nothing shows a second person | It stays. This is the normal case of one user with old texts |
-| Nothing says who read it, and a second person was there | It stays, with its words as a normal text. It leaves the recent list: it came after the last 20, so no screen had it, and it would move up now with the title of someone else |
+| Nothing says who read it, and a second person was there | It stays, with its words as a normal text. When rows of someone else go away, it leaves the recent list: it came after the last 20, so no screen had it, and it would move up now with the title of someone else |
 
 Words that go out by themselves are a pending comment that GitLab does not have in these words, one that was sent without an answer, and the summary, which "Finish review" fills in. As a normal text, `pending` goes off, the link to GitLab goes away, and a summary becomes a comment on the whole merge request. `goesAlong` and `asText` in `pending.ts` are this rule. The words stay.
 
@@ -145,7 +145,11 @@ So cairn cannot choose, but it can prevent and repair:
 
 - Before the browser opens: "Your browser may still be signed in as @robin. GitLab shows the name before you allow cairn. For another account, copy the address and open it in a private window." Buttons: "Open in the browser" and "Copy the address".
 - After it, cairn asks GitLab who it is. Already here: the new login takes the place of the old one of the same person, so nothing breaks whatever GitLab does with the old tokens. The message says so and offers "Copy the address" again.
-- Someone else than expected ("Sign in again" for @robin gives @robin-home): the login goes to @robin-home, and cairn says that @robin must still sign in.
+- Someone else than expected ("Sign in again" for @robin gives @robin-home): the login goes to @robin-home, and cairn says that @robin must still sign in. The screen stays with @robin. Only when nobody was signed in, the list goes to who came.
+- "Open in the browser" while a sign-in waits opens the same address again. The screen that asked first can be gone.
+- "Copy the address" while the browser is open gives the address of the same sign-in. The user sees the wrong name in GitLab first, and only then knows that they need it.
+
+Main puts the address on the clipboard. The screen never gets it.
 
 The address in the clipboard holds no secret that gives access: the check value of the sign-in (`code_verifier`) never leaves cairn, and the address works once, for five minutes.
 
@@ -154,38 +158,67 @@ Rejected: `prompt=login` with the extra scope `openid`. It is not in the documen
 ### 5. A link: the account on the screen, and then a question
 
 1. A row of the list or of "Recently opened" has an account. It opens with that one.
-2. A pasted link opens with the account on the screen, also when another one could read it too. The name is in the band before and in the status bar after.
-3. GitLab says "not found" for that account. Then cairn asks once for each other signed-in account whether it can read this merge request (one `GET`). The answer is a sentence and one button for each account that can.
+2. A pasted link opens with the account on the screen, also when another one could read it too. The name stands in the band before and after.
+3. GitLab says "not found" for that account. Then cairn asks once for each other signed-in account whether it can read this merge request (one `GET`). The answer is a sentence and one button for each account that can. Main only tells yes, no or "could not look". No title and no other words of the merge request go to the window, and nothing is stored.
 4. None can: the message of today, with the names of the accounts that were asked. An account that could not answer is named apart.
 
-An ended login or no connection is not "no access". Then the message of today shows, and no other account is asked.
+The question goes through the same parts as every other request of that account. So it also waits until cairn knows whose login it is.
+
+An ended login or no connection is not "no access". Then the message of today shows, and no other account is asked. An account that the user signed out is not asked and not named.
 
 cairn never opens with another account by itself, also when only one can. Opening decides who sends later, so the user makes that choice. It costs one click, in a rare case.
 
-After "Open as @robin-home" the list keeps its own account. "Back" gives the list that the user left.
+After "Open as @robin-home" the list keeps its own account. "Back" gives the list that the user left. Someone who goes back before GitLab answered stays there: the late answer does nothing.
 
 Rejected: trying all accounts and taking the first that works. In a project that both can read, the answer depends on the order, and the approval can come from the wrong person. Also rejected: asking each time. That is a question for every link, and most have one answer.
 
-### 6. The list: one account at a time
+### 6. The name: one place on every screen, and the list of one account at a time
 
-The band of the start screen gets a button with the name, such as "@robin". It opens a menu with the accounts, as the project choice of the list does. It stands before "Sign out", only when two or more accounts are not signed out. It is in the band and not in the list, because the list is gone when a login ended, and then the user must still get to the other account.
+**The rule: an account that the user signed out is only in Settings.** Everywhere else, "two accounts" means two that the user did not sign out. One whose login ended still counts, because its work goes on after signing in.
 
-- The name is always on the screen, in one place. On other screens the status bar has it: "gitlab.com · @robin" instead of "gitlab.com · you".
-- A row in the menu has the user name and the host. So a GitHub account can stand there without another form, also when it has the same user name.
-- cairn remembers the choice in the window, like the layout. When that account is gone, it takes the first one that is signed in.
-- "Projects" in Settings follows the same choice and names the account.
+**The name.** With two or more accounts, the picture and "@robin" stand at the right end of the band, on every screen. Others see an approval as the wrong person at once, also when the user takes it back. So the question "who am I now?" has one place to look, and the eye does not have to search for it.
+
+- The right end, because everything else in the band changes with the screen: the places, the way back, the search field, "Open in GitLab". What stands last stays at the same place.
+- On the start screen and in Settings it is the button that opens the choice. In Settings too, because its projects are of that account.
+- In a merge request it only shows the name. Its tooltip says why: a merge request stays with the account that opened it, and the list is the place to choose another one. A button that does nothing would be a question each time.
+- On a small window the search gives way, not the name. It then shows only its icon, because half a word costs more time than no word. On the start screen it stays a wide field, to type in. The title of the merge request leaves the band too: it stands right below it. A user name can have 255 characters, so a very long one is cut, with all of it in the tooltip.
+- It has no colour of its own. It is easy to find by its place and its picture, and quiet for who does not look for it.
+
+With one account, the band stays as it is. The status bar names the account in both cases: "gitlab.com · @robin" instead of "gitlab.com · you". "You" said nothing that the user did not know, and the name is what others see. Until cairn knows the name, it says "gitlab.com".
+
+**The choice.** The list shows one account at a time.
+
+- A row in the menu has the picture, the user name and the host. So two accounts with the same name on another host are two different rows. A row whose login ended says "sign in again". The chosen row has the check mark of the app, because its light background looks almost the same as a row under the mouse.
+- cairn remembers the choice in the window, like the layout. When that account is gone, or the user signs out of it, it takes the first one that is signed in.
+- Picking another account does not load the page again. The start screen and the "Projects" of Settings start again for that account, and the window keeps the last list of each one.
 
 Rejected: one list over all accounts. It is one place to look, and it needs no choice. But every row then needs an account, and the tired reader must read it each time before they click. Private work stands between the work, the first row of the list changes meaning, and the filters, the project choice and the empty list ("Nothing waits for you") get two meanings. The other way around is cheap: with a stack for each account, a merged list can still come later.
 
-Also rejected: two buttons side by side instead of a menu. It saves a click, but it does not fit at 700 px next to the search field, and three accounts need another form.
+Also rejected:
+
+- The name only in the status bar, on the screens without a choice. It was the first design. The bar is small and quiet, and then the name jumps from the top to the bottom.
+- The name beside the logo. It is the first thing to read, but it moves "Merge requests" and "Settings" by the length of the name.
+- Two buttons side by side instead of a menu. It saves a click, but it does not fit at 700 px next to the search field, and three accounts need another form.
+
+**Signing out moves to Settings.** It was an icon without words, right after the search field, and one click on it ended the login. Now it is the button "Sign out" in the row of the account, on its own line below the words, away from "Check connection". Beside it stands what stays: "2 texts that you did not send stay on this computer until you sign in again." So it needs no question: nobody gets there by mistake, nothing is lost, and "Sign in again" stands in its place after it. Signing out is rare, so the extra click costs little.
+
+Two things came out of the running window. The help of "Add another account" and the words after a sign-in came below the end of the window, so they now come into view. And "Check connection" can find that a login ended. Then the row changes to "Sign in again", and says so itself.
 
 ### 7. Limits: a budget for each account, and only one that works by itself
 
 - [GitLab counts for each user](https://docs.gitlab.com/user/gitlab_com/rate_limits/). `createGitLab` makes its own budget, so two stacks have two. `budget.ts` does not change, and "too many requests" stops one account.
 - "At most 6 at once" becomes 6 for each account. Two accounts only ask at the same time when the user goes from one to the other, or when cairn looks who can open a link.
-- Only the account on the screen looks for changes and reads ahead. The screens start both, and a screen has one account. When the user picks another account, main forgets what was read ahead for the one they left. Its pending comments and its answers that are on their way go on.
+- Only the account on the screen looks for changes and reads ahead. The screens start both, and a screen has one account. When the user picks another account, main forgets what was read ahead for the one they left. Its pending comments and its answers that are on their way go on, and so does a check that already began. Nothing new starts.
 - The same page of GitLab names a limit for a whole group, which two accounts in the same group would share. It says that this limit is not in effect yet. cairn already reads the room that is left from each answer, so it needs nothing for that now.
-- Speed: the first stack opens at the same moment as today. The other databases open when the window asks for the accounts. `tests/speed.spec.ts` keeps its limits and gets one number: from the pick until the stored list of the other account. The promise is 50 ms, as for the stored list after a restart. Task 4.6 measures it first, and then sets what `./check` holds.
+- Speed: the first stack opens at the same moment as today. The other databases open when the window asks for the accounts. `tests/speed.spec.ts` keeps its limits and also measures from the pick until the stored list of the other account. The promise is 50 ms, as for the stored list after a restart. It holds (median / slowest of 15 runs, in a hidden window):
+
+  | | A short list | The longest list of the tests |
+  | --- | --- | --- |
+  | the first pick after a start | 6 / 20 ms | 29 / 34 ms |
+  | going back | 7 / 22 ms | 28 / 29 ms |
+  | memory with one account, and with two after both lists were on the screen | 241 → 254 MB | 268 → 330 MB |
+
+  So `./check` holds these times to the rule that it has for every short time, twice the promise, and the memory to the 500 MB of the other pages.
 
 The comment in `budget.ts` gives the limits of a minute. The page now also gives limits of an hour, which are lower for steady work. That is a separate change.
 
@@ -201,7 +234,7 @@ export type AccountKey = string & { readonly accountKey: unique symbol }
 export const firstAccount = 'first' as AccountKey
 
 /** `src/shared/types.ts`. `Account` comes in step 4, with the first call that uses it. */
-export type Account = { key: AccountKey; forge: 'gitlab'; host: string; user?: AccountUser; state: 'in' | 'in-until-quit' | 'ended' | 'out' }
+export type Account = { key: AccountKey; host: string; user?: Person; state: 'in' | 'in-until-quit' | 'ended' | 'out'; unsent: number }
 
 type PerAccount<Calls> = { [Name in keyof Calls]: Calls[Name] extends (...args: infer Args) => infer Answer ? (account: AccountKey, ...args: Args) => Answer : never }
 export type CairnApi = AppCalls & PerAccount<AccountCalls>
@@ -213,12 +246,15 @@ export type CairnApi = AppCalls & PerAccount<AccountCalls>
 - The key is `first` or the name of the folder. It never changes, also not when the owner of the first folder becomes known. A screen cannot name another folder, because only `accounts.ts` puts keys in the list where `of` looks.
 - The window knows `first` without asking. The stored list is asked before the first paint, and a question about the accounts before it would make every start later. `first` is always there, also before the first sign-in.
 
-**In the screens, a small file ties the calls to one account.** `account.ts` gives an object with `AccountCalls` for one key, and a React context with the key. In step 2, `main.tsx` provides `first` for the whole page. In step 3, the page remembers the account that signed in last, and starts again when that changes. So nothing that a screen keeps in memory goes from one account to the other. `main.ts` lets the page load only its own address again. A link that was typed stays in the field, and does not open by itself as the other account. In step 4, the start screen gets the chosen account, and an open review its own. A screen writes `cairn.file(ref, …)` where it wrote `window.cairn.file(ref, …)`. A screen that still uses `window.cairn` for it does not compile.
+**In the screens, a small file ties the calls to one account.** `account.ts` gives an object with `AccountCalls` for one key, and a React context with the key. In step 2, `main.tsx` provides `first` for the whole page. In step 3, the page remembers the account that signed in last, and starts again when that changes. So nothing that a screen keeps in memory goes from one account to the other. `main.ts` lets the page load only its own address again. A link that was typed stays in the field, and does not open by itself as the other account. In step 4 the page no longer starts again for another account: the start screen gets the chosen account, and an open review its own. A screen writes `cairn.file(ref, …)` where it wrote `window.cairn.file(ref, …)`. A screen that still uses `window.cairn` for it does not compile.
 
-Two things for step 4, seen while building this:
+Two accounts now live in one page, so three things keep them apart:
 
-- A screen takes its calls once. `Review.tsx` keeps them in callbacks that it never makes again, and `Start.tsx` asks for the login only when it appears. So a screen must never get another account while it is open. Give the start screen `key={account}`, so it starts again. A review already starts again for each merge request that opens.
-- "Search anything" stands beside the review and not inside it. It reads the text of the open review, and it opens links. So it needs the account of the review while one is open, and the chosen account otherwise.
+- A screen takes its calls once. `Review.tsx` keeps them in callbacks that it never makes again. So a screen never gets another account while it is open: the start screen, the projects of Settings and "Search anything" have `key={account}`, and a review starts again for each merge request that opens.
+- "Search anything" stands beside the review and not inside it. The bar of Cmd+F starts again together with it, because "Search anything" must hear that key first. It reads the text of the open review, and it opens links. So it gets the account of the review while one is open, and the chosen account otherwise.
+- What a file keeps outside a screen is by account: the last list and what the user chose in it (`Overview.tsx`), the pictures (`faces.ts`), and the unchanged lines that the user opened in a file (`CodeFile.tsx`). The rest was read for this: drawings and colours are made from the text itself, and the words of a thread belong to the thread as one review got it.
+
+**One list of the accounts, and main makes it.** `accounts()` gives every account with its name, its state and how many texts are not sent. Main says when it changed, and the window asks again. It also asks when Settings opens: main does not tell every text that is saved, and the words beside "Sign out" must have the right number. The band, the status bar, Settings, the start screen and the names beside the buttons all read that list, so they cannot say two different things. `state` comes from what is stored: without a login and without the mark "signed out", the login ended. So it is still right after a restart. The list asks GitLab nothing. An account whose database does not open is not in it.
 
 Rejected:
 
@@ -231,6 +267,7 @@ Rejected:
 - **Fake sign-in.** Every sign-in gives a pair of tokens of its own, also a second one of the same user. `browser` says who is signed in there. A token always means one user, and a renewal or a sign-out ends only the pair it came from. `endsOlder` lets a new sign-in end the older pairs of the same user, because the documentation of GitLab does not say what it does. The limit of requests counts for each user.
 - **Fake GitLab.** `handle` gets the user of the token that the request had. It never takes the user from what the test set up, or a request of the wrong account would look right. `state.me` stays for tests with one user, as the default. Each line of the log and each write gets the user. A project can be closed for a user, and then GitLab answers 404.
 - **Every call.** A test in `src/main/accounts.test.ts` goes over the table in `calls.ts`, which has all names in `AccountCalls`, and calls each without a key, with an unknown key, with `../`, and in the old way with a merge request first. Each gives an error, and the fake GitLab has no request.
+- **In one page.** Two accounts open the same merge request after each other, without signing out and without loading the page again. A review that is open as @robin-home from the list of @robin sends as @robin-home. These tests find what a screen keeps by mistake.
 - **No mix-up.** The scenarios "Same merge request with two accounts", "Private code", "Send as a clear account" and "Slow answer of the other account" run in the window, with writes compared by user.
 - **One more request.** After a sign-in, and once after an update, cairn asks `GET /user`. The tests that count requests were read for this: none counts from the sign-in, and the one that names the first requests allows `user`.
 - **Old data.** `old-data.test.ts` starts from two databases with two users and a text in every state. The real code of 0.3.2, and the code right before accounts, wrote them against the fake GitLab. The test keeps a copy of the folder at each write of the sorting, starts cairn on each copy, and compares the result. It also tries a full disk, a folder without rights, a broken database and a copy that cannot be read back.
@@ -266,33 +303,39 @@ Step 1 changes only test files. "Mechanical" means `window.cairn.x(…)` becomes
 | `tests/start-accounts.ts` (new) | 3 | Starts the accounts and their calls without a window |
 | `src/shared/pending.ts` and `src/shared/pending.test.ts` | 3 | Which words go out by themselves, and how they become a normal text |
 | `src/main/accounts.ts` and `src/main/accounts.test.ts` (new) | 2, 3, 4 | Finds the folders, makes the stacks, signs in, gives old rows an owner, asks who can open a link |
-| `src/main/calls.ts` (new) | 2, 3 | The calls of an account in one table, each with its stack. They come from `main.ts`. Signing out sets the mark |
+| `src/main/calls.ts` (new) | 2, 3, 4 | The calls of an account in one table, each with its stack. They come from `main.ts`. Signing out sets the mark. `leave` forgets what was read ahead; `login` goes, because the list of accounts says it |
 | `src/main/main.ts` | 2, 3, 4 | Gives that table to the window; the wiring of one stack moves to `accounts.ts`. Starts the window again |
 | `src/preload/preload.ts` | 2, 4 | The new calls; pictures come with their account |
-| `src/shared/account.ts` (new) | 2, 4 | `AccountKey` and the key `first`; `Account` in step 4 |
+| `src/shared/account.ts` (new) | 2, 4 | `AccountKey` and the key `first`. In step 4 `Account`, and which ones count |
 | `src/shared/types.ts` | 2, 3, 4 | The two groups of calls. `signIn` answers who it is |
-| `src/renderer/account.ts` (new) | 2, 3 | The calls of one account, the context, and the account of the page |
-| `src/renderer/main.tsx` | 2, 3, 4 | Provides the account of the page |
+| `src/renderer/account.ts` (new) | 2, 3, 4 | The calls of one account, the context, the list of accounts and the chosen one |
+| `src/renderer/AccountName.tsx` (new) | 4 | The name in the band, and the choice |
+| `src/renderer/main.tsx` | 2, 3, 4 | Provides the account of each screen |
 | `src/renderer/faces.ts` | 2 | Pictures by account and person |
 | `Review.tsx`, `CodeFile.tsx`, `MarkdownFile.tsx`, `Commits.tsx`, `Pipelines.tsx`, `Pin.tsx`, `paths.ts`, `Overview.tsx` in `src/renderer/` | 2 | Mechanical. `paths.ts` is not a screen, so it gets the calls from `Review.tsx`. `Overview.tsx` asks the stored list of the account of the page (step 3), and keeps its last list by account (step 4) |
 | `Threads.tsx`, `SearchAnything.tsx`, `Settings.tsx`, `Start.tsx` in `src/renderer/` | 2, 4 | Mechanical, and then the names, the choice and the help. `Start.tsx` also starts the page again after a sign-in as someone else (step 3) |
 | `src/main/oauth.ts` | 3 | `takeFrom`, and the user number in the stored login |
 | `src/main/vault.ts`, `src/main/keychain.ts` | 3 | One keeper of the key for all vaults |
-| `src/main/store.ts` | 3 | The row `account`, and moving the rows of a merge request to another folder |
-| `src/shared/connection.ts`, `src/renderer/facts.ts`, `src/renderer/Frame.tsx` | 4 | The name in the status bar |
+| `src/main/store.ts` | 3, 4 | The row `account`, and moving the rows of a merge request to another folder. How many texts are not sent |
+| `src/shared/connection.ts`, `src/renderer/facts.ts`, `src/renderer/Frame.tsx` | 4 | The name in the status bar and in the band. The list of accounts knows the login, so `facts.ts` no longer does |
 | `src/renderer/Finish.tsx`, `src/renderer/Merge.tsx` | 4 | "Sends as" and "Merges as" |
-| `src/renderer/StateCard.tsx` | 4 | Which account can open the link |
-| `src/renderer/style.css` | 4 | The choice in the band |
+| `src/renderer/SignIn.tsx` (new) | 4 | One sign-in in the browser, for the start screen, a login that ended and another account. It comes from `Start.tsx` |
+| `src/renderer/NoAccess.tsx` (new) | 4 | Which account can open the link. It comes from `StateCard.tsx`, which keeps the card |
+| `scripts/ratchet.json` | 4 | Four effects fewer |
+| `src/main/gitlab.ts` | 4 | One small question: can this login read this merge request? |
+| `src/renderer/frame.css`, `src/renderer/settings.css`, `src/renderer/list.css`, `src/renderer/style.css` | 4 | The name in the band, the rows in Settings, the line "Sends as" |
 | `tests/fake-oauth.ts`, `tests/fake-gitlab.ts` | 1, 3 | Two users |
 | `src/main/oauth.test.ts` | 1, 3 | New tests for two logins. The tests that are there do not change |
 | `src/main/keychain.test.ts` | 3 | Two vaults, one key |
 | `src/shared/connection.test.ts` | 4 | The name in the status bar |
-| `tests/accounts.spec.ts` (new), `tests/speed.spec.ts` | 2, 3, 4 | The scenarios, and one number |
+| `tests/accounts.spec.ts` (new) | 3, 4 | Signing out as one user and in as the other |
+| `tests/choose-account.spec.ts` (new), `tests/speed.spec.ts` | 4 | Two accounts that are signed in together, and the time of a pick |
 | `tests/address.spec.ts` (new) | 3 | The page can load its own address again, and no text can use that |
+| `tests/app.spec.ts`, `tests/frame.spec.ts`, `tests/instant.spec.ts`, `tests/settings.spec.ts` | 4 | "gitlab.com · @robin", and signing out in Settings |
 | `tests/app.ts`, `tests/login.spec.ts`, `tests/faces.spec.ts`, `tests/overview.spec.ts`, `tests/mac-app.spec.ts`, `tests/search-anything.spec.ts` | 2 | Lines that call the API by hand get the account |
-| `.agents/skills/verify-cairn/features/`: `accounts.md` (new), `README.md`, `login.md`, `settings.md` | 3, 4 | The map of the features |
+| `.agents/skills/verify-cairn/features/`: `accounts.md` (new), `README.md`, `login.md`, `settings.md`, `merge-request-list.md` | 3, 4 | The map of the features |
 
-Not touched: `check.ts`, `gitlab.ts`, `budget.ts`, `reviews.ts`, `overview.ts`, `search.ts`, `logs.ts` and `faces.ts` in `src/main/`, `link.ts` and `design/tokens.json`.
+Not touched: `check.ts`, `budget.ts`, `reviews.ts`, `overview.ts`, `search.ts`, `logs.ts` and `faces.ts` in `src/main/`, `link.ts` and `design/tokens.json`.
 
 ## Risks / Trade-offs
 
@@ -307,7 +350,7 @@ Not touched: `check.ts`, `gitlab.ts`, `budget.ts`, `reviews.ts`, `overview.ts`, 
 - [After signing out, a new person used to see the recent list of the one before. Now they do not] → That is the goal. The list comes back with its owner.
 - [Private code of each account stays on the disk after signing out] → As today, with the same rights on the files. Removing an account from this computer is a separate change.
 - [The page of GitLab that asks for permission can change] → cairn does not depend on it. It always asks GitLab who the login belongs to.
-- [Two stacks use more memory] → The second one opens its database, and reads nothing until the user picks it. Measure it in step 4 with the memory test that is there.
+- [Two stacks use more memory] → The second one opens its database, and reads nothing until the user picks it. After both lists were on the screen it is 13 to 62 MB more than with one account (decision 7).
 
 ## Migration Plan
 

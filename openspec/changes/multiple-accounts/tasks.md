@@ -30,14 +30,14 @@ Names between quotes are scenarios in `specs/`. All data is invented. Only the f
 
 ## 4. Add, choose and name an account
 
-- [ ] 4.1 Name the account at every place that sends, and in the status bar, only with two or more accounts. Verify "Comment", "Finish review", "Merge", "Name on every screen", "Login ends while reading" and "Sign in again as someone else" in `tests/accounts.spec.ts`, and compare each write in the fake GitLab by user.
-- [ ] 4.2 Open a link with the account on the screen, and ask who else can. Verify the six scenarios of "Which account opens a link".
-- [ ] 4.3 Add "Add another account" with the help and "Copy the address", and one row for each account in Settings. Verify the scenarios of "Add an account" that need the window, "Sign out of one account" and "Several accounts".
-- [ ] 4.4 Add the choice of account to the band, and keep the stored lists apart in the window. Verify the four scenarios of "Choose the account of the list", "Recent list", "Projects that are off", "Projects of one account" and "Sign out of the account on the screen".
-- [ ] 4.5 Let only the account on the screen work by itself. Verify "Account that is not on the screen" and "Too many requests" with the log of the fake GitLab.
-- [ ] 4.6 Measure the pick of another account in `tests/speed.spec.ts`: its stored list, with a promise of 50 ms. Set the guard from this measurement, and leave the other limits unchanged. Write the numbers and the memory in design.md.
-- [ ] 4.7 Update `accounts.md`, `settings.md` and the table in the feature map. Verify that every scenario in `specs/` is named by a test.
-- [ ] 4.8 Check in the running app: go through adding, choosing, sending, a link without access and signing out, with two accounts and in three themes and at 700 px. With one account, compare the pictures with those of step 2. Then run `./check`.
+- [x] 4.1 Name the account in the status bar, and with two or more accounts in the band and at every place that sends. Verify "One account", "Name that is not known yet", "Comment", "Finish review", "Merge", "Name on every screen", "Not a choice in a merge request", "Narrow window", "Long name", "Login ends while reading" and "Sign in again as someone else", and compare each write in the fake GitLab by user.
+- [x] 4.2 Open a link with the account on the screen, and ask who else can. Verify the eight scenarios of "Which account opens a link".
+- [x] 4.3 Add "Add another account" with the help and "Copy the address", and one row for each account in Settings, with "Sign out" there instead of in the band. Verify the scenarios of "Add an account" that need the window, "Sign out of one account", "What signing out leaves", "Signing out fails", "Sign out with words" and "Several accounts".
+- [x] 4.4 Add the choice of account to the band, and keep the stored lists apart in the window. Verify the five scenarios of "Choose the account of the list", "Recent list", "Projects that are off", "Projects of one account" and "Sign out of the account on the screen".
+- [x] 4.5 Let only the account on the screen work by itself. Verify "Account that is not on the screen", "Account that the user leaves" and "Too many requests" with the log of the fake GitLab.
+- [x] 4.6 Measure the pick of another account in `tests/speed.spec.ts`: its stored list, with a promise of 50 ms. Set the guard from this measurement, and leave the other limits unchanged. Write the numbers and the memory in design.md.
+- [x] 4.7 Update `accounts.md`, `settings.md` and the table in the feature map. Verify that every scenario in `specs/` is named by a test.
+- [x] 4.8 Check in the running app: go through adding, choosing, sending, a link without access and signing out, with two accounts and in three themes and at 700 px. With one account, compare the pictures with those of step 3. Then run `./check`.
 
 ## Workflow follow-up
 

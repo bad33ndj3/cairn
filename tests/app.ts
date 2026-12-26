@@ -124,6 +124,15 @@ export async function signIn({ app, page, oauth }: Run, button: Locator = page.g
   }
 }
 
+/** What the app says of the login of each account. */
+export const states = (page: Page): Promise<string[]> => page.evaluate(async () => (await (window as any).cairn.accounts()).value.map((a: { state: string }) => a.state))
+
+/** Signs out as a user does: on Settings, in the row of the account. From a merge request, go back to the list first. */
+export async function signOut(page: Page, user = 'robin') {
+  await page.locator('.band').getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('group', { name: `@${user}`, exact: true }).getByRole('button', { name: 'Sign out' }).click()
+}
+
 /** How a test starts the app: only its own folder, the fake GitLab and the sign-in server of this computer. */
 export function launchOptions(folder: string, fake: Fake | undefined, oauth: FakeOAuth, env: Record<string, string> = {}, { shown = false, keepLogin = false } = {}) {
   // The key of the login goes to a keychain of this folder, never to the login keychain. A test may name another one, and it always exists:
@@ -168,13 +177,13 @@ export async function start(folder: string, fake: Fake | undefined, env: Record<
     // macOS does draw it, at 60 per second. On the headless platform a shown window is as invisible as a hidden one.
     if (linux) await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].showInactive())
     // Without a fake GitLab there is nothing to sign in to.
-    if (fake && !signedOut && (await run.page.evaluate(() => (window as any).cairn.login('first'))).value === 'out') {
+    if (fake && !signedOut && (await states(run.page)).every((state) => state === 'out')) {
       await test.step('Sign in with cairn on the fake GitLab', async () => {
         await signIn(run)
-        await expect(run.page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
+        await expect(run.page.locator('.status-bar').getByText('gitlab.com · @robin')).toBeVisible()
         // Show the start screen as after a restart with a stored login: the focus is in the link field, not on a gone button.
         await run.page.reload()
-        await expect(run.page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()
+        await expect(run.page.locator('.status-bar').getByText('gitlab.com · @robin')).toBeVisible()
         await expect(run.page.getByLabel('Link to a merge request')).toBeFocused()
       })
     }
