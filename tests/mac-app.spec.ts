@@ -153,7 +153,7 @@ test('Login from `npm start`: the packaged app asks once to sign in when it cann
   // Without its keychain, the key of the stored login is gone. `finder()` makes a new, empty keychain.
   rmSync(`${folder}.keychain-db`)
   const app = await launch(folder, await oauthOf(fake))
-  expect(await app.page.evaluate(() => (window as any).cairn.login())).toEqual({ ok: true, value: 'out' })
+  expect(await app.page.evaluate(() => (window as any).cairn.login('first'))).toEqual({ ok: true, value: 'out' })
   await expect(app.page.getByRole('button', { name: 'Sign in with GitLab' })).toHaveCount(1)
   await expect(app.page.getByRole('alert')).toHaveCount(0)
   await shot(app.page, 'login-unreadable.png')
@@ -162,7 +162,7 @@ test('Login from `npm start`: the packaged app asks once to sign in when it cann
 test('Sign in from Finder: the start screen offers to sign in, and asks for no other program', async () => {
   // A fresh folder, without a login, and nothing on the short PATH that cairn could use.
   const app = await launch(newFolder(), await oauthOf(undefined))
-  expect(await app.page.evaluate(() => (window as any).cairn.login())).toEqual({ ok: true, value: 'out' })
+  expect(await app.page.evaluate(() => (window as any).cairn.login('first'))).toEqual({ ok: true, value: 'out' })
   await expect(app.page.getByRole('button', { name: 'Sign in with GitLab' })).toBeVisible()
   await expect(app.page.locator('body')).not.toContainText(/glab|install/i)
   await shot(app.page, 'sign-in.png')

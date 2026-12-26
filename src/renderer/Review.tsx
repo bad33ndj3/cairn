@@ -1,4 +1,5 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from 'react'
+import { useCairn } from './account'
 import { BarEnd } from './BarTools'
 import { viewOf } from '../shared/code'
 import { linkOf } from '../shared/link'
@@ -105,6 +106,7 @@ export function Review({ first, onLeave, onMissing }: {
   /** GitLab does not give this merge request anymore. */
   onMissing(): void
 }) {
+  const cairn = useCairn()
   const { ref } = first.snapshot
   /** The version on screen. A newer one waits until the user asks for it. */
   const [snapshot, setSnapshot] = useState(first.snapshot)
@@ -153,7 +155,7 @@ export function Review({ first, onLeave, onMissing }: {
   useEffect(() => {
     let here = true
     // Without GitLab there is no answer. After the next refresh there is.
-    if (sure) void window.cairn.since(ref, snapshot.refs).then((a) => {
+    if (sure) void cairn.since(ref, snapshot.refs).then((a) => {
       if (!here) return
       setLook({ head, ...(a.ok ? { since: a.value } : { problem: a.problem }) })
       if (a.ok) goToNews(a.value)
@@ -168,13 +170,13 @@ export function Review({ first, onLeave, onMissing }: {
   const [partAgain, setPartAgain] = useState(0)
   useEffect(() => {
     let here = true
-    if (sure) void window.cairn.commitList(ref).then((a) => here && setCommitList({ head, ...(a.ok ? { list: a.value } : { problem: a.problem }) }))
+    if (sure) void cairn.commitList(ref).then((a) => here && setCommitList({ head, ...(a.ok ? { list: a.value } : { problem: a.problem }) }))
     return () => void (here = false)
   }, [head, partAgain, sure])
   useEffect(() => {
     let here = true
     // A new state of the latest pipeline comes with a look. Then the list has news too.
-    if (sure) void window.cairn.pipelines(ref).then((a) => here && setPipes((now) => (a.ok ? { list: a.value } : { problem: a.problem, list: now?.list })))
+    if (sure) void cairn.pipelines(ref).then((a) => here && setPipes((now) => (a.ok ? { list: a.value } : { problem: a.problem, list: now?.list })))
     return () => void (here = false)
   }, [head, snapshot.pipeline, pipelineRefresh, partAgain, sure])
   // Without GitLab, the review as a whole tries again.
@@ -200,7 +202,7 @@ export function Review({ first, onLeave, onMissing }: {
   const save = useCallback(() => {
     clearTimeout(timer.current)
     timer.current = 0
-    window.cairn.saveProgress(ref, progress.current)
+    cairn.saveProgress(ref, progress.current)
   }, [])
   const pinned = usePin(snapshot, first.progress.pin, (pin) => {
     progress.current = { ...progress.current, pin }
@@ -328,7 +330,7 @@ export function Review({ first, onLeave, onMissing }: {
     if (busy) return
     setBusy(true)
     setSaid('')
-    const answer = await window.cairn.refresh(ref)
+    const answer = await cairn.refresh(ref)
     setBusy(false)
     watch.current?.done(answer.ok ? undefined : answer.problem)
     if (!answer.ok) return setStale(answer.problem)
@@ -355,7 +357,7 @@ export function Review({ first, onLeave, onMissing }: {
     const text = ({ old, new: now, current }: FileText) => JSON.stringify([old, now, current])
     // The news does not wait long for this: with a slow GitLab, the user chooses.
     return Promise.race([
-      Promise.all([now, latest].map(({ refs }) => window.cairn.file(ref, refs, path, false))).then(([a, b]) =>
+      Promise.all([now, latest].map(({ refs }) => cairn.file(ref, refs, path, false))).then(([a, b]) =>
         // A picture in the text can be another one while its address is the same.
         a.ok && b.ok && text(a.value) === text(b.value) && !(isMarkdown(path) && text(b.value).includes('!['))),
       new Promise<false>((done) => setTimeout(done, 1000, false)),
@@ -363,7 +365,7 @@ export function Review({ first, onLeave, onMissing }: {
   }
   /** What this computer had is on the screen. Now what GitLab has. */
   const confirm = async () => {
-    const answer = await window.cairn.confirm(ref)
+    const answer = await cairn.confirm(ref)
     // The user can have left while GitLab answered.
     if (left.current) return
     if (answer.ok) {
@@ -404,7 +406,7 @@ export function Review({ first, onLeave, onMissing }: {
   }, [])
   /** In the background. The user sees the news, and not that cairn looks. */
   const glance = async () => {
-    const answer = await window.cairn.look(ref)
+    const answer = await cairn.look(ref)
     if (!answer.ok) {
       if (needsUser(answer.problem)) setStale((now) => (now?.kind === answer.problem.kind ? now : answer.problem))
       else setQuiet(answer.problem)
@@ -441,19 +443,19 @@ export function Review({ first, onLeave, onMissing }: {
     texts.current.delete(id)
     const before = saves.current.get(id)
     saves.current.delete(id)
-    if (before) void before.then(() => window.cairn.deleteDraft(ref, id))
-    else void window.cairn.deleteDraft(ref, id)
+    if (before) void before.then(() => cairn.deleteDraft(ref, id))
+    else void cairn.deleteDraft(ref, id)
   }
   const list = useRef(drafts)
   list.current = drafts
 
   const inGitLab = (path: string, kind: 'blob' | 'tree') => `https://${ref.host}/${ref.project}/-/${kind}/${shown.current.refs.head}/${path.split('/').map(encodeURIComponent).join('/')}`
-  const find = useMemo(() => createFind(ref, () => shown.current.refs), [])
+  const find = useMemo(() => createFind(cairn, ref, () => shown.current.refs), [])
   const text = useMemo<ReviewActions['text']>(() => ({
     path: '',
     image: async (url) => {
       const { refs } = shown.current
-      const answer: Result<string> = await (/^https?:/i.test(url) ? window.cairn.outsideImage(url) : window.cairn.image(ref, refs, '', 'new', url))
+      const answer: Result<string> = await (/^https?:/i.test(url) ? cairn.outsideImage(url) : cairn.image(ref, refs, '', 'new', url))
       if (!answer.ok) throw new Error(answer.problem.message)
       return answer.value
     },
@@ -500,7 +502,7 @@ export function Review({ first, onLeave, onMissing }: {
       texts.current.set(id, words)
       const draft: Draft = { ...(list.current.find((d) => d.id === id) ?? { id, kind: 'summary', state: 'draft' }), ...more, text: words }
       // A draft that waits for an answer stays as it is. The main process decides.
-      const result = window.cairn.saveDraft(ref, draft).then((a) => (a.ok ? undefined : a.problem), () => ({ kind: 'other' as const, message: 'cairn could not save it.' }))
+      const result = cairn.saveDraft(ref, draft).then((a) => (a.ok ? undefined : a.problem), () => ({ kind: 'other' as const, message: 'cairn could not save it.' }))
       saves.current.set(id, result)
       if (more) setDrafts((now) => now.map((d) => (d.id === id ? { ...d, ...more } : d)))
       return result
@@ -510,7 +512,7 @@ export function Review({ first, onLeave, onMissing }: {
       const notSaved = await saves.current.get(id)
       if (notSaved) return notSaved
       const words = texts.current.get(id)
-      const answer: Result<Sent> = await window.cairn.send(ref, id, asFile)
+      const answer: Result<Sent> = await cairn.send(ref, id, asFile)
       if (answer.ok) {
         setSaid('Your comment is sent.')
         take(answer.value.snapshot)
@@ -525,7 +527,7 @@ export function Review({ first, onLeave, onMissing }: {
     async add(id, asFile) {
       const notSaved = await saves.current.get(id)
       if (notSaved) return notSaved
-      const answer = await window.cairn.add(ref, id, asFile)
+      const answer = await cairn.add(ref, id, asFile)
       if (!answer.ok) return answer.problem
       const { snapshot, drafts, problem } = answer.value
       const added = drafts.find((d) => d.id === id)
@@ -552,7 +554,7 @@ export function Review({ first, onLeave, onMissing }: {
       if (notSaved) return { ok: false, problem: notSaved }
       setDone(false)
       const seen = list.current.filter((d) => d.pending).map((d) => ({ id: d.id, text: texts.current.get(d.id) ?? d.text }))
-      const answer: Result<Finished> = await window.cairn.finish(ref, shown.current.refs, decision, seen, anyway)
+      const answer: Result<Finished> = await cairn.finish(ref, shown.current.refs, decision, seen, anyway)
       if (!answer.ok) {
         if (answer.problem.kind === 'sign-in') setStale(answer.problem)
         return answer
@@ -571,7 +573,7 @@ export function Review({ first, onLeave, onMissing }: {
       return answer
     },
     async resolve(thread, resolved) {
-      const answer = await window.cairn.resolve(ref, thread.id, resolved)
+      const answer = await cairn.resolve(ref, thread.id, resolved)
       if (!answer.ok && answer.problem.kind === 'sign-in') setStale(answer.problem)
       if (!answer.ok) return answer.problem
       setSaid(resolved ? 'The thread is resolved.' : 'The thread is open again.')
@@ -665,7 +667,7 @@ export function Review({ first, onLeave, onMissing }: {
   const [unseen, setUnseen] = useState<string[]>([])
   useEffect(() => {
     let here = true
-    if (sure) void window.cairn.unseen(ref, snapshot.refs).then((a) => here && setUnseen((now) => carry(now, a.ok ? a.value : [])))
+    if (sure) void cairn.unseen(ref, snapshot.refs).then((a) => here && setUnseen((now) => carry(now, a.ok ? a.value : [])))
     return () => void (here = false)
   }, [snapshot.threads, head, base, sure])
   const waiting = through.filter((t) => needsYou(unseen.includes(t.id) ? { ...t, changed: Infinity } : t, snapshot.me, drafts))
@@ -709,7 +711,7 @@ export function Review({ first, onLeave, onMissing }: {
   /** The file that is chosen in Search anything. It goes first. */
   const aimed = useRef<string>(undefined)
   const readSoon = () => {
-    if (sure && document.visibilityState === 'visible') window.cairn.readAhead(ref, snapshot.refs, [aimed.current, here, soon, later].filter((path) => path !== undefined))
+    if (sure && document.visibilityState === 'visible') cairn.readAhead(ref, snapshot.refs, [aimed.current, here, soon, later].filter((path) => path !== undefined))
   }
   useEffect(() => {
     // Someone who goes on at once does not read this file, and the next one is asked anyway.
@@ -742,7 +744,7 @@ export function Review({ first, onLeave, onMissing }: {
     setMarkProblem(undefined)
     const name = paths.length === 1 ? paths[0] : `${paths.length} files`
     setSaid(`${name} ${paths.length === 1 ? 'is' : 'are'} ${on ? 'viewed' : 'not viewed'}.`)
-    const answer = await window.cairn.mark(ref, snapshot.refs, paths, on, as)
+    const answer = await cairn.mark(ref, snapshot.refs, paths, on, as)
     if (answer.ok) {
       // The fingerprint comes later. The user can have taken the mark away since.
       setMarks((now) => ({ ...now, ...Object.fromEntries(Object.entries(answer.value).flatMap(([path, { print }]) => (print && now[path]?.head === head && now[path].base === base ? [[path, { ...now[path], print }]] : []))) }))
@@ -880,7 +882,7 @@ export function Review({ first, onLeave, onMissing }: {
   const [takingBack, setTakingBack] = useState(false)
   const takeBack = async () => {
     setTakingBack(true)
-    const answer = await window.cairn.takeBack(ref)
+    const answer = await cairn.takeBack(ref)
     setTakingBack(false)
     if (!answer.ok) return setStale(answer.problem)
     setSaid('Your approval is taken back.')
@@ -889,7 +891,7 @@ export function Review({ first, onLeave, onMissing }: {
   }
   /** Only from the Merge dialog. The head on screen goes along: with a newer one in GitLab, nothing merges. */
   const merge = async (how: HowToMerge): Promise<Problem | undefined> => {
-    const answer = await window.cairn.merge(ref, shown.current.refs, how)
+    const answer = await cairn.merge(ref, shown.current.refs, how)
     if (!answer.ok) {
       if (answer.problem.kind === 'sign-in') setStale(answer.problem)
       return answer.problem

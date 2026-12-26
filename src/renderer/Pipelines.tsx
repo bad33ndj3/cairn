@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ago } from '../shared/overview'
 import { countLine, duration, firstJob, logPage, lookOf, lookWords, notRun, sourceWord, stagesOf, statusWord, type Look, type Stage } from '../shared/pipelines'
 import type { Commit, Job, JobLog, MrRef, PipelineDetail, PipelineRow, Problem } from '../shared/types'
+import { useCairn } from './account'
 
 /** The icons of the design, one per look. */
 const icons: Record<Look, string> = {
@@ -26,6 +27,7 @@ type Detail = PipelineDetail | { problem: Problem }
 
 /** The pipelines of a merge request: the chosen one with its stages, jobs and the log of a job, and below all pipelines. Read only. */
 export function Pipelines({ mr: ref, rows, problem, commits, onAgain }: { mr: MrRef; rows?: PipelineRow[]; problem?: Problem; commits?: Commit[]; onAgain(): void }) {
+  const cairn = useCairn()
   const [details, setDetails] = useState(new Map<number, Detail>())
   const [chosen, setChosen] = useState<number>()
   const [job, setJob] = useState<number>()
@@ -37,14 +39,14 @@ export function Pipelines({ mr: ref, rows, problem, commits, onAgain }: { mr: Mr
     setDetails(new Map())
     // The first 50 get their stages. An older pipeline is rarely the one to read.
     for (const row of rows.slice(0, 50)) {
-      void window.cairn.pipeline(ref, row.id).then((a) => here && setDetails((now) => new Map(now).set(row.id, a.ok ? a.value : { problem: a.problem })))
+      void cairn.pipeline(ref, row.id).then((a) => here && setDetails((now) => new Map(now).set(row.id, a.ok ? a.value : { problem: a.problem })))
     }
     return () => void (here = false)
   }, [rows, again])
   useEffect(() => {
     if (!rows || chosen === undefined || !rows.slice(50).some((row) => row.id === chosen)) return
     let here = true
-    void window.cairn.pipeline(ref, chosen).then((a) => here && setDetails((now) => new Map(now).set(chosen, a.ok ? a.value : { problem: a.problem })))
+    void cairn.pipeline(ref, chosen).then((a) => here && setDetails((now) => new Map(now).set(chosen, a.ok ? a.value : { problem: a.problem })))
     return () => void (here = false)
   }, [rows, again, chosen])
 
@@ -148,6 +150,7 @@ function StageColumn({ stage, open, onJob }: { stage: Stage; open?: number; onJo
  * so a log of many thousands of lines never fills the window at once.
  */
 function JobLogView({ mr: ref, job, reveal }: { mr: MrRef; job: Job; reveal: boolean }) {
+  const cairn = useCairn()
   const why = notRun(job)
   const [log, setLog] = useState<JobLog>()
   const [problem, setProblem] = useState<Problem>()
@@ -158,7 +161,7 @@ function JobLogView({ mr: ref, job, reveal }: { mr: MrRef; job: Job; reveal: boo
   const load = async (before?: number) => {
     setLoading(true)
     setProblem(undefined)
-    const answer = await window.cairn.jobLog(ref, job.id, before)
+    const answer = await cairn.jobLog(ref, job.id, before)
     setLoading(false)
     if (!answer.ok) return setProblem(answer.problem)
     if (before !== undefined && box.current) keep.current = box.current.scrollHeight - box.current.scrollTop

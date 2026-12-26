@@ -69,7 +69,7 @@ test('sign in from the start screen, restart, and sign out. No token is readable
   const seen = await page.evaluate(async () => {
     const ref = { host: 'gitlab.com', project: 'parcels/api', iid: 12 }
     const c = (window as any).cairn
-    const answers = await Promise.all([c.login(), c.recent(), c.refresh(ref), c.open('https://gitlab.com/parcels/api/-/merge_requests/12')])
+    const answers = await Promise.all([c.login('first'), c.recent('first'), c.refresh('first', ref), c.open('first', 'https://gitlab.com/parcels/api/-/merge_requests/12')])
     return JSON.stringify(answers) + document.documentElement.outerHTML + JSON.stringify({ ...localStorage, ...sessionStorage }) + document.cookie
   })
   const clean = () => {

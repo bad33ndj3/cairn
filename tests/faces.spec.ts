@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { expect, type Locator, type Page } from '@playwright/test'
+import { firstAccount } from '../src/shared/account'
 import { close, newFolder, oauthOf, picture, start, test } from './app'
 import { facePath, facePng, faceUrl } from './faces'
 import { createFake, discussion, link, type Files } from './fake-gitlab'
@@ -141,7 +142,7 @@ test.describe('Pictures of people', () => {
         }
       }
       expect(rows()).toBe(4)
-      await page.evaluate(() => window.cairn.signOut())
+      await page.evaluate((account) => window.cairn.signOut(account), firstAccount)
       await expect(face(page, 'Sam')).toHaveText('S')
       await expect(talk(page).locator('.avatar img')).toHaveCount(0)
       expect(rows()).toBe(0)

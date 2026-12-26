@@ -3,6 +3,7 @@ import skill from '../../skills/reading-order/SKILL.md?raw'
 import { textSizes, themes, type ProjectChoice } from '../shared/settings'
 import type { Login, Person, Problem } from '../shared/types'
 import { versionText, type Build } from '../shared/version'
+import { useCairn } from './account'
 import { CopyButton } from './CopyButton'
 import { tellLogin } from './facts'
 import { chooseTextSize, chooseTheme, useLook } from './look'
@@ -100,15 +101,16 @@ const Icon = ({ d, className }: { d: string; className?: string }) => (
 
 /** cairn signs in with its own login in the browser. It never shows the token. */
 function Account() {
+  const cairn = useCairn()
   const [login, setLogin] = useState<Login>()
   const [checking, setChecking] = useState(false)
   const [answer, setAnswer] = useState<{ person?: Person; problem?: Problem }>()
-  useEffect(() => void window.cairn.login().then((r) => r.ok && setLogin(r.value)), [])
+  useEffect(() => void cairn.login().then((r) => r.ok && setLogin(r.value)), [])
   useEffect(() => void (login && tellLogin(login)), [login])
   const checkNow = async () => {
     setChecking(true)
     setAnswer(undefined)
-    const r = await window.cairn.checkConnection()
+    const r = await cairn.checkConnection()
     setChecking(false)
     setAnswer(r.ok ? { person: r.value } : { problem: r.problem })
   }
@@ -143,12 +145,13 @@ function Account() {
 
 /** The projects of the last list. One that is off leaves the list at the next check. */
 function Projects() {
+  const cairn = useCairn()
   const [projects, setProjects] = useState<ProjectChoice[]>()
   const [problem, setProblem] = useState<Problem>()
-  useEffect(() => void window.cairn.projects().then((r) => (r.ok ? setProjects(r.value) : setProblem(r.problem))), [])
+  useEffect(() => void cairn.projects().then((r) => (r.ok ? setProjects(r.value) : setProblem(r.problem))), [])
   const turn = async (name: string, on: boolean) => {
     setProjects((all) => all?.map((p) => (p.name === name ? { ...p, on } : p)))
-    const r = await window.cairn.chooseProject(name, on)
+    const r = await cairn.chooseProject(name, on)
     if (r.ok) setProjects(r.value)
     else setProblem(r.problem)
   }

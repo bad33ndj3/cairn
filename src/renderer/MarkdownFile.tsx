@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { useCairn } from './account'
 import { BarTools } from './BarTools'
 import type { Block } from '../shared/blocks'
 import { compareBlocks, compareWords, type Row, type Words } from '../shared/compare'
@@ -73,6 +74,7 @@ export function MarkdownFile({ file, unchanged, reviewed = false, place, target,
   bar: ReactNode
   onPlace(place: ReadingPlace): void
 }) {
+  const cairn = useCairn()
   const { snapshot, drafts, order, pinned } = useReview()
   const path = pathOf(file)
   const [page, setPage] = useState<Page>()
@@ -81,7 +83,7 @@ export function MarkdownFile({ file, unchanged, reviewed = false, place, target,
   reading.current = pinned.read
   const load = useCallback(async () => {
     setProblem(undefined)
-    const answer = await window.cairn.file(snapshot.ref, snapshot.refs, path, reviewed)
+    const answer = await cairn.file(snapshot.ref, snapshot.refs, path, reviewed)
     if (!answer.ok) return setProblem(answer.problem)
     setPage(await readPage(file, answer.value))
     if (answer.value.new !== undefined) reading.current(path, snapshot.refs.head, answer.value.new)
@@ -95,7 +97,7 @@ export function MarkdownFile({ file, unchanged, reviewed = false, place, target,
   useEffect(() => {
     if (!unknown) return
     asked.current.add(unknown)
-    void window.cairn.file(snapshot.ref, snapshot.refs, path, reviewed).then((a) => a.ok && setPage((p) => p && { ...p, source: { ...p.source, since: a.value.since } }))
+    void cairn.file(snapshot.ref, snapshot.refs, path, reviewed).then((a) => a.ok && setPage((p) => p && { ...p, source: { ...p.source, since: a.value.since } }))
   }, [unknown])
 
   if (problem)
@@ -129,6 +131,7 @@ export function MarkdownFile({ file, unchanged, reviewed = false, place, target,
 function Sheet({ file, unchanged, reload, path, page, place, target, heading, bar, onPlace }: {
   file: ChangedFile; unchanged?: boolean; reload(): void; path: string; page: Page; place?: ReadingPlace; target?: PageTarget; heading?: string; bar: ReactNode; onPlace(place: ReadingPlace): void
 }) {
+  const cairn = useCairn()
   const { snapshot, drafts, begin, text, order, pinned } = useReview()
   const { rows, source } = page
   const { head, base } = snapshot.refs
@@ -193,7 +196,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
       path: from,
       definitions,
       image: async (url) => {
-        const answer = await (/^https?:/i.test(url) ? window.cairn.outsideImage(url) : window.cairn.image(snapshot.ref, snapshot.refs, source.current?.path === from ? from : path, side, url))
+        const answer = await (/^https?:/i.test(url) ? cairn.outsideImage(url) : cairn.image(snapshot.ref, snapshot.refs, source.current?.path === from ? from : path, side, url))
         if (!answer.ok) throw new Error(answer.problem.message)
         return answer.value
       },

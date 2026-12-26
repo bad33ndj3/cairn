@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { shortName, pathOf } from '../shared/order'
 import { findPin, lineNear } from '../shared/pin'
 import type { Pin, Snapshot } from '../shared/types'
+import { useCairn } from './account'
 import { parse } from './parse'
 import { StateIcon } from './StateCard'
 
@@ -19,6 +20,7 @@ export type Pinned = {
 }
 
 export function usePin(snapshot: Snapshot, first: Pin | undefined, save: (pin: Pin | undefined) => void): Pinned {
+  const cairn = useCairn()
   const [pin, setPin] = useState(first)
   const [look, setLook] = useState<{ pin: Pin; head: string; state: State; line?: number }>()
   const { ref, files, filesMissing, refs: { head, base } } = snapshot
@@ -43,7 +45,7 @@ export function usePin(snapshot: Snapshot, first: Pin | undefined, save: (pin: P
     if (!file && pin.unchanged && !filesMissing) pin.unchanged === base ? set({ ...pin, head }) : say('unknown', pin.start)
     else if (!file) say(filesMissing ? 'unknown' : 'gone', filesMissing ? pin.start : undefined)
     else if (file.kind === 'deleted') say('gone')
-    else void window.cairn.knownText(ref, snapshot.refs, pin.path).then((a) => here && (a.ok && a.value !== null ? compare(pin, a.value) : say('unknown', pin.start)))
+    else void cairn.knownText(ref, snapshot.refs, pin.path).then((a) => here && (a.ok && a.value !== null ? compare(pin, a.value) : say('unknown', pin.start)))
     return () => void (here = false)
   }, [pin, head])
   const state = !pin || pin.head === head ? 'same' : look?.pin === pin && look.head === head ? look.state : 'looking'

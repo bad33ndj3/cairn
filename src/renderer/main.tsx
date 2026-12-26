@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { firstAccount } from '../shared/account'
 import { linkOf } from '../shared/link'
 import type { Review as ReviewData } from '../shared/types'
+import { AccountContext } from './account'
 import { Find } from './Find'
 import { Band, StatusBar, type Place } from './Frame'
 import { applyLook } from './look'
@@ -66,4 +68,4 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(<AccountContext value={firstAccount}><App /></AccountContext>)

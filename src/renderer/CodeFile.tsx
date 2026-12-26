@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCairn } from './account'
 import { BarTools } from './BarTools'
 import { asNewLines, countLines, findLine, hunksOf, linesAround, pickLines, rowsOf, showMore, viewOf, type CodeRow, type Gap, type Hunk, type Range } from '../shared/code'
 import { changesFromDiff, changesFromTexts, nearNew, splitLines } from '../shared/lines'
@@ -114,13 +115,14 @@ const size = new Intl.NumberFormat('en-GB')
 const pictures = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico)$/i
 
 function Binary({ file }: { file: ChangedFile }) {
+  const cairn = useCairn()
   const { snapshot } = useReview()
   const path = pathOf(file)
   const [sizes, setSizes] = useState<FileSizes>()
   const [problem, setProblem] = useState<Problem>()
   const load = async () => {
     setProblem(undefined)
-    const answer = await window.cairn.sizes(snapshot.ref, snapshot.refs, path)
+    const answer = await cairn.sizes(snapshot.ref, snapshot.refs, path)
     if (answer.ok) setSizes(answer.value)
     else setProblem(answer.problem)
   }
@@ -145,17 +147,19 @@ function Binary({ file }: { file: ChangedFile }) {
 }
 
 function Picture({ side, path, at, name }: { side: Side; path: string; at: string; name: string }) {
+  const cairn = useCairn()
   const { snapshot } = useReview()
   const [data, setData] = useState<string>()
   const [failed, setFailed] = useState('')
   useEffect(() => {
-    void window.cairn.image(snapshot.ref, snapshot.refs, path, side, `/${at.split('/').map(encodeURIComponent).join('/')}`).then((a) => (a.ok ? setData(a.value) : setFailed(a.problem.message)))
+    void cairn.image(snapshot.ref, snapshot.refs, path, side, `/${at.split('/').map(encodeURIComponent).join('/')}`).then((a) => (a.ok ? setData(a.value) : setFailed(a.problem.message)))
   }, [])
   if (failed) return <p className="no-picture">{failed}</p>
   return data ? <img className="picture" src={data} alt={name} /> : <p className="muted small" role="status">The picture is loading.</p>
 }
 
 function Loaded(props: Props) {
+  const cairn = useCairn()
   const { file, bar, reviewed, together } = props
   const { snapshot, drafts, order } = useReview()
   const path = pathOf(file)
@@ -163,7 +167,7 @@ function Loaded(props: Props) {
   const [problem, setProblem] = useState<Problem>()
   const load = useCallback(async () => {
     setProblem(undefined)
-    const answer = await window.cairn.file(snapshot.ref, snapshot.refs, path, reviewed)
+    const answer = await cairn.file(snapshot.ref, snapshot.refs, path, reviewed)
     if (answer.ok) setSource(answer.value)
     else setProblem(answer.problem)
   }, [])
@@ -176,7 +180,7 @@ function Loaded(props: Props) {
   useEffect(() => {
     if (!unknown) return
     asked.current.add(unknown)
-    void window.cairn.file(snapshot.ref, snapshot.refs, path, reviewed).then((a) => a.ok && setSource((s) => s && { ...s, since: a.value.since }))
+    void cairn.file(snapshot.ref, snapshot.refs, path, reviewed).then((a) => a.ok && setSource((s) => s && { ...s, since: a.value.since }))
   }, [unknown])
 
   if (source) return <Sheet {...props} source={source} />

@@ -73,7 +73,7 @@ test.describe('Text in all files, in the running app', () => {
     const { page } = await launch(fake)
     await open(page)
     const before = asked(fake)
-    const ask = () => page.evaluate(([head]) => (window as any).cairn.searchText({ host: 'gitlab.com', project: 'parcels/api', iid: 12 }, head, 'parcel'), [at('head')])
+    const ask = () => page.evaluate(([head]) => (window as any).cairn.searchText('first', { host: 'gitlab.com', project: 'parcels/api', iid: 12 }, head, 'parcel'), [at('head')])
     const first = await ask()
     expect(first).toMatchObject({ ok: true, value: { files: 8, reading: true } })
     const counts = [first.value.searched]
@@ -91,7 +91,7 @@ test.describe('Text in all files, in the running app', () => {
     expect(asked(fake).slice(before.length)).not.toContain('docs/queue.png')
     expect(fake.writes()).toEqual([])
     // The bridge checks the words.
-    expect(await page.evaluate(([head]) => (window as any).cairn.searchText({ host: 'gitlab.com', project: 'parcels/api', iid: 12 }, head, 'x'.repeat(1001)), [at('head')])).toMatchObject({ ok: false })
+    expect(await page.evaluate(([head]) => (window as any).cairn.searchText('first', { host: 'gitlab.com', project: 'parcels/api', iid: 12 }, head, 'x'.repeat(1001)), [at('head')])).toMatchObject({ ok: false })
   })
 })
 

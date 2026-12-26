@@ -168,19 +168,29 @@ The comment in `budget.ts` gives the limits of a minute. The page now also gives
 **Between window and main, the account is the first argument of every call about an account.**
 
 ```ts
-/** Which folder. Only main makes one, so a plain text or a merge request does not fit. */
+/** `src/shared/account.ts`. A plain text or a merge request does not fit. */
 export type AccountKey = string & { readonly accountKey: unique symbol }
+export const firstAccount = 'first' as AccountKey
+
+/** `src/shared/types.ts`. `Account` comes in step 4, with the first call that uses it. */
 export type Account = { key: AccountKey; forge: 'gitlab'; host: string; user?: AccountUser; state: 'in' | 'in-until-quit' | 'ended' | 'out' }
 
-type PerAccount<Calls> = { [Name in keyof Calls]: (account: AccountKey, ...args: Parameters<Calls[Name]>) => ReturnType<Calls[Name]> }
+type PerAccount<Calls> = { [Name in keyof Calls]: Calls[Name] extends (...args: infer Args) => infer Answer ? (account: AccountKey, ...args: Args) => Answer : never }
 export type CairnApi = AppCalls & PerAccount<AccountCalls>
 ```
 
-- The two groups are two types. `AppCalls`: the accounts, signing in, who can open a link, updates, the clipboard, opening a website, the color of the window. `AccountCalls`: all the rest, with the arguments of today.
-- `main.ts` has `on` for the first group and `of` for the second. `of` checks the key, finds the stack and gives it to the work. An unknown key gives an error, and nothing goes out.
-- The key is `first` or the name of the folder. It never changes, also not when the owner of the first folder becomes known. `check.ts` accepts only a key that `accounts.ts` has, so a screen cannot name another folder.
+- The two groups are two types. `AppCalls`: the accounts, signing in, who can open a link, updates, the clipboard, opening a website, the color of the window. News about a picture is here too, because one listener hears all accounts. It says which account it is about. `AccountCalls`: all the rest, with the arguments of today.
+- `main.ts` writes out the first group. The second group is one table in `calls.ts`, and `main.ts` gives every call of it to the window. The table has a place for each name in `AccountCalls`, or it does not compile. It is not in `main.ts`, because a test cannot load that file without Electron, and a test of a copy of the list proves nothing.
+- `accounts.of(key)` comes before everything else in each of these calls. It finds the stack. An unknown key gives an error, and nothing goes out. That lookup is the check, so `check.ts` has no second rule.
+- The key is `first` or the name of the folder. It never changes, also not when the owner of the first folder becomes known. A screen cannot name another folder, because only `accounts.ts` puts keys in the list where `of` looks.
+- The window knows `first` without asking. The stored list is asked before the first paint, and a question about the accounts before it would make every start later. `first` is always there, also before the first sign-in.
 
-**In the screens, a small file ties the calls to one account.** `account.ts` gives an object with `AccountCalls` for one key, and a React context with it. The start screen provides the chosen account, and an open review provides its own. A screen writes `cairn.file(ref, …)` where it wrote `window.cairn.file(ref, …)`. A screen that still uses `window.cairn` for it does not compile.
+**In the screens, a small file ties the calls to one account.** `account.ts` gives an object with `AccountCalls` for one key, and a React context with the key. In step 2, `main.tsx` provides `first` for the whole page. In step 4, the start screen gets the chosen account, and an open review its own. A screen writes `cairn.file(ref, …)` where it wrote `window.cairn.file(ref, …)`. A screen that still uses `window.cairn` for it does not compile.
+
+Two things for step 4, seen while building this:
+
+- A screen takes its calls once. `Review.tsx` keeps them in callbacks that it never makes again, and `Start.tsx` asks for the login only when it appears. So a screen must never get another account while it is open. Give the start screen `key={account}`, so it starts again. A review already starts again for each merge request that opens.
+- "Search anything" stands beside the review and not inside it. It reads the text of the open review, and it opens links. So it needs the account of the review while one is open, and the chosen account otherwise.
 
 Rejected:
 
@@ -192,7 +202,7 @@ Rejected:
 
 - **Fake sign-in.** Every sign-in gives a pair of tokens of its own, also a second one of the same user. `browser` says who is signed in there. A token always means one user, and a renewal or a sign-out ends only the pair it came from. `endsOlder` lets a new sign-in end the older pairs of the same user, because the documentation of GitLab does not say what it does. The limit of requests counts for each user.
 - **Fake GitLab.** `handle` gets the user of the token that the request had. It never takes the user from what the test set up, or a request of the wrong account would look right. `state.me` stays for tests with one user, as the default. Each line of the log and each write gets the user. A project can be closed for a user, and then GitLab answers 404.
-- **Every call.** A test in `src/main/accounts.test.ts` goes over all names in `AccountCalls` and calls each without a key, with an unknown key and with `../`. Each gives an error, and the fake GitLab has no request.
+- **Every call.** A test in `src/main/accounts.test.ts` goes over the table in `calls.ts`, which has all names in `AccountCalls`, and calls each without a key, with an unknown key, with `../`, and in the old way with a merge request first. Each gives an error, and the fake GitLab has no request.
 - **No mix-up.** The scenarios "Same merge request with two accounts", "Private code", "Send as a clear account" and "Slow answer of the other account" run in the window, with writes compared by user.
 - **One more request.** After a sign-in, and once after an update, cairn asks `GET /user`. The tests that count requests were read for this: none counts from the sign-in, and the one that names the first requests allows `user`.
 - **Old data.** A test makes a database with the tables of `5adce36`, with two users. It stops the sorting after each write, starts again, and compares the result each time.
@@ -223,14 +233,15 @@ Step 1 changes only test files. "Mechanical" means `window.cairn.x(…)` becomes
 | File | Step | Reason |
 | --- | --- | --- |
 | `src/main/accounts.ts` and `src/main/accounts.test.ts` (new) | 2, 3, 4 | Finds the folders, makes the stacks, signs in, gives old rows an owner, asks who can open a link |
-| `src/main/main.ts` | 2, 3, 4 | `of` beside `on`; the wiring of one stack moves to `accounts.ts` |
-| `src/main/check.ts` | 2 | Checks the key of an account |
+| `src/main/calls.ts` (new) | 2 | The calls of an account in one table, each with its stack. They come from `main.ts` |
+| `src/main/main.ts` | 2, 3, 4 | Gives that table to the window; the wiring of one stack moves to `accounts.ts` |
 | `src/preload/preload.ts` | 2, 4 | The new calls; pictures come with their account |
-| `src/shared/types.ts` | 2, 4 | `Account`, `AccountKey`, the two groups of calls |
+| `src/shared/account.ts` (new) | 2, 4 | `AccountKey` and the key `first`; `Account` in step 4 |
+| `src/shared/types.ts` | 2, 4 | The two groups of calls |
 | `src/renderer/account.ts` (new) | 2 | The calls of one account, and the context |
 | `src/renderer/main.tsx` | 2, 4 | Provides the account of the page |
 | `src/renderer/faces.ts` | 2 | Pictures by account and person |
-| `Review.tsx`, `CodeFile.tsx`, `MarkdownFile.tsx`, `Commits.tsx`, `Pipelines.tsx`, `Pin.tsx`, `paths.ts`, `Overview.tsx` in `src/renderer/` | 2 | Mechanical. `Overview.tsx` also keeps its last list by account (step 4) |
+| `Review.tsx`, `CodeFile.tsx`, `MarkdownFile.tsx`, `Commits.tsx`, `Pipelines.tsx`, `Pin.tsx`, `paths.ts`, `Overview.tsx` in `src/renderer/` | 2 | Mechanical. `paths.ts` is not a screen, so it gets the calls from `Review.tsx`. `Overview.tsx` also keeps its last list by account (step 4) |
 | `Threads.tsx`, `SearchAnything.tsx`, `Settings.tsx`, `Start.tsx` in `src/renderer/` | 2, 4 | Mechanical, and then the names, the choice and the help |
 | `src/main/oauth.ts` | 3 | `takeFrom`, and the user number in the stored login |
 | `src/main/vault.ts`, `src/main/keychain.ts` | 3 | One keeper of the key for all vaults |
@@ -247,11 +258,11 @@ Step 1 changes only test files. "Mechanical" means `window.cairn.x(…)` becomes
 | `tests/app.ts`, `tests/login.spec.ts`, `tests/faces.spec.ts`, `tests/overview.spec.ts`, `tests/mac-app.spec.ts`, `tests/search-anything.spec.ts` | 2 | Lines that call the API by hand get the account |
 | `.agents/skills/verify-cairn/features/`: `accounts.md` (new), `README.md`, `login.md`, `settings.md` | 3, 4 | The map of the features |
 
-Not touched: `gitlab.ts`, `budget.ts`, `reviews.ts`, `overview.ts`, `search.ts`, `logs.ts` and `faces.ts` in `src/main/`, `link.ts`, `pending.ts` and `design/tokens.json`.
+Not touched: `check.ts`, `gitlab.ts`, `budget.ts`, `reviews.ts`, `overview.ts`, `search.ts`, `logs.ts` and `faces.ts` in `src/main/`, `link.ts`, `pending.ts` and `design/tokens.json`.
 
 ## Risks / Trade-offs
 
-- [Step 2 changes about 55 lines over 13 screen files, and other work in those files collides] → The change is mechanical and has its own step. Merge it in a quiet moment, quickly after it is made.
+- [Step 2 changes about 65 lines over 14 files in `src/renderer/`, and other work in those files collides] → The change is mechanical and has its own step. Merge it in a quiet moment, quickly after it is made.
 - [The first folder has rows of two users that nothing tells apart, because the traces are older than the last 20 merge requests] → cairn then treats them as today. GitLab gets a pending comment only as a private draft, and "Finish review" shows every one before it is sent.
 - [Until the owner is known, right after the update, cairn shows what the first folder has] → That is what it does today. It takes one request, once.
 - [After signing out, a new person used to see the recent list of the one before. Now they do not] → That is the goal. The list comes back with its owner.

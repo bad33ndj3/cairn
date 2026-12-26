@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { firstAccount } from '../shared/account'
 import { keyOf, linkOf, onlyGitLabCom, parseLink } from '../shared/link'
 import {
   ago, arrange, countFilters, filters, fits, inScope, listLine, needsYou, needWords, projectsOf, retryIn, scopeNames, scopes, sectionNames, sections, shortRef, statuses, statusWords, waited,
@@ -6,6 +7,7 @@ import {
   listEvery,
 } from '../shared/overview'
 import type { Overview as Answer, OverviewItem, Problem } from '../shared/types'
+import { callsOf, useCairn } from './account'
 import { StateCard } from './StateCard'
 import { Avatar } from './Threads'
 import { useScreenFacts } from './facts'
@@ -16,7 +18,7 @@ let lastStates: Record<string, Status | null> = {}
 /** `last` comes from this computer, and GitLab did not confirm it since cairn started. */
 let stored = false
 /** The last list of the time before. It is asked at once, so it is there with the start screen. */
-export const storedList = window.cairn.lastOverview().then((a) => {
+export const storedList = callsOf(firstAccount).lastOverview().then((a) => {
   if (!a.ok || !a.value || last) return
   last = a.value
   lastStates = a.value.states ?? {}
@@ -49,6 +51,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
   onFirst(address: string | undefined): void
   onSignedOut(): void
 }) {
+  const cairn = useCairn()
   const [answer, setAnswer] = useState<Answer | undefined>(last)
   const [states, setStates] = useState(lastStates)
   const [unsure, setUnsure] = useState(stored)
@@ -98,9 +101,9 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
       timer = setInterval(again, listEvery)
       setChecking(true)
       setAsking(true)
-      const asked = window.cairn.overview()
+      const asked = cairn.overview()
       // Nothing to show yet: the rows come first, and what GitLab says about each of them later.
-      if (!last) void window.cairn.overviewSoon().then((soon) => {
+      if (!last) void cairn.overviewSoon().then((soon) => {
         if (request !== generation || last || !soon.ok || !soon.value) return
         take(soon.value)
         setStates(soon.value.states ?? {})
@@ -117,13 +120,13 @@ export function Overview({ words, busy, onOpen, onClear, onFirst, onSignedOut }:
         setStates((lastStates = { ...lastStates, ...answer.value.states }))
         setProblem(undefined)
         // The list does not know the pipeline. Keep the last states until the new ones arrive.
-        const found = await window.cairn.overviewStates()
+        const found = await cairn.overviewStates()
         if (request !== generation) return
         setAsking(false)
         if (found.ok) {
           fails = 0
           setStates((lastStates = found.value))
-          if (document.visibilityState === 'visible') window.cairn.listShown()
+          if (document.visibilityState === 'visible') cairn.listShown()
           return
         }
         problem = found.problem

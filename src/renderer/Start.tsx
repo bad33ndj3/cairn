@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import { useCairn } from './account'
 import { openSearchAnything } from './SearchAnything'
 import { useEffect, useState, type FormEvent } from 'react'
 import { linkOf, parseLink } from '../shared/link'
@@ -18,6 +19,7 @@ export function Start({ onOpen, onMissing, tools, covered }: {
   /** GitLab does not give this merge request. The whole screen says so. */
   onMissing(link: string): void
 }) {
+  const cairn = useCairn()
   const [link, setLink] = useState(typed)
   const [recent, setRecent] = useState<Recent[]>()
   const [problem, setProblem] = useState<{ link: string; problem: Problem }>()
@@ -29,8 +31,8 @@ export function Start({ onOpen, onMissing, tools, covered }: {
   const [listed, setListed] = useState(hasList)
   const hasLogin = login ? login !== 'out' : listed
   useEffect(() => void storedList.then(() => setListed(hasList())), [])
-  useEffect(() => void window.cairn.login().then((r) => r.ok && setLogin(r.value)), [])
-  useEffect(() => void window.cairn.recent().then((r) => setRecent(r.ok ? r.value : [])), [])
+  useEffect(() => void cairn.login().then((r) => r.ok && setLogin(r.value)), [])
+  useEffect(() => void cairn.recent().then((r) => setRecent(r.ok ? r.value : [])), [])
   // The status bar says it on every screen.
   useEffect(() => void (login && tellLogin(login)), [login])
 
@@ -38,7 +40,7 @@ export function Start({ onOpen, onMissing, tools, covered }: {
     if (busy || !address.trim()) return
     setBusy(address)
     setProblem(undefined)
-    const answer = await window.cairn.open(address)
+    const answer = await cairn.open(address)
     setBusy('')
     if (!answer.ok) {
       // The login can end while cairn is open.
@@ -50,7 +52,7 @@ export function Start({ onOpen, onMissing, tools, covered }: {
     onOpen(answer.value)
   }
   const signOut = async () => {
-    const answer = await window.cairn.signOut()
+    const answer = await cairn.signOut()
     forgetOverview()
     setLogin('out')
     setSaid(answer.ok && answer.value ? 'You are signed out.' : 'You are signed out here, but GitLab did not confirm it. Remove cairn under Applications in your GitLab profile to be sure.')

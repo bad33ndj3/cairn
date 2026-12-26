@@ -5,6 +5,7 @@ import { readMarker } from '../shared/body'
 import { plainText, parseTree } from '../shared/blocks'
 import { hasRange } from '../shared/threads'
 import type { ChangedFile, Draft, Happened as What, Note, Person, Problem, Thread } from '../shared/types'
+import { useCairn } from './account'
 import { useFace } from './faces'
 import { commentWords, holds } from './page-search'
 import { NearContext } from './near'
@@ -103,6 +104,7 @@ function Later({ thread, where, onDraw }: CardProps & { onDraw(focused: boolean)
 }
 
 function Card({ thread, where, onPoint, lines }: CardProps) {
+  const cairn = useCairn()
   const live = useLive()
   const answers = useLivePart((r) => r.answersIn(thread.id))
   const text = useLivePart((r) => r.text)
@@ -134,7 +136,7 @@ function Card({ thread, where, onPoint, lines }: CardProps) {
   useEffect(() => (close || !near ? undefined : near.watch(box.current!, () => setClose(true))), [near, close])
   useEffect(() => {
     let here = true
-    if (ask && shown && close) void window.cairn.happened(live.now().snapshot.ref, live.now().snapshot.refs, thread.id).then((a) => here && setWhat(a.ok ? a.value : null))
+    if (ask && shown && close) void cairn.happened(live.now().snapshot.ref, live.now().snapshot.refs, thread.id).then((a) => here && setWhat(a.ok ? a.value : null))
     return () => void (here = false)
   }, [thread.id, place?.head, head, ask && shown && close])
   const same = place?.type === 'text' && !thread.resolved && (!ask || what?.kind === 'same')

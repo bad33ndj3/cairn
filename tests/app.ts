@@ -168,7 +168,7 @@ export async function start(folder: string, fake: Fake | undefined, env: Record<
     // macOS does draw it, at 60 per second. On the headless platform a shown window is as invisible as a hidden one.
     if (linux) await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].showInactive())
     // Without a fake GitLab there is nothing to sign in to.
-    if (fake && !signedOut && (await run.page.evaluate(() => (window as any).cairn.login())).value === 'out') {
+    if (fake && !signedOut && (await run.page.evaluate(() => (window as any).cairn.login('first'))).value === 'out') {
       await test.step('Sign in with cairn on the fake GitLab', async () => {
         await signIn(run)
         await expect(run.page.locator('.status-bar').getByText('gitlab.com · you')).toBeVisible()

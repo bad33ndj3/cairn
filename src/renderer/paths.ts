@@ -1,13 +1,13 @@
-import type { CairnApi, MrRef, Result, VersionId } from '../shared/types'
+import type { AccountCalls, MrRef, Result, VersionId } from '../shared/types'
 
 type Kind = 'file' | 'folder'
-type Answer = Awaited<ReturnType<CairnApi['find']>> extends Result<infer T> ? Result<T> : never
+type Answer = Awaited<ReturnType<AccountCalls['find']>> extends Result<infer T> ? Result<T> : never
 
 /** Gives the first of these paths that exists. It fails when nobody can tell. */
 export type Find = (paths: string[]) => Promise<{ path: string; kind: Kind } | undefined>
 
 /** All questions of one page go in one message, and every path is asked once for each version. */
-export function createFind(ref: MrRef, now: () => VersionId): Find {
+export function createFind(cairn: Pick<AccountCalls, 'find'>, ref: MrRef, now: () => VersionId): Find {
   const known = new Map<string, Promise<Kind | undefined>>()
   let next: { head: string; paths: string[]; answer: Promise<Answer> } | undefined
   const kindOf = async (path: string) => {
@@ -15,7 +15,7 @@ export function createFind(ref: MrRef, now: () => VersionId): Find {
     if (next?.head !== at.head || next.paths.length >= 1000) {
       const own: typeof next = { head: at.head, paths: [], answer: new Promise((done) => setTimeout(done)).then(() => {
         if (next === own) next = undefined
-        return window.cairn.find(ref, at, own!.paths)
+        return cairn.find(ref, at, own!.paths)
       }) }
       next = own
     }

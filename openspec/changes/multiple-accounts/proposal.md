@@ -58,8 +58,8 @@ Two other scenarios stay true for one account only, and `accounts` says what hap
 
 ## Impact
 
-- Main: `accounts.ts` (new) and `main.ts`, `oauth.ts`, `vault.ts`, `keychain.ts`, `store.ts`, `check.ts`. Not `gitlab.ts`, `budget.ts`, `reviews.ts` or `overview.ts`.
-- Preload and shared: `preload.ts`, `types.ts`, `connection.ts`.
+- Main: `accounts.ts` and `calls.ts` (new), and `main.ts`, `oauth.ts`, `vault.ts`, `keychain.ts`, `store.ts`. Not `gitlab.ts`, `budget.ts`, `reviews.ts` or `overview.ts`.
+- Preload and shared: `account.ts` (new), `preload.ts`, `types.ts`, `connection.ts`.
 - Screens: `account.ts` (new), and every screen file that calls the API of the window. design.md lists each one with the reason.
 - Tests: the fake sign-in and the fake GitLab know two users.
 - On this computer: a folder `accounts/` beside the files of today. An older cairn ignores it and still opens the first account.
