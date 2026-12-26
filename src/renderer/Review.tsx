@@ -103,9 +103,11 @@ const onTouch = (then: () => void, signal: AbortSignal) => {
 
 const statusNames: Record<string, string> = { opened: 'Open', merged: 'Merged', closed: 'Closed', locked: 'Locked' }
 
-export function Review({ first, onLeave, onMissing }: {
+export function Review({ first, onLeave, onShow, onMissing }: {
   first: ReviewData & { note?: number }
   onLeave(): void
+  /** Settings can lie over the review. A button of the bars that changes it brings it back. */
+  onShow(): void
   /** GitLab does not give this merge request anymore. */
   onMissing(): void
 }) {
@@ -1064,11 +1066,11 @@ export function Review({ first, onLeave, onMissing }: {
     problem: stale ?? quiet,
     // A problem of a refresh that the user asked for has its own banner.
     background: !stale && !!quiet,
-    refresh,
+    refresh: () => (onShow(), void refresh()),
     review: { name: `${ref.project}!${ref.iid}`, title: snapshot.title, back: onLeave, openInGitLab: () => window.cairn.openLink(linkOf(ref)) },
     pending,
     // Before the user finishes the review. Which job failed is in the Pipelines tab.
-    pipelineFailed: (newer ?? snapshot).pipeline === 'failed' ? () => openPart('pipelines') : undefined,
+    pipelineFailed: (newer ?? snapshot).pipeline === 'failed' ? () => (onShow(), openPart('pipelines')) : undefined,
   })
 
   return (

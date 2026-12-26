@@ -18,7 +18,7 @@ declare const __BUILD__: Build
 const build = versionText(__BUILD__)
 
 /** Every choice on one page. Each change works at once. */
-export function Settings({ spot, onBack }: { spot: { part?: string }; onBack?(): void }) {
+export function Settings({ spot, onBack, onLeft }: { spot: { part?: string }; onBack?(): void; onLeft: OnLeft }) {
   const account = useAccount()
   const named = useNamed()
   const { theme, textSize } = useLook()
@@ -66,7 +66,7 @@ export function Settings({ spot, onBack }: { spot: { part?: string }; onBack?():
           <button aria-pressed={layout === 'unified'} onClick={() => setLayout('unified')}>Inline</button>
         </div>
       </Part>
-      <Part title="Accounts" note="The code of your last merge requests stays on this computer after you sign out."><Accounts /></Part>
+      <Part title="Accounts" note="The code of your last merge requests stays on this computer after you sign out."><Accounts onLeft={onLeft} /></Part>
       <Part title="Projects" note={named ? `Merge requests from these projects show up in the list of ${named}.` : 'Merge requests from these projects show up in your list.'}><Projects key={account} /></Part>
       <Part title="Reading order from your agent"><Skill /></Part>
       <Part title="Version">
@@ -94,7 +94,10 @@ const Icon = ({ d, className }: { d: string; className?: string }) => (
 )
 
 /** Every account of this computer, also one that the user signed out. This is the only place to sign out. */
-function Accounts() {
+/** An account was signed out or removed. */
+type OnLeft = (account: Account['key']) => void
+
+function Accounts({ onLeft }: { onLeft: OnLeft }) {
   const all = useAccounts()
   const [gone, setGone] = useState<Gone>()
   if (!all) return null
@@ -102,7 +105,7 @@ function Accounts() {
   return (
     <>
       {gone && !known.some((a) => a.user?.id === gone.user.id) && <p key={gone.words} role="status" tabIndex={-1} ref={takeFocus}>{gone.words}</p>}
-      {(known.length ? known : all).map((account) => <AccountContext key={account.key} value={account.key}><AccountRow account={account} onGone={setGone} /></AccountContext>)}
+      {(known.length ? known : all).map((account) => <AccountContext key={account.key} value={account.key}><AccountRow account={account} onGone={setGone} onLeft={onLeft} /></AccountContext>)}
       {!!known.length && <AddAccount />}
     </>
   )
@@ -122,7 +125,7 @@ const notTold = 'GitLab was not told, or did not confirm it. Remove cairn under 
 const leftHere = (n: number) => `${n === 1 ? '1 text that you did not send stays' : `${n} texts that you did not send stay`} on this computer until you sign in again.`
 
 /** cairn signs in with its own login in the browser. It never shows the token. */
-function AccountRow({ account, onGone }: { account: Account; onGone(gone: Gone): void }) {
+function AccountRow({ account, onGone, onLeft }: { account: Account; onGone(gone: Gone): void; onLeft: OnLeft }) {
   const cairn = useCairn()
   const { key, host, user, state, unsent } = account
   const [checking, setChecking] = useState(false)
@@ -146,6 +149,7 @@ function AccountRow({ account, onGone }: { account: Account; onGone(gone: Gone):
     setLeaving(false)
     // Then nobody knows whether the login is gone. The list says it, and both kinds of row show what went wrong.
     if (!r.ok) return setAnswer({ problem: r.problem })
+    onLeft(key)
     const who = inPlay(accountsNow()).length ? `@${user?.username} is` : 'You are'
     const list = listMoved(before, key)
     setSaid(r.value ? `${who} signed out.${list}` : `${who} signed out here. ${notTold}${list}`)
@@ -162,7 +166,7 @@ function AccountRow({ account, onGone }: { account: Account; onGone(gone: Gone):
           <p role="status">{said || answer?.problem?.message}</p>
           <SignIn inRow onDone={() => (setSaid(''), setAnswer(undefined))} />
           {unsent > 0 && <span className="muted">{leftHere(unsent)}</span>}
-          {user && <RemoveAccount key={user.id} account={account} user={user} onGone={onGone} />}
+          {user && <RemoveAccount key={user.id} account={account} user={user} onGone={onGone} onLeft={onLeft} />}
         </div>
       </div>
     )
@@ -181,7 +185,7 @@ function AccountRow({ account, onGone }: { account: Account; onGone(gone: Gone):
           <button className="btn-small" disabled={leaving} onClick={signOut}>{leaving ? 'Signing out…' : 'Sign out'}</button>
           {unsent > 0 && <span className="muted">{leftHere(unsent)}</span>}
         </div>
-        {user && <RemoveAccount key={user.id} account={account} user={user} onGone={onGone} />}
+        {user && <RemoveAccount key={user.id} account={account} user={user} onGone={onGone} onLeft={onLeft} />}
       </div>
       <button className="btn" disabled={checking} onClick={checkNow}>{checking ? 'Checking…' : 'Check connection'}</button>
     </div>
@@ -189,7 +193,7 @@ function AccountRow({ account, onGone }: { account: Account; onGone(gone: Gone):
 }
 
 /** Removes what cairn stored of one account, after a question. The question always has the number of texts of now, and main refuses when there are more. */
-function RemoveAccount({ account: { key, unsent, damaged }, user, onGone }: { account: Account; user: Person; onGone(gone: Gone): void }) {
+function RemoveAccount({ account: { key, unsent, damaged }, user, onGone, onLeft }: { account: Account; user: Person; onGone(gone: Gone): void; onLeft: OnLeft }) {
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<Problem>()
@@ -205,7 +209,10 @@ function RemoveAccount({ account: { key, unsent, damaged }, user, onGone }: { ac
     setBusy(true)
     setProblem(undefined)
     const r = await window.cairn.removeAccount(key, unsent)
-    if (r.ok) forgetOverview(key)
+    if (r.ok) {
+      forgetOverview(key)
+      onLeft(key)
+    }
     await askAccounts()
     setBusy(false)
     if (!r.ok) {

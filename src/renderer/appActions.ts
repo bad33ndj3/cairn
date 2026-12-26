@@ -4,7 +4,7 @@ import { inPlay } from '../shared/account'
 import { textSizes, textSizeOf, themes } from '../shared/settings'
 import { accountsNow, choose } from './account'
 import type { Extra } from './actions'
-import { chooseStored, chooseTextSize, chooseTheme, currentTheme, stored, wideWindow } from './look'
+import { canChooseLayout, chooseLayout, chooseStored, chooseTextSize, chooseTheme, currentTheme, stored, wideWindow } from './look'
 
 /** The parts of the settings page by their titles, with words that a user would type. */
 const parts = [
@@ -33,7 +33,7 @@ export function appActions(settings: (part?: string) => void, list: string | und
     ...others('text', 'Text size', textSizes.map((s) => [s.id, s.name, 'font zoom'] as const), textSizeOf(localStorage.getItem('textSize')), chooseTextSize),
     ...others('files', 'Open files in', [['order', 'Reading order', 'file list'], ['tree', 'File tree', 'file list folders']], stored('fileList', ['order', 'tree']), (v) => chooseStored('fileList', v)),
     // A narrow window shows code inline, whatever is stored. So there both are offered.
-    ...others('layout', 'Code changes', [['split', 'Side by side', 'diff split'], ['unified', 'Inline', 'diff unified']], wideWindow.matches ? stored('layout', ['split', 'unified']) : undefined, (v) => chooseStored('layout', v)),
+    ...(canChooseLayout() ? others('layout', 'Code changes', [['split', 'Side by side', 'diff split'], ['unified', 'Inline', 'diff unified']], wideWindow.matches ? stored('layout', ['split', 'unified']) : undefined, chooseLayout) : []),
     { id: 'updates', name: 'Check for updates', words: 'upgrade version', run: () => window.cairn.checkForUpdates() },
     ...(list === undefined ? [] : inPlay(accountsNow()).flatMap((a) => (a.key === list || !a.user ? [] : [{ id: `account:${a.key}`, name: `Switch to @${a.user.username}`, words: `account ${a.host}`, run: () => choose(a.key) }]))),
   ]

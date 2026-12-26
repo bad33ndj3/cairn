@@ -86,7 +86,7 @@ The system SHALL find Settings, every part of it and its choices. It SHALL NOT o
 - **AND** "Merge requests" in the band leaves the review, as before
 
 #### Scenario: Signed out in Settings
-- **WHEN** the user signs out or removes the account of the open merge request, in Settings over it
+- **WHEN** the user signs out or removes the account of the open merge request, in Settings over it, also an account that was signed out before
 - **THEN** that review closes and Settings stays
 
 #### Scenario: A part of Settings
@@ -96,7 +96,16 @@ The system SHALL find Settings, every part of it and its choices. It SHALL NOT o
 #### Scenario: A choice at once
 - **WHEN** the user chooses a theme, a text size, reading order or file tree, side by side or inline, or "Check for updates"
 - **THEN** cairn does the same as its button
-- **AND** the choice that is on now is not offered. A narrow window shows code inline, so there both layouts are offered
+- **AND** the choice that is on now is not offered
+
+#### Scenario: Layout in a narrow window
+- **WHEN** the window is narrow
+- **THEN** side by side and inline are both offered where code is on the screen, and nowhere else
+- **AND** choosing one does not change the layout of a wide window, as the button above the file
+
+#### Scenario: Status bar over a review
+- **WHEN** Settings lies over a review and the user presses "Refresh" or "Pipeline failed"
+- **THEN** Settings goes, and the review shows what the button did
 
 #### Scenario: Switch account
 - **WHEN** two or more accounts are signed in, no merge request is open, and the user chooses "Switch to @name"

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { onStored, useStored, wideWindow } from './look'
+import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Covered } from './actions'
+import { onNarrowLayout, useStored, wideWindow } from './look'
 import { useAccount, useCairn } from './account'
 import { BarTools } from './BarTools'
 import { asNewLines, countLines, findLine, hunksOf, linesAround, pickLines, rowsOf, showMore, viewOf, type CodeRow, type Gap, type Hunk, type Range } from '../shared/code'
@@ -234,16 +235,17 @@ function useLayout() {
   const [wide, setWide] = useState(wideWindow.matches)
   const [preferred, choosePreferred] = useStored('layout', ['split', 'unified'])
   const [narrow, setNarrow] = useState<Layout>('unified')
+  const covered = use(Covered)
   useEffect(() => {
     const change = () => setWide(wideWindow.matches)
     wideWindow.addEventListener('change', change)
-    // A choice from Search anything also counts for a narrow window.
-    const stop = onStored('layout', (next) => !wideWindow.matches && setNarrow(next as Layout))
+    // A choice from Search anything also counts for a narrow window. Not for a screen that another one covers.
+    const stop = covered ? undefined : onNarrowLayout(setNarrow)
     return () => {
-      stop()
+      stop?.()
       wideWindow.removeEventListener('change', change)
     }
-  }, [])
+  }, [covered])
   const choose = (layout: Layout) => {
     if (!wide) return setNarrow(layout)
     choosePreferred(layout)
