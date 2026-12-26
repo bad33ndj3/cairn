@@ -190,7 +190,7 @@ Rejected:
 
 ### 9. Tests: the login decides who the user is
 
-- **Fake sign-in.** It keeps one pair of tokens for each user instead of one pair. `browser` says who is signed in there. A token always means one user, and a renewal ends only the pair it came from.
+- **Fake sign-in.** Every sign-in gives a pair of tokens of its own, also a second one of the same user. `browser` says who is signed in there. A token always means one user, and a renewal or a sign-out ends only the pair it came from. `endsOlder` lets a new sign-in end the older pairs of the same user, because the documentation of GitLab does not say what it does. The limit of requests counts for each user.
 - **Fake GitLab.** `handle` gets the user of the token that the request had. It never takes the user from what the test set up, or a request of the wrong account would look right. `state.me` stays for tests with one user, as the default. Each line of the log and each write gets the user. A project can be closed for a user, and then GitLab answers 404.
 - **Every call.** A test in `src/main/accounts.test.ts` goes over all names in `AccountCalls` and calls each without a key, with an unknown key and with `../`. Each gives an error, and the fake GitLab has no request.
 - **No mix-up.** The scenarios "Same merge request with two accounts", "Private code", "Send as a clear account" and "Slow answer of the other account" run in the window, with writes compared by user.

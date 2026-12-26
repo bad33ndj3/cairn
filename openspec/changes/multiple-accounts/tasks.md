@@ -6,9 +6,9 @@ Names between quotes are scenarios in `specs/`. All data is invented. Only the f
 
 ## 1. Two users in the fake GitLab (only tests)
 
-- [ ] 1.1 Give `tests/fake-oauth.ts` one pair of tokens for each user, and `browser` for who is signed in there. A renewal, `end` and `expire` touch one user. Verify with a new test in `src/main/oauth.test.ts` that renewing one login leaves the other one good, and that the existing tests in that file pass unchanged.
-- [ ] 1.2 Let `handle` in `tests/fake-gitlab.ts` take the user from the token of the request, and write that user in the log and with each write. Add projects that are closed for a user (404). Verify with a test that sends as both users, and that a request with the login of the second user is never logged as the first.
-- [ ] 1.3 Check in the running app: `./check` passes with no change outside `tests/` and `src/main/oauth.test.ts`.
+- [x] 1.1 Give `tests/fake-oauth.ts` a pair of tokens for each sign-in, and `browser` for who is signed in there. A renewal and a sign-out touch one pair, `end` and `expire` one user. Verify with new tests in `src/main/oauth.test.ts` that renewing one login leaves the other one good, also one of the same user, and that the existing tests in that file pass unchanged.
+- [x] 1.2 Let `handle` in `tests/fake-gitlab.ts` take the user from the token of the request, and write that user in the log and with each write. Add projects that are closed for a user (404), and count the limit of requests for each user. Verify with a test that sends as both users, and that a request with the login of the second user is never logged as the first.
+- [x] 1.3 Check in the running app: `./check` passes with no change outside `tests/` and `src/main/oauth.test.ts`.
 
 ## 2. The account in every call (nothing looks different)
 

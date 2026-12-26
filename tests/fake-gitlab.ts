@@ -17,7 +17,10 @@ export type Fault = {
 }
 export type State = {
   mr: any
+  /** The user of a test with one user. A request through the fake sign-in is of the user of its token, see `handle`. */
   me: any
+  /** By user name: the projects that GitLab does not show to that person. It answers 404, and lists nothing of them. */
+  closed?: Record<string, string[]>
   texts: Record<string, Record<string, string>>
   /** Files of the repository that the merge request does not change. */
   rest: Record<string, string>
@@ -51,7 +54,7 @@ export type State = {
   points?: number
   /** A GraphQL question with more merge requests on a page than this runs out of time. Then a part of the answer comes with an error. */
   slowAbove?: number
-  /** GitLab allows this many requests in `seconds`, and then answers 429. */
+  /** GitLab allows each user this many requests in `seconds`, and then answers 429. */
   rate?: { limit: number; seconds: number }
   /** More open merge requests, only for the lists of the overview and their reviewers. */
   others?: Other[]
@@ -135,6 +138,7 @@ export const people = {
   robin: { id: 1, name: 'Robin', username: 'robin' },
   sam: { id: 2, name: 'Sam', username: 'sam' },
 }
+export type User = (typeof people)[keyof typeof people]
 
 /** 14 invented projects of the parcels group, for a long list. */
 export const projects14 = ['api', 'web', 'app', 'couriers', 'labels', 'billing', 'depots', 'tracking', 'returns', 'notify', 'search', 'maps', 'docs', 'infra'].map((name, i) => ({ id: 6000 + i, path: `parcels/${name}` }))
@@ -285,7 +289,7 @@ function changedAtHead({ version, versions: [now, ...before] }: State) {
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
 /** GitLab also writes news between the comments, such as "approved this merge request". */
 const system = (author: any, body: string, at = ago(0)) => ({ id: ++noteId, body, author, created_at: at, system: true, resolvable: false })
-const news = (state: State, body: string, author = state.me, at?: string) => {
+const news = (state: State, body: string, author: User, at?: string) => {
   const n = system(author, body, at)
   // Number notes like GitLab: always higher than before.
   n.id = Math.max(n.id, 5000, ...state.discussions.flatMap((d) => d.notes.map((x: any) => x.id))) + 1
@@ -356,7 +360,7 @@ export function createFake(files: Files, description = 'Why we do this.', rest: 
     position: (path: string, lines: { old_line?: number; new_line?: number; line_range?: object; position_type?: string }, head = sha('head')) => ({
       position_type: 'text', old_path: path, new_path: path, base_sha: sha('base'), start_sha: sha('base'), head_sha: head, old_line: null, new_line: null, ...lines,
     }),
-    log: () => (existsSync(join(folder, 'log')) ? readFileSync(join(folder, 'log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []) as { method: string; path: string; body?: any; at: number }[],
+    log: () => (existsSync(join(folder, 'log')) ? readFileSync(join(folder, 'log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []) as { method: string; path: string; body?: any; user: string; at: number }[],
     writes() {
       return this.log().filter((l) => !['GET', 'HEAD'].includes(l.method))
     },
@@ -397,20 +401,25 @@ function validLine(state: State, p: any): boolean {
   return !inHunk && p.new_line - p.old_line === (before?.[1] ?? 0)
 }
 
-/** Counts the requests as GitLab.com does, and says in each answer how many are left: https://docs.gitlab.com/user/gitlab_com/rate_limits/ */
+/** Counts the requests of each user as GitLab.com does, and says in each answer how many are left: https://docs.gitlab.com/user/gitlab_com/rate_limits/ */
 const counted = new Map<string, { count: number; until: number }>()
-function countIn(folder: string, { limit, seconds }: NonNullable<State['rate']>) {
-  let now = counted.get(folder)
-  if (!now || now.until <= Date.now()) counted.set(folder, (now = { count: 0, until: Date.now() + seconds * 1000 }))
+function countIn(folder: string, user: number, { limit, seconds }: NonNullable<State['rate']>) {
+  const key = `${folder} ${user}`
+  let now = counted.get(key)
+  if (!now || now.until <= Date.now()) counted.set(key, (now = { count: 0, until: Date.now() + seconds * 1000 }))
   const left = limit - ++now.count
   return { left, wait: Math.max(1, Math.ceil((now.until - Date.now()) / 1000)), headers: { 'RateLimit-Limit': String(limit), 'RateLimit-Remaining': String(Math.max(0, left)), 'RateLimit-Reset': String(Math.ceil(now.until / 1000)) } as Record<string, string> }
 }
 
-export function handle(folder: string, method: string, path: string, body?: any): Answer {
-  appendFileSync(join(folder, 'log'), JSON.stringify({ method, path, body, at: Date.now() }) + '\n')
+/** `user` is who the token of the request belongs to. Only a test that calls this without a login leaves it out. */
+export function handle(folder: string, method: string, path: string, body?: any, user?: User): Answer {
+  const at = Date.now()
   const state = method === 'GET' || method === 'HEAD' ? seen(folder) : read(folder)
+  // `state.me` can say more about the same person, such as a picture. It never says who asks.
+  const me = !user || user.id === state.me.id ? state.me : user
+  appendFileSync(join(folder, 'log'), JSON.stringify({ method, path, body, user: me.username, at }) + '\n')
   if (state.cut) return
-  const rate = state.rate && countIn(folder, state.rate)
+  const rate = state.rate && countIn(folder, me.id, state.rate)
   if (rate && rate.left < 0) return { status: 429, headers: { ...rate.headers, 'Retry-After': String(rate.wait) }, body: 'Retry later\n' }
   let lose = false
   let cut = false
@@ -428,7 +437,7 @@ export function handle(folder: string, method: string, path: string, body?: any)
       break
     }
   }
-  const answer = work(folder, state, method, path, body)
+  const answer = work(folder, state, me, method, path, body)
   if (answer && rate) answer.headers = { ...answer.headers, ...rate.headers }
   if (cut) write(folder, { ...read(folder), cut: true })
   return lose ? undefined : answer
@@ -436,14 +445,14 @@ export function handle(folder: string, method: string, path: string, body?: any)
 
 const json = (value: unknown, status = 200, headers = {}): Answer => ({ status, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(value) })
 
-function work(folder: string, state: State, method: string, path: string, body: any): Answer {
+function work(folder: string, state: State, me: User, method: string, path: string, body: any): Answer {
   const missing = () => {
     appendFileSync(join(folder, 'missing'), method + ' ' + path + '\n')
     return json({ message: 'No fake reply' }, 500)
   }
   const url = new URL(path, 'https://x/')
   const parts = url.pathname.slice(1).split('/').map(decodeURIComponent)
-  if (path === 'user') return json(state.me)
+  if (path === 'user') return json(me)
   if (path === 'version') return json({ version: state.version })
   const list = (items: unknown[]) => {
     const page = Number(url.searchParams.get('page') ?? 1)
@@ -454,19 +463,20 @@ function work(folder: string, state: State, method: string, path: string, body: 
     mr: { ...state.mr, sha: state.versions[0]?.refs.head_sha, references: { full: `${project.path}!${state.mr.iid}` }, updated_at: state.mr.created_at, reviewers: state.reviewers.map((r) => r.user) },
     reviewers: state.reviewers,
   }
-  const all = [first, ...(state.others ?? [])]
+  const closed = state.closed?.[me.username] ?? []
+  const all = [first, ...(state.others ?? [])].filter((x) => !closed.includes(x.mr.references.full.split('!')[0]))
   if (parts[0] === 'merge_requests' && parts.length === 1 && method === 'GET') {
     if (url.searchParams.get('state') !== 'opened') return missing()
     const reviewer = url.searchParams.get('reviewer_id')
     const mine = url.searchParams.get('scope') === 'created_by_me'
     // As in GitLab, a list often has not checked whether a merge request can be merged, and it never has the pipeline.
-    return list(all.filter((x) => (!reviewer || x.reviewers.some((r) => String(r.user.id) === reviewer)) && (!mine || x.mr.author.id === state.me.id)).map(({ mr: { head_pipeline, ...mr } }) => ({ ...mr, detailed_merge_status: 'unchecked' })))
+    return list(all.filter((x) => (!reviewer || x.reviewers.some((r) => String(r.user.id) === reviewer)) && (!mine || x.mr.author.id === me.id)).map(({ mr: { head_pipeline, ...mr } }) => ({ ...mr, detailed_merge_status: 'unchecked' })))
   }
-  if (path.startsWith('graphql?') && method === 'GET') return state.graphql ? graphql(state, all, url, project.path) : json({ message: '404 Not Found' }, 404)
-  const another = state.others?.find((x) => String(x.mr.project_id) === parts[1] && String(x.mr.iid) === parts[3])
+  if (path.startsWith('graphql?') && method === 'GET') return state.graphql ? graphql(state, me, all, url, closed.includes(project.path) ? undefined : project.path) : json({ message: '404 Not Found' }, 404)
+  const another = all.find((x) => x !== first && String(x.mr.project_id) === parts[1] && String(x.mr.iid) === parts[3])
   if (another && parts[2] === 'merge_requests' && parts[4] === 'reviewers' && method === 'GET') return list(another.reviewers)
   if (another && parts[2] === 'merge_requests' && parts.length === 4 && method === 'GET') return json(another.mr)
-  if (parts[0] !== 'projects' || ![project.path, String(project.id)].includes(parts[1])) return json({ message: '404 Project Not Found' }, 404)
+  if (parts[0] !== 'projects' || ![project.path, String(project.id)].includes(parts[1]) || closed.includes(project.path)) return json({ message: '404 Project Not Found' }, 404)
   if (!['GET', 'HEAD'].includes(method) && parts[1] !== String(project.id)) return json({ message: 'a write must use the number of the project' }, 500)
   if (parts[2] === 'repository') {
     if (parts[3] === 'branches') return parts[4] === state.mr.target_branch ? json({ name: parts[4], commit: { id: sha('target') } }) : json({ message: '404 Branch Not Found' }, 404)
@@ -509,9 +519,9 @@ function work(folder: string, state: State, method: string, path: string, body: 
     if (rest[0] === 'notes' && url.searchParams.get('order_by') === 'updated_at') return json(notesOf(state).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)).slice(0, Number(url.searchParams.get('per_page'))))
     if (rest[0] === 'diffs') return list(state.diffs)
     if (rest[0] === 'discussions') return list(state.discussions)
-    if (rest[0] === 'draft_notes') return draftNotes(folder, state, 'GET', [], undefined, () => undefined)
+    if (rest[0] === 'draft_notes') return draftNotes(folder, state, me, 'GET', [], undefined, () => undefined)
     if (rest[0] === 'reviewers') return list(state.reviewers)
-    if (rest[0] === 'approvals') return json(approvals(state))
+    if (rest[0] === 'approvals') return json(approvals(state, me))
     const commit = (id: string) => ({ id, title: state.about[id]?.title ?? id, message: `${state.about[id]?.title ?? id}\n`, author_name: state.mr.author.name, authored_date: state.about[id]?.written ?? '', committed_date: new Date().toISOString() })
     if (rest[0] === 'commits') return list(state.commits.map(commit))
     if (rest[0] === 'pipelines' && rest.length === 1) return list((state.pipelines ?? []).map(({ id, sha, status, source, created_at }) => ({ id, iid: id - 10000, project_id: project.id, sha, ref: `refs/merge-requests/${state.mr.iid}/head`, status, source, created_at, updated_at: created_at, web_url: `https://gitlab.com/${project.path}/-/pipelines/${id}` })))
@@ -532,8 +542,8 @@ function work(folder: string, state: State, method: string, path: string, body: 
     if (body?.auto_merge && running) state.mr.merge_when_pipeline_succeeds = true
     else if (state.mr.detailed_merge_status !== 'mergeable' || state.mr.draft) return json({ message: '405 Method Not Allowed' }, 405)
     else {
-      Object.assign(state.mr, { state: 'merged', detailed_merge_status: 'not_open', merged_by: state.me, squash: body?.squash === true, force_remove_source_branch: body?.should_remove_source_branch === true })
-      news(state, 'merged')
+      Object.assign(state.mr, { state: 'merged', detailed_merge_status: 'not_open', merged_by: me, squash: body?.squash === true, force_remove_source_branch: body?.should_remove_source_branch === true })
+      news(state, 'merged', me)
     }
     write(folder, state)
     return json(state.mr)
@@ -545,24 +555,24 @@ function work(folder: string, state: State, method: string, path: string, body: 
   }
   // Number notes like GitLab: always higher than before.
   const next = Math.max(5000, ...state.discussions.flatMap((d) => d.notes.map((n: any) => n.id))) + 1
-  const note = (more: object) => ({ id: next, body: (body?.body ?? '').trim(), author: state.me, created_at: new Date().toISOString(), system: false, resolvable: false, resolved: false, ...more })
-  if (rest[0] === 'draft_notes') return draftNotes(folder, state, method, rest.slice(1), body, note)
+  const note = (more: object) => ({ id: next, body: (body?.body ?? '').trim(), author: me, created_at: new Date().toISOString(), system: false, resolvable: false, resolved: false, ...more })
+  if (rest[0] === 'draft_notes') return draftNotes(folder, state, me, method, rest.slice(1), body, note)
   if (rest[0] === 'approve' || rest[0] === 'unapprove') {
     const { by } = state.approvals
-    const mine = by.some((u) => u.id === state.me.id)
+    const mine = by.some((u) => u.id === me.id)
     if (rest[0] === 'unapprove') {
       if (!mine) return json({ message: '404 Not Found' }, 404)
-      state.approvals.by = by.filter((u) => u.id !== state.me.id)
-      news(state, 'unapproved this merge request')
+      state.approvals.by = by.filter((u) => u.id !== me.id)
+      news(state, 'unapproved this merge request', me)
     } else {
       if (body?.sha && body.sha !== state.mr.diff_refs.head_sha) return json({ message: `SHA does not match HEAD of source branch: ${state.mr.diff_refs.head_sha}` }, 409)
       if (body?.sha && changedAtHead(state)) return json({ message: 'Merge request diff changed since a version with this SHA. Approve after the next push, or without the SHA after reviewing the current diff.' }, 409)
       if (mine || (state.approvals.rules && !state.approvals.can)) return json({ message: '401 Unauthorized' }, 401)
-      by.push(state.me)
-      news(state, 'approved this merge request')
+      by.push(me)
+      news(state, 'approved this merge request', me)
     }
     write(folder, state)
-    return json(approvals(state), 201)
+    return json(approvals(state, me), 201)
   }
   if (method === 'POST' && rest[0] === 'notes') {
     const n = note({})
@@ -587,7 +597,7 @@ function work(folder: string, state: State, method: string, path: string, body: 
     write(folder, state)
     return json(n, 201)
   }
-  for (const n of d.notes) if (n.resolvable) Object.assign(n, { resolved: body.resolved, resolved_by: body.resolved ? state.me : null })
+  for (const n of d.notes) if (n.resolvable) Object.assign(n, { resolved: body.resolved, resolved_by: body.resolved ? me : null })
   write(folder, state)
   return json(d)
 }
@@ -617,7 +627,7 @@ const pointsOf = (fields: Field[]): number => fields.reduce((sum, f) => {
 const knownFields = new Set(['query', 'queryComplexity', 'score', 'limit', 'currentUser', ...connections, 'pageInfo', 'hasNextPage', 'endCursor', 'nodes', 'iid', 'projectId', 'title', 'description', 'draft', 'updatedAt', 'diffHeadSha', 'reference', 'author', 'id', 'name', 'username', 'avatarUrl', 'mergeRequestInteraction', 'reviewState', 'detailedMergeStatus', 'conflicts', 'mergeableDiscussionsState', 'headPipeline', 'status'])
 
 /** The lists of the overview, with what GitLab knows about each merge request. It has the limits and the errors of the real one: https://docs.gitlab.com/api/graphql/ */
-function graphql(state: State, all: Other[], url: URL, project: string): Answer {
+function graphql(state: State, me: User & { avatar_url?: string }, all: Other[], url: URL, project: string | undefined): Answer {
   const query = url.searchParams.get('query') ?? ''
   // An error of the question itself also comes with HTTP 200.
   const refuse = (message: string, data?: unknown) => json({ ...(data !== undefined && { data }), errors: [{ message, locations: [{ line: 1, column: 1 }], path: ['query'] }] })
@@ -638,8 +648,8 @@ function graphql(state: State, all: Other[], url: URL, project: string): Answer 
   })
   const user = fields[0].fields.find((f) => f.name === 'currentUser')
   const lists: Record<string, Other[]> = {
-    reviewRequestedMergeRequests: all.filter((x) => x.reviewers.some((r) => r.user.id === state.me.id)),
-    authoredMergeRequests: all.filter((x) => x.mr.author.id === state.me.id),
+    reviewRequestedMergeRequests: all.filter((x) => x.reviewers.some((r) => r.user.id === me.id)),
+    authoredMergeRequests: all.filter((x) => x.mr.author.id === me.id),
   }
   let late = false
   const pages = (user?.fields ?? []).filter((f) => lists[f.name]).map(({ name, first = 100, after = 0 }) => {
@@ -648,7 +658,7 @@ function graphql(state: State, all: Other[], url: URL, project: string): Answer 
     const nodes = items.slice(after, after + size).map(node)
     return [name, { pageInfo: { hasNextPage: items.length > after + size, endCursor: String(after + size) }, nodes: late ? nodes.map((n, i) => (i < nodes.length / 2 ? n : null)) : nodes }]
   })
-  const data = { queryComplexity: { score, limit }, currentUser: { ...person(state.me), avatarUrl: state.me.avatar_url ?? null, ...Object.fromEntries(pages) } }
+  const data = { queryComplexity: { score, limit }, currentUser: { ...person(me), avatarUrl: me.avatar_url ?? null, ...Object.fromEntries(pages) } }
   return late ? refuse('Timeout on MergeRequest.reviewers', data) : json({ data })
 }
 
@@ -656,7 +666,7 @@ function graphql(state: State, all: Other[], url: URL, project: string): Answer 
  * The texts of many files of one commit, as gitlab.com answered on 2026-12-23. A question for 100 files costs 225 points: 2 for each path,
  * and a part for the size of the page. A path that is not there is left out. A file that is not text comes without its text.
  */
-function blobs(state: State, query: string, project: string, refuse: (message: string) => Answer): Answer {
+function blobs(state: State, query: string, project: string | undefined, refuse: (message: string) => Answer): Answer {
   const [, asked, ref, list, size] = /^query \{ project\(fullPath: ("[^"]*")\) \{ repository \{ blobs\(ref: "(\w+)", paths: (\[.*\]), first: (\d+)\) \{ nodes \{ path size rawTextBlob \} \} \} \} \}$/s.exec(query) ?? []
   if (!asked) return refuse('The fake GitLab does not know this question')
   const paths: string[] = JSON.parse(list)
@@ -673,7 +683,7 @@ function blobs(state: State, query: string, project: string, refuse: (message: s
   return json({ data: { project: { repository: { blobs: { nodes } } } } })
 }
 
-const approvals = ({ approvals: { rules, can, by, required = 0 }, me }: State) => {
+const approvals = ({ approvals: { rules, can, by, required = 0 } }: State, me: User) => {
   const mine = by.some((u) => u.id === me.id)
   return {
     approved: true, user_has_approved: mine, user_can_approve: rules && can && !mine, merge_request_approvers_available: rules, has_approval_rules: rules, approved_by: by.map((user) => ({ user })),
@@ -682,11 +692,13 @@ const approvals = ({ approvals: { rules, can, by, required = 0 }, me }: State) =
 }
 
 /** Drafts as GitLab has them: almost every place is accepted, and only publishing it can fail. */
-function draftNotes(folder: string, state: State, method: string, rest: string[], body: any, note: (more: object) => any): Answer {
+function draftNotes(folder: string, state: State, me: User, method: string, rest: string[], body: any, note: (more: object) => any): Answer {
   const place = (d: any) => d.position?.new_path || d.position?.old_path
   const knows = (d: any) => !!place(d) && d.position.position_type === 'text' && (d.position.head_sha !== state.mr.diff_refs.head_sha ? !!state.texts[d.position.head_sha] : validLine(state, d.position))
   const shown = (d: any) => ({ ...d, line_code: knows(d) ? 'abc_1_1' : null })
-  if (method === 'GET') return json(state.drafts.map(shown))
+  // Nobody else gets a pending comment, so another user cannot see, change or publish it.
+  const own = state.drafts.filter((d) => d.author_id === me.id)
+  if (method === 'GET') return json(own.map(shown))
   const done = (answer: Answer) => (write(folder, state), answer)
   const publish = (d: any) => {
     if (!d.note.trim() || (state.refuse && d.note.includes(state.refuse)) || (place(d) && d.position.position_type === 'text' && !knows(d))) return false
@@ -701,22 +713,22 @@ function draftNotes(folder: string, state: State, method: string, rest: string[]
   }
   if (method === 'POST' && rest[0] === 'bulk_publish') {
     if (!Array.isArray(body.ids)) return json({ message: 'a test must never publish everything' }, 500)
-    for (const d of [...state.drafts]) if (body.ids.includes(d.id)) publish(d)
-    if (body.reviewer_state === 'requested_changes') state.approvals.by = state.approvals.by.filter((u) => u.id !== state.me.id)
-    if (body.reviewer_state) news(state, body.reviewer_state === 'reviewed' ? 'left review comments' : 'requested changes')
-    if (body.reviewer_state) state.reviewers = [...state.reviewers.filter((x) => x.user.id !== state.me.id), { user: state.me, state: body.reviewer_state }]
+    for (const d of own) if (body.ids.includes(d.id)) publish(d)
+    if (body.reviewer_state === 'requested_changes') state.approvals.by = state.approvals.by.filter((u) => u.id !== me.id)
+    if (body.reviewer_state) news(state, body.reviewer_state === 'reviewed' ? 'left review comments' : 'requested changes', me)
+    if (body.reviewer_state) state.reviewers = [...state.reviewers.filter((x) => x.user.id !== me.id), { user: me, state: body.reviewer_state }]
     return done({ status: 204, body: '' })
   }
   if (method === 'POST') {
     if (body.in_reply_to_discussion_id && !state.discussions.some((x) => x.id === body.in_reply_to_discussion_id)) return json({ message: { base: ['Thread to reply to cannot be found'] } }, 400)
     const d = {
-      id: 90000 + Number(process.hrtime.bigint() % 1_000_000_000n), author_id: state.me.id, note: body.note, resolve_discussion: body.resolve_discussion === true, discussion_id: body.in_reply_to_discussion_id ?? null,
+      id: 90000 + Number(process.hrtime.bigint() % 1_000_000_000n), author_id: me.id, note: body.note, resolve_discussion: body.resolve_discussion === true, discussion_id: body.in_reply_to_discussion_id ?? null,
       position: body.position ? { old_line: null, new_line: null, ...body.position } : { position_type: 'text', new_path: null, old_path: null, head_sha: null },
     }
     state.drafts.push(d)
     return done(json(shown(d), 201))
   }
-  const d = state.drafts.find((x) => String(x.id) === rest[0])
+  const d = own.find((x) => String(x.id) === rest[0])
   if (!d) return json({ message: '404 Not found' }, 404)
   if (method === 'DELETE') {
     state.drafts = state.drafts.filter((x) => x !== d)
