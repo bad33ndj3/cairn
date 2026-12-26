@@ -14,6 +14,7 @@ export function blockOf(text: string): string | undefined {
 
 const whySkipped = ({ step, why, path, level }: SkippedStep) => `Step ${step}: ${{
   format: 'not in the form: 1. **level** `path:lines`: reason',
+  heading: 'there is a heading without files before it. Leave it out.',
   level: `"${level}" is not a level. Use high, medium, low or skip.`,
   reason: `there is no reason after \`${path}\`.`,
   'not-changed': `\`${path}\` is not changed in this diff.`,

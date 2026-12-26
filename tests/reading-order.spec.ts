@@ -86,6 +86,16 @@ test.describe('Order from the description', () => {
     await expect(page.getByText('Step 4 names src/gone.ts, but that file is not changed.')).toBeVisible()
     await expect(page.getByText('Step 5 has an unknown level, “urgent”')).toBeVisible()
   })
+  test('Line that is not used', async () => {
+    const lost = '## This also changes the limits'
+    const { page } = await launch(createFake(sample, block(sha('head'), [steps[0], lost, steps[3]])))
+    await open(page)
+    // The block is not in the description, so the words of the author have to be here.
+    await expect(page.getByRole('region', { name: 'Description' })).not.toContainText('changes the limits')
+    await page.getByText('2 steps of the reading order were skipped').click()
+    await expect(page.locator('.order-problems li')).toHaveText([`A heading without files is not used.${lost}`, /This file is not here\./])
+    await picture(page, 'odd-text-2-reading-order')
+  })
   test('Lines that do not exist', async () => {
     const { page } = await launch(createFake(sample, block()))
     await open(page)

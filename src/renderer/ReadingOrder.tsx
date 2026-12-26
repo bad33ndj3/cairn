@@ -92,6 +92,7 @@ function whySkipped({ step, why, path, level }: SkippedStep): ReactNode {
   const name = path && <code>{path}</code>
   return {
     format: <>Step {step} is not written as a step.</>,
+    heading: <>A heading without files is not used.</>,
     level: <>Step {step} has an unknown level, “{level}”: {name}</>,
     reason: <>Step {step} has no reason: {name}</>,
     'not-changed': <>Step {step} names {name}, but that file is not changed.</>,
@@ -106,9 +107,10 @@ export function OrderProblems({ order }: { order: ReadingOrder }) {
   if (!order.warnings.length && !order.skipped.length) return
   return (
     <div className="order-problems small">
-      {missing.slice(0, 20).map((s) => (
-        <StateCard key={s.step} label="Skipped step" icon="warn" tone="attention" head={`Skipped “${s.heading}”`}>
+      {missing.slice(0, 20).map((s, i) => (
+        <StateCard key={i} label="Skipped step" icon="warn" tone="attention" head={`Skipped “${s.heading}”`}>
           <code>{s.path}</code> is not changed. Read the other files at the end of the list.
+          <p className="skipped-words muted">{s.words}</p>
         </StateCard>
       ))}
       {missing.length > 20 && <p>And {missing.length - 20} more steps with missing files.</p>}
@@ -117,7 +119,7 @@ export function OrderProblems({ order }: { order: ReadingOrder }) {
         <details>
           <summary>{skipped.length} {skipped.length === 1 ? 'step' : 'steps'} of the reading order {skipped.length === 1 ? 'was' : 'were'} skipped</summary>
           <ul>
-            {skipped.slice(0, 20).map((s) => <li key={s.step}>{whySkipped(s)}</li>)}
+            {skipped.slice(0, 20).map((s, i) => <li key={i}>{whySkipped(s)}<p className="skipped-words muted">{s.words}</p></li>)}
             {skipped.length > 20 && <li>And {skipped.length - 20} more.</li>}
           </ul>
         </details>

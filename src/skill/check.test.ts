@@ -31,6 +31,8 @@ describe('Complete and readable block', () => {
   test('steps that cairn would skip', () => {
     const found = check([...all, step('src/gone.ts'), step('src/a.ts', 'urgent'), '- something', '1. **low** `src/b.ts`:']).join('\n')
     for (const words of ['Step 10: `src/gone.ts` is not changed', 'Step 11: "urgent" is not a level', 'Step 12: not in the form', 'Step 13: there is no reason']) expect(found).toContain(words)
+    expect(check(['### Limits: They changed.', ...all])).toEqual([])
+    expect(check([...all, '### Limits: They changed.'])).toEqual(['Step 10: there is a heading without files before it. Leave it out.'])
     expect(problemsOf('1. **low** `a`: b', nine, head, () => 1)[0]).toContain('must have one block')
   })
   test('lines that do not exist, and lines of a deleted file', () => {

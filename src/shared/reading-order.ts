@@ -14,9 +14,13 @@ export type Reason = { level: Level; text: string; lines: Lines[] }
 export type Heading = { number: number; name: string; reason: string }
 export type OrderedFile = { heading?: Heading; shared?: boolean; file: ChangedFile; number: number; level?: Level; reasons: Reason[] }
 
-export type SkipReason = 'format' | 'level' | 'reason' | 'not-changed' | 'too-many'
-/** `step` is its place in the list. GitLab shows that number too, whatever is written. */
-export type SkippedStep = { step: number; why: SkipReason; heading?: string; path?: string; level?: string }
+/** `heading`: no file of the list stands under it. */
+export type SkipReason = 'format' | 'heading' | 'level' | 'reason' | 'not-changed' | 'too-many'
+/**
+ * `step` is its place in the list. GitLab shows that number too, whatever is written. A heading has the number of the step after it.
+ * `words` is what was written there, because the block is not in the description that cairn shows.
+ */
+export type SkippedStep = { step: number; why: SkipReason; words: string; heading?: string; path?: string; level?: string }
 export type OrderWarning = 'two-blocks' | 'empty' | 'unfinished' | 'version' | 'no-commit'
 
 export type ReadingOrder = {
@@ -31,6 +35,7 @@ export type ReadingOrder = {
 
 // More than this on one file does not help anyone, and could make the screen slow.
 const most = { reasons: 20, ranges: 20, text: 1000 }
+const cut = (text: string, length = most.text) => (text.length > length ? `${text.slice(0, length)}…` : text)
 
 export const startLine = (head: string, version: 1 | 2 = 1) => `<!-- cairn:v${version} head=${head} -->`
 export const endLine = '<!-- /cairn -->'
@@ -45,6 +50,7 @@ function readStart(line: string) {
   const head = text.slice(0, 300).split(' ').find((part) => part.startsWith('head='))?.slice(5).toLowerCase()
   return { version: Number(version[1]), head: head && /^[0-9a-f]{7,64}$/.test(head) ? head : undefined }
 }
+const canRead = ({ version, finished }: Block) => (version === 1 || version === 2) && finished
 const isEnd = (line: string) => line.trim() === endLine
 
 /** Finds every block. An example between code fences is not a block. `from` and `to` are places in the text. */
@@ -83,16 +89,10 @@ export function findBlocks(description: string): Block[] {
   return typeof first === 'number' ? (scan(first) as Block[]) : first
 }
 
-/** The description without the reading order. A block that has no end stays, so no other text disappears. */
+/** The description without the reading order. Any other block stays, such as a second one or one without an end: cairn shows its words nowhere else. */
 export function withoutCairnBlock(description: string) {
-  const parts: string[] = []
-  let from = 0
-  for (const block of findBlocks(description)) {
-    if (!block.finished) continue
-    parts.push(description.slice(from, block.from))
-    from = block.to
-  }
-  return [...parts, description.slice(from)].join('').trim()
+  const [block] = findBlocks(description)
+  return (block && canRead(block) ? description.slice(0, block.from) + description.slice(block.to) : description).trim()
 }
 
 /** Undefined when the text after the last colon is not about lines. An empty list means: lines that cannot exist. */
@@ -106,7 +106,7 @@ function readLines(tail: string): Lines[] | undefined {
 
 type Step = { level: Level; name: string; text: string }
 
-function readStep(line: string, heading?: Heading): Step | Omit<SkippedStep, 'step'> {
+function readStep(line: string, heading?: Heading): Step | Omit<SkippedStep, 'step' | 'words'> {
   const match = /^ {0,3}\d{1,9}[.)][ \t]+\*\*([^*]+)\*\*[ \t]+`([^`]+)`(.*)$/.exec(line)
   if (!match) return { why: 'format' }
   const [, word, name, rest] = match
@@ -116,33 +116,37 @@ function readStep(line: string, heading?: Heading): Step | Omit<SkippedStep, 'st
   const text = /^[ \t]*:(.*)$/.exec(rest)?.[1].trim()
   if (!rest && heading) return { level, name, text: '' }
   if (!text) return { why: 'reason', path }
-  return { level, name, text: text.length > most.text ? `${text.slice(0, most.text)}…` : text }
+  return { level, name, text: cut(text) }
 }
 
-/** The lines that fold the block on GitLab. They say nothing about the order. */
-const isFold = (line: string) => /^ {0,3}(?:<details>|<\/details>|(?:<details>)?<summary>[^<>]*<\/summary>)$/i.test(line)
+/** The lines that fold the block on GitLab, and its name above it. They say nothing about the order. */
+const isFrame = (line: string) => /^ {0,3}(?:<details>|<\/details>|(?:<details>)?<summary> *reading order *<\/summary>|#{1,6} +reading order)$/i.test(line)
 
-/** A v2 heading applies up to the next heading. Only an explicit reason can replace a file reason. */
+/** Every line that is not a frame, so no words of the author get lost. A v2 heading applies up to the next heading. Only an explicit reason can replace a file reason. */
 function* entries(block: Block) {
   let heading: Heading | undefined
   let number = 0
   let section = 0
   for (const raw of block.lines) {
     const line = raw.trimEnd()
-    if (!line || isFold(line)) continue
+    const words = cut(line.trim())
+    if (!line) continue
     if (/^ {0,3}#{1,6} /.test(line)) {
-      if (block.version !== 2) continue
-      heading = undefined
-      if (!/^ {0,3}### /.test(line)) continue
+      if (block.version === 2) heading = undefined
+      if (isFrame(line)) continue
+      if (block.version !== 2 || !/^ {0,3}### /.test(line)) {
+        yield { number: number + 1, words, step: { why: 'heading' as const } }
+        continue
+      }
       const title = line.trim().slice(4)
       const at = title.indexOf(':')
       const name = at > 0 && title.slice(0, at).trim()
       const reason = title.slice(at + 1).trim()
-      if (name && reason) heading = { number: ++section, name: name.slice(0, 300), reason: reason.slice(0, most.text) }
-      else yield { number: ++number, step: { why: 'format' as const }, heading }
+      if (name && reason) heading = { number: ++section, name: cut(name, 300), reason: cut(reason) }
+      yield heading ? { number: number + 1, words, heading } : { number: ++number, words, step: { why: 'format' as const } }
       continue
     }
-    yield { number: ++number, step: readStep(line, heading), heading }
+    if (!isFrame(line)) yield { number: ++number, words, step: readStep(line, heading), heading }
   }
 }
 
@@ -166,12 +170,18 @@ export function readingOrder(description: string, files: ChangedFile[]): Reading
 
   const listed = new Map<ChangedFile, Omit<OrderedFile, 'number'> & { level: Level }>()
   const skipped: SkippedStep[] = []
-  type Entry = { file: ChangedFile; step: Step; reason: Reason; number: number; heading?: Heading }
+  type Entry = { words: string; file: ChangedFile; step: Step; reason: Reason; number: number; heading?: Heading }
   const parsed: Entry[] = []
-  const invalid = new Set<Heading>()
-  for (const { number, step, heading } of entries(block)) {
+  const invalid = new Map<Heading, SkippedStep>()
+  /** The lines of each heading, with its own line first. */
+  const written = new Map<Heading, { step: number; lines: string[] }>()
+  const used = new Set<Heading>()
+  for (const { number, words, step, heading } of entries(block)) {
+    if (heading && !step) written.set(heading, { step: number, lines: [words] })
+    if (!step) continue
+    if (heading) written.get(heading)!.lines.push(words)
     if ('why' in step) {
-      skipped.push({ step: number, ...step })
+      skipped.push({ step: number, ...step, words })
       continue
     }
     const colon = step.name.lastIndexOf(':')
@@ -182,26 +192,35 @@ export function readingOrder(description: string, files: ChangedFile[]): Reading
     file ??= whole
     if (!file) {
       if (heading && invalid.has(heading)) continue
-      if (heading) invalid.add(heading)
-      skipped.push({ step: number, ...(heading && { heading: heading.name }), why: 'not-changed', path: (lines ? step.name.slice(0, colon) : step.name).slice(0, 300) })
+      const missing: SkippedStep = { step: number, ...(heading && { heading: heading.name }), why: 'not-changed', path: (lines ? step.name.slice(0, colon) : step.name).slice(0, 300), words }
+      if (heading) invalid.set(heading, missing)
+      skipped.push(missing)
       continue
     }
     const reason: Reason = { level: step.level, text: step.text || heading!.reason, lines: whole ? [] : (lines ?? []) }
-    parsed.push({ file, step, reason, number, heading })
+    parsed.push({ words, file, step, reason, number, heading })
   }
   // Partition each section before numbering, so the list and Viewed, next agree.
   for (const [heading, rows] of Map.groupBy(parsed, (item) => item.heading)) {
     if (heading && invalid.has(heading)) continue
     if (heading) rows.sort((a, b) => Number(!a.step.text) - Number(!b.step.text))
-    for (const { file, step, reason, number } of rows) {
+    for (const { words, file, step, reason, number } of rows) {
       const known = listed.get(file)
+      if (heading && (!known || (!step.text && known.reasons.length < most.reasons))) used.add(heading)
       if (!known) listed.set(file, { file, level: step.level, reasons: [reason], ...(heading && { heading, shared: !step.text }) })
-      else if (known.reasons.length >= most.reasons) skipped.push({ step: number, why: 'too-many', path: pathOf(file) })
+      else if (known.reasons.length >= most.reasons) skipped.push({ step: number, why: 'too-many', path: pathOf(file), words })
       else {
         known.reasons.push(reason)
         if (levels.indexOf(step.level) < levels.indexOf(known.level)) known.level = step.level
       }
     }
+  }
+  for (const [heading, { step, lines }] of written) {
+    if (used.has(heading)) continue
+    const missing = invalid.get(heading)
+    // The reasons of its other files are not used either.
+    if (missing) missing.words = cut(lines.join('\n'), 10 * most.text)
+    else skipped.push({ step, why: 'heading', words: lines[0] })
   }
   if (!listed.size) return own(['empty', ...warnings], skipped)
   if (!block.head) warnings.push('no-commit')
@@ -218,8 +237,8 @@ export function readingOrder(description: string, files: ChangedFile[]): Reading
 /** The level of each usable step and the commit of the order, without looking at the files. Undefined when there is no block that can be used. */
 export function stepsOf(description: string): { levels: Level[]; head?: string } | undefined {
   const [block] = findBlocks(description)
-  if (!block || (block.version !== 1 && block.version !== 2) || !block.finished) return
-  return { levels: [...entries(block)].flatMap(({ step }) => ('why' in step ? [] : [step.level])), head: block.head }
+  if (!block || !canRead(block)) return
+  return { levels: [...entries(block)].flatMap(({ step }) => (!step || 'why' in step ? [] : [step.level])), head: block.head }
 }
 export const stepLevels = (description: string) => stepsOf(description)?.levels
 

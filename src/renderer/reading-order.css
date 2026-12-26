@@ -20,6 +20,7 @@
 .order-problems { display: grid; gap: var(--space-8); margin: 0 var(--space-12) var(--space-16); padding: var(--space-8) var(--space-12); border: 1px solid var(--diff-changed); border-radius: var(--radius-medium); overflow-wrap: anywhere; }
 .order-problems summary { cursor: pointer; }
 .order-problems ul { margin: var(--space-8) 0 0; padding-left: var(--space-16); list-style: disc; }
+.skipped-words { margin: 0; white-space: pre-wrap; }
 .order-problems li + li { margin-top: var(--space-6); }
 
 /* Above the text of a file */
