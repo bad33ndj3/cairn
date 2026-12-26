@@ -37,6 +37,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Hidden lines](code-diff.md) | code-diff | Hidden lines | [Row](../../../../src/renderer/CodeFile.tsx) | `npm run test:app -- tests/code.spec.ts -g 'Hidden lines, Inline'` |
 | [Next change](code-diff.md) | code-diff | Next change side by side | [Diff](../../../../src/renderer/CodeDiff.tsx) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'Side by side: n goes'` |
 | [Comments](comments.md) | writing-comments | Start a thread | [Threads](../../../../src/renderer/Threads.tsx) | `npm run test:app -- tests/app.spec.ts -g 'on a block, with the button'` |
+| ["Not sent" in the list](comments.md) | writing-comments | The list says "Not sent" | [Review](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/code.spec.ts -g 'comes with the first word'` |
 | [Typing while sending](comments.md) | writing-comments | Typing while a comment is on its way | [Reviews](../../../../src/main/reviews.ts) | `npm run test:app -- tests/text-never-lost.spec.ts -g 'Typing while a comment'` |
 | [More lines after a lost answer](comments.md) | writing-comments | More lines after a lost answer | [Reviews](../../../../src/main/reviews.ts) | `npm run test:app -- tests/text-never-lost.spec.ts -g 'More lines after'` |
 | [Comment after another target branch](comments.md) | writing-comments | Comment after another target branch | [Reviews](../../../../src/main/reviews.ts) | `npm run test:app -- tests/text-never-lost.spec.ts -g 'Comment on the version before'` |
