@@ -12,11 +12,11 @@ Names between quotes are scenarios in `specs/`. All data is invented. Only the f
 
 ## 2. The account in every call (nothing looks different)
 
-- [ ] 2.1 Split `CairnApi` into `AppCalls` and `AccountCalls` with `AccountKey`, and add `of` in `main.ts` and the key in `check.ts`. Verify "A call without a good account" with a test over all names in `AccountCalls`: no key, an unknown key and `../`, and no request in the fake GitLab.
-- [ ] 2.2 Move the wiring of one stack from `main.ts` to `accounts.ts`, with one account under the key `first`. Verify that the existing unit tests of `reviews`, `overview`, `gitlab`, `store` and `oauth` pass unchanged.
-- [ ] 2.3 Add `src/renderer/account.ts` and use it in the screens. Pictures get their account. Verify with a `@ts-expect-error` line in `src/main/accounts.test.ts`, which `npm run types` checks, that a call without an account does not compile, and that `scripts/ratchet.json` does not go up.
-- [ ] 2.4 Give the account to the test lines that call the API by hand. Verify that no expectation in `tests/` changed: the diff shows only the extra argument.
-- [ ] 2.5 Check in the running app: "One account" with `./check`, and look at the start screen, a review, Settings and the Merge dialog beside `origin/main`, in three themes and at 700 px. The pictures are the same.
+- [x] 2.1 Split `CairnApi` into `AppCalls` and `AccountCalls` with `AccountKey`. Put the calls of an account in one table in `calls.ts`, and look up the account before each of them. Verify "A call without a good account" with a test over all names in that table: no key, an unknown key and `../`, and no request in the fake GitLab.
+- [x] 2.2 Move the wiring of one stack from `main.ts` to `accounts.ts`, with one account under the key `first`. Verify that the existing unit tests of `reviews`, `overview`, `gitlab`, `store` and `oauth` pass unchanged.
+- [x] 2.3 Add `src/renderer/account.ts` and use it in the screens. Pictures get their account. Verify with a `@ts-expect-error` line in `src/main/accounts.test.ts`, which `npm run types` checks, that a call without an account does not compile, and that `scripts/ratchet.json` does not go up.
+- [x] 2.4 Give the account to the test lines that call the API by hand. Verify that no expectation in `tests/` changed: the diff shows only the extra argument.
+- [x] 2.5 Check in the running app: "One account" with `./check`, and look at the start screen, a review, Settings and the Merge dialog beside `origin/main`, in three themes and at 700 px. The pictures are the same.
 
 ## 3. A login and a folder for each account
 

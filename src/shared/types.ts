@@ -1,4 +1,5 @@
 /** Types that main, preload and renderer share. */
+import type { AccountKey } from './account'
 import type { MergeFacts } from './checks'
 import type { Change } from './lines'
 import type { Updates } from './updates'
@@ -378,12 +379,32 @@ export type Finished = Added & { total: number; refused: string[]; decided: bool
 /** The login on gitlab.com. Tokens are never part of a message. */
 export type Login = 'out' | 'in' | 'in-until-quit'
 
-/** Everything the screens can ask. There is no path or method of GitLab in it. */
-export type CairnApi = {
-  login(): Promise<Result<Login>>
+/** What belongs to the app, and not to an account. */
+export type AppCalls = {
   /** Opens the browser, and answers when the user is back. */
   signIn(): Promise<Result<Login>>
   stopSignIn(): void
+  /** Calls `listener` when somebody has another picture now in this account, or none. */
+  onFace(listener: (account: AccountKey, person: number, picture: string | null) => void): void
+  copy(text: string): Promise<Result<null>>
+  openLink(url: string): void
+  /** The state of updates, and whether the user asked. */
+  updates(): Promise<Result<Updates>>
+  /** Calls `listener` at every change of the state. Gives back the function that stops it. */
+  onUpdates(listener: (updates: Updates) => void): () => void
+  /** What "Check for Updates…" in the menu does. The quiet line says what it finds. */
+  checkForUpdates(): void
+  /** Quits, puts the ready version in place, and opens cairn again. */
+  restartNow(): void
+  /** The release page of cairn in the browser. The screen never gets the address. */
+  openReleases(): void
+  /** The color behind the page. */
+  windowColor(color: string): void
+}
+
+/** What belongs to one account. */
+export type AccountCalls = {
+  login(): Promise<Result<Login>>
   /** False: GitLab did not confirm that the login has ended there. */
   signOut(): Promise<Result<boolean>>
   recent(): Promise<Result<Recent[]>>
@@ -420,8 +441,6 @@ export type CairnApi = {
   outsideImage(url: string): Promise<Result<string>>
   /** The picture of a person that is on this computer, by the number of the person. It never waits for GitLab. */
   face(person: number): Promise<Result<string | null>>
-  /** Calls `listener` when somebody has another picture now, or none. */
-  onFace(listener: (person: number, picture: string | null) => void): void
   saveDraft(ref: MrRef, draft: Draft): Promise<Result<null>>
   deleteDraft(ref: MrRef, id: string): Promise<Result<null>>
   send(ref: MrRef, id: string, asFile: boolean): Promise<Result<Sent>>
@@ -432,7 +451,6 @@ export type CairnApi = {
   takeBack(ref: MrRef): Promise<Result<Sent>>
   /** Only after a click in the Merge dialog. `at` is the version on screen: with another head commit in GitLab, nothing merges. */
   merge(ref: MrRef, at: VersionId, how: HowToMerge): Promise<Result<Added>>
-  copy(text: string): Promise<Result<null>>
   resolve(ref: MrRef, threadId: string, resolved: boolean): Promise<Result<Snapshot>>
   saveProgress(ref: MrRef, progress: Progress): void
   /** The new text of a changed file, only when this computer can tell. This never asks GitLab. */
@@ -443,7 +461,6 @@ export type CairnApi = {
   searchText(ref: MrRef, at: VersionId, words: string): Promise<Result<TextSearch>>
   /** Reads no more files for a text search. */
   stopSearch(ref: MrRef): void
-  openLink(url: string): void
   /** The commits of the merge request, newest first. Read only. */
   commitList(ref: MrRef): Promise<Result<Commit[]>>
   /** The files and lines that one commit of the merge request changed. */
@@ -454,18 +471,6 @@ export type CairnApi = {
   pipeline(ref: MrRef, id: number): Promise<Result<PipelineDetail>>
   /** The end of the log of a job: the lines before `before`, or the last ones. Never all of a large log at once. */
   jobLog(ref: MrRef, job: number, before?: number): Promise<Result<JobLog>>
-  /** The state of updates, and whether the user asked. */
-  updates(): Promise<Result<Updates>>
-  /** Calls `listener` at every change of the state. Gives back the function that stops it. */
-  onUpdates(listener: (updates: Updates) => void): () => void
-  /** What "Check for Updates…" in the menu does. The quiet line says what it finds. */
-  checkForUpdates(): void
-  /** Quits, puts the ready version in place, and opens cairn again. */
-  restartNow(): void
-  /** The release page of cairn in the browser. The screen never gets the address. */
-  openReleases(): void
-  /** The color behind the page. */
-  windowColor(color: string): void
   /** The projects of the last list of merge requests, with the ones that are off. */
   projects(): Promise<Result<ProjectChoice[]>>
   /** Turns a project on or off. Its merge requests leave or join the list at the next check. */
@@ -473,3 +478,7 @@ export type CairnApi = {
   /** Asks GitLab who is signed in, without the remembered answer. */
   checkConnection(): Promise<Result<Person>>
 }
+
+type PerAccount<Calls> = { [Name in keyof Calls]: Calls[Name] extends (...args: infer Args) => infer Answer ? (account: AccountKey, ...args: Args) => Answer : never }
+/** Everything the screens can ask. There is no path or method of GitLab in it. A call of an account names it first: without one it does not compile. */
+export type CairnApi = AppCalls & PerAccount<AccountCalls>

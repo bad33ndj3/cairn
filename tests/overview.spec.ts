@@ -10,7 +10,7 @@ test('the running app answers the overview: your review and your own merge reque
     other(31, { author: people.robin }),
   ]))
   const { page } = await start(newFolder(), fake)
-  const answer = await page.evaluate(() => (window as any).cairn.overview())
+  const answer = await page.evaluate(() => (window as any).cairn.overview('first'))
   expect(answer.ok).toBe(true)
   expect(answer.value.items.map((i: any) => [i.ref.iid, i.group, i.next])).toEqual([[30, 'review', 'Start reading'], [31, 'yours', 'Open']])
   expect(fake.writes()).toEqual([])

@@ -3,6 +3,7 @@ import { cutMiddle } from '../shared/header'
 import { ago } from '../shared/overview'
 import { dayOf } from '../shared/pipelines'
 import type { Commit, CommitChanges, MrRef, Problem } from '../shared/types'
+import { useCairn } from './account'
 import { CopyButton } from './CopyButton'
 import { Failed } from './Pipelines'
 
@@ -24,13 +25,14 @@ export function Commits({ mr, commits, problem, lines, files, numbers, onAgain, 
   onAgain(): void
   onFile(path: string): void
 }) {
+  const cairn = useCairn()
   const [changes, setChanges] = useState(new Map<string, Changes>())
   const key = commits?.map((c) => c.id).join()
   useEffect(() => {
     if (!commits) return
     let here = true
     for (const c of commits.slice(0, withChanges)) {
-      void window.cairn.commitChanges(mr, c.id).then((a) => here && setChanges((now) => new Map(now).set(c.id, a.ok ? a.value : { problem: a.problem })))
+      void cairn.commitChanges(mr, c.id).then((a) => here && setChanges((now) => new Map(now).set(c.id, a.ok ? a.value : { problem: a.problem })))
     }
     return () => void (here = false)
   }, [key])

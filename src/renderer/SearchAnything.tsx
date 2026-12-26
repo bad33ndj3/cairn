@@ -4,6 +4,7 @@ import { shortName } from '../shared/order'
 import { rank } from '../shared/rank'
 import type { LineHit } from '../shared/search'
 import type { MrRef, Problem, Recent, Review, TextSearch } from '../shared/types'
+import { useCairn } from './account'
 import { available, openReview } from './actions'
 import { Help } from './Start'
 
@@ -48,6 +49,7 @@ export const openSearchAnything = (words?: string) => opener?.(words)
 
 /** Cmd+K: an action, a merge request, a file or words in all changed files. */
 export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & { note?: number }): void; onMissing(link: string): void }) {
+  const cairn = useCairn()
   const [open, setOpen] = useState(false)
   // The words stay for the next time.
   const [words, setWords] = useState('')
@@ -75,7 +77,7 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
       setTyped(false)
       setProblem(undefined)
       setOpen(true)
-      void window.cairn.recent().then((r) => r.ok && shown.current && setRecent(r.value))
+      void cairn.recent().then((r) => r.ok && shown.current && setRecent(r.value))
     }
     field.current!.focus()
     field.current!.select()
@@ -85,7 +87,7 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
     if (!shown.current) return
     shown.current = false
     if (dialog.current?.open) dialog.current.close()
-    if (asked.current) window.cairn.stopSearch(asked.current)
+    if (asked.current) cairn.stopSearch(asked.current)
     asked.current = undefined
     reading.current = false
     setOpen(false)
@@ -131,7 +133,7 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
       // A timer can fire after the window closed, before this effect ends.
       if (!shown.current) return
       asked.current = review.ref
-      const answer = await window.cairn.searchText(review.ref, review.at, wanted)
+      const answer = await cairn.searchText(review.ref, review.at, wanted)
       if (gone) return
       if (!answer.ok) return setText({ words: wanted, problem: answer.problem })
       reading.current = answer.value.reading
@@ -150,7 +152,7 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
     if (busy) return
     setBusy(link)
     setProblem(undefined)
-    const answer = await window.cairn.open(link)
+    const answer = await cairn.open(link)
     if (!shown.current) return
     setBusy('')
     if (!answer.ok && answer.problem.kind !== 'no-access') return setProblem({ link, problem: answer.problem })

@@ -2,17 +2,12 @@ import { app, BrowserWindow, clipboard, ipcMain, Menu, protocol, screen, session
 import { readFile } from 'node:fs/promises'
 import { extname, isAbsolute, join, normalize, sep } from 'node:path'
 import type { CairnApi, Result } from '../shared/types'
-import { choose, projectChoices } from '../shared/settings'
 import { releasePage } from '../shared/updates'
+import { createAccounts } from './accounts'
+import { accountCalls } from './calls'
 import * as check from './check'
-import { createFaces, type Faces } from './faces'
-import { createGitLab } from './gitlab'
-import { createJobLogs } from './logs'
-import { clientId, createOAuth, oauthHost } from './oauth'
+import { clientId } from './oauth'
 import { ProblemError } from './problem'
-import { createOverview } from './overview'
-import { createReviews } from './reviews'
-import { openStore } from './store'
 import { createUpdater, updateSettings, type Updater } from './updates'
 import { openVault } from './vault'
 
@@ -87,20 +82,17 @@ const testKeychain = () => {
 }
 
 function listen(updater: Updater) {
-  const store = openStore(app.getPath('userData'))
-  const vault = openVault(app.getPath('userData'), testKeychain())
-  const server = testServer()
-  // A test can give its own client id. Empty means the built-in one: the login of cairn is the only way to GitLab.
-  const oauth = createOAuth({ clientId: env.CAIRN_CLIENT_ID || clientId, vault, openBrowser: (url) => shell.openExternal(url), server })
-  // It refuses every host other than gitlab.com before a request goes out.
-  const gitlab = createGitLab(oauth.send, (person) => faces.hear(person))
-  const faces: Faces = createFaces({ store, last: gitlab.last, server, show: (person, picture) => window?.webContents.send('face:changed', person, picture) })
-  const reviews = createReviews(gitlab, store)
-  const overview = createOverview(gitlab, store)
-  // The key of the login can take a moment. Ask for it now, while the window is made.
-  void oauth.login().catch(() => {})
-  const jobLog = createJobLogs(gitlab)
-  app.on('quit', () => store.close())
+  const folder = app.getPath('userData')
+  const accounts = createAccounts({
+    folder,
+    // A test can give its own client id. Empty means the built-in one: the login of cairn is the only way to GitLab.
+    clientId: env.CAIRN_CLIENT_ID || clientId,
+    vault: openVault(folder, testKeychain()),
+    openBrowser: (url) => shell.openExternal(url),
+    showFace: (account, person, picture) => window?.webContents.send('face:changed', account, person, picture),
+    server: testServer(),
+  })
+  app.on('quit', () => accounts.close())
 
   const on = (name: keyof CairnApi, work: (...args: unknown[]) => unknown) =>
     ipcMain.handle(name, async (event, ...args): Promise<Result<unknown>> => {
@@ -119,85 +111,22 @@ function listen(updater: Updater) {
       if (trusted(event)) work(...args)
     })
 
-  on('login', () => oauth.login())
+  const calls = accountCalls(accounts)
+  for (const { name, work } of calls.asked) on(name, work)
+  for (const { name, work } of calls.told) tell(name, work)
+
   on('signIn', async () => {
-    await oauth.signIn()
-    gitlab.forgetPeople()
-    // It can be someone else now.
-    overview.forget()
-    reviews.forgetAhead()
-    reviews.signedIn()
-    faces.signedIn()
+    const login = await accounts.signIn()
     if (!quiet) {
       app.focus({ steal: true })
       window?.show()
     }
-    return oauth.login()
+    return login
   })
-  tell('stopSignIn', () => oauth.stopSignIn())
-  on('signOut', async () => {
-    faces.forget()
-    overview.forget()
-    reviews.forgetAhead()
-    const sure = await oauth.signOut()
-    // An answer that was on its way.
-    overview.forget()
-    reviews.forgetAhead()
-    gitlab.forgetPeople()
-    return sure
-  })
-  on('recent', () => reviews.recent())
-  on('overview', () => overview())
-  on('overviewStates', () => overview.states())
-  on('overviewSoon', () => overview.soon())
-  on('lastOverview', async () => ((await oauth.login()) === 'out' ? null : overview.last()))
-  // The screen says when the list is on it. A hidden window reads nothing ahead.
-  tell('listShown', () => reviews.visitAhead(overview.top()))
-  on('open', (link) => reviews.begin(check.text(link)))
-  on('confirm', (ref) => reviews.confirm(check.ref(ref)))
-  on('refresh', (ref) => reviews.refresh(check.ref(ref)))
-  on('look', (ref) => reviews.look(check.ref(ref)))
-  on('file', (ref, at, path, reviewed) => reviews.file(check.ref(ref), check.version(at), check.text(path), check.yes(reviewed)))
-  on('since', (ref, at) => reviews.since(check.ref(ref), check.version(at)))
-  tell('readAhead', (ref, at, paths) => reviews.readAhead(check.ref(ref), check.version(at), check.paths(paths)))
-  on('unseen', (ref, at) => reviews.unseen(check.ref(ref), check.version(at)))
-  on('happened', (ref, at, thread) => reviews.happened(check.ref(ref), check.version(at), check.id(thread)))
-  on('find', (ref, at, paths) => reviews.find(check.ref(ref), check.version(at), check.paths(paths)))
-  on('sizes', (ref, at, path) => reviews.sizes(check.ref(ref), check.version(at), check.text(path)))
-  on('image', (ref, at, path, side, source) => reviews.image(check.ref(ref), check.version(at), check.text(path), check.side(side), check.text(source)))
-  on('outsideImage', (url) => reviews.outsideImage(check.website(url)))
-  on('face', (person) => faces.picture(check.number(person)))
-  on('saveDraft', (ref, draft) => reviews.saveDraft(check.ref(ref), check.draft(draft)))
-  on('deleteDraft', (ref, id) => reviews.deleteDraft(check.ref(ref), check.id(id)))
-  on('send', (ref, id, asFile) => reviews.send(check.ref(ref), check.id(id), check.yes(asFile)))
-  on('add', (ref, id, asFile) => reviews.add(check.ref(ref), check.id(id), check.yes(asFile)))
-  on('finish', (ref, at, decision, seen, anyway) => reviews.finish(check.ref(ref), check.version(at), check.decision(decision), check.seen(seen), check.yes(anyway)))
-  on('takeBack', (ref) => reviews.takeBack(check.ref(ref)))
-  on('merge', (ref, at, how) => reviews.merge(check.ref(ref), check.version(at), check.howToMerge(how)))
+  tell('stopSignIn', () => accounts.stopSignIn())
   // The screens have no right to use the clipboard themselves.
   on('copy', (text) => (clipboard.writeText(check.text(text, 1_000_000)), null))
-  on('resolve', (ref, thread, resolved) => reviews.resolve(check.ref(ref), check.id(thread), check.yes(resolved)))
-  on('mark', (ref, at, paths, viewed, as) => reviews.mark(check.ref(ref), check.version(at), check.files(paths), check.yes(viewed), as === undefined ? undefined : check.text(as)))
-  on('searchText', (ref, at, words) => reviews.searchText(check.ref(ref), check.version(at), check.words(words)))
-  tell('stopSearch', (ref) => reviews.stopSearch(check.ref(ref)))
-  tell('saveProgress', (ref, progress) => reviews.saveProgress(check.ref(ref), check.progress(progress)))
-  on('knownText', async (ref, at, path) => reviews.knownText(check.ref(ref), check.version(at), check.text(path)))
   tell('openLink', (url) => void shell.openExternal(check.website(url)))
-  on('projects', () => projectChoices(store.projects()))
-  on('chooseProject', (name, on) => {
-    store.putProjects(choose(store.projects(), check.text(name, 1000), check.yes(on)))
-    return projectChoices(store.projects())
-  })
-  on('checkConnection', () => {
-    gitlab.forgetPeople()
-    return gitlab.me(oauthHost)
-  })
-  // Commits and pipelines only read.
-  on('commitList', (ref) => gitlab.commits(check.ref(ref)))
-  on('commitChanges', (ref, sha) => gitlab.commitChanges(check.ref(ref), check.id(sha)))
-  on('pipelines', (ref) => gitlab.pipelines(check.ref(ref)))
-  on('pipeline', (ref, id) => gitlab.pipeline(check.ref(ref), check.number(id)))
-  on('jobLog', (ref, job, before) => jobLog(check.ref(ref), check.number(job), check.maybeLine(before)))
   on('updates', () => updater.updates())
   tell('checkForUpdates', () => updater.check(true))
   tell('restartNow', () => updater.restartNow())
