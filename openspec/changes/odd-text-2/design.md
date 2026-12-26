@@ -44,6 +44,8 @@ This is about the file that cairn opens at the start. Another account whose file
 
 ### 6. Hidden characters get a card, not a mark in the line
 
-A line can have characters that show nothing, or that turn the order of the text around. Then a reader and a computer read something else. `unseen.ts` finds them with a list that Unicode keeps itself, so cairn has no list of its own that gets old. That list also has characters that belong in normal text: in an emoji, in Arabic or Hindi, or as a place to end a line in Thai. Those give no card, because a card that is often there gets no attention.
+A line can have characters that show nothing, or that turn the order of the text around. Then a reader and a computer read something else. `unseen.ts` finds them with a list that Unicode keeps itself, so cairn has no list of its own that gets old. It adds the characters that end a line for JavaScript or a terminal, but not for Git: U+2028, U+2029, and a carriage return in the middle of a line.
+
+That list also has characters that belong in normal text: in an emoji, in Persian or Hindi, or as a place to end a line in Thai. Those give no card, because a card that is often there gets no attention. The rule is where they may stand, and not where they may not. A joiner stands beside a letter of a script that joins, or between two emoji. So a joiner alone in a string, or after the last letter of a name, gives the card. In a name in such a script cairn cannot know it, and says nothing.
 
 Only changed lines count, and the name of the file. The card stands above the file with a link to each line, ten at most. A mark at the character itself is not there: the rows of code belong to the diff library. The card is not there for the name of a branch, a description or a comment.

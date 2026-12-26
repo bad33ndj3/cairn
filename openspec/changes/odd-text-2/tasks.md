@@ -33,4 +33,5 @@ Names between quotes are scenarios in `specs/`. Tests use the fake GitLab with i
 ## 6. Hidden characters
 
 - [x] 6.1 A rule finds the changed lines, and says nothing about normal text. Verify `src/shared/unseen.test.ts`.
-- [x] 6.2 A card above code and Markdown goes to those lines. Verify "Hidden characters" in `tests/odd-text.spec.ts`.
+- [x] 6.2 Sentences in the languages that use these characters give no card. Verify "nothing to say about a sentence in" in the same file.
+- [x] 6.3 A card above code and Markdown goes to those lines. Verify "Hidden characters" in `tests/odd-text.spec.ts`.
