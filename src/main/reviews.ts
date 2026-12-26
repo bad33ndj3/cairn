@@ -147,8 +147,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
   async function readable(ref: MrRef, path: string, commit: string): Promise<Readable> {
     const stored = store.file(keyOf(ref), commit, path)
     if (stored !== undefined) return stored
-    const body = await gitlab.raw(ref, path, commit)
-    if (body.length > textLimit) return { skip: tooLarge }
+    const body = await gitlab.rawUpTo(ref, path, commit, textLimit)
+    if (!body) return { skip: tooLarge }
     if (body.includes(0)) return { skip: notText }
     const fresh = new TextDecoder().decode(body)
     store.putFile(keyOf(ref), commit, path, fresh)
@@ -784,8 +784,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       const from = file ? (side === 'old' ? file.oldPath : file.newPath) : path
       const full = target.startsWith('/') ? posix.normalize(target.slice(1)) : posix.join(posix.dirname(from), target)
       const type = lookup(pictures, posix.extname(full).slice(1).toLowerCase()) ?? fail('other', 'This is not a picture that cairn can show.')
-      const body = await gitlab.raw(ref, full, side === 'old' ? s.refs.base : s.refs.head)
-      if (body.length > pictureLimit) fail('other', 'This picture is too large.')
+      const body = (await gitlab.rawUpTo(ref, full, side === 'old' ? s.refs.base : s.refs.head, pictureLimit)) ?? fail('other', 'This picture is too large.')
       return dataUrl(type, body)
     },
 

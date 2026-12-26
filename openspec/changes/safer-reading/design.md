@@ -13,3 +13,7 @@ A version that an older cairn stored has no mode for its new files. cairn reads 
 The label has the two numbers when a file changed, because "a program" is only what they mean for a reader. It stands beside "New", above code and Markdown, also for a file without changed lines.
 
 A link or a program is never in one group with normal files. A group of only programs can be there, and its page says so.
+
+### 2. The limit counts while the file comes in
+
+cairn counts the bytes while a file comes in, and stops at the limit. It does the same for a picture from a website.

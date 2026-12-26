@@ -9,7 +9,7 @@ import { lastDecision } from '../shared/since'
 import { toPerson, toThread } from '../shared/threads'
 import type { ChangedFile, Commit, CommitChanges, Job, MrRef, Person, PipelineDetail, PipelineRow, Refs, Side, Snapshot, Standing, Thread } from '../shared/types'
 import { lineCounts } from '../shared/header'
-import type { Faces } from './faces'
+import { bodyOf, type Faces } from './faces'
 import type { OverviewRow } from './overview'
 import { fail, ProblemError } from './problem'
 import { createHash } from 'node:crypto'
@@ -395,6 +395,14 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     return `${project(ref)}/repository/files/${encodeURIComponent(path)}${what}?ref=${commit}`
   }
   const raw = async (ref: MrRef, path: string, commit: string): Promise<Buffer> => (await get(ref.host, inRepository(ref, path, commit, '/raw'))).body
+  /** Undefined when the file is larger than the limit. It stops reading there. */
+  async function rawUpTo(ref: MrRef, path: string, commit: string, limit: number): Promise<Buffer | undefined> {
+    const { body, cut } = await get(ref.host, inRepository(ref, path, commit, '/raw'), 'GET', 3, async (answer) => {
+      const body = await bodyOf(answer, limit)
+      return { body: body ?? Buffer.alloc(0), cut: !body }
+    })
+    return cut ? undefined : body
+  }
 
   /** GitLab gives at most 100 items for one question, and allows 250 points. A file costs 2, and a question for 100 files costs 225. */
   let textsAtOnce = 100
@@ -542,6 +550,7 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     versionOf,
     folder,
     raw,
+    rawUpTo,
     texts,
     size,
     text: async (ref: MrRef, path: string, commit: string) => new TextDecoder().decode(await raw(ref, path, commit)),

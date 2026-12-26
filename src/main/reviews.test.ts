@@ -32,13 +32,14 @@ const files: Files = {
 function setup(fake: Fake = createFake(files), folder = mkdtempSync(join(tmpdir(), 'cairn-store-'))) {
   /** What happens while GitLab is busy with a request. */
   const during: { request?: (method: string, path: string) => Promise<unknown> } = {}
-  const send: SendRequest = async (_, method, path, body) => {
+  const send: SendRequest = async (_, method, path, body, read) => {
     await during.request?.(method, path)
     const answer = handle(fake.folder, method, path, body) ?? fail('offline', 'GitLab did not answer.')
     // Like the OAuth client: a 401 on a GET ends the login. Only a POST such as approve gets the 401 itself.
     if (answer.status === 401 && method === 'GET') fail('sign-in', 'Your login on gitlab.com has ended. Sign in again.')
     const headers = new Map(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]))
-    return { status: answer.status, headers, body: Buffer.from(answer.body as string) }
+    const bytes = Buffer.from(answer.body as string)
+    return { status: answer.status, headers, ...(read ? await read(new Response(bytes)) : { body: bytes }) }
   }
   const store = openStore(folder)
   return { fake, folder, store, during, reviews: createReviews(createGitLab(send), store) }
@@ -111,6 +112,54 @@ describe('a picture from another website', () => {
     answers({ [picture]: () => new Response(body, { headers: { 'content-type': 'image/png' } }) })
     await expect(load()).rejects.toThrow('This picture is too large.')
     expect(given).toBeLessThan(20)
+  })
+})
+
+describe('Large file in the repository', () => {
+  const repo = createFake(files, '', { 'docs/pictures/map.png': 'base64:AAAA', 'film.txt': 'x', 'src/used.ts': 'x' })
+  const part = 100_000
+  /** GitLab gives these files in small parts, and counts what went out. */
+  async function withFile(size: number) {
+    const count = { bytes: 0, stopped: false }
+    const send: SendRequest = async (_, method, path, body, read) => {
+      const answer = handle(repo.folder, method, path, body)!
+      const headers = new Map(Object.entries(answer.headers ?? {}))
+      if (!path.includes('/raw')) return { status: answer.status, headers, body: Buffer.from(answer.body as string) }
+      const stream = new ReadableStream({
+        pull(c) {
+          if (count.bytes >= size) return c.close()
+          const next = Math.min(part, size - count.bytes)
+          count.bytes += next
+          c.enqueue(new Uint8Array(next).fill(65))
+        },
+        cancel: () => void (count.stopped = true),
+      })
+      const response = new Response(stream)
+      return { status: 200, headers, ...(read ? await read(response) : { body: Buffer.from(await response.arrayBuffer()) }) }
+    }
+    const reviews = createReviews(createGitLab(send), openStore(mkdtempSync(join(tmpdir(), 'cairn-store-'))))
+    await reviews.open(link)
+    return { reviews, count }
+  }
+  const picture = (reviews: Awaited<ReturnType<typeof withFile>>['reviews']) => reviews.image(ref, at('head'), 'docs/plan.md', 'new', 'pictures/map.png')
+
+  test('Picture: cairn stops reading at the limit, and one of exactly that size still shows', async () => {
+    const large = await withFile(40_000_000)
+    await expect(picture(large.reviews)).rejects.toThrow('This picture is too large.')
+    expect(large.count.stopped).toBe(true)
+    // One part ahead can be on its way.
+    expect(large.count.bytes).toBeLessThanOrEqual(10_000_000 + 2 * part)
+    const fits = await withFile(10_000_000)
+    expect((await picture(fits.reviews)).length).toBeGreaterThan(13_000_000)
+    expect(fits.count).toEqual({ bytes: 10_000_000, stopped: false })
+  })
+  test('Text: the same for a file that the merge request does not change', async () => {
+    const large = await withFile(20_000_000)
+    expect(await large.reviews.file(ref, at('head'), 'film.txt')).toEqual({ since: {} })
+    expect(large.count.stopped).toBe(true)
+    expect(large.count.bytes).toBeLessThanOrEqual(2_000_000 + 2 * part)
+    const fits = await withFile(2_000_000)
+    expect((await fits.reviews.file(ref, at('head'), 'src/used.ts')).new).toHaveLength(2_000_000)
   })
 })
 
