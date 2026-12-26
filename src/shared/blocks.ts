@@ -57,7 +57,7 @@ const clean = (text: string) => text.replace(/\r(?!\n)/g, ' ').replaceAll(hidden
 export function parseTree(source: string): Node {
   const text = clean(source)
   const tree = treeOf(text)
-  return text.includes('<') ? withinLimit(text, withTags(tree)) : tree
+  return text.includes('<') ? withinLimit(text, withTags(source, tree)) : tree
 }
 
 const frontMatter = /^---[ \t]*\r?\n([\s\S]*?\n)?---[ \t]*(?=\r?\n|$)/

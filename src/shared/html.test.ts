@@ -64,9 +64,9 @@ describe('HTML in a description or a comment', () => {
     ['in details', '<details><summary>a</summary><script src="b">c</script>\n\nd\n\n</details>', 'details(summary(a)paragraph(d))'],
     ['in a table', '<table><tr><td><SCRIPT type=module>a</Script ></td></tr></table>', 'table(tr(td()))'],
     ['with Markdown in it', 'a <script>b *c* `d` <b>e</script> f', 'paragraph(a  f)'],
-    ['over blocks', '<div>\n<script>a\n\n**b**\n\n<b>c</b>\n\n</script>\n</div>\n\nd', 'div(  )paragraph(d)'],
+    ['over blocks', '<div>\n<script>a\n\n**b**\n\n</script>\n</div>\n\nd', 'div(  )paragraph(d)'],
+    ['on lines of its own in details', '<details>\n\n<script>\na\n\n<b>b</b>\n</script>\n\n</details>\n\nc', 'details()paragraph(c)'],
     ['with an end between quotes', '<div><script>a<b c="</script>d"</div>', 'div(d")'],
-    ['over blocks, with the end in a paragraph', '<details>\n<script>\na\n\nb\n</script>\n</details>\n\n**c**', 'details( )paragraph(strong(c))'],
     ['with an end that is only in code', '<div>\n<script>a\n\n`</script>`\n\n</script>\n</div>', 'div(  )'],
     ['with an address in it', 'a <script>https://b.example</script> https://c.example', 'paragraph(a  link[https://c.example](https://c.example))'],
     ['two', '<div><script>a</script>b<script>c</script></div>', 'div(b)'],
@@ -76,6 +76,8 @@ describe('HTML in a description or a comment', () => {
   test.each([
     ['a script without an end', 'a <script>b\n\n**c**', 'paragraph(a ⟨<script>⟩b)paragraph(strong(c))'],
     ['a script without an end, as a block', '<script>a\n\n**b**', '⟨<script>a\n\n**b**⟩'],
+    ['a script that ends in a later paragraph', '<div><script>a\n\nb</script>\n\n</div>', 'div(⟨<script>⟩aparagraph(b⟨</script>⟩))'],
+    ['a script in a text with a sign that only GitLab reads', '<script>a</script>\n\n$b', '⟨<script>a</script>⟩paragraph($b)'],
     ['a style', 'a <style>b { color: red }</style> c', 'paragraph(a ⟨<style>⟩b { color: red }⟨</style>⟩ c)'],
     ['a tag with a script in its name, as in GitLab', '<div><scr<script>a</script>ipt>b</div>', 'div(⟨<scr<script>⟩a⟨</script>⟩ipt>b)'],
     ['between backticks', '`<script>a</script>`', 'paragraph(inlineCode(<script>a</script>))'],
@@ -97,7 +99,21 @@ describe('HTML in a description or a comment', () => {
     ['a comment with one more stripe in a sentence', 'a <!-- Note. ---> b'],
     ['a comment in a style', '<style><!-- Note. --></style>'],
     ['a style', '<style>Note.</style>'],
+    ['a hard space in a script', '<div><script\u00a0>Note.</script></div>'],
+    ['a sign 0x0b in a script', '<div><script\u000b>Note.</script></div>'],
+    ['a hard space in the end of a script', '<div><script></script\u00a0><!-- </script>Note.--></div>'],
+    ['a hard space in a value', '<div><b a=x\u00a0b="><!--"><script>-->Note.</script></div>'],
+    ['a script in mathematics', 'a $<script>$ Note. </script>'],
+    ['a script in mathematics with two dollars', 'a $$<script>$$ Note. </script>'],
+    ['a script in a link with two brackets', '[[<script>|b]] Note. </script>'],
+    ['a lone carriage return', '<div><!--\r-> Note. --></div>'],
+    ['a script in front matter', '---\na: <script>\n---\n\nNote.\n\n</script>'],
+    ['a comment in mathematics', 'a $<!-- Note. -->$'],
+    ['a comment over a line that starts a list in GitLab', 'a <!-- Note.\n: b --> c'],
   ])('no words go away that GitLab shows: %s', (_, text) => expect(plainText(parseTree(text))).toContain('Note.'))
+  test('the hidden mark of a bot stays hidden beside a sign that only GitLab reads', () => {
+    expect(plainText(parseTree('Costs $5, see [[a]].\n\n---\n\n<!-- mark -->'))).not.toContain('mark')
+  })
   test('a folded part without an end can end with an address', () => {
     expect(shape('a <details>b https://c.example')).toBe('paragraph(a details(b link[https://c.example](https://c.example)))')
   })

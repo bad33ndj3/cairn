@@ -33,21 +33,18 @@ A tag without its partner stays text. Only `details` goes on, to the end of what
 
 Such code never ran. Now it is not on the page either, and the find bar and a copy do not have it. This is the one place where words of the author go away without a sign, by choice of the owner. GitLab does the same. In a block of code and between backticks it shows as always.
 
-**Words that GitLab shows never go away.** A stranger could else hide a note from the reviewer. So a comment and a script are hidden only as far as cairn is sure of how a browser reads the text. `html.ts` reads the HTML once, in its order. It stops being sure at:
+**Words that GitLab shows never go away.** A stranger could else hide a note from the reviewer. So a script goes away only in a shape that cairn is certain of, and is text in every other one:
 
-- a script without an end, or with an end that is not just `</script>`;
-- a comment or a tag that never closes, or a tag with quotes in an odd place;
-- a sign such as `<?` or `<!`;
-- a tag in which a browser reads other rules, such as `title`, `style` or `svg`, and `<script/>`;
-- HTML in a footnote, or a script around one, because GitLab puts footnotes at the end;
-- a comment in a sentence that ends with `--->`, which GitLab shows;
-- a part that is too much to lay out.
+- It starts with `<script`, its attributes and `>`, and goes on to its own `</script>`, with no other script in it.
+- It starts and ends in the same part of the text: on lines of its own, in a sentence, or in a `details`.
+- The text has nothing that only GitLab reads, such as `$`, `[[`, front matter or a line that starts with `:`. That also counts for a `$` in the script.
+- All HTML before it is a complete tag or a complete comment, and no tag such as `title` or `svg`, in which a browser reads in another way.
 
-From there to the end of the text, every script and every comment is text. The other tags are still laid out. So cairn can show more than GitLab, such as a hidden mark of a bot, and never less.
+Text never runs, so a script that shows is safe.
+
+An HTML comment on lines of its own stays hidden beside a `$` and so on, because bots put their marks there. A comment in a sentence with such a sign is text, and so is every comment behind HTML that cairn is not certain of. So cairn can show more than GitLab, such as a hidden mark of a bot, and never less.
 
 **`style` is text**, like every tag that is not on the list. GitLab takes away the tag and shows the words in it, so hiding them would hide words that others see.
-
-A script can end in another block than where it starts, because Markdown ends a block at an empty line. The rule looks at places in the whole text, so that works too. A tag beside the script in such a last block can stay text.
 
 ### 5. A file stays text
 

@@ -26,4 +26,4 @@ The sample picture from another host stays blocked. Only the explicit load butto
 
 A description, a comment and a file that is not changed keep an HTML comment hidden. Only a block with nothing but comments counts as hidden.
 
-HTML is laid out only in a description and a comment. In a file, also one that is not changed, every tag is text. A complete script in a comment is not on the page at all. Behind HTML that cairn is not sure of, such as a `style` or a tag that never closes, a script and an HTML comment are text.
+HTML is laid out only in a description and a comment. In a file, also one that is not changed, every tag is text. A complete script in a comment is not on the page at all, unless the text has a sign that only GitLab reads, such as `$` or `[[`. Behind HTML that cairn is not sure of, such as a `style` or a tag that never closes, a script and an HTML comment are text.

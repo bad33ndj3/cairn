@@ -24,13 +24,14 @@ The system SHALL lay out the HTML of a fixed list of tags in a description and a
 - **AND** the page has only elements and attributes of the list, and the rest is text
 
 #### Scenario: Script in a comment
-- **WHEN** a description or a comment has a complete `script`
+- **WHEN** a description or a comment has a complete `script` on lines of its own, in a plain sentence or in a `details`
 - **THEN** nothing of it is on the page, in the find bar or in a copy
 - **AND** without an end tag, in a block of code or between backticks it shows as it was written
 
 #### Scenario: Words around a script or a comment
-- **WHEN** a description or a comment has HTML of which cairn is not sure what a browser hides, such as a script in a comment that is not closed
-- **THEN** every script and every HTML comment from there on shows as text
+- **WHEN** a script has another shape, or stands beside something that only GitLab reads, such as mathematics or front matter
+- **THEN** the script shows as text
+- **AND** an HTML comment shows as text where GitLab can take it for words
 - **AND** no words are gone that GitLab shows
 
 #### Scenario: Style in a comment

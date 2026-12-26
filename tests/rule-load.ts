@@ -146,11 +146,12 @@ export const leftOutMarks = ['leftoutone', 'leftouttwo', 'leftoutthree', 'leftou
 export const hostileScripts = [
   `<script>${run}; leftoutone</script>`,
   `A sentence <ScRiPt type="module">${run}; leftouttwo</sCrIpT > goes on.`,
-  `<details open><summary>Folded</summary><script>\n${run}\n\nleftoutthree\n</script>\n\n<b onclick="${run}">bold</b> <img src="x" onerror="${run}">\n\n</details>`,
+  `<details open><summary>Folded</summary>\n\n<script>\n${run}\n\nleftoutthree\n</script>\n\n<b onclick="${run}">bold</b> <img src="x" onerror="${run}">\n\n</details>`,
   `<table><tr><td><script src="https://bad.example/a.js">leftoutfour</script><img src=x onerror=${run}></td></tr></table>`,
 ]
 /** Behind some of these cairn is not sure what a script is, so a script there is text. */
 export const hostileHtml = [
+  `<details open><summary>Folded</summary><script>\n${run}\n\nends later\n</script>\n\n</details>`,
   `<style>* { display: none }</style>`,
   `<scr<script>gone</script>ipt>${run}</script>`,
   `<details ontoggle="${run}" open><summary>Toggle</summary>text</details>`,
