@@ -1,0 +1,20 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Stored file that does not open
+When cairn cannot open what it stored, the system SHALL say so in a dialog, with the place of the file, before there is a window. It SHALL offer to quit and to show the file. It SHALL never remove the file or write over what is in it.
+
+#### Scenario: Damaged database
+- **WHEN** cairn starts and the stored file is damaged
+- **THEN** a dialog says that cairn cannot read it, that texts that are not sent can still be in it, and where it is
+- **AND** the user can quit, see the file, or start with a new one
+
+#### Scenario: Start with a new file
+- **WHEN** the user chooses to start with a new file
+- **THEN** the damaged one is in a folder of its own beside the new one, with all that was in it
+- **AND** the start screen opens
+
+#### Scenario: File in use
+- **WHEN** the stored file is not damaged, but does not open now
+- **THEN** the dialog offers to try again, and does not offer a new file

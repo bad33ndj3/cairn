@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { chmodSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, existsSync, mkdirSync, renameSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { asText, goesAlong, type StoredDraft } from '../shared/pending'
 import type { StoredFace } from './faces'
@@ -34,14 +34,55 @@ const parts = { content: 'name', draft: 'id', progress: 'NULL', viewed: 'path', 
 /** A text beside the ones that are there, because a merge request has one summary, and one text by each name. The same words always get the same name. */
 const beside = (d: StoredDraft): StoredDraft => ({ ...asText(d), id: `text-${createHash('sha256').update(JSON.stringify(d)).digest('hex').slice(0, 24)}` })
 
+/** The database does not open. When it is `damaged`, trying again does not help. */
+export class StoreError extends Error {
+  readonly damaged: boolean
+  constructor(readonly file: string, cause: unknown) {
+    super(cause instanceof Error ? cause.message : 'unknown', { cause })
+    // SQLITE_CORRUPT and SQLITE_NOTADB. The bits above these only say more about the same.
+    this.damaged = [11, 26].includes(((cause as { errcode?: number }).errcode ?? 0) & 0xff)
+  }
+}
+
 /** Everything that stays on this computer. Only this file knows the database. */
 export function openStore(folder: string) {
-  mkdirSync(folder, { recursive: true, mode: 0o700 })
-  chmodSync(folder, 0o700)
   const file = join(folder, 'cairn.db')
-  // Another cairn that just stops can still have it for a moment.
-  const db = new DatabaseSync(file, { timeout: 2000 })
-  chmodSync(file, 0o600)
+  let db: DatabaseSync | undefined
+  try {
+    mkdirSync(folder, { recursive: true, mode: 0o700 })
+    chmodSync(folder, 0o700)
+    // Another cairn that just stops can still have it for a moment.
+    db = new DatabaseSync(file, { timeout: 2000 })
+    chmodSync(file, 0o600)
+    return storeIn(file, db)
+  } catch (error) {
+    if (db) closeAsItIs(file, db)
+    throw new StoreError(file, error)
+  }
+}
+
+/** The last one that closes a database moves `cairn.db-wal` into it. In a damaged one that writes over what is there, so here a reader closes last. */
+function closeAsItIs(file: string, db: DatabaseSync) {
+  let reader: DatabaseSync | undefined
+  try {
+    reader = new DatabaseSync(file, { readOnly: true })
+    reader.prepare('SELECT 1 FROM sqlite_master').get()
+  } catch {}
+  db.close()
+  reader?.close()
+}
+
+/** Puts a damaged database in a new folder beside it, and gives that folder. Unsent texts can be in it, so nothing is removed. */
+export function setAside(file: string): string {
+  let to: string
+  for (let n = 1; existsSync((to = join(dirname(file), `damaged-${n}`))); n++);
+  mkdirSync(to, { mode: 0o700 })
+  // The database itself goes last. When this stops halfway, the next start finds it damaged again, and never a new one with an old `-wal`.
+  for (const f of [`${file}-wal`, `${file}-shm`, file]) if (existsSync(f)) renameSync(f, join(to, basename(f)))
+  return to
+}
+
+function storeIn(file: string, db: DatabaseSync) {
   db.exec(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS content (mr TEXT, name TEXT, value TEXT, PRIMARY KEY (mr, name));

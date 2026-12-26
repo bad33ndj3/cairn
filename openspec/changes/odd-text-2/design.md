@@ -27,3 +27,13 @@ The size of a picture has a limit already. cairn now stops reading at that limit
 A folded removed block is not on the page, so the find bar reads its words from the tree. Those words now include the addresses that the open block shows.
 
 The limits for lists, quotes and headings count lines, before the text has a tree. They now skip the lines of a code block that starts and ends beyond doubt. In doubt every line counts, as before, so the limit still protects.
+
+### 5. A dialog, because there is no window
+
+Every screen reads from the store, so without it there is nothing to show. A dialog of the system needs no store and no page. It is the only one in cairn. Return and Escape choose Quit, which changes nothing.
+
+`store.ts` knows which errors mean a damaged file. Only then the user can start with a new one. A file that is in use, a full disk or no access can pass, so there the button says "Try again".
+
+The damaged file goes to a new folder, `damaged-1`, `damaged-2` and so on, with the file beside it that holds the last changes. SQLite writes that second file into the database when the last reader closes. In a damaged database that could write over what a repair needs. So after a failure `store.ts` closes its own connection while a reader is still there.
+
+This is about the file that cairn opens at the start. Another account whose file does not open gives an error in its own screens, as before. So does a damaged part that SQLite only finds later, when it reads it.

@@ -11,6 +11,7 @@ Somebody who reads a change trusts what cairn says about it. In a few places cai
 - "Load it from" a website asks only that website. When the picture is at another one now, cairn asks again with its name.
 - "Show old text" says which words GitLab hides, as the page does. The find bar also finds an address in a removed block.
 - A large diff in a code block has its layout again.
+- When the stored file does not open, cairn says so and where it is. The user chooses what to do. cairn never removes the file.
 
 It is ready when each scenario below has a test that passes.
 
@@ -24,11 +25,12 @@ None.
 
 - `conversation`: what the Checks card says when it does not know.
 - `reading-order`: lines that are not used.
+- `start-and-connection`: a stored file that does not open.
 - `markdown-view`: a picture that is at another website, hidden text in old and removed text, and a large code block.
 
 ## Impact
 
-- Main: `reviews.ts` and `faces.ts`, for a picture from a website.
+- Main: `reviews.ts` and `faces.ts`, for a picture from a website. `store.ts` and `main.ts`, for a stored file that does not open.
 - Shared: `checks.ts`, `blocks.ts`, `markdown-tree.ts` and `reading-order.ts`, and with that the script of the `reading-order` skill.
 - Renderer: `ReadingOrder.tsx`, `render.tsx` and `MarkdownFile.tsx`.
 - No new dependency, no new token.

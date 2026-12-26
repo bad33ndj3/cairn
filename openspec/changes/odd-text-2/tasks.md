@@ -22,3 +22,8 @@ Names between quotes are scenarios in `specs/`. Tests use the fake GitLab with i
 - [x] 4.2 The find bar finds the address in a folded removed block. Verify "Address in a removed block" in the same test, and in `src/shared/blocks.test.ts`.
 - [x] 4.3 Lines in a code block do not count for the limits. Verify "Large diff in a code block" in `src/shared/blocks.test.ts`.
 - [x] 4.4 Every kind of link without words shows its address on the page. Verify "the address of a link without words is on the page itself" in `src/renderer/render.test.ts`.
+
+## 5. A stored file that does not open
+
+- [x] 5.1 Opening and closing a damaged file changes nothing that is in it, and it can go to a folder of its own. Verify "Damaged database" in `src/main/store.test.ts`.
+- [x] 5.2 The dialog says what happened and where the file is. Verify "Damaged database" in `tests/states.spec.ts`.
