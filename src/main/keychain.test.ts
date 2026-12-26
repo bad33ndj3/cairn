@@ -3,11 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { testKeychain } from '../../tests/keychain'
-import { openKeychain, sealedVault, type KeyStore } from './keychain'
+import { openKeychain, sealedVaults, type KeyStore } from './keychain'
 import type { Vault } from './oauth'
 
 const folder = () => mkdtempSync(join(tmpdir(), 'cairn-vault-'))
 const login = JSON.stringify({ server: 'https://gitlab.com', tokens: { access: 'SECRET-access-invented' } })
+
+/** The login of one folder, in a process of its own. */
+const sealedVault = (at: string, keys: KeyStore, old: Vault) => sealedVaults(keys)(at, old)
 
 /** A key store in memory. `broken` is a keychain that cannot store. */
 function memoryKeys(broken = false) {
@@ -57,6 +60,40 @@ describe('Keychain through security: the login file', () => {
     const other = memoryKeys()
     other.keys.value = Buffer.alloc(32, 7).toString('base64')
     await expect(sealedVault(at, other.store, oldVault(undefined).vault).load()).rejects.toThrow()
+  })
+
+  test('Two logins that start without a key make one key, and both can be read after a restart', async () => {
+    const { keys, store } = memoryKeys()
+    const [one, two] = [folder(), folder()]
+    // The keychain takes a moment, so both ask before there is a key.
+    const slow: KeyStore = {
+      async read() {
+        const now = store.read()
+        await new Promise((done) => setTimeout(done, 10))
+        return now
+      },
+      write: store.write,
+    }
+    const open = sealedVaults(slow)
+    expect(await Promise.all([one, two].map((at) => open(at, oldVault(undefined).vault).save(`${login} ${at}`)))).toEqual([true, true])
+    expect(keys.writes).toBe(1)
+    const again = sealedVaults(slow)
+    expect(await Promise.all([one, two].map((at) => again(at, oldVault(undefined).vault).load()))).toEqual([`${login} ${one}`, `${login} ${two}`])
+    // Signing out of one leaves the key and the other login.
+    await again(one, oldVault(undefined).vault).clear()
+    expect(await sealedVaults(slow)(two, oldVault(undefined).vault).load()).toBe(`${login} ${two}`)
+  })
+
+  test('a keychain that does not answer once: no second key takes the place of the one that is there', async () => {
+    const { keys, store } = memoryKeys()
+    const at = folder()
+    await sealedVault(at, store, oldVault(undefined).vault).save(login)
+    let locked = true
+    const open = sealedVaults({ ...store, read: async () => (locked ? Promise.reject(new Error('locked')) : store.read()) })
+    expect(await open(folder(), oldVault(undefined).vault).save(login)).toBe(false)
+    locked = false
+    expect(await open(at, oldVault(undefined).vault).load()).toBe(login)
+    expect(keys.writes).toBe(1)
   })
 
   test('Keychain not available: nothing is stored, and the caller hears it', async () => {

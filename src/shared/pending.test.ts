@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { bodyFor, choices, placeRefused, reconcile, sameList, toPush, type RemoteDraft, type StoredDraft } from './pending'
+import { asText, bodyFor, choices, goesAlong, placeRefused, reconcile, sameList, toPush, type RemoteDraft, type StoredDraft } from './pending'
 import type { Snapshot, Standing, Thread } from './types'
 
 const place = { position_type: 'text', old_path: 'a.ts', new_path: 'a.ts', base_sha: 'b', start_sha: 'b', head_sha: 'h', old_line: null, new_line: 7 }
@@ -129,5 +129,25 @@ describe('the decision', () => {
   test('merged, or no answer about the rights: only Comment', () => {
     expect(choices({ ...s(), state: 'merged' }, 1, '')).toMatchObject({ comment: undefined, approve: expect.stringContaining('open'), request: expect.stringContaining('open') })
     expect(choices({ ...s(), standing: undefined }, 1, '')).toMatchObject({ comment: undefined, approve: expect.stringContaining('Refresh'), request: expect.stringContaining('Refresh') })
+  })
+})
+
+describe('words that can be of someone else', () => {
+  const summary = local({ id: 'summary', kind: 'summary', pending: undefined, remote: undefined, text: 'All good' })
+  test.each([
+    ['GitLab has these words already', local(), false],
+    ['GitLab has other words', local({ text: 'Why not b?' }), true],
+    ['GitLab never got it', local({ remote: undefined }), true],
+    ['GitLab did not answer', local({ remote: undefined, tried: '> const a\n\nWhy?' }), true],
+    ['deleted here, and GitLab does not know that yet', local({ text: 'Other', gone: true }), false],
+    ['a text that is not a part of the review', local({ pending: undefined, remote: undefined }), false],
+    ['a summary goes with the decision', summary, true],
+    ['an empty summary', { ...summary, text: ' ' }, false],
+  ])('%s', (_, d, along) => {
+    expect(goesAlong(d)).toBe(along)
+    // As a normal text it never does, and the words and the place stay.
+    expect(goesAlong(asText(d))).toBe(false)
+    expect(asText(d)).toMatchObject({ text: d.text, position: d.position })
+    expect(toPush(asText(d), [])).toBeUndefined()
   })
 })

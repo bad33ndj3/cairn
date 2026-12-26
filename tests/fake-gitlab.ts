@@ -137,6 +137,8 @@ export const link = `https://gitlab.com/${project.path}/-/merge_requests/12`
 export const people = {
   robin: { id: 1, name: 'Robin', username: 'robin' },
   sam: { id: 2, name: 'Sam', username: 'sam' },
+  /** The same person as robin, with a private account. */
+  home: { id: 3, name: 'Robin at home', username: 'robin-home' },
 }
 export type User = (typeof people)[keyof typeof people]
 

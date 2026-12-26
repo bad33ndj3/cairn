@@ -1,0 +1,682 @@
+{
+ "tables": [
+  "CREATE TABLE content (mr TEXT, name TEXT, value TEXT, PRIMARY KEY (mr, name))",
+  "CREATE TABLE draft (mr TEXT, id TEXT, value TEXT, PRIMARY KEY (mr, id))",
+  "CREATE TABLE progress (mr TEXT PRIMARY KEY, value TEXT)",
+  "CREATE TABLE viewed (mr TEXT, path TEXT, value TEXT, PRIMARY KEY (mr, path))",
+  "CREATE TABLE recent (mr TEXT PRIMARY KEY, value TEXT, opened INTEGER)",
+  "CREATE TABLE setting (name TEXT PRIMARY KEY, value TEXT)",
+  "CREATE TABLE face (person INTEGER PRIMARY KEY, value TEXT, written INTEGER)"
+ ],
+ "rows": {
+  "content": [
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "name": "snapshot",
+    "value": "{\"ref\":{\"host\":\"gitlab.com\",\"project\":\"parcels/api\",\"iid\":13},\"projectId\":4242,\"title\":\"Parcels of !13\",\"description\":\"Why we do this.\",\"state\":\"opened\",\"draft\":false,\"author\":{\"id\":2,\"name\":\"Sam\",\"username\":\"sam\"},\"sourceBranch\":\"retry-parcels\",\"targetBranch\":\"main\",\"webUrl\":\"https://gitlab.com/parcels/api/-/merge_requests/13\",\"created\":\"2026-01-05T09:00:00Z\",\"refs\":{\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\"},\"files\":[{\"oldPath\":\"src/a.ts\",\"newPath\":\"src/a.ts\",\"kind\":\"changed\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -2,7 +2,7 @@ a(1)\\n a(2)\\n a(3)\\n a(4)\\n-a(5)\\n+changed()\\n a(6)\\n a(7)\\n a(8)\\n\",\"print\":\"9ead5ce9efdcec3dbbe9cd631c44bf841aa88247b910fe4eece0d43e4909c83e\"},{\"oldPath\":\"src/b.ts\",\"newPath\":\"src/b.ts\",\"kind\":\"changed\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -2,7 +2,7 @@ b(1)\\n b(2)\\n b(3)\\n b(4)\\n-b(5)\\n+other()\\n b(6)\\n b(7)\\n b(8)\\n\",\"print\":\"2aa3e90a90231ee3520c93f8416a422741aa2701da49f4110a051e378e5a29c0\"}],\"filesMissing\":false,\"threads\":[],\"me\":{\"id\":3,\"name\":\"Robin at home\",\"username\":\"robin-home\"},\"lastNote\":0,\"merge\":{\"status\":\"\",\"conflict\":false,\"threadsResolved\":true,\"autoMerge\":false,\"approvals\":{\"required\":0,\"left\":0,\"by\":[]}},\"mark\":\"64e4c285e0ec82fded66241983d4eb4137256764\",\"fetched\":\"2026-12-25T18:39:23.423Z\",\"target\":\"0e8a3ad980ec179856012b7eecf4327e99cd44cd\",\"standing\":{\"approved\":false,\"mayApprove\":true,\"requested\":false,\"blocks\":true}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "name": "brief",
+    "value": "{\"refs\":{\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\"},\"files\":[{\"oldPath\":\"src/a.ts\",\"newPath\":\"src/a.ts\",\"kind\":\"changed\",\"print\":\"9ead5ce9efdcec3dbbe9cd631c44bf841aa88247b910fe4eece0d43e4909c83e\"},{\"oldPath\":\"src/b.ts\",\"newPath\":\"src/b.ts\",\"kind\":\"changed\",\"print\":\"2aa3e90a90231ee3520c93f8416a422741aa2701da49f4110a051e378e5a29c0\"}]}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "name": "file:1405df66cbe219b0bf6355bc3d60361a8376b6b4:src/a.ts",
+    "value": "\"a(1)\\na(2)\\na(3)\\na(4)\\na(5)\\na(6)\\na(7)\\na(8)\\na(9)\\na(10)\\na(11)\\na(12)\\n\""
+   },
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "name": "file:1a954628a960aaef81d7b2d4521929579f3541e6:src/a.ts",
+    "value": "\"a(1)\\na(2)\\na(3)\\na(4)\\nchanged()\\na(6)\\na(7)\\na(8)\\na(9)\\na(10)\\na(11)\\na(12)\\n\""
+   },
+   {
+    "mr": "gitlab.com/parcels/api!15",
+    "name": "file:1405df66cbe219b0bf6355bc3d60361a8376b6b4:src/a.ts",
+    "value": "\"a(1)\\na(2)\\na(3)\\na(4)\\na(5)\\na(6)\\na(7)\\na(8)\\na(9)\\na(10)\\na(11)\\na(12)\\n\""
+   },
+   {
+    "mr": "gitlab.com/parcels/api!15",
+    "name": "file:1a954628a960aaef81d7b2d4521929579f3541e6:src/a.ts",
+    "value": "\"a(1)\\na(2)\\na(3)\\na(4)\\nchanged()\\na(6)\\na(7)\\na(8)\\na(9)\\na(10)\\na(11)\\na(12)\\n\""
+   },
+   {
+    "mr": "gitlab.com/parcels/api!15",
+    "name": "snapshot",
+    "value": "{\"ref\":{\"host\":\"gitlab.com\",\"project\":\"parcels/api\",\"iid\":15},\"projectId\":4242,\"title\":\"Parcels of !15\",\"description\":\"Why we do this.\",\"state\":\"opened\",\"draft\":false,\"author\":{\"id\":2,\"name\":\"Sam\",\"username\":\"sam\"},\"sourceBranch\":\"retry-parcels\",\"targetBranch\":\"main\",\"webUrl\":\"https://gitlab.com/parcels/api/-/merge_requests/15\",\"created\":\"2026-01-05T09:00:00Z\",\"refs\":{\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\"},\"files\":[{\"oldPath\":\"src/a.ts\",\"newPath\":\"src/a.ts\",\"kind\":\"changed\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -2,7 +2,7 @@ a(1)\\n a(2)\\n a(3)\\n a(4)\\n-a(5)\\n+changed()\\n a(6)\\n a(7)\\n a(8)\\n\",\"print\":\"9ead5ce9efdcec3dbbe9cd631c44bf841aa88247b910fe4eece0d43e4909c83e\"},{\"oldPath\":\"src/b.ts\",\"newPath\":\"src/b.ts\",\"kind\":\"changed\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -2,7 +2,7 @@ b(1)\\n b(2)\\n b(3)\\n b(4)\\n-b(5)\\n+other()\\n b(6)\\n b(7)\\n b(8)\\n\",\"print\":\"2aa3e90a90231ee3520c93f8416a422741aa2701da49f4110a051e378e5a29c0\"}],\"filesMissing\":false,\"threads\":[{\"id\":\"57e2415bde4dc669d0bdb67bb6faf1b09fcb1253\",\"resolvable\":false,\"resolved\":false,\"notes\":[{\"id\":5001,\"author\":{\"id\":3,\"name\":\"Robin at home\",\"username\":\"robin-home\"},\"body\":\"Sent and lost by robin-home\",\"created\":\"2026-12-25T18:39:23.600Z\"}]}],\"me\":{\"id\":1,\"name\":\"Robin\",\"username\":\"robin\"},\"lastNote\":5001,\"merge\":{\"status\":\"\",\"conflict\":false,\"threadsResolved\":true,\"autoMerge\":false,\"approvals\":{\"required\":0,\"left\":0,\"by\":[]}},\"mark\":\"e3ef99f667c2a56a8e5e15c33054ec936f3bb492\",\"fetched\":\"2026-12-25T18:39:23.775Z\",\"target\":\"0e8a3ad980ec179856012b7eecf4327e99cd44cd\",\"standing\":{\"approved\":false,\"mayApprove\":true,\"requested\":false,\"blocks\":true}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!15",
+    "name": "brief",
+    "value": "{\"refs\":{\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\"},\"files\":[{\"oldPath\":\"src/a.ts\",\"newPath\":\"src/a.ts\",\"kind\":\"changed\",\"print\":\"9ead5ce9efdcec3dbbe9cd631c44bf841aa88247b910fe4eece0d43e4909c83e\"},{\"oldPath\":\"src/b.ts\",\"newPath\":\"src/b.ts\",\"kind\":\"changed\",\"print\":\"2aa3e90a90231ee3520c93f8416a422741aa2701da49f4110a051e378e5a29c0\"}]}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "name": "snapshot",
+    "value": "{\"ref\":{\"host\":\"gitlab.com\",\"project\":\"parcels/api\",\"iid\":12},\"projectId\":4242,\"title\":\"Parcels of !12\",\"description\":\"Why we do this.\",\"state\":\"opened\",\"draft\":false,\"author\":{\"id\":2,\"name\":\"Sam\",\"username\":\"sam\"},\"sourceBranch\":\"retry-parcels\",\"targetBranch\":\"main\",\"webUrl\":\"https://gitlab.com/parcels/api/-/merge_requests/12\",\"created\":\"2026-01-05T09:00:00Z\",\"refs\":{\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\"},\"files\":[{\"oldPath\":\"src/a.ts\",\"newPath\":\"src/a.ts\",\"kind\":\"changed\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -2,7 +2,7 @@ a(1)\\n a(2)\\n a(3)\\n a(4)\\n-a(5)\\n+changed()\\n a(6)\\n a(7)\\n a(8)\\n\",\"print\":\"9ead5ce9efdcec3dbbe9cd631c44bf841aa88247b910fe4eece0d43e4909c83e\"},{\"oldPath\":\"src/b.ts\",\"newPath\":\"src/b.ts\",\"kind\":\"changed\",\"tooLarge\":false,\"noLines\":false,\"diff\":\"@@ -2,7 +2,7 @@ b(1)\\n b(2)\\n b(3)\\n b(4)\\n-b(5)\\n+other()\\n b(6)\\n b(7)\\n b(8)\\n\",\"print\":\"2aa3e90a90231ee3520c93f8416a422741aa2701da49f4110a051e378e5a29c0\"}],\"filesMissing\":false,\"threads\":[],\"me\":{\"id\":1,\"name\":\"Robin\",\"username\":\"robin\"},\"lastNote\":0,\"merge\":{\"status\":\"\",\"conflict\":false,\"threadsResolved\":true,\"autoMerge\":false,\"approvals\":{\"required\":0,\"left\":0,\"by\":[]}},\"mark\":\"2602c1e304cac868654283b2e0c9ce25875849be\",\"fetched\":\"2026-12-25T18:39:23.809Z\",\"target\":\"0e8a3ad980ec179856012b7eecf4327e99cd44cd\",\"standing\":{\"approved\":false,\"mayApprove\":true,\"requested\":false,\"blocks\":true}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "name": "brief",
+    "value": "{\"refs\":{\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\"},\"files\":[{\"oldPath\":\"src/a.ts\",\"newPath\":\"src/a.ts\",\"kind\":\"changed\",\"print\":\"9ead5ce9efdcec3dbbe9cd631c44bf841aa88247b910fe4eece0d43e4909c83e\"},{\"oldPath\":\"src/b.ts\",\"newPath\":\"src/b.ts\",\"kind\":\"changed\",\"print\":\"2aa3e90a90231ee3520c93f8416a422741aa2701da49f4110a051e378e5a29c0\"}]}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "name": "file:1405df66cbe219b0bf6355bc3d60361a8376b6b4:src/a.ts",
+    "value": "\"a(1)\\na(2)\\na(3)\\na(4)\\na(5)\\na(6)\\na(7)\\na(8)\\na(9)\\na(10)\\na(11)\\na(12)\\n\""
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "name": "file:1a954628a960aaef81d7b2d4521929579f3541e6:src/a.ts",
+    "value": "\"a(1)\\na(2)\\na(3)\\na(4)\\nchanged()\\na(6)\\na(7)\\na(8)\\na(9)\\na(10)\\na(11)\\na(12)\\n\""
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "name": "review",
+    "value": "{\"refs\":{\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\"},\"after\":0}"
+   }
+  ],
+  "draft": [
+   {
+    "mr": "gitlab.com/parcels/api!14",
+    "id": "00000000-0000-4000-8000-000000001401",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001401\",\"kind\":\"thread\",\"text\":\"Only here by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":1,\"end\":1,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(1)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":1,\"new_line\":1},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!14",
+    "id": "00000000-0000-4000-8000-000000001407",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001407\",\"kind\":\"general\",\"text\":\"Sent and lost by robin-home\",\"state\":\"sending\",\"sent\":{\"body\":\"Sent and lost by robin-home\",\"afterNote\":0}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!14",
+    "id": "00000000-0000-4000-8000-000000001408",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001408\",\"kind\":\"general\",\"text\":\"Sent and stopped by robin-home\",\"state\":\"sending\",\"sent\":{\"body\":\"Sent and stopped by robin-home\",\"afterNote\":0}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!14",
+    "id": "summary",
+    "value": "{\"id\":\"summary\",\"kind\":\"summary\",\"text\":\"Summary by robin-home\",\"state\":\"draft\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!14",
+    "id": "00000000-0000-4000-8000-000000001402",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001402\",\"kind\":\"thread\",\"text\":\"Pending by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":2,\"end\":2,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(2)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":2,\"new_line\":2},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true,\"remote\":{\"id\":254687541,\"body\":\"> a(2)\\n\\nPending by robin-home\",\"resolve\":false}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!14",
+    "id": "00000000-0000-4000-8000-000000001403",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001403\",\"kind\":\"thread\",\"text\":\"New words by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":3,\"end\":3,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(3)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":3,\"new_line\":3},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true,\"remote\":{\"id\":256651458,\"body\":\"> a(3)\\n\\nOld words by robin-home\",\"resolve\":false}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!14",
+    "id": "00000000-0000-4000-8000-000000001409",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001409\",\"kind\":\"thread\",\"text\":\"Deleted by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":9,\"end\":9,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(9)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":9,\"new_line\":9},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true,\"remote\":{\"id\":258749583,\"body\":\"> a(9)\\n\\nDeleted by robin-home\",\"resolve\":false},\"gone\":true}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!14",
+    "id": "00000000-0000-4000-8000-000000001405",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001405\",\"kind\":\"thread\",\"text\":\"Never came by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":5,\"end\":5,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(5)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"new_line\":5},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true,\"tried\":\"> a(5)\\n\\nNever came by robin-home\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!14",
+    "id": "00000000-0000-4000-8000-000000001404",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001404\",\"kind\":\"thread\",\"text\":\"Never left by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":4,\"end\":4,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(4)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":4,\"new_line\":4},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "id": "00000000-0000-4000-8000-000000001301",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001301\",\"kind\":\"thread\",\"text\":\"Only here by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":1,\"end\":1,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(1)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":1,\"new_line\":1},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "id": "00000000-0000-4000-8000-000000001307",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001307\",\"kind\":\"general\",\"text\":\"Sent and lost by robin-home\",\"state\":\"sending\",\"sent\":{\"body\":\"Sent and lost by robin-home\",\"afterNote\":0}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "id": "00000000-0000-4000-8000-000000001308",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001308\",\"kind\":\"general\",\"text\":\"Sent and stopped by robin-home\",\"state\":\"sending\",\"sent\":{\"body\":\"Sent and stopped by robin-home\",\"afterNote\":0}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "id": "summary",
+    "value": "{\"id\":\"summary\",\"kind\":\"summary\",\"text\":\"Summary by robin-home\",\"state\":\"draft\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "id": "00000000-0000-4000-8000-000000001302",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001302\",\"kind\":\"thread\",\"text\":\"Pending by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":2,\"end\":2,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(2)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":2,\"new_line\":2},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true,\"remote\":{\"id\":387912041,\"body\":\"> a(2)\\n\\nPending by robin-home\",\"resolve\":false}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "id": "00000000-0000-4000-8000-000000001303",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001303\",\"kind\":\"thread\",\"text\":\"New words by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":3,\"end\":3,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(3)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":3,\"new_line\":3},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true,\"remote\":{\"id\":389105083,\"body\":\"> a(3)\\n\\nOld words by robin-home\",\"resolve\":false}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "id": "00000000-0000-4000-8000-000000001309",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001309\",\"kind\":\"thread\",\"text\":\"Deleted by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":9,\"end\":9,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(9)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":9,\"new_line\":9},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true,\"remote\":{\"id\":390189208,\"body\":\"> a(9)\\n\\nDeleted by robin-home\",\"resolve\":false},\"gone\":true}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "id": "00000000-0000-4000-8000-000000001305",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001305\",\"kind\":\"thread\",\"text\":\"Answer lost by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":5,\"end\":5,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(5)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"new_line\":5},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true,\"tried\":\"> a(5)\\n\\nAnswer lost by robin-home\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "id": "00000000-0000-4000-8000-000000001304",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001304\",\"kind\":\"thread\",\"text\":\"Never left by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":4,\"end\":4,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(4)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":4,\"new_line\":4},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!15",
+    "id": "00000000-0000-4000-8000-000000001501",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001501\",\"kind\":\"thread\",\"text\":\"Only here by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":1,\"end\":1,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(1)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":1,\"new_line\":1},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!15",
+    "id": "00000000-0000-4000-8000-000000001507",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001507\",\"kind\":\"general\",\"text\":\"Sent and lost by robin-home\",\"state\":\"sending\",\"sent\":{\"body\":\"Sent and lost by robin-home\",\"afterNote\":0}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!15",
+    "id": "00000000-0000-4000-8000-000000001508",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001508\",\"kind\":\"general\",\"text\":\"Sent and stopped by robin-home\",\"state\":\"sending\",\"sent\":{\"body\":\"Sent and stopped by robin-home\",\"afterNote\":0}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!15",
+    "id": "summary",
+    "value": "{\"id\":\"summary\",\"kind\":\"summary\",\"text\":\"Summary by robin-home\",\"state\":\"draft\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!15",
+    "id": "00000000-0000-4000-8000-000000001503",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001503\",\"kind\":\"thread\",\"text\":\"New words by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":3,\"end\":3,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(3)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":3,\"new_line\":3},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true,\"tried\":\"> a(3)\\n\\nNew words by robin-home\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!15",
+    "id": "00000000-0000-4000-8000-000000001505",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001505\",\"kind\":\"thread\",\"text\":\"Never came by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":5,\"end\":5,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(5)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"new_line\":5},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true,\"tried\":\"> a(5)\\n\\nNever came by robin-home\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!15",
+    "id": "00000000-0000-4000-8000-000000001504",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001504\",\"kind\":\"thread\",\"text\":\"Never left by robin-home\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":4,\"end\":4,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(4)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":4,\"new_line\":4},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "id": "00000000-0000-4000-8000-000000001201",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001201\",\"kind\":\"thread\",\"text\":\"Only here by robin\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":1,\"end\":1,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(1)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":1,\"new_line\":1},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "id": "00000000-0000-4000-8000-000000001207",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001207\",\"kind\":\"general\",\"text\":\"Sent and lost by robin\",\"state\":\"sending\",\"sent\":{\"body\":\"Sent and lost by robin\",\"afterNote\":0}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "id": "00000000-0000-4000-8000-000000001208",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001208\",\"kind\":\"general\",\"text\":\"Sent and stopped by robin\",\"state\":\"sending\",\"sent\":{\"body\":\"Sent and stopped by robin\",\"afterNote\":0}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "id": "summary",
+    "value": "{\"id\":\"summary\",\"kind\":\"summary\",\"text\":\"Summary by robin\",\"state\":\"draft\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "id": "00000000-0000-4000-8000-000000001202",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001202\",\"kind\":\"thread\",\"text\":\"Pending by robin\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":2,\"end\":2,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(2)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":2,\"new_line\":2},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true,\"remote\":{\"id\":774938416,\"body\":\"> a(2)\\n\\nPending by robin\",\"resolve\":false}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "id": "00000000-0000-4000-8000-000000001203",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001203\",\"kind\":\"thread\",\"text\":\"New words by robin\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":3,\"end\":3,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(3)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":3,\"new_line\":3},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true,\"remote\":{\"id\":776915500,\"body\":\"> a(3)\\n\\nOld words by robin\",\"resolve\":false}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "id": "00000000-0000-4000-8000-000000001209",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001209\",\"kind\":\"thread\",\"text\":\"Deleted by robin\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":9,\"end\":9,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(9)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":9,\"new_line\":9},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true,\"remote\":{\"id\":778787500,\"body\":\"> a(9)\\n\\nDeleted by robin\",\"resolve\":false},\"gone\":true}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "id": "00000000-0000-4000-8000-000000001205",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001205\",\"kind\":\"thread\",\"text\":\"Answer lost by robin\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":5,\"end\":5,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(5)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"new_line\":5},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true,\"tried\":\"> a(5)\\n\\nAnswer lost by robin\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "id": "00000000-0000-4000-8000-000000001204",
+    "value": "{\"id\":\"00000000-0000-4000-8000-000000001204\",\"kind\":\"thread\",\"text\":\"Never left by robin\",\"path\":\"src/a.ts\",\"side\":\"new\",\"start\":4,\"end\":4,\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"quote\":\"a(4)\",\"state\":\"draft\",\"position\":{\"position_type\":\"text\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\",\"old_line\":4,\"new_line\":4},\"filePosition\":{\"position_type\":\"file\",\"base_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"start_sha\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"head_sha\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"old_path\":\"src/a.ts\",\"new_path\":\"src/a.ts\"},\"pending\":true}"
+   }
+  ],
+  "progress": [
+   {
+    "mr": "gitlab.com/parcels/api!14",
+    "value": "{\"path\":\"src/a.ts\",\"places\":{}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "value": "{\"path\":\"src/a.ts\",\"places\":{}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!15",
+    "value": "{\"path\":\"src/a.ts\",\"places\":{}}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "value": "{\"path\":\"src/a.ts\",\"places\":{}}"
+   }
+  ],
+  "viewed": [
+   {
+    "mr": "gitlab.com/parcels/api!14",
+    "path": "src/a.ts",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"9ead5ce9efdcec3dbbe9cd631c44bf841aa88247b910fe4eece0d43e4909c83e\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "path": "src/a.ts",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"9ead5ce9efdcec3dbbe9cd631c44bf841aa88247b910fe4eece0d43e4909c83e\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!15",
+    "path": "src/a.ts",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"9ead5ce9efdcec3dbbe9cd631c44bf841aa88247b910fe4eece0d43e4909c83e\"}"
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "path": "src/a.ts",
+    "value": "{\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"base\":\"1405df66cbe219b0bf6355bc3d60361a8376b6b4\",\"print\":\"9ead5ce9efdcec3dbbe9cd631c44bf841aa88247b910fe4eece0d43e4909c83e\"}"
+   }
+  ],
+  "recent": [
+   {
+    "mr": "gitlab.com/parcels/api!14",
+    "value": "{\"ref\":{\"host\":\"gitlab.com\",\"project\":\"parcels/api\",\"iid\":14},\"title\":\"Parcels of !14\",\"opened\":\"2026-12-25T18:39:22.288Z\",\"path\":\"src/a.ts\"}",
+    "opened": 1798223962288
+   },
+   {
+    "mr": "gitlab.com/parcels/api!13",
+    "value": "{\"ref\":{\"host\":\"gitlab.com\",\"project\":\"parcels/api\",\"iid\":13},\"title\":\"Parcels of !13\",\"opened\":\"2026-12-25T18:39:23.424Z\",\"path\":\"src/a.ts\"}",
+    "opened": 1798223963424
+   },
+   {
+    "mr": "gitlab.com/parcels/api!15",
+    "value": "{\"ref\":{\"host\":\"gitlab.com\",\"project\":\"parcels/api\",\"iid\":15},\"title\":\"Parcels of !15\",\"path\":\"src/a.ts\",\"opened\":\"2026-12-25T18:39:23.773Z\"}",
+    "opened": 1798223963773
+   },
+   {
+    "mr": "gitlab.com/parcels/api!12",
+    "value": "{\"ref\":{\"host\":\"gitlab.com\",\"project\":\"parcels/api\",\"iid\":12},\"title\":\"Parcels of !12\",\"opened\":\"2026-12-25T18:39:23.810Z\",\"path\":\"src/a.ts\"}",
+    "opened": 1798223963810
+   }
+  ],
+  "setting": [
+   {
+    "name": "only-lists-until",
+    "value": "1798310364026"
+   },
+   {
+    "name": "projects",
+    "value": "{\"open\":{\"parcels/api\":1},\"off\":[]}"
+   },
+   {
+    "name": "overview",
+    "value": "{\"rows\":[{\"ref\":{\"host\":\"gitlab.com\",\"project\":\"parcels/api\",\"iid\":12},\"projectId\":4242,\"title\":\"Parcels of !12\",\"author\":{\"id\":2,\"name\":\"Sam\",\"username\":\"sam\"},\"draft\":false,\"updated\":\"2026-01-05T09:00:00Z\",\"head\":\"1a954628a960aaef81d7b2d4521929579f3541e6\",\"reviewer\":true,\"mine\":false,\"asked\":true,\"state\":\"unreviewed\"}],\"states\":{},\"checked\":\"2026-12-25T18:39:24.028Z\",\"missing\":[]}"
+   }
+  ],
+  "face": []
+ },
+ "login": {
+  "server": "SERVER",
+  "clientId": "invented-client-id",
+  "tokens": {
+   "access": "ACCESS",
+   "refresh": "REFRESH",
+   "ends": 0
+  }
+ },
+ "gitlab": {
+  "12": {
+   "drafts": [
+    {
+     "id": 774938416,
+     "author_id": 1,
+     "note": "> a(2)\n\nPending by robin",
+     "resolve_discussion": false,
+     "discussion_id": null,
+     "position": {
+      "old_line": 2,
+      "new_line": 2,
+      "position_type": "text",
+      "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "start_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "head_sha": "1a954628a960aaef81d7b2d4521929579f3541e6",
+      "old_path": "src/a.ts",
+      "new_path": "src/a.ts"
+     }
+    },
+    {
+     "id": 776915500,
+     "author_id": 1,
+     "note": "> a(3)\n\nOld words by robin",
+     "resolve_discussion": false,
+     "discussion_id": null,
+     "position": {
+      "old_line": 3,
+      "new_line": 3,
+      "position_type": "text",
+      "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "start_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "head_sha": "1a954628a960aaef81d7b2d4521929579f3541e6",
+      "old_path": "src/a.ts",
+      "new_path": "src/a.ts"
+     }
+    },
+    {
+     "id": 778787500,
+     "author_id": 1,
+     "note": "> a(9)\n\nDeleted by robin",
+     "resolve_discussion": false,
+     "discussion_id": null,
+     "position": {
+      "old_line": 9,
+      "new_line": 9,
+      "position_type": "text",
+      "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "start_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "head_sha": "1a954628a960aaef81d7b2d4521929579f3541e6",
+      "old_path": "src/a.ts",
+      "new_path": "src/a.ts"
+     }
+    },
+    {
+     "id": 781478375,
+     "author_id": 1,
+     "note": "> a(5)\n\nAnswer lost by robin",
+     "resolve_discussion": false,
+     "discussion_id": null,
+     "position": {
+      "old_line": null,
+      "new_line": 5,
+      "position_type": "text",
+      "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "start_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "head_sha": "1a954628a960aaef81d7b2d4521929579f3541e6",
+      "old_path": "src/a.ts",
+      "new_path": "src/a.ts"
+     }
+    }
+   ],
+   "discussions": [
+    {
+     "id": "57e2415bde4dc669d0bdb67bb6faf1b09fcb1253",
+     "individual_note": true,
+     "notes": [
+      {
+       "id": 5001,
+       "body": "Sent and lost by robin",
+       "author": {
+        "id": 1,
+        "name": "Robin",
+        "username": "robin"
+       },
+       "created_at": "2026-12-25T18:39:23.813Z",
+       "system": false,
+       "resolvable": false,
+       "resolved": false,
+       "updated_at": "2026-12-25T18:39:23.813Z"
+      }
+     ]
+    }
+   ]
+  },
+  "13": {
+   "drafts": [
+    {
+     "id": 387912041,
+     "author_id": 3,
+     "note": "> a(2)\n\nPending by robin-home",
+     "resolve_discussion": false,
+     "discussion_id": null,
+     "position": {
+      "old_line": 2,
+      "new_line": 2,
+      "position_type": "text",
+      "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "start_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "head_sha": "1a954628a960aaef81d7b2d4521929579f3541e6",
+      "old_path": "src/a.ts",
+      "new_path": "src/a.ts"
+     }
+    },
+    {
+     "id": 389105083,
+     "author_id": 3,
+     "note": "> a(3)\n\nOld words by robin-home",
+     "resolve_discussion": false,
+     "discussion_id": null,
+     "position": {
+      "old_line": 3,
+      "new_line": 3,
+      "position_type": "text",
+      "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "start_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "head_sha": "1a954628a960aaef81d7b2d4521929579f3541e6",
+      "old_path": "src/a.ts",
+      "new_path": "src/a.ts"
+     }
+    },
+    {
+     "id": 390189208,
+     "author_id": 3,
+     "note": "> a(9)\n\nDeleted by robin-home",
+     "resolve_discussion": false,
+     "discussion_id": null,
+     "position": {
+      "old_line": 9,
+      "new_line": 9,
+      "position_type": "text",
+      "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "start_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "head_sha": "1a954628a960aaef81d7b2d4521929579f3541e6",
+      "old_path": "src/a.ts",
+      "new_path": "src/a.ts"
+     }
+    },
+    {
+     "id": 392003666,
+     "author_id": 3,
+     "note": "> a(5)\n\nAnswer lost by robin-home",
+     "resolve_discussion": false,
+     "discussion_id": null,
+     "position": {
+      "old_line": null,
+      "new_line": 5,
+      "position_type": "text",
+      "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "start_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "head_sha": "1a954628a960aaef81d7b2d4521929579f3541e6",
+      "old_path": "src/a.ts",
+      "new_path": "src/a.ts"
+     }
+    }
+   ],
+   "discussions": [
+    {
+     "id": "57e2415bde4dc669d0bdb67bb6faf1b09fcb1253",
+     "individual_note": true,
+     "notes": [
+      {
+       "id": 5001,
+       "body": "Sent and lost by robin-home",
+       "author": {
+        "id": 3,
+        "name": "Robin at home",
+        "username": "robin-home"
+       },
+       "created_at": "2026-12-25T18:39:23.426Z",
+       "system": false,
+       "resolvable": false,
+       "resolved": false,
+       "updated_at": "2026-12-25T18:39:23.427Z"
+      }
+     ]
+    }
+   ]
+  },
+  "14": {
+   "drafts": [
+    {
+     "id": 254687541,
+     "author_id": 3,
+     "note": "> a(2)\n\nPending by robin-home",
+     "resolve_discussion": false,
+     "discussion_id": null,
+     "position": {
+      "old_line": 2,
+      "new_line": 2,
+      "position_type": "text",
+      "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "start_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "head_sha": "1a954628a960aaef81d7b2d4521929579f3541e6",
+      "old_path": "src/a.ts",
+      "new_path": "src/a.ts"
+     }
+    },
+    {
+     "id": 256651458,
+     "author_id": 3,
+     "note": "> a(3)\n\nOld words by robin-home",
+     "resolve_discussion": false,
+     "discussion_id": null,
+     "position": {
+      "old_line": 3,
+      "new_line": 3,
+      "position_type": "text",
+      "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "start_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "head_sha": "1a954628a960aaef81d7b2d4521929579f3541e6",
+      "old_path": "src/a.ts",
+      "new_path": "src/a.ts"
+     }
+    },
+    {
+     "id": 258749583,
+     "author_id": 3,
+     "note": "> a(9)\n\nDeleted by robin-home",
+     "resolve_discussion": false,
+     "discussion_id": null,
+     "position": {
+      "old_line": 9,
+      "new_line": 9,
+      "position_type": "text",
+      "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "start_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "head_sha": "1a954628a960aaef81d7b2d4521929579f3541e6",
+      "old_path": "src/a.ts",
+      "new_path": "src/a.ts"
+     }
+    }
+   ],
+   "discussions": [
+    {
+     "id": "57e2415bde4dc669d0bdb67bb6faf1b09fcb1253",
+     "individual_note": true,
+     "notes": [
+      {
+       "id": 5001,
+       "body": "Sent and lost by robin-home",
+       "author": {
+        "id": 3,
+        "name": "Robin at home",
+        "username": "robin-home"
+       },
+       "created_at": "2026-12-25T18:39:22.292Z",
+       "system": false,
+       "resolvable": false,
+       "resolved": false,
+       "updated_at": "2026-12-25T18:39:22.292Z"
+      }
+     ]
+    }
+   ]
+  },
+  "15": {
+   "drafts": [
+    {
+     "id": 562501750,
+     "author_id": 3,
+     "note": "> a(2)\n\nPending by robin-home",
+     "resolve_discussion": false,
+     "discussion_id": null,
+     "position": {
+      "old_line": 2,
+      "new_line": 2,
+      "position_type": "text",
+      "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "start_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "head_sha": "1a954628a960aaef81d7b2d4521929579f3541e6",
+      "old_path": "src/a.ts",
+      "new_path": "src/a.ts"
+     }
+    },
+    {
+     "id": 563854041,
+     "author_id": 3,
+     "note": "> a(3)\n\nOld words by robin-home",
+     "resolve_discussion": false,
+     "discussion_id": null,
+     "position": {
+      "old_line": 3,
+      "new_line": 3,
+      "position_type": "text",
+      "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "start_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "head_sha": "1a954628a960aaef81d7b2d4521929579f3541e6",
+      "old_path": "src/a.ts",
+      "new_path": "src/a.ts"
+     }
+    },
+    {
+     "id": 565323416,
+     "author_id": 3,
+     "note": "> a(9)\n\nDeleted by robin-home",
+     "resolve_discussion": false,
+     "discussion_id": null,
+     "position": {
+      "old_line": 9,
+      "new_line": 9,
+      "position_type": "text",
+      "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "start_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "head_sha": "1a954628a960aaef81d7b2d4521929579f3541e6",
+      "old_path": "src/a.ts",
+      "new_path": "src/a.ts"
+     }
+    }
+   ],
+   "discussions": [
+    {
+     "id": "57e2415bde4dc669d0bdb67bb6faf1b09fcb1253",
+     "individual_note": true,
+     "notes": [
+      {
+       "id": 5001,
+       "body": "Sent and lost by robin-home",
+       "author": {
+        "id": 3,
+        "name": "Robin at home",
+        "username": "robin-home"
+       },
+       "created_at": "2026-12-25T18:39:23.600Z",
+       "system": false,
+       "resolvable": false,
+       "resolved": false,
+       "updated_at": "2026-12-25T18:39:23.600Z"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

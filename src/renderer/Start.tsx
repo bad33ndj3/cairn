@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { useCairn } from './account'
+import { showAccount, useAccount, useCairn } from './account'
 import { openSearchAnything } from './SearchAnything'
 import { useEffect, useState, type FormEvent } from 'react'
 import { linkOf, parseLink } from '../shared/link'
@@ -9,8 +9,9 @@ import { tellLogin } from './facts'
 import { focusFirstRow, forgetOverview, hasList, Overview, storedList } from './Overview'
 import { when } from './review-context'
 
-// The words stay when the user comes back to this screen.
-let typed = ''
+// The words stay when the user comes back to this screen, and when the page starts again as another account.
+let typed = sessionStorage.getItem('typed') ?? ''
+sessionStorage.removeItem('typed')
 
 export function Start({ onOpen, onMissing, tools, covered }: {
   tools: HTMLDivElement | null
@@ -157,14 +158,19 @@ function FirstRun({ said, onDone }: { said: string; onDone(login: Login): void }
 
 /** The browser asks for the password, so cairn never sees it. */
 export function SignIn({ onDone }: { onDone(login: Login): void }) {
+  const account = useAccount()
   const [waiting, setWaiting] = useState(false)
   const [problem, setProblem] = useState<Problem>()
   const go = async () => {
     setWaiting(true)
     setProblem(undefined)
     const answer = await window.cairn.signIn()
+    if (answer.ok && answer.value.account !== account) {
+      sessionStorage.setItem('typed', typed)
+      return showAccount(answer.value.account)
+    }
     setWaiting(false)
-    if (answer.ok) onDone(answer.value)
+    if (answer.ok) onDone(answer.value.login)
     else if (answer.problem.kind !== 'cancelled') setProblem(answer.problem)
   }
   return (

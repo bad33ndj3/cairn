@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { firstAccount } from '../shared/account'
 import { linkOf } from '../shared/link'
 import type { Review as ReviewData } from '../shared/types'
-import { AccountContext } from './account'
+import { AccountContext, callsOf, pageAccount, showAccount } from './account'
 import { Find } from './Find'
 import { Band, StatusBar, type Place } from './Frame'
 import { applyLook } from './look'
@@ -68,4 +68,7 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<AccountContext value={firstAccount}><App /></AccountContext>)
+// The folder of this account can be gone, or its database does not open. The first account is always there.
+if (pageAccount !== firstAccount) void callsOf(pageAccount).login().then((answer) => !answer.ok && showAccount(firstAccount))
+
+createRoot(document.getElementById('root')!).render(<AccountContext value={pageAccount}><App /></AccountContext>)

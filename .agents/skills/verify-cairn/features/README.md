@@ -60,6 +60,8 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [A file without news](return.md) | return-visit | Viewed on a page without news | [Review](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'File that is not new:'` |
 | [Staying up to date](watch.md) | start-and-connection | Something new | [Watch](../../../../src/shared/watch.ts) | `npm run test:app -- tests/watch.spec.ts -g 'Something new:'` |
 | [Login](login.md) | start-and-connection | Sign in on gitlab.com | [Login](../../../../src/main/oauth.ts) | `npm run test:app -- tests/login.spec.ts -g 'sign in from the start'` |
+| [Accounts](accounts.md) | accounts | Same merge request with two accounts | [Accounts](../../../../src/main/accounts.ts) | `npm run test:app -- tests/accounts.spec.ts -g 'Same merge request with two accounts:'` |
+| [Data of an older cairn](accounts.md) | accounts | Update without a connection | [Store](../../../../src/main/store.ts) | `npm run test:app -- tests/accounts.spec.ts -g 'Update without a connection:'` |
 | [Login expired](login.md) | start-and-connection | Login expired | [Login](../../../../src/main/oauth.ts) | `npm run test:app -- tests/watch.spec.ts -g 'Login expired:'` |
 | [Other server](login.md) | start-and-connection | Link to another server | [Host check](../../../../src/main/oauth.ts) | `npm run test:app -- tests/app.spec.ts -g 'Link to another server:'` |
 | [Other server, recent](list.md) | start-and-connection | Recent merge request on another server | [Open](../../../../src/main/reviews.ts) | `npm run test:app -- tests/app.spec.ts -g 'Recent merge request on another server:'` |

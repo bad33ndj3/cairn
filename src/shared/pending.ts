@@ -35,6 +35,14 @@ export function bodyFor(d: StoredDraft) {
   return d.text === d.remote?.body ? d.text : withoutCommands(d.text).trim()
 }
 
+/** cairn gives GitLab these words when the user opens the merge request or sends the review. So they must be of that user. */
+export const goesAlong = (d: StoredDraft) => !d.gone && (d.pending ? d.tried !== undefined || bodyFor(d) !== d.remote?.body : d.kind === 'summary' && !!d.text.trim())
+/** The same words, not a part of the review. Nothing sends them before the user clicks Send or Add. */
+export function asText(d: StoredDraft): StoredDraft {
+  const { pending, remote, tried, refused, whole, ...text } = d
+  return { ...text, ...(d.kind === 'summary' && { kind: 'general' }) }
+}
+
 /** Takes over words that were typed in GitLab. The quote above them stays apart when it is still there. */
 function withBody(d: StoredDraft, body: string): StoredDraft {
   const above = d.whole ? '' : bodyOf({ ...d, text: '' }, d.asFile === true)
