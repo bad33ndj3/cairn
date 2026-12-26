@@ -183,6 +183,8 @@ test.describe('states and failures', () => {
       // Return and Escape never start with a new file.
       expect(asked[0]).toMatchObject({ message: 'cairn cannot read what it stored on this computer', buttons: ['Quit', 'Show the file', 'Start with a new file'], defaultId: 0, cancelId: 0 })
       expect(asked[0].detail).toContain(file)
+      // SQLite gives the same error for both.
+      expect(asked[0].detail).toContain('damaged, or made by a newer cairn')
       expect(await app.evaluate(() => (globalThis as any).shown)).toEqual([file])
       expect(readFileSync(join(folder, 'damaged-1/cairn.db')).equals(before)).toBe(true)
     })

@@ -7,7 +7,7 @@ When cairn cannot open what it stored, the system SHALL say so in a dialog, with
 
 #### Scenario: Damaged database
 - **WHEN** cairn starts and the stored file is damaged
-- **THEN** a dialog says that cairn cannot read it, that texts that are not sent can still be in it, and where it is
+- **THEN** a dialog says that cairn cannot read it, that it is damaged or made by a newer cairn, that texts that are not sent can still be in it, and where it is
 - **AND** the user can quit, see the file, or start with a new one
 
 #### Scenario: Only the last changes are left

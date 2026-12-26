@@ -165,7 +165,7 @@ async function open(updater: Updater) {
         type: 'warning',
         message: damaged ? 'cairn cannot read what it stored on this computer' : 'cairn cannot open what it stored on this computer',
         detail: `${failed}${damaged
-          ? 'This file is damaged. Texts that you did not send can still be in it, and in the files beside it that start with cairn.db. So keep those files together. When you start with a new file, cairn puts the old ones in a folder of their own, and removes nothing.'
+          ? 'This file is damaged, or made by a newer cairn. Texts that you did not send can still be in it, and in the files beside it that start with cairn.db. So keep those files together. When you start with a new file, cairn puts the old ones in a folder of their own, and removes nothing.'
           : 'Another program can have this file open, the disk can be full, or cairn has no access to it. Your texts stay in it.'}\n\n${file}`,
         buttons,
         // Return and Escape change nothing.

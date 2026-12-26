@@ -32,7 +32,7 @@ The limits for lists, quotes and headings count lines, before the text has a tre
 
 Every screen reads from the store, so without it there is nothing to show. A dialog of the system needs no store and no page. It is the only one in cairn. Return and Escape choose Quit, which changes nothing.
 
-`store.ts` knows which errors mean a damaged file. Only then the user can start with a new one. A file that is in use, a full disk or no access can pass, so there the button says "Try again".
+`store.ts` knows which errors mean a damaged file. Only then the user can start with a new one. SQLite gives the same errors for a file that a newer version made, so the dialog names both. A file that is in use, a full disk or no access can pass, so there the button says "Try again".
 
 The damaged file goes to a new folder, `damaged-1`, `damaged-2` and so on, with the file beside it that holds the last changes. SQLite writes that second file into the database when the last reader closes. In a damaged database that could write over what a repair needs. So after a failure `store.ts` closes its own connection while a reader is still there.
 
