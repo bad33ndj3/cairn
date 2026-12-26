@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { newFolder, openFile, picture, start, test } from './app'
-import { createFake, discussion, link, people, type Fake } from './fake-gitlab'
+import { createFake, discussion, fifteenPipelines, link, people, type Fake } from './fake-gitlab'
+import { longText } from './rule-load'
 
 const launch = async (fake: Fake) => {
   const run = await start(newFolder(), fake)
@@ -155,4 +156,20 @@ test.describe('text that is too much', () => {
     await open(page)
     await expect(page.getByRole('textbox', { name: 'General comment' })).toHaveValue('Typed, and not sent.')
   })
+})
+
+test('Very long line in a log: the log shows as fast as another one, with its end', async () => {
+  const fake = createFake({ 'docs/a.md': { new: '# A\n' } })
+  // The rules have lines of a megabyte. This one is shorter, because the test also takes a picture of it.
+  fake.change((s) => {
+    fifteenPipelines(s, 10)
+    const lint = s.pipelines![0].jobs.find((j) => j.name === 'lint')!
+    s.logs![lint.id] = `${longText(100_000).logs.map(([, line]) => line).join('\n')}\n\x1b[31;1mERROR: Job failed\x1b[0;m\n`
+  })
+  const { page } = await launch(fake)
+  await page.locator('header.top nav.tabs').getByRole('button', { name: /^Pipelines/ }).click()
+  const lines = page.getByRole('log').locator('.log-line')
+  await expect(lines.last()).toHaveText('ERROR: Job failed')
+  await expect(lines.last()).toHaveClass(/danger/)
+  await expect(lines).toHaveCount(3)
 })

@@ -16,12 +16,13 @@ export function quoteLine(text: string) {
 export function withoutCommands(text: string) {
   let fence = false
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  const lastEnd = lines.findLastIndex((line) => /^```\s*$/.test(line))
   return lines
     .map((line, i) => {
       // Only a fence that also closes is code for GitLab.
       if (/^```/.test(line)) {
         if (fence) fence = false
-        else fence = !/`/.test(line.slice(3)) && lines.slice(i + 1).some((l) => /^```\s*$/.test(l))
+        else fence = !/`/.test(line.slice(3)) && i < lastEnd
         return line
       }
       return fence ? line : line.replace(/^(\s*)\/(?=\p{L})/u, '$1\\/')

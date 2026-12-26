@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { longText } from '../../tests/rule-load'
 import { readDocument } from './blocks'
 import { compareWords, type Row } from './compare'
 import { compareSpec, currentSpecOf, isDelta } from './openspec'
@@ -160,6 +161,7 @@ describe('Compare an OpenSpec change', () => {
 })
 
 describe('reads names and sections like OpenSpec', () => {
+  test.each(longText().specs)('a line of a megabyte: %s', (_, text) => expect(isDelta(`${text}\n## ADDED Requirements`)).toBe(true))
   test('a closing run of #, another case in the section, a section that comes twice and Windows line ends', () => {
     const text = '## Modified Requirements ##\r\n\r\n### requirement: Fixed delay ###\r\nThe system SHALL wait 6 minutes.\r\n\r\n## MODIFIED Requirements\r\n\r\n### Requirement: Paper list\r\nThe system SHALL print a long list.\r\n'
     expect(compare(text).filter((r) => r.change === 'changed').map((r) => r.block.text)).toEqual(['The system SHALL wait 6 minutes.', 'The system SHALL print a long list.'])

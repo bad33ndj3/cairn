@@ -9,6 +9,7 @@ The text of a merge request comes from other people, and it can be odd: with com
 - The page of a changed Markdown file shows what GitLab hides, muted and with the words "Hidden in GitLab".
 - A part of a text that is too deep, or that has too many signs or lines, shows as it was written. The rest of the text is laid out as always.
 - When a text still cannot be drawn, only that text says so, and shows its words. When the window cannot be drawn, it says so, and has a way back to the list.
+- A job log, a specification and the settings above a file take a time that grows with their length only.
 
 Not in this change:
 
@@ -29,10 +30,11 @@ None.
 
 - `markdown-view`: what GitLab hides, and what is too much to lay out.
 - `states-and-failures`: a page that cannot be drawn.
+- `commits-and-pipelines`: a job log with very long lines.
 
 ## Impact
 
-- Shared: `blocks.ts`, and `markdown-tree.ts` for the parser and its limits.
+- Shared: `blocks.ts`, and `markdown-tree.ts` for the parser and its limits. The patterns in `pipelines.ts`, `openspec.ts` and `body.ts`.
 - Renderer: `render.tsx`, `MarkdownFile.tsx`, `highlight.ts`, `main.tsx`, and `Boundary.tsx`.
 - No new dependency, no new token, nothing else stored on this computer.
 

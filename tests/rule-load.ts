@@ -70,6 +70,29 @@ export const manyParts: [string, string][] = [
   ['short lists with a line between them', '1. a\n\nb\n\n'.repeat(3600)],
 ]
 
+/** A line of a megabyte, or a megabyte of short ones, that the rules read with patterns. */
+export function longText(size = 1_000_000) {
+  const fill = (part: string) => part.repeat(Math.ceil(size / part.length))
+  const spaces = fill(' ')
+  return {
+    logs: [
+      ['starts of a section that never end', fill('section_start:1:a')],
+      ['one colour with very many codes, that never ends', `\x1b[${fill('31;')}`],
+    ],
+    specs: [
+      ['a heading with many spaces in it', `## a${spaces}b`],
+      ['a heading with another sign for a new line', `## ${spaces}a\u2028b`],
+      ['a requirement with another sign for a new line', `## ADDED Requirements\n### Requirement:${spaces}a\u2028b`],
+      ['a requirement with many spaces in its name', `## ADDED Requirements\n### Requirement: a${spaces}b`],
+      ['only spaces below RENAMED', `## RENAMED Requirements\n${spaces}x`],
+      ['a new name with many spaces in it', `## RENAMED Requirements\nFROM: ### Requirement: a${spaces}b`],
+      ['a removed name with many spaces in it', `## REMOVED Requirements\n- ### Requirement: a${spaces}b`],
+    ],
+    settings: `title:${spaces}a\u2028b`,
+    fences: fill('```a\n'),
+  }
+}
+
 /** A merge request of 200 files, with 50,000 lines in all. */
 export const manyFiles = (): Files => Object.fromEntries(Array.from({ length: 200 }, (_, f) => [
   `src/part${f}/parcel${f}.ts`,

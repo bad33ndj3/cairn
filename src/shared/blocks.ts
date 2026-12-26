@@ -159,7 +159,7 @@ export function blocksAt<T extends { start: number; end: number; hidden?: boolea
 export function frontMatterRows(value: string): [string, string][] {
   const rows: [string, string][] = []
   for (const line of value.split(/\r?\n/)) {
-    const match = /^([^\s#:][^:]*):(?:\s+(.*))?$/.exec(line)
+    const match = /^([^\s#:][^:]*):(?:\s+(.*))?$/s.exec(line)
     if (match) rows.push([match[1], (match[2] ?? '').replace(/^(["'])(.*)\1$/, '$2')])
     else if (line.trim() && rows.length) rows[rows.length - 1][1] += `${rows[rows.length - 1][1] && '\n'}${line.trim()}`
     else if (line.trim()) rows.push(['', line.trim()])

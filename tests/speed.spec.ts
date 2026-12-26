@@ -14,10 +14,13 @@ import { at, createFake, discussion, link, people, sha, type Fake } from './fake
 import { heavy, small } from './load'
 import { frameRate, load as computerLoad, measuring, memory, numbers, runs, scroll, tools } from './speed'
 import { setup } from './main-setup'
-import { hostileDescriptions, largeTexts, manyBlocks, manyFiles, manyParts, oddMarkdown, orderFiles, typing } from './rule-load'
-import { parseTree, readDocument } from '../src/shared/blocks'
+import { hostileDescriptions, largeTexts, longText, manyBlocks, manyFiles, manyParts, oddMarkdown, orderFiles, typing } from './rule-load'
+import { frontMatterRows, parseTree, readDocument } from '../src/shared/blocks'
+import { withoutCommands } from '../src/shared/body'
 import { compareBlocks } from '../src/shared/compare'
 import { changesFromTexts } from '../src/shared/lines'
+import { isDelta } from '../src/shared/openspec'
+import { readLog } from '../src/shared/pipelines'
 import { rank } from '../src/shared/rank'
 import { readingOrder, reasonsFor, withoutCairnBlock } from '../src/shared/reading-order'
 
@@ -757,6 +760,11 @@ test('the rules: work on the heaviest inputs stays within its time', async () =>
     }), 1000)
   }
   for (const [name, text] of [...oddMarkdown(), ...manyParts]) hold('rules', `read a comment with odd Markdown: ${name}`, times(() => parseTree(text)), 1000)
+  const { logs, specs, settings, fences } = longText()
+  for (const [name, text] of logs) hold('rules', `read a job log of a megabyte: ${name}`, times(() => readLog(text)), 1000)
+  for (const [name, text] of specs) hold('rules', `read a spec file of a megabyte: ${name}`, times(() => isDelta(text)), 1000)
+  hold('rules', 'read a setting of a megabyte', times(() => frontMatterRows(settings)), 1000)
+  hold('rules', 'write a comment of a megabyte with fences that never close', times(() => withoutCommands(fences)), 1000)
   const [ref, head] = [{ host: 'gitlab.com', project: 'parcels/api', iid: 12 }, at('head')]
   const first = setup({}, 0, createFake(manyFiles()))
   await first.reviews.open(link)

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { longText } from '../../tests/rule-load'
 import { countLine, dayOf, duration, firstJob, logPage, logSlice, lookOf, notRun, readLog, sourceWord, stagesOf, statusWord } from './pipelines'
 import type { Job } from './types'
 
@@ -100,6 +101,19 @@ describe('the log of a job', () => {
       { text: 'ERROR: Job failed: exit code 1', tone: 'danger' },
     ])
   })
+  test('a line keeps its words around a section mark, and only the last words after a carriage return', () => {
+    const start = 'section_start:1:a\r\x1b[0K'
+    expect(readLog(`one ${start}two`)).toEqual([{ text: 'one two' }])
+    expect(readLog(`10%\r20%\r${start}30%${start}40%`)).toEqual([{ text: '30%40%' }])
+    expect(readLog(`${start}10%\r`)).toEqual([{ text: '' }])
+    expect(readLog('section_start:1:a')).toEqual([{ text: 'section_start:1:a' }])
+  })
+  test('red wins from green, among other codes too', () => {
+    const tone = (codes: string) => readLog(`\x1b[${codes}ma\x1b[0m`)[0].tone
+    expect(['31', '1;91', '0;31;1', '32', '1;92;4', '33', '131', ''].map(tone)).toEqual(['danger', 'danger', 'danger', 'success', 'success', undefined, undefined, undefined])
+    expect(readLog('\x1b[32ma\x1b[31mb')).toEqual([{ text: 'ab', tone: 'danger' }])
+  })
+  test.each(longText().logs)('a line of a megabyte: %s', (_, text) => expect(readLog(text)).toEqual([{ text }]))
   test('the end comes first, then a page before it', () => {
     expect(logSlice(10_000)).toEqual({ from: 10_000 - logPage, to: 10_000 })
     expect(logSlice(10_000, 9_500)).toEqual({ from: 9_000, to: 9_500 })

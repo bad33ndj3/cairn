@@ -48,3 +48,10 @@ The system SHALL lay out Markdown up to 100 levels deep, and SHALL limit the wor
 - **WHEN** something goes wrong while cairn draws a comment, a description or a block of a file
 - **THEN** its words stand there after "cairn could not lay out this text."
 - **AND** the rest of the page stays
+
+### Requirement: Lines of any length
+The time to read the lines of a specification, of the settings above a file and of the user's own comment SHALL grow with their length only. A text of a megabyte SHALL take at most a second.
+
+#### Scenario: Line of a megabyte
+- **WHEN** a specification has a heading, or a file has a setting, with very many spaces in it
+- **THEN** cairn reads it in at most a second, with the same names and values as in a short line

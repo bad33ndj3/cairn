@@ -34,3 +34,9 @@ The limits stop what we know. For the rest there are two error boundaries: one a
 ### 4. What the user was typing
 
 A field sends its words to the main process at each key, and that stores them on this computer (see `write-review`). The boundary of the window therefore has nothing to save. The place in the file is stored at most 0.15 s later, and the screen also stores it when it goes away, so also when the boundary takes it away. When the user opens the merge request again, the field is there with its words. A link in the field of the list, and words to search for, are not kept.
+
+### 5. Patterns that read a line once
+
+The main process reads job logs and specifications for the whole window, so a slow line there stops everything. A pattern is slow when two parts of it can take the same characters, or when it starts again at each character and then does not find its end. So the patterns for a job log, a specification, the settings above a file and the fences of a comment have one way to match each part, and look for an end only when there is one. The colours of a log come from one pass over its codes.
+
+All patterns in `src/` that read text from outside were timed on a megabyte. `tests/rule-load.ts` has the lines that ask the most of them. The other way was a limit on the length of a line. That would cut lines that people do need, such as a long JSON line in a log.

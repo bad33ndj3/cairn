@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { longText } from '../../tests/rule-load'
 import { commentBody, fileCommentBody, holdsQuote, quoteLine, readMarker, withoutCommands } from './body'
 
 test('a quote is one line of plain words', () => {
@@ -9,6 +10,8 @@ test('a comment never runs a command of GitLab', () => {
   expect(withoutCommands('/merge\n  /close now\na /close\n/api/v1 is wrong\n/ 2')).toBe('\\/merge\n  \\/close now\na /close\n\\/api/v1 is wrong\n/ 2')
   expect(withoutCommands('```\n/close\n```\n/close')).toBe('```\n/close\n```\n\\/close')
   expect(withoutCommands('```\n/close')).toBe('```\n\\/close')
+  expect(withoutCommands('```\n/a\n```\n```\n/b')).toBe('```\n/a\n```\n```\n\\/b')
+  expect(withoutCommands(`${longText().fences}/close`).endsWith('\n\\/close')).toBe(true)
 })
 test('body', () => {
   expect(commentBody(' Why? \n')).toBe('Why?')

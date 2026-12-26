@@ -26,10 +26,15 @@ function linesOf(text: string): Lines {
   })
 }
 
+// These patterns read lines from other people, of any length. So each part of a line has one way to match, and `s` lets a dot be any sign.
 /** A heading can end with a row of `#`. That is not part of the name. */
-const nameOf = (text: string) => text.replace(/[ \t]+#+[ \t]*$/, '').trim()
-const section = (line: string) => /^##\s+(.+)$/.exec(line)?.[1]
-const requirement = (line: string) => /^###\s*Requirement:\s*(.+)\s*$/i.exec(line)?.[1]
+const nameOf = (text: string) => text.replace(/(?<![ \t])[ \t]+#+[ \t]*$/, '').trim()
+const section = (line: string) => /^##\s+(.+)$/s.exec(line)?.[1]
+const requirement = (line: string) => /^###\s*Requirement:\s*(.+)$/is.exec(line)?.[1]
+/** In a list, the heading of a requirement can stand between backticks. The first one goes in the pattern, the last one here. */
+const openEnd = (line: string) => line.trimEnd().replace(/`$/, '')
+const renamed = (line: string) => /^\s*(?:[-*+]\s*)?(FROM|TO):\s*`?###\s*Requirement:\s*(.+)$/is.exec(openEnd(line)) ?? []
+const removed = (line: string) => /^\s*[-*+]\s*`?###\s*Requirement:\s*(.+)$/is.exec(openEnd(line))?.[1]
 
 type Kind = 'added' | 'modified' | 'removed'
 /** A requirement and its first and last line. `bullet`: only the name, in a list. */
@@ -55,7 +60,7 @@ function readDelta(text: string) {
       continue
     }
     if (kind === 'renamed') {
-      const [, word, name] = /^\s*[-*+]?\s*(FROM|TO):\s*`?###\s*Requirement:\s*(.+?)`?\s*$/i.exec(line.text) ?? []
+      const [, word, name] = renamed(line.text)
       if (!word) continue
       if (word.toUpperCase() === 'FROM') from = nameOf(name)
       else if (from !== undefined) {
@@ -65,7 +70,7 @@ function readDelta(text: string) {
       continue
     }
     const name = requirement(line.text)
-    const bullet = name || kind !== 'removed' ? undefined : /^\s*[-*+]\s*`?###\s*Requirement:\s*(.+?)`?\s*$/i.exec(line.text)?.[1]
+    const bullet = name || kind !== 'removed' ? undefined : removed(line.text)
     if (name || bullet) {
       const next: Entry = { kind, name: nameOf((name ?? bullet)!), start: i + 1, end: i + 1, ...(bullet && { bullet: true }) }
       entries.push(next)

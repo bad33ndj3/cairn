@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { manyParts, oddMarkdown } from '../../tests/rule-load'
+import { longText, manyParts, oddMarkdown } from '../../tests/rule-load'
 import { blocksAt, frontMatterRows, isComment, parseTree, plainText, readDocument } from './blocks'
 
 const places = (text: string) => readDocument(text).blocks.map((b) => [b.start, b.end, b.marker ?? b.node.type, b.indent, b.text])
@@ -23,6 +23,10 @@ describe('blocks know their lines', () => {
       [8, 8, '4.', 0, 'four'],
     ])
     expect(readDocument('- [x] done').blocks[0].checked).toBe(true)
+  })
+  test('a setting with a value of a megabyte', () => {
+    const [[name, value]] = frontMatterRows(longText().settings)
+    expect([name, value]).toEqual(['title', 'a\u2028b'])
   })
   test('front matter keeps all line numbers right', () => {
     const doc = readDocument('---\ntitle: Parcels\ntags:\n  - a\n---\n\n# Head\n')
