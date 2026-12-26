@@ -163,14 +163,14 @@ test.describe('The last list', () => {
   test('After a restart it is there with its statuses before GitLab answers, and says that it is stored', async () => {
     const fake = list()
     const at = newFolder()
-    const first = await start(at, fake, {}, { keepLogin: true })
+    const first = await start(at, fake)
     await expect(row(first.page, 'Count parcels')).toContainText('Pipeline failed')
     await close(first.app)
     fake.change((s) => {
       s.hold = 'graphql'
       s.others![0].mr.head_pipeline.status = 'success'
     })
-    const { page } = await start(at, fake, {}, { keepLogin: true })
+    const { page } = await start(at, fake)
     await expect(rows(page)).toHaveCount(3)
     await expect(row(page, 'Count parcels')).toContainText('Pipeline failed')
     await expect(bar(page)).toContainText(stored)

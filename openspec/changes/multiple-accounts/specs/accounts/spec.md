@@ -164,7 +164,7 @@ A merge request SHALL belong to the account that opened it for as long as it is 
 - **WHEN** the window is 700 px wide
 - **THEN** the whole name is in the band, and the search gives way: it shows only its icon, and no words that are cut
 - **AND** a screen reader still hears the name of the field, and a click still opens the search
-- **AND** on the start screen it is still wide enough to type in
+- **AND** on the start screen it is still wide enough to type in: the key hint beside it is gone, and the key still opens the search
 
 #### Scenario: Long name
 - **WHEN** a user name is longer than the band has room for
