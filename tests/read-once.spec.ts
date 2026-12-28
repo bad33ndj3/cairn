@@ -208,16 +208,17 @@ test('Since your review, every file is on its own', async () => {
 
 test('A group without a connection, in a narrow window and with only the keyboard', async () => {
   const fake = createFake(small, oneStep)
+  // Before the start: cairn reads the first file ahead while the conversation is on the screen.
+  fake.change((s) => (s.faults = [{ match: 'repository', times: 99, act: 'drop' }]))
   const { page } = await launch(fake, { CAIRN_WIDTH: '900' })
   await page.getByTestId('conversation').waitFor()
-  fake.change((s) => (s.faults = [{ match: 'repository', times: 99, act: 'drop' }]))
   await page.locator('.tabs').getByRole('button', { name: /^Files/ }).focus()
   await page.keyboard.press('Enter')
   await expect(title(page)).toHaveText('Same edit · 7 files')
   await expect(button(page, /^Files, 0 of 8 viewed/)).toBeVisible()
   expect(await page.evaluate(() => document.querySelector('main')!.scrollWidth <= document.querySelector('main')!.clientWidth)).toBe(true)
   await expect(page.locator('main .edit-lines').first().locator('.edit-line')).toHaveCount(4)
-  await expect(page.getByText('This file needs a connection', { exact: false }).or(page.getByRole('button', { name: 'Try again' })).first()).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('This file needs a connection', { exact: false })).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('#same-files .same-name')).toHaveCount(7)
   await picture(page, 'narrow')
   await button(page, 'Open one at random').focus()
