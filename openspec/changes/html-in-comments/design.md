@@ -33,16 +33,18 @@ A tag without its partner stays text. Only `details` goes on, to the end of what
 
 Such code never ran. Now it is not on the page either, and the find bar and a copy do not have it. This is the one place where words of the author go away without a sign, by choice of the owner. GitLab does the same. In a block of code and between backticks it shows as always.
 
-**Words that GitLab shows never go away.** A stranger could else hide a note from the reviewer. So a script goes away only in a shape that cairn is certain of, and is text in every other one:
+**Words of a script that GitLab shows never go away.** A stranger could else hide a note from the reviewer. So a script goes away only in a shape that cairn is certain of, and is text in every other one:
 
 - It starts with `<script`, its attributes and `>`, and goes on to its own `</script>`, with no other script in it.
 - It starts and ends in the same part of the text: on lines of its own, in a sentence, or in a `details`.
-- The text has nothing that only GitLab reads, such as `$`, `[[`, front matter or a line that starts with `:`. That also counts for a `$` in the script.
+- The text has nothing that only GitLab reads, such as `$`, `[[`, an alert (`[!note]`), a footnote (`[^1]`), front matter or a line that starts with `:`. That also counts for a `$` in the script.
 - All HTML before it is a complete tag or a complete comment, and no tag such as `title` or `svg`, in which a browser reads in another way.
 
 Text never runs, so a script that shows is safe.
 
-An HTML comment on lines of its own stays hidden beside a `$` and so on, because bots put their marks there. A comment in a sentence with such a sign is text, and so is every comment behind HTML that cairn is not certain of. So cairn can show more than GitLab, such as a hidden mark of a bot, and never less.
+An HTML comment on lines of its own stays hidden beside a `$` and so on, because bots put their marks there. A comment in a sentence with such a sign is text, and so is every comment behind HTML that cairn is not certain of. So cairn can show more than GitLab, such as a hidden mark of a bot.
+
+**Known limit:** cairn hides an HTML comment in two places where GitLab can show it, as it did before this change. One is a footnote, when a `style` or a tag like it stands further on: GitLab moves the footnote behind that tag. The other is front matter that ends with another sign than it starts with, such as `---` and then `...`.
 
 **`style` is text**, like every tag that is not on the list. GitLab takes away the tag and shows the words in it, so hiding them would hide words that others see.
 

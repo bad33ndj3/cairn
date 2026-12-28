@@ -107,6 +107,8 @@ describe('HTML in a description or a comment', () => {
     ['a script in mathematics with two dollars', 'a $$<script>$$ Note. </script>'],
     ['a script in a link with two brackets', '[[<script>|b]] Note. </script>'],
     ['a lone carriage return', '<div><!--\r-> Note. --></div>'],
+    ['a script in the title of an alert', '> [!note] <script>Note.</script>\n> b'],
+    ['a script in a footnote before a style', '[^1]: <script>Note.</script>\n\na[^1] <style>'],
     ['a script in front matter', '---\na: <script>\n---\n\nNote.\n\n</script>'],
     ['a comment in mathematics', 'a $<!-- Note. -->$'],
     ['a comment over a line that starts a list in GitLab', 'a <!-- Note.\n: b --> c'],

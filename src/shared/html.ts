@@ -29,10 +29,10 @@ const script = /[^<\0]*(?:(?:<(?!\/?script)|\0a)[^<\0]*)*<\/script[ \t\n\f\r]*>/
 /** A browser reads what is in these in another way. So is a script that has another shape. */
 const other = /^(?:script|title|textarea|style|xmp|iframe|noembed|noframes|noscript|plaintext|svg|math)$/i
 /**
- * What only GitLab reads: mathematics, a link with `[[`, a comment with one more stripe, front matter, a table with `+--`, a list with `:`, a quote with `>>>`.
+ * What only GitLab reads: mathematics, a link with `[[`, an alert with `[!`, a footnote with `[^`, a comment with one more stripe, front matter, a table with `+--`, a list with `:`, a quote with `>>>`.
  * With one of these in the text every script is text, and with one in a sentence every comment in that sentence.
  */
-const foreign = /\$|\[\[|--->|^[ \t>]*(?:---|\+[+-]|;;;|:|>>>)/m
+const foreign = /\$|\[[[!^]|--->|^[ \t>]*(?:---|\+[+-]|;;;|:|>>>)/m
 /** GitLab makes a block of code of what is between two such lines at the start, and reads these signs in another way. Then every comment is text too. */
 const changed = /^(?:(?=.*coding:).*\n)?\s*(---|\+\+\+|;;;)[^]*\n\1|\r(?!\n)|[\v\f]/
 const attribute = /([^\s=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+)))?/g

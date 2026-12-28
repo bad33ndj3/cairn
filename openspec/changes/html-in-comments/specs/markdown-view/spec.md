@@ -31,8 +31,9 @@ The system SHALL lay out the HTML of a fixed list of tags in a description and a
 #### Scenario: Words around a script or a comment
 - **WHEN** a script has another shape, or stands beside something that only GitLab reads, such as mathematics or front matter
 - **THEN** the script shows as text
-- **AND** an HTML comment shows as text where GitLab can take it for words
-- **AND** no words are gone that GitLab shows
+- **AND** no words of a script are gone that GitLab shows
+- **AND** an HTML comment shows as text where cairn knows that GitLab can take it for words
+- **AND** an HTML comment stays hidden in two places where GitLab can show it: in a footnote with a `style` or a tag like it further on, and in front matter that ends with another sign than it starts with
 
 #### Scenario: Style in a comment
 - **WHEN** a description or a comment has a `style`
