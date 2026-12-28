@@ -12,7 +12,7 @@
 /* Pick one of a few: the same control everywhere. It is as high as a button, edge included. */
 .seg, .choice { display: flex; flex-wrap: wrap; width: fit-content; border: 1px solid var(--outline); border-radius: var(--radius-medium); overflow: hidden; }
 .seg button, .choice > .btn-small { display: inline-flex; align-items: center; gap: var(--space-6); min-height: calc(var(--size-control) - 2 * var(--size-rule)); padding: 0 var(--space-12); border: 0; border-radius: 0; background: transparent; color: var(--text-muted); font-size: var(--text-small); font-weight: var(--weight-regular); white-space: nowrap; }
-.seg button + button, .choice > .btn-small + .btn-small { border-left: 1px solid var(--border); }
+div.seg button:where(:not(:first-child)), .choice > .btn-small + .btn-small { border-left: 1px solid var(--border); }
 .seg button:hover, .choice > .btn-small:hover:enabled { background: var(--bg-hover); color: var(--text); }
 .seg button[aria-pressed='true'], .choice > .btn-small[aria-pressed='true'] { background: var(--bg-hover); color: var(--text); box-shadow: inset 0 calc(-1 * var(--space-2)) 0 var(--accent); }
 .seg button:focus-visible, .choice > .btn-small:focus-visible { outline-offset: calc(-1 * var(--space-2)); }

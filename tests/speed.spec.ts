@@ -460,7 +460,8 @@ for (const [load, make] of loads) {
       }, runs)
       hold(load, 'resolve or reopen: the longest pause of the window', resolved, 16)
       await page.evaluate(() => void (document.querySelector('.page')!.scrollTop = 0))
-      smooth(load, 'scroll the conversation', await scroll(page, 400, big ? 200 : 30))
+      // 40 ms for the heavy one: with a CSS rule that styles the whole page for every new card (`* + *`), it stops for 54 ms. Now 22.
+      smooth(load, 'scroll the conversation', await scroll(page, 400, big ? 200 : 30), big ? 40 : 100)
       hold(load, 'memory after the conversation', [await memory(app)], 500, 'MB', 600)
     })
 

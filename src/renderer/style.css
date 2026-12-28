@@ -102,8 +102,7 @@ textarea { display: block; max-height: 50vh; resize: vertical; }
 /* Below its button, so that it covers no other button. A long list scrolls. */
 .keys-panel { position-anchor: --bar-end; position-area: bottom span-left; inset: auto; max-height: calc(100% - var(--space-24)); margin: var(--space-8) 0 0; overflow: auto; }
 .finish h2 { margin-bottom: var(--space-4); }
-.finish > * + * { margin-top: var(--space-12); }
-.finish > h2 + p { margin-top: 0; }
+.finish > :where(:not(:first-child)) { margin-top: var(--space-12); }
 .finish label { display: grid; gap: var(--space-8); font-weight: var(--weight-strong); }
 .finish textarea { font-weight: var(--weight-regular); }
 .finish .banner > .actions { display: flex; }
@@ -235,7 +234,7 @@ svg:not(.map, .connectors) :is(path, circle, rect, line, polyline, ellipse):not(
 .above h2 { font-size: var(--text-title-4); }
 .doc + .above { margin-top: var(--space-16); border-bottom: 1px solid var(--border); border-radius: var(--radius-large); }
 .doc.empty { padding: var(--space-32); }
-.doc.empty > * + * { margin-top: var(--space-16); }
+.doc.empty > :where(:not(:first-child)) { margin-top: var(--space-16); }
 
 /* The text, with the comments at the right */
 .doc {
@@ -305,7 +304,8 @@ button.bar:hover { width: var(--space-6); }
 .block th, .text th { background: var(--bg-bar); }
 .front td { white-space: pre-line; }
 .block blockquote, .text blockquote, .quote { padding-left: var(--space-12); border-left: 3px solid var(--border); color: var(--text-muted); }
-.block blockquote > * + *, .text > * + *, .text li > * + *, .text blockquote > * + * { margin-top: var(--space-8); }
+/* `* + *` looks shorter here, but then every card that comes on a page makes the browser style the whole page again. So do `* + p` and `button + button`. */
+.block blockquote > :where(:not(:first-child)), .text > :where(:not(:first-child)), .text li > :where(:not(:first-child)), .text blockquote > :where(:not(:first-child)) { margin-top: var(--space-8); }
 .block :is(ul, ol), .text :is(ul, ol) { padding-left: var(--space-24); }
 .task { list-style: none; margin-left: calc(-1 * var(--space-20)); }
 .task > input { margin: 0 var(--space-8) 0 0; float: left; margin-top: var(--space-4); }
