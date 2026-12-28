@@ -1,4 +1,5 @@
 import { pathOf } from './order'
+import { lookup } from './table'
 import type { ChangedFile, Mark, Marks, Refs } from './types'
 
 /**
@@ -21,10 +22,21 @@ export function viewState(mark: Mark | undefined, file: Pick<ChangedFile, 'print
 }
 
 /** How many files of this version count as viewed. */
-export const countViewed = (marks: Marks, files: Pick<ChangedFile, 'oldPath' | 'newPath' | 'kind' | 'print'>[], refs: Refs) => files.filter((f) => viewState(marks[pathOf(f)], f, refs) === 'viewed').length
+export const countViewed = (marks: Marks, files: Pick<ChangedFile, 'oldPath' | 'newPath' | 'kind' | 'print'>[], refs: Refs) => files.filter((f) => viewState(lookup(marks, pathOf(f)), f, refs) === 'viewed').length
 
 /** The next file that is not viewed, and after the last one the first that was left. */
 export function nextUnread(paths: string[], viewed: (path: string) => boolean, current?: string): string | undefined {
   const at = current === undefined ? -1 : paths.indexOf(current)
   return [...paths.slice(at + 1), ...paths.slice(0, Math.max(at, 0))].find((path) => !viewed(path))
+}
+
+/** The same marks, with another value for these paths. Without a value, the mark goes. */
+export const withMarks = (marks: Marks, paths: string[], value: (path: string) => Mark | undefined): Marks => {
+  const next = new Map(Object.entries(marks))
+  for (const path of paths) {
+    const mark = value(path)
+    if (mark) next.set(path, mark)
+    else next.delete(path)
+  }
+  return Object.fromEntries(next)
 }

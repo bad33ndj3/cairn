@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vitest'
 import { at, createFake, discussion, handle, link, people, sha, type Fake, type Files } from '../../tests/fake-gitlab'
 import { keyOf } from '../shared/link'
-import { viewState } from '../shared/viewed'
+import { countViewed, viewState } from '../shared/viewed'
 import type { Draft } from '../shared/types'
 import { draft as checkDraft, ref as checkRef, version as checkVersion, website } from './check'
 import { createGitLab, type SendRequest } from './gitlab'
@@ -406,6 +406,15 @@ describe('Viewed files', () => {
     for (const path of all) expect([path, await state(reviews, path)]).toEqual([path, 'viewed'])
     fake.push('changed', { ...more, 'docs/large.md': { new: lines(9001).join('') }, 'src/a.ts': { old: 'a\n', new: 'c\n' }, 'a.png': { old: picture('a'), new: picture('c') } })
     for (const path of all) expect([path, await state(reviews, path)]).toEqual([path, ['docs/large.md', 'src/a.ts', 'a.png'].includes(path) ? 'changed' : 'viewed'])
+  })
+  test('File with the name of a word of JavaScript: nobody viewed it, until the user does', async () => {
+    const { reviews } = setup(createFake({ constructor: { old: 'a\n', new: 'b\n' }, 'src/a.ts': files['src/a.ts'] }))
+    const first = await reviews.open(link)
+    expect(countViewed(first.marks, first.snapshot.files, first.snapshot.refs)).toBe(0)
+    expect(Object.keys(await reviews.mark(ref, at('head'), ['constructor'], true))).toEqual(['constructor'])
+    const { marks, snapshot } = await reviews.open(link)
+    expect(countViewed(marks, snapshot.files, snapshot.refs)).toBe(1)
+    await expect(reviews.image(ref, at('head'), '', 'new', '/a.constructor')).rejects.toMatchObject({ problem: { message: 'This is not a picture that cairn can show.' } })
   })
   test('a file that cannot be read counts as changed in the next version', async () => {
     const { reviews, fake } = setup()

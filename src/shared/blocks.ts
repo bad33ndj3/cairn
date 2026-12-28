@@ -1,8 +1,6 @@
-import remarkGfm from 'remark-gfm'
-import remarkParse from 'remark-parse'
-import { unified } from 'unified'
+import { treeOf } from './markdown-tree'
 
-/** A part of the Markdown tree. Only the fields we use. */
+/** A part of the Markdown tree. Only the fields we use. The type `source` is ours: a part that is too much to lay out, as it was written. */
 export type Node = {
   type: string
   children?: Node[]
@@ -12,6 +10,8 @@ export type Node = {
   start?: number | null
   checked?: boolean | null
   lang?: string | null
+  /** The words after the language of code. */
+  meta?: string | null
   url?: string
   alt?: string | null
   title?: string | null
@@ -34,7 +34,7 @@ export type Block = {
   indent: number
   marker?: string
   checked?: boolean | null
-  /** Not shown, as in GitLab: an HTML comment or the address of a link. */
+  /** GitLab does not show it: an HTML comment or the address of a link. */
   hidden: boolean
   /** Equal keys mean equal blocks. Spaces and line breaks in a sentence do not count. */
   key: string
@@ -44,22 +44,63 @@ export type Block = {
 
 export type Document = { blocks: Block[]; definitions: Map<string, string>; lineCount: number }
 
-const parser = unified().use(remarkParse).use(remarkGfm)
-
 /** Only a line feed ends a line for GitLab. A lone carriage return would shift all numbers. */
 const clean = (text: string) => text.replace(/\r(?!\n)/g, ' ')
 
-export const parseTree = (text: string) => parser.parse(clean(text)) as Node
+export const parseTree = (text: string) => treeOf(clean(text))
 
 const frontMatter = /^---[ \t]*\r?\n([\s\S]*?\n)?---[ \t]*(?=\r?\n|$)/
 
-export function plainText(node: Node): string {
-  if (node.type === 'html') return node.value!.startsWith('<!--') ? '' : node.value!
+/**
+ * Only comments, so GitLab shows nothing of it. Words before, between and after comments GitLab does show.
+ * Where a comment ends in one reading and goes on in another, it counts as text: then no words get lost.
+ */
+export function isComment(html: string) {
+  const end = /--!?>/g
+  const word = /\S/g
+  for (let at = html.search(/\S/); ; at = word.exec(html)?.index ?? -1) {
+    if (at < 0) return end.lastIndex > 0
+    if (!html.startsWith('<!--', at) || /^-?>/.test(html.slice(at + 4, at + 6))) return false
+    end.lastIndex = at + 4
+    if (end.exec(html)?.[0] !== '-->') return false
+    word.lastIndex = end.lastIndex
+  }
+}
+
+/** Where a link or a picture goes to, as in the source: its address and title, or the name of an address that stands elsewhere. */
+export const addressOf = ({ label, url, title }: Node) => (url === undefined ? `[${label}]` : `${url}${title ? ` "${title}"` : ''}`)
+
+/** A link without a word of its own, such as one around a picture. A reader sees nothing to point at. */
+export const isWordless = (node: Node): boolean =>
+  /^image/.test(node.type) || (node.children ? node.children.every(isWordless) : !/[\p{L}\p{N}\p{P}\p{S}]/u.test(plainText(node)))
+
+/** What a reader of GitLab finds only on hover or in the source: addresses, titles and the language of code. */
+export const besidesWords = (node: Node): string[] => [
+  ...(node.type !== 'definition' && (node.url !== undefined || /Reference$/.test(node.type)) ? [addressOf(node)] : node.lang ? [node.lang] : []),
+  ...(node.children ?? []).flatMap(besidesWords),
+]
+
+/** The words of a part that a reader sees in GitLab. `all`: also the words that GitLab hides. `besides`: also `besidesWords`, as in the source. */
+export function plainText(node: Node, all = false, besides = all): string {
+  if (node.type === 'html') return !all && isComment(node.value!) ? '' : node.value!
+  if (all && node.type === 'definition') return `[${node.label}]: ${addressOf(node)}`
+  if ((all && node.meta) || (besides && node.lang)) return `${[node.lang, node.meta].filter(Boolean).join(' ')}\n${node.value}`
+  if (besides && node.type === 'footnoteReference') return `[^${node.label}]`
+  if (besides && node.type === 'footnoteDefinition') return `[^${node.label}]: ${wordsIn(node, all, besides)}`
+  if (besides && /^(link|image)/.test(node.type)) {
+    const words = node.alt ?? wordsIn(node, all, besides)
+    // An address that is its own words stands there once.
+    if ([words, `http://${words}`, `mailto:${words}`].includes(node.url!) && !node.title) return words
+    return `${/^image/.test(node.type) ? '!' : ''}[${words}]${node.url === undefined ? addressOf(node) : `(${addressOf(node)})`}`
+  }
   if (node.type === 'image' || node.type === 'imageReference') return node.alt ?? ''
   if (node.type === 'break') return '\n'
   if (node.value !== undefined) return node.value
+  return wordsIn(node, all, besides)
+}
+function wordsIn(node: Node, all: boolean, besides: boolean) {
   const between = node.type === 'table' ? '\n' : node.type === 'tableRow' ? ' | ' : /^(blockquote|list|listItem|root)$/.test(node.type) ? '\n' : ''
-  return (node.children ?? []).map(plainText).join(between)
+  return (node.children ?? []).map((child) => plainText(child, all, besides)).join(between)
 }
 
 /** The addresses of links that stand elsewhere in the text: `[name]: address`. */
@@ -75,14 +116,14 @@ export function readDocument(source: string, prefix = 'n'): Document {
   const add = (node: Node, indent: number, extra: Partial<Block> = {}) => {
     const [from, to] = [node.position!.start.offset, node.position!.end.offset]
     const raw = text.slice(from, to)
-    const words = node.type === 'code' ? raw.replace(/\r/g, '').replace(/^[ \t]+/gm, (s) => s.slice(Math.min(s.length, indent * 2))) : raw.replace(/\s+/g, ' ')
+    const words = node.type === 'code' || node.type === 'source' ? raw.replace(/\r/g, '').replace(/^[ \t]+/gm, (s) => s.slice(Math.min(s.length, indent * 2))) : raw.replace(/\s+/g, ' ')
     blocks.push({
       id: `${prefix}${blocks.length}`,
       start: node.position!.start.line,
       end: node.position!.end.line,
       node,
       indent,
-      hidden: node.type === 'definition' || (node.type === 'html' && /^<!--[\s\S]*-->$/.test(node.value!.trim())),
+      hidden: node.type === 'definition' || (node.type === 'html' && isComment(node.value!)),
       text: plainText(node),
       ...extra,
       key: `${indent} ${node.type} ${extra.marker ? (/\d/.test(extra.marker) ? '1.' : '-') : ''}${extra.checked ?? ''} ${node.type === 'table' ? words.replace(/ ?\| ?/g, '|').replace(/:?-{3,}:?/g, '---') : words}`,
@@ -112,7 +153,7 @@ export function readDocument(source: string, prefix = 'n'): Document {
   }
   const front = frontMatter.exec(text)
   // Blank lines keep the numbers of all other lines right.
-  const tree = parser.parse(front ? front[0].replace(/[^\n]/g, ' ') + text.slice(front[0].length) : text) as Node
+  const tree = treeOf(front ? front[0].replace(/[^\n]/g, ' ') + text.slice(front[0].length) : text)
   if (front) {
     const value = front[1] ?? ''
     const lines = front[0].split('\n').length
@@ -139,7 +180,7 @@ export function blocksAt<T extends { start: number; end: number; hidden?: boolea
 export function frontMatterRows(value: string): [string, string][] {
   const rows: [string, string][] = []
   for (const line of value.split(/\r?\n/)) {
-    const match = /^([^\s#:][^:]*):(?:\s+(.*))?$/.exec(line)
+    const match = /^([^\s#:][^:]*):(?:\s+(.*))?$/s.exec(line)
     if (match) rows.push([match[1], (match[2] ?? '').replace(/^(["'])(.*)\1$/, '$2')])
     else if (line.trim() && rows.length) rows[rows.length - 1][1] += `${rows[rows.length - 1][1] && '\n'}${line.trim()}`
     else if (line.trim()) rows.push(['', line.trim()])

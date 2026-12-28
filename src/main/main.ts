@@ -1,6 +1,7 @@
 import { app, BrowserWindow, clipboard, ipcMain, Menu, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { extname, isAbsolute, join, normalize, sep } from 'node:path'
+import { lookup } from '../shared/table'
 import type { CairnApi, Result } from '../shared/types'
 import { releasePage } from '../shared/updates'
 import { createAccounts } from './accounts'
@@ -41,13 +42,14 @@ const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javas
 async function serve(request: Request): Promise<Response> {
   const url = new URL(request.url)
   const file = normalize(join(rendererDir, decodeURIComponent(url.pathname)))
-  if (!csp[url.host] || !file.startsWith(rendererDir + sep)) return new Response('Not found', { status: 404 })
+  const policy = lookup(csp, url.host)
+  if (!policy || !file.startsWith(rendererDir + sep)) return new Response('Not found', { status: 404 })
   // Read with fs: net.fetch('file://…') also goes through the request filter below and is refused there.
   const body = await readFile(file).catch(() => undefined)
   if (!body) return new Response('Not found', { status: 404 })
   const headers = new Headers({
     'Content-Type': types[extname(file)] ?? 'application/octet-stream',
-    'Content-Security-Policy': csp[url.host],
+    'Content-Security-Policy': policy,
     'X-Content-Type-Options': 'nosniff',
   })
   if (url.host === 'frame') headers.set('Access-Control-Allow-Origin', '*')

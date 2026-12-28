@@ -3,6 +3,7 @@ import { commentBody, fileCommentBody, holdsQuote, quoteLine, readMarker } from 
 import { blockOn, type Row } from './compare'
 import { moveLines } from './lines'
 import { pathOf } from './order'
+import { lookup } from './table'
 import type { ChangedFile, Draft, FileText, Note, Person, Side, Thread, ThreadPlace } from './types'
 
 const number = (value: unknown) => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0)
@@ -136,7 +137,7 @@ export function linesNow(head: string, source: FileText, at: { side: Side; start
   if (at.side === 'old' && source.reviewed) return 'old-text' as const
   if (at.head !== head) {
     // Written on another version. It only keeps its place when those lines are still the same.
-    const changes = at.side === 'new' ? source.since[at.head] : undefined
+    const changes = at.side === 'new' ? lookup(source.since, at.head) : undefined
     const moved = changes && moveLines(changes, start, end)
     if (!moved) return 'other-version' as const
     ;({ start, end } = moved)

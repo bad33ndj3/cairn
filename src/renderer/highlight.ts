@@ -1,5 +1,6 @@
 import { createCssVariablesTheme, createHighlighterCore, type HighlighterCore, type LanguageRegistration, type ThemedToken } from 'shiki/core'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
+import { lookup } from '../shared/table'
 
 const languages: Record<string, () => Promise<{ default: LanguageRegistration[] }>> = {
   bash: () => import('shiki/langs/bash.mjs'),
@@ -25,9 +26,13 @@ const other: Record<string, string> = { sh: 'bash', shell: 'bash', zsh: 'bash', 
 let core: Promise<HighlighterCore> | undefined
 const longest = 100_000
 
+const nameOf = (language: string) => lookup(other, language.toLowerCase()) ?? language.toLowerCase()
+/** A language that has colors here, that becomes a diagram, or that says that it has no language. */
+export const knows = (language: string) => /^(mermaid|text|txt|plaintext)$/i.test(language) || Object.hasOwn(languages, nameOf(language))
+
 /** The same text in pieces with a color. Undefined for a language we do not know. */
 export async function highlight(code: string, language: string): Promise<ThemedToken[][] | undefined> {
-  const name = other[language.toLowerCase()] ?? language.toLowerCase()
+  const name = nameOf(language)
   if (!Object.hasOwn(languages, name) || code.length > longest) return
   core ??= createHighlighterCore({ themes: [createCssVariablesTheme({ variablePrefix: '--shiki-' })], langs: [], engine: createJavaScriptRegexEngine({ forgiving: true }) })
   const c = await core

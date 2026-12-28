@@ -27,10 +27,14 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Narrow file list](reading-order.md) | reading-order | Narrow window | [List](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/app.spec.ts -g 'Narrow window:'` |
 | [Read on with the keyboard](reading-order.md) | appearance | Read on in a file that just opened | [Keeper](../../../../src/renderer/keeper.ts) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'Space reads on in a file'` |
 | [Markdown](markdown.md) | markdown-view | Mermaid diagram | [Page](../../../../src/renderer/MarkdownFile.tsx) | `npm run test:app -- tests/app.spec.ts -g 'everything on a page'` |
+| [Hidden in GitLab](markdown.md) | markdown-view | Comment in a changed file | [Text](../../../../src/renderer/render.tsx) | `npm run test:app -- tests/odd-text.spec.ts -g 'Comment in a changed file:'` |
+| [Another address](markdown.md) | markdown-view | Another address | [Words](../../../../src/shared/blocks.ts) | `npm run test:app -- tests/odd-text.spec.ts -g 'Another address:'` |
+| [Too much to lay out](markdown.md) | markdown-view | Too many levels | [Limits](../../../../src/shared/markdown-tree.ts) | `npm run test:app -- tests/odd-text.spec.ts -g 'Too many levels:'` |
 | [Compare a spec](spec-compare.md) | markdown-view | Modified requirement | [Match](../../../../src/shared/openspec.ts) | `npm run test:app -- tests/app.spec.ts -g 'Modified requirement:'` |
 | [File tree](file-tree.md) | reading-order | Switch to the tree | [List](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/reading-order.spec.ts -g 'Switch to the tree, First time'` |
 | [File type icons](file-tree.md) | reading-order | Icons for known types | [Icon](../../../../src/renderer/FileIcon.tsx) | `npm run test:app -- tests/file-type-icons.spec.ts -g 'Icons for known types'` |
 | [Reading order](reading-order.md) | reading-order | Block with steps | [Order](../../../../src/renderer/ReadingOrder.tsx) | `npm run test:app -- tests/reading-order.spec.ts -g 'Block with steps'` |
+| [File with any name](reading-order.md) | reading-order | File with the name of a word of JavaScript | [Tables](../../../../src/shared/table.ts) | `npm run test:app -- tests/odd-text.spec.ts -g 'File with the name of a word of JavaScript:'` |
 | [Reading order skill](reading-order.md) | reading-order | Local reading order check | [Checker](../../../../src/skill/reading-order.ts) | `npm run test:app -- tests/skill.spec.ts -g 'Local reading order check'` |
 | [Continue reading](reading-order.md) | reading-order | Interrupted review | [Place](../../../../src/renderer/keeper.ts) | `npm run test:app -- tests/offline.spec.ts -g 'design.md line'` |
 | [Code diff](code-diff.md) | code-diff | Switch layout | [Diff](../../../../src/renderer/CodeDiff.tsx) | `npm run test:app -- tests/code.spec.ts -g 'Switch layout:'` |
@@ -79,6 +83,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Intact release](updates.md) | app-updates | Damaged or other app | [Updater](../../../../src/main/updates.ts) | `npm run test:app -- tests/app-updates.spec.ts -g 'Damaged or other app:'` |
 | [Settings](settings.md) | settings-page | Pick a theme | [Settings](../../../../src/renderer/Settings.tsx) | `npm run test:app -- tests/settings.spec.ts -g 'Open settings, Pick a theme'` |
 | [No access](states.md) | states-and-failures | Merge request that GitLab does not give | [No access](../../../../src/renderer/NoAccess.tsx) | `npm run test:app -- tests/states.spec.ts -g 'No access:'` |
+| [Page that stopped](states.md) | states-and-failures | Page that cannot be drawn | [Boundary](../../../../src/renderer/Boundary.tsx) | `npm run test:app -- tests/odd-text.spec.ts -g 'Page that cannot be drawn:'` |
 | [Offline](states.md) | states-and-failures | Offline | [Status bar](../../../../src/renderer/Frame.tsx) | `npm run test:app -- tests/states.spec.ts -g 'Offline:'` |
 | [Not on this computer](states.md) | start-and-connection | Never opened, and GitLab does not answer | [Open](../../../../src/main/reviews.ts) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'Not on this computer:'` |
 | [Too many requests](states.md) | states-and-failures | Too many requests | [List](../../../../src/renderer/Overview.tsx) | `npm run test:app -- tests/states.spec.ts -g 'Too many requests:'` |
@@ -86,6 +91,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Pipelines](commits-and-pipelines.md) | commits-and-pipelines | 15 pipelines | [Pipelines](../../../../src/renderer/Pipelines.tsx) | `npm run test:app -- tests/commits-and-pipelines.spec.ts -g '15 pipelines:'` |
 | [Job not run](commits-and-pipelines.md) | commits-and-pipelines | A manual job | [Pipelines](../../../../src/renderer/Pipelines.tsx) | `npm run test:app -- tests/commits-and-pipelines.spec.ts -g 'A job that has not run:'` |
 | [Large job log](commits-and-pipelines.md) | commits-and-pipelines | A log of 10,000 lines | [Logs](../../../../src/main/logs.ts) | `npm run test:app -- tests/commits-and-pipelines.spec.ts -g 'A log of 10,000 lines:'` |
+| [Long line in a log](commits-and-pipelines.md) | commits-and-pipelines | Very long line in a log | [Rules](../../../../src/shared/pipelines.ts) | `npm run test:app -- tests/odd-text.spec.ts -g 'Very long line in a log:'` |
 | [Pipelines offline](commits-and-pipelines.md) | commits-and-pipelines | GitLab does not answer | [Pipelines](../../../../src/renderer/Pipelines.tsx) | `npm run test:app -- tests/commits-and-pipelines.spec.ts -g 'GitLab does not answer:'` |
 | [Pipeline failed in the bar](commits-and-pipelines.md) | commits-and-pipelines | From the status bar | [Bar](../../../../src/renderer/Frame.tsx) | `npm run test:app -- tests/commits-and-pipelines.spec.ts -g 'From the status bar:'` |
 | [Conversation](conversation.md) | conversation | The description as a page | [Conversation](../../../../src/renderer/Conversation.tsx) | `npm run test:app -- tests/conversation.spec.ts -g 'The description as a page'` |

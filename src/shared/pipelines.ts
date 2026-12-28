@@ -1,4 +1,5 @@
 /** Pipelines, jobs and their logs, in the words of the screen. Plain functions, without a window or GitLab. */
+import { lookup } from './table'
 import type { Job, LogLine } from './types'
 
 /** The look of a status: the icon and its colour. */
@@ -19,7 +20,7 @@ const looks: Record<string, Look> = {
   canceling: 'skipped',
 }
 /** The look of a status of GitLab. A failed job that may fail is a warning. An unknown word waits. */
-export const lookOf = (status: string, allowFailure = false): Look => (status === 'failed' && allowFailure ? 'warning' : (looks[status] ?? 'waiting'))
+export const lookOf = (status: string, allowFailure = false): Look => (status === 'failed' && allowFailure ? 'warning' : (lookup(looks, status) ?? 'waiting'))
 
 /** A look in words, for a screen reader. */
 export const lookWords: Record<Look, string> = { passed: 'passed', failed: 'failed', warning: 'passed with warnings', running: 'running', manual: 'manual', waiting: 'waiting', skipped: 'skipped' }
@@ -39,7 +40,7 @@ const words: Record<string, string> = {
   canceling: 'Canceling',
 }
 /** One word for a status, such as "Passed". */
-export const statusWord = (status: string) => words[status] ?? status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ')
+export const statusWord = (status: string) => lookup(words, status) ?? status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ')
 
 /** Where a pipeline came from, as the design writes it. */
 export function sourceWord(source: string): string {
@@ -127,9 +128,18 @@ const section = /section_(?:start|end):\d+:[^\r\n]*?\r(?:\x1b\[0K)?/g
 // eslint-disable-next-line no-control-regex
 const escape = /\x1b\[[0-9;?]*[A-Za-z]/g
 // eslint-disable-next-line no-control-regex
-const red = /\x1b\[(?:[0-9;]*;)?(?:31|91)(?:;[0-9;]*)?m/
-// eslint-disable-next-line no-control-regex
-const green = /\x1b\[(?:[0-9;]*;)?(?:32|92)(?:;[0-9;]*)?m/
+const colours = /\x1b\[([\d;]*)m/g
+
+/** An error line can also have a green word in it, so red wins. */
+function toneOf(line: string): LogLine['tone'] {
+  let tone: LogLine['tone']
+  for (const [, all] of line.matchAll(colours)) {
+    const codes = all.split(';')
+    if (codes.includes('31') || codes.includes('91')) return 'danger'
+    if (codes.includes('32') || codes.includes('92')) tone = 'success'
+  }
+  return tone
+}
 
 /**
  * The lines of a job log as plain text. Colour codes and section marks go; a red or green line keeps that as a tone.
@@ -140,11 +150,14 @@ export function readLog(text: string): LogLine[] {
   if (lines[lines.length - 1] === '') lines.pop()
   const out: LogLine[] = []
   for (const raw of lines) {
-    const marked = raw.replace(section, '')
+    // A section mark ends with a carriage return. After the last one there is nothing to look for, or a long line would be read again and again.
+    const last = raw.lastIndexOf('\r') + 1
+    const end = raw.startsWith('\x1b[0K', last) ? last + 4 : last
+    const marked = raw.slice(0, end).replace(section, '') + raw.slice(end)
     // A line that only marked a section is not a line of the log.
     if (marked === '' && raw !== '') continue
     const shown = marked.slice(marked.lastIndexOf('\r') + 1)
-    const tone = red.test(shown) ? 'danger' : green.test(shown) ? 'success' : undefined
+    const tone = toneOf(shown)
     out.push({ text: shown.replace(escape, ''), ...(tone && { tone }) })
   }
   return out

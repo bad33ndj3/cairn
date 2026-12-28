@@ -1,9 +1,10 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useRef, useState, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { AccountKey } from '../shared/account'
-import { linkOf } from '../shared/link'
+import { keyOf, linkOf } from '../shared/link'
 import type { Review as ReviewData } from '../shared/types'
 import { AccountContext, askAccounts, useChosen } from './account'
+import { Boundary, Stopped } from './Boundary'
 import { Find } from './Find'
 import { Band, StatusBar, type Place } from './Frame'
 import { applyLook } from './look'
@@ -33,7 +34,8 @@ import './file-icons.css'
 // Before the first paint, so a stored theme never flashes Black first.
 applyLook()
 
-function App() {
+/** `last`: the merge request that was opened last. `stopped`: the one where the window stopped. */
+function App({ last, stopped }: { last: RefObject<string | undefined>; stopped?: string }) {
   const chosen = useChosen()
   /** It stays with the account that opened it, whatever the account of the list is. */
   const [review, setReview] = useState<ReviewData & { note?: number; account: AccountKey }>()
@@ -49,7 +51,10 @@ function App() {
   if (missing && missing.list !== chosen) setMissing(undefined)
   const open = (next: ReviewData & { note?: number }, as = account) => {
     setMissing(undefined)
-    setReview({ ...next, account: as })
+    last.current = keyOf(next.snapshot.ref)
+    // Not on the same page again: that would most likely stop the window again.
+    const progress = last.current === stopped ? { ...next.progress, path: undefined, together: undefined } : next.progress
+    setReview({ ...next, progress, account: as })
     setOpened((n) => n + 1)
     setPlace('start')
   }
@@ -78,7 +83,14 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+/** A page that cannot be drawn never leaves an empty window. The way back starts the screens again, on the list. */
+function Root() {
+  const last = useRef<string>(undefined)
+  const [stopped, setStopped] = useState<string>()
+  return <Boundary fallback={(again) => <Stopped onBack={() => (setStopped(last.current), again())} />}><App last={last} stopped={stopped} /></Boundary>
+}
+
+createRoot(document.getElementById('root')!).render(<Root />)
 // The stored list of the chosen account does not wait for this. A login can end while the window is away.
 void askAccounts()
 window.addEventListener('focus', () => void askAccounts())

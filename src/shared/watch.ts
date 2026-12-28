@@ -1,4 +1,5 @@
 /** When cairn looks for news, and how the news lands. GitLab cannot tell cairn that something changed, so cairn asks. */
+import { lookup } from './table'
 import type { Problem } from './types'
 
 /** Between two looks, while the window can be seen. */
@@ -68,9 +69,9 @@ export function carry(before: unknown, after: unknown): unknown {
     return next.length === before.length && next.every((n, i) => n === before[i]) ? before : next
   }
   if (!isObject(before) || !isObject(after)) return after
-  const next = Object.fromEntries(Object.entries(after).map(([k, v]) => [k, carry(before[k], v)]))
+  const next = Object.fromEntries(Object.entries(after).map(([k, v]) => [k, carry(lookup(before, k), v)]))
   const names = Object.keys(next)
-  return names.length === Object.keys(before).length && names.every((k) => k in before && next[k] === before[k]) ? before : next
+  return names.length === Object.keys(before).length && names.every((k) => Object.hasOwn(before, k) && next[k] === before[k]) ? before : next
 }
 
 /** The new list, where everything that was there before keeps its number. Only when something is gone, the last one takes its place. */

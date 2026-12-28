@@ -16,7 +16,7 @@ Fill the fake with `fifteenPipelines(state, lines)` from `tests/fake-gitlab.ts`:
 
 The tab counts come after the page, so wait for "Commits 3" before you count. The list of pipelines has no stages or duration in GitLab; cairn asks for each of the first 50 pipelines and its jobs, so icons and durations come a moment after the rows. A log is read again when a job is chosen; earlier pages come from that read.
 
-A log over 20 MB keeps its end as chunks arrive. Run `npx vitest run src/main/logs.test.ts` for the oversized stream.
+A log over 20 MB keeps its end as chunks arrive. Run `npx vitest run src/main/logs.test.ts` for the oversized stream. A line can be a megabyte too: `longText()` in `tests/rule-load.ts` has the lines that ask the most of the patterns, and `npx vitest run src/shared/pipelines.test.ts` reads them.
 
 For “Commits refused after a push”, refuse `merge_requests/12/commits` with 403. Show the newer version and check Try again in Commits.
 

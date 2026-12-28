@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { useCairn } from './account'
 import { BarTools } from './BarTools'
-import type { Block } from '../shared/blocks'
+import { besidesWords, plainText, type Block } from '../shared/blocks'
 import { compareBlocks, compareWords, type Row, type Words } from '../shared/compare'
 import { connectors } from '../shared/connectors'
 import { slugOf, type Target } from '../shared/link'
@@ -11,6 +11,7 @@ import { reasonsFor, type Lines, type Reason } from '../shared/reading-order'
 import { pinLimit, pinOf } from '../shared/pin'
 import { placeAt, placeThreads, rowsAt, threadsByFile, type Placed } from '../shared/threads'
 import type { ChangedFile, Draft, FileText, Problem, ReadingPlace, Side, Thread } from '../shared/types'
+import { knows } from './highlight'
 import { PlaceKeeper } from './keeper'
 import { useOffer } from './actions'
 import { many, NearContext, useNear } from './near'
@@ -30,7 +31,8 @@ const none = new Map<string, string>()
 function codeBlock(text: string, path: string): Block {
   const value = text.replace(/\n$/, '')
   const end = value.split('\n').length
-  const node = { type: 'code', value, lang: /\.(\w+)$/.exec(path)?.[1] ?? '', position: { start: { line: 1, offset: 0 }, end: { line: end, offset: value.length } } }
+  const ending = /\.(\w+)$/.exec(path)?.[1] ?? ''
+  const node = { type: 'code', value, lang: knows(ending) ? ending : '', position: { start: { line: 1, offset: 0 }, end: { line: end, offset: value.length } } }
   return { id: 'n0', start: 1, end, node, indent: 0, hidden: false, key: '', text: value }
 }
 
@@ -93,7 +95,7 @@ export function MarkdownFile({ file, unchanged, reviewed = false, place, target,
   // A comment on a version we did not see before. Ask what changed since.
   const asked = useRef(new Set<string>())
   const unknown = page && [...snapshot.threads.filter((t) => t.place && (t.place.newPath === file.newPath || t.place.oldPath === file.oldPath)).map((t) => t.place!.head), ...drafts.filter((d) => d.path === path).map((d) => d.head!)]
-    .find((head) => head !== snapshot.refs.head && !(head in page.source.since) && !asked.current.has(head))
+    .find((head) => head !== snapshot.refs.head && !Object.hasOwn(page.source.since, head) && !asked.current.has(head))
   useEffect(() => {
     if (!unknown) return
     asked.current.add(unknown)
@@ -202,6 +204,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
       },
       go: (t: Target) => (t.kind === 'heading' ? goToHeading(t.heading) : text.go(t)),
       parts: !unchanged,
+      whole: !unchanged,
     })
     return { old: make('old'), new: make('new'), current: make('new', source.current?.path, page.definitions.current) }
   }, [page.definitions, text])
@@ -321,7 +324,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     const at = index ?? here()
     const range = picked ?? (part === undefined && chosen && at >= chosen.from && at <= chosen.to ? chosen : { from: at, to: at })
     const list = rows.slice(range.from, range.to + 1).filter((r) => !r.block.hidden)
-    if (!list.length) return
+    if (!list.length) return setSaid(rows[at] ? 'You cannot comment on text that GitLab hides. Comment on the text beside it.' : '')
     // Lines of the new text go first. Only removed text has old lines.
     const side: Side = list.some((r) => sideOf(r) === 'new') ? 'new' : 'old'
     if (side === 'old' && source.reviewed) return setSaid('You cannot comment on this old text here. Choose All changes, or comment on new text.')
@@ -714,7 +717,7 @@ const RowView = memo(
     row: Row; index: number; side: Side; context: TextContext; opens: boolean; oldOpen: boolean; chosen: boolean; marked: boolean; pointed: boolean; pinned: boolean; hasNotes: boolean; /** The folded rows under this one. */ below?: Row[]; onToggle(id: string): void; children?: ReactNode
   }) => {
     const { block, change, old, spec } = row
-    if (block.hidden && change === 'same' && !children) return null
+    if (block.hidden && !context.whole) return null
     const name = spec?.elsewhere ? `${spec.under ? 'Block' : names.removed} of the current spec` : `${names[change]}, ${lineName(block.start, block.end)}`
     // The name of a removed requirement always stays. Only the text below it opens.
     const named = change === 'removed' && !!spec && !spec.elsewhere
@@ -740,11 +743,9 @@ const RowView = memo(
         <div className={`block is-${block.node.type}${block.marker ? ' item' : ''}`} data-side={spec?.elsewhere ? 'current' : side} data-marker={block.checked == null ? block.marker : undefined}>
           {block.checked != null && <Check checked={block.checked} />}
           {folded ? (
-            <button className="gone" ref={holds(() => (block.hidden ? hiddenText(block) : block.text))} data-start={block.start} data-end={block.end} onClick={() => onToggle(block.id)}>Removed: {block.hidden ? 'hidden text' : block.text.replace(/\s+/g, ' ').slice(0, 80) || block.node.type}</button>
+            <button className="gone" ref={holds(() => plainText(block.node, true, false))} data-start={block.start} data-end={block.end} onClick={() => onToggle(block.id)}>Removed: {block.hidden ? 'hidden text' : block.text.replace(/\s+/g, ' ').slice(0, 80) || block.node.type}</button>
           ) : old && change === 'changed' && oldOpen ? (
             <OldAndNew before={old} after={block} />
-          ) : block.hidden ? (
-            <p className="muted small" data-start={block.start} data-end={block.end}>Hidden in GitLab: {hiddenText(block)}</p>
           ) : (
             <BlockText block={block} c={context} />
           )}
@@ -762,16 +763,16 @@ const RowView = memo(
   (a, b) => !a.hasNotes && !b.hasNotes && a.row === b.row && a.index === b.index && a.context === b.context && a.oldOpen === b.oldOpen && a.chosen === b.chosen && a.marked === b.marked && a.pointed === b.pointed && a.pinned === b.pinned,
 )
 
-const hiddenText = ({ node }: Block) => (node.value ?? `[${node.label}]: ${node.url}`).slice(0, 200)
-
 const compared = new WeakMap<Block, { before: Block; words: Words[]; code: boolean }>()
 function oldAndNew(before: Block, after: Block) {
   const known = compared.get(after)
   if (known?.before === before) return known
   // The words can be the same when only the signs changed, such as a link or bold text.
   const signs = before.text === after.text
-  const text = (b: Block) => (signs ? b.key.slice(b.key.indexOf(' ', 2) + 1) : b.text)
-  const code = signs || after.node.type === 'code' || after.node.type === 'table' || after.node.type === 'front'
+  // Addresses are only in the way when they are the same.
+  const besides = besidesWords(before.node).join('\n') !== besidesWords(after.node).join('\n')
+  const text = (b: Block) => (signs ? b.key.slice(b.key.indexOf(' ', 2) + 1) : plainText(b.node, true, besides))
+  const code = signs || after.node.type === 'code' || after.node.type === 'source' || after.node.type === 'table' || after.node.type === 'front'
   const result = { before, words: compareWords(text(before), text(after), code), code }
   compared.set(after, result)
   return result

@@ -118,6 +118,13 @@ describe('what did not change stays the same object', () => {
     expect(now[0]).toBe(before[1])
     expect(now[1]).not.toBe(before[2])
   })
+  test('a name that is also a word of JavaScript', () => {
+    const next = Object.fromEntries([['__proto__', {}], ['constructor', { a: 1 }]])
+    const now = carry<object>({}, next)
+    expect(Object.keys(now)).toEqual(['__proto__', 'constructor'])
+    expect(Object.values(now)[0]).toBe(Object.values(next)[0])
+    expect(carry<object>(next, structuredClone(next))).toBe(next)
+  })
   test('a part that is gone, and a part that is new', () => {
     expect(carry({ a: 1, b: undefined } as object, { a: 1 })).toEqual({ a: 1 })
     expect(Object.keys(carry({ a: 1, b: undefined } as object, { a: 1 }))).toEqual(['a'])
