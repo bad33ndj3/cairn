@@ -212,7 +212,8 @@ test.describe('Two accounts on one computer', () => {
     fake.change((s) => (s.hold = 'user'))
     const { page, app } = await start(folder, fake, {}, { signedOut: true })
     fake.change((s) => (s.hold = undefined))
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('account'))).toBe('gitlab_gitlab.com_1')
+    // The window starts again while this asks. A poll ends on an error, so that becomes "not yet".
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('account')).catch(() => null)).toBe('gitlab_gitlab.com_1')
     await expect(bar(page)).toBeVisible()
     await openReview(page)
     expect(new Set(fake.log().map((l) => l.user))).toEqual(new Set(['robin']))
