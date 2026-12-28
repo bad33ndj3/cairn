@@ -312,6 +312,15 @@ button.bar:hover { width: var(--space-6); }
 .task > p { margin-top: 0 !important; }
 .block hr, .text hr { margin: var(--space-12) 0; border: 0; border-top: 1px solid var(--border); }
 .html { white-space: pre-wrap; font: var(--text-small)/var(--leading-code) var(--font-mono); color: var(--text-muted); }
+/* HTML in a description or a comment. */
+.text .laid > :where(:not(:first-child)) { margin-top: var(--space-8); }
+/* With the room above and below, the line is a target of 24 px. */
+.text summary { padding: var(--space-2) 0; cursor: pointer; }
+.text :is(sub, sup) { font-size: var(--text-small); line-height: 0; }
+/* A sentence keeps its height around small words. Blocks in small text have lines of their own. */
+.text :is(sub, sup) :where(blockquote, details, div, dl, ol, p, table, ul) { line-height: var(--leading-ui); }
+.text dt { font-weight: var(--weight-strong); }
+.text dd { margin-left: var(--space-24); }
 .footnote { display: flex; gap: var(--space-8); font-size: var(--text-ui); }
 .picture { display: block; max-width: 100%; height: auto; }
 .hidden-text::before { content: 'Hidden in GitLab: '; }

@@ -67,7 +67,7 @@ Rejected for now: shipping Python inside the app. It makes the app much bigger f
 
 The text to speak is taken from the same document the user sees. Each word keeps a link to its place on the page. That is what makes the highlight possible, and what keeps "read from the selected paragraph" simple.
 
-A pure function turns the document into chunks. Roughly one paragraph per chunk, split further at sentence ends when it is long. Code blocks and diagrams become the short spoken notes in the spec. Tables are read row by row. Raw HTML is plain text, like everywhere else in cairn.
+A pure function turns the document into chunks. Roughly one paragraph per chunk, split further at sentence ends when it is long. Code blocks and diagrams become the short spoken notes in the spec. Tables are read row by row. Raw HTML is plain text, as on the page of a file.
 
 The function lives in `shared/` with the other pure rules, so it can be tested without a window.
 

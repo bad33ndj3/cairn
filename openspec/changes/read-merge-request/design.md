@@ -175,7 +175,7 @@ A percentage of the page is simpler, but is wrong after another text size, windo
 
 [remark](https://github.com/remarkjs/remark) reads the Markdown. It gives each part its line numbers, and these stay on the rendered blocks. So a block always knows which lines a comment belongs to.
 
-- Raw HTML in the Markdown is shown as plain text and never runs. So the reader sees that something is there. HTML comments stay hidden, as in GitLab, except on the page of a changed file: see `odd-text`. The alternative, cleaning HTML, is easier to get wrong.
+- Raw HTML in the Markdown is shown as plain text and never runs. So the reader sees that something is there. HTML comments stay hidden, as in GitLab, except on the page of a changed file: see `odd-text`. A description and a comment lay out a fixed list of tags: see `html-in-comments`. The alternative, cleaning HTML, is easier to get wrong.
 - Two versions are compared block by block. Equal blocks are matched first, then blocks that look alike, then the words inside them.
 - For an OpenSpec change, requirements are matched by name with the current spec on the target branch. The same block comparison follows. The current spec comes from the last commit of the target branch at the last refresh. For a merged or closed merge request it comes from `start_sha`.
 - Text of the current spec has no lines in the changed file. A comment on it goes to the name of its requirement, with the words as quote.

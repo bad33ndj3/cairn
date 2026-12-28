@@ -1,6 +1,7 @@
-import { treeOf } from './markdown-tree'
+import { withTags } from './html'
+import { treeOf, withinLimit } from './markdown-tree'
 
-/** A part of the Markdown tree. Only the fields we use. The type `source` is ours: a part that is too much to lay out, as it was written. */
+/** A part of the Markdown tree. Only the fields we use. Two types are ours. `source`: a part that is too much to lay out, as it was written. `element`: a tag of HTML, see `html.ts`. */
 export type Node = {
   type: string
   children?: Node[]
@@ -18,6 +19,9 @@ export type Node = {
   label?: string
   identifier?: string
   align?: (string | null)[]
+  /** Of an `element`. Both come from the lists in `html.ts`, and never straight from a text. */
+  tag?: string
+  attributes?: { open?: boolean; start?: number; colSpan?: number; rowSpan?: number }
   position?: { start: { line: number; offset: number }; end: { line: number; offset: number } }
 }
 
@@ -49,7 +53,12 @@ export const hiddenMark = '\0'
 /** Only a line feed ends a line for GitLab. A lone carriage return would shift all numbers. A sign 0 is this other sign in Markdown. */
 const clean = (text: string) => text.replace(/\r(?!\n)/g, ' ').replaceAll(hiddenMark, '\ufffd')
 
-export const parseTree = (text: string) => treeOf(clean(text))
+/** A description or a comment. Its HTML is laid out. That of a file is not: see `readDocument`. */
+export function parseTree(source: string): Node {
+  const text = clean(source)
+  const tree = treeOf(text)
+  return text.includes('<') ? withinLimit(text, withTags(source, tree)) : tree
+}
 
 const frontMatter = /^---[ \t]*\r?\n([\s\S]*?\n)?---[ \t]*(?=\r?\n|$)/
 
@@ -107,8 +116,15 @@ export function plainText(node: Node, all = false, besides = all, mark = ''): st
   return wordsIn(node, all, besides, mark)
 }
 function wordsIn(node: Node, all: boolean, besides: boolean, mark: string) {
-  const between = node.type === 'table' ? '\n' : node.type === 'tableRow' ? ' | ' : /^(blockquote|list|listItem|root)$/.test(node.type) ? '\n' : ''
-  return (node.children ?? []).map((child) => plainText(child, all, besides, mark)).join(between)
+  const between = node.type === 'table' ? '\n' : node.type === 'tableRow' ? ' | ' : /^(blockquote|list|listItem|root|element)$/.test(node.type) ? '\n' : ''
+  const { children = [] } = node
+  return children.map((child, i) => (i ? betweenTags(children[i - 1], child) ?? between : '') + plainText(child, all, besides, mark)).join('')
+}
+/** HTML can put words of a sentence beside each other where Markdown has only blocks, and a block in a sentence. Undefined: as in Markdown. */
+function betweenTags(a: Node, b: Node) {
+  const kind = ({ type, tag }: Node) => (type === 'element' ? (/^(code|del|em|ins|kbd|strong|sub|sup)$/.test(tag!) ? 'words' : 'block') : /^(text|link|image)$/.test(type) ? 'words' : undefined)
+  const kinds = [kind(a), kind(b)]
+  return kinds.includes('block') ? '\n' : kinds.includes('words') && [a, b].every((node) => kind(node) || node.type === 'html') ? '' : undefined
 }
 
 /** The addresses of links that stand elsewhere in the text: `[name]: address`. */

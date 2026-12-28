@@ -29,6 +29,8 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Markdown](markdown.md) | markdown-view | Mermaid diagram | [Page](../../../../src/renderer/MarkdownFile.tsx) | `npm run test:app -- tests/app.spec.ts -g 'everything on a page'` |
 | [Hidden in GitLab](markdown.md) | markdown-view | Comment in a changed file | [Text](../../../../src/renderer/render.tsx) | `npm run test:app -- tests/odd-text.spec.ts -g 'Comment in a changed file:'` |
 | [Another address](markdown.md) | markdown-view | Another address | [Words](../../../../src/shared/blocks.ts) | `npm run test:app -- tests/odd-text.spec.ts -g 'Another address:'` |
+| [HTML in a comment](markdown.md) | markdown-view | Comment of a review bot | [Tags](../../../../src/shared/html.ts) | `npm run test:app -- tests/html-in-comments.spec.ts -g 'Comment of a review bot:'` |
+| [Script in a comment](markdown.md) | markdown-view | Script in a comment | [Tags](../../../../src/shared/html.ts) | `npm run test:app -- tests/html-in-comments.spec.ts -g 'Hostile HTML:'` |
 | [Too much to lay out](markdown.md) | markdown-view | Too many levels | [Limits](../../../../src/shared/markdown-tree.ts) | `npm run test:app -- tests/odd-text.spec.ts -g 'Too many levels:'` |
 | [Compare a spec](spec-compare.md) | markdown-view | Modified requirement | [Match](../../../../src/shared/openspec.ts) | `npm run test:app -- tests/app.spec.ts -g 'Modified requirement:'` |
 | [File tree](file-tree.md) | reading-order | Switch to the tree | [List](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/reading-order.spec.ts -g 'Switch to the tree, First time'` |

@@ -39,6 +39,9 @@ export function threadWords(thread: Thread, me: number) {
 /** The words of a pending comment, or of a field. */
 export const draftWords = (draft: Draft, words: string) => (draft.pending ? plainText(parseTree(ownWords(words))) : words)
 
+/** The words of a comment as they were written, which costs no time. Only for one with a script it leaves that out, as on the card. */
+const rawWords = (body: string) => (/<\/script/i.test(body) ? plainText(parseTree(body)) : body)
+
 /** The first own words, for a thread that is only one line. */
 function firstWords(note: Note) {
   const tree = parseTree(ownWords(note.body))
@@ -98,7 +101,7 @@ function Later({ thread, where, onDraw }: CardProps & { onDraw(focused: boolean)
   }, [near])
   return (
     <section ref={box} className={`card thread later${thread.resolved ? ' folded' : ''}`} data-thread={thread.id} data-later tabIndex={-1} aria-label={nameOf(thread, where)}>
-      {thread.notes.map((note) => <p key={note.id}>{note.author.name}: {ownWords(note.body)}</p>)}
+      {thread.notes.map((note) => <p key={note.id}>{note.author.name}: {rawWords(ownWords(note.body))}</p>)}
     </section>
   )
 }
