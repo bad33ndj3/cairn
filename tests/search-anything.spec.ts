@@ -887,3 +887,221 @@ test.describe('Quick with many results', () => {
     expect(fake.writes()).toEqual([])
   })
 })
+
+test.describe('The app itself', () => {
+  /** Invented. Long enough to scroll. */
+  const long: Files = { 'src/send.ts': { old: Array.from({ length: 200 }, (_, i) => `  step(${i + 1})`).join('\n') + '\n', new: Array.from({ length: 200 }, (_, i) => (i % 20 === 9 ? `  again(${i + 1})` : `  step(${i + 1})`)).join('\n') + '\n' } }
+  const settings = (page: Page) => page.locator('main.settings')
+  const choose = async (page: Page, words: string, name: string) => {
+    await search(page, words)
+    await group(page, 'Actions').filter({ has: page.locator('.sa-name', { hasText: new RegExp(`^${name}$`) }) }).click()
+    await expect(window_(page)).toBeHidden()
+  }
+  const root = (page: Page) => page.evaluate(() => ({ theme: document.documentElement.dataset.theme, text: document.documentElement.dataset.text }))
+
+  const open_ = async (page: Page, file: string) => {
+    if (!(await page.locator('.band').getByRole('button', { name: 'Merge requests', exact: true }).isVisible()) || (await page.getByLabel('Link to a merge request').isVisible())) return open(page, file)
+    await openFile(page, file)
+    await page.getByTestId('page').or(page.locator('main .reader')).first().waitFor()
+  }
+
+  test('Go to Settings: "settings" on the start screen gives Settings first, and opens it', async () => {
+    const { page } = await launch(createFake(sample))
+    await page.getByLabel('Link to a merge request').waitFor()
+    await search(page, 'settings')
+    await expect(chosen(page)).toHaveText('Settings')
+    await picture(page, 'search-settings')
+    await page.keyboard.press('Enter')
+    await expect(settings(page).getByRole('heading', { name: 'Settings', level: 1 })).toBeFocused()
+    await expect(page.getByRole('button', { name: 'Back to the review' })).toHaveCount(0)
+  })
+
+  test('Settings from a review: unsent text and the place stay, and the review takes no keys behind Settings', async () => {
+    const fake = createFake(long)
+    const { page } = await launch(fake)
+    await open(page, 'send.ts')
+    await page.getByText('again(10)').first().click()
+    await page.keyboard.press('c')
+    const comment = page.getByRole('textbox', { name: 'Comment on line 10' })
+    await comment.fill('Why again?')
+    const reader = page.locator('main .reader')
+    // With the wheel, as a user: cairn then knows that this is the place to keep.
+    await reader.hover()
+    await page.mouse.wheel(0, 900)
+    await expect.poll(() => reader.evaluate((e) => e.scrollTop)).toBeGreaterThan(500)
+    let at = 0
+    await expect.poll(async () => at === (at = await reader.evaluate((e) => e.scrollTop)), { intervals: [200] }).toBe(true)
+    await choose(page, 'settings', 'Settings')
+    await expect(settings(page).getByRole('heading', { name: 'Settings', level: 1 })).toBeFocused()
+    await expect(comment).toBeHidden()
+    // Behind Settings the review is not there for keys, nor for Search anything.
+    for (const key of ['v', 'c', 'j', 'n']) await page.keyboard.press(key)
+    await search(page, 'viewed')
+    await expect(group(page, 'Actions').filter({ hasText: 'Viewed, next' })).toHaveCount(0)
+    await field(page).fill('send')
+    await expect(group(page, 'Files')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    // Cmd+F looks at Settings, not at the review behind it.
+    await page.keyboard.press('ControlOrMeta+f')
+    await bar(page).fill('again')
+    await expect(page.getByRole('search')).toContainText('No matches')
+    await page.keyboard.press('Escape')
+    await choose(page, 'file tree', 'Open files in: File tree')
+    await page.getByRole('button', { name: 'Back to the review' }).click()
+    await expect(settings(page)).toHaveCount(0)
+    await expect(page.getByRole('tree', { name: 'File tree' })).toBeVisible()
+    await expect.poll(() => reader.evaluate((e) => e.scrollTop)).toBe(at)
+    // The field is further up, where cairn does not draw it until it is in sight.
+    await reader.hover()
+    await page.mouse.wheel(0, -5000)
+    await expect(comment).toHaveValue('Why again?')
+    await expect(page.locator('main textarea')).toHaveCount(1)
+    expect(fake.writes()).toEqual([])
+    // The other way out leaves the review, as the button says. Opening it again has the text and the file.
+    await choose(page, 'settings', 'Settings')
+    await page.locator('.band').getByRole('button', { name: 'Merge requests', exact: true }).click()
+    await expect(page.getByLabel('Link to a merge request')).toBeVisible()
+    await page.getByLabel('Link to a merge request').fill(link)
+    await page.getByRole('button', { name: 'Open', exact: true }).click()
+    // cairn goes back to the place it kept, and can still be doing so. The user scrolls up to the field.
+    await expect(async () => {
+      await reader.hover()
+      await page.mouse.wheel(0, -5000)
+      await expect(comment).toHaveValue('Why again?', { timeout: 1000 })
+    }).toPass()
+  })
+
+  test('Signed out in Settings: the review of that account goes, and Settings stays', async () => {
+    const { page } = await launch(createFake(sample))
+    await open(page)
+    await choose(page, 'settings', 'Settings')
+    await settings(page).getByRole('button', { name: 'Sign out', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Back to the review' })).toHaveCount(0)
+    await expect(settings(page)).toContainText('You are signed out.')
+    await expect(page.locator('.band').getByRole('button', { name: 'Settings', exact: true })).toHaveAttribute('aria-current', 'page')
+    // A stored review of a signed-out account still opens, and Settings over it keeps it.
+    await page.locator('.band').getByRole('button', { name: 'Merge requests', exact: true }).click()
+    await page.getByRole('region', { name: 'Recently opened' }).getByRole('button').first().click()
+    await page.getByTestId('conversation').waitFor()
+    await choose(page, 'settings', 'Settings')
+    await page.getByRole('button', { name: 'Back to the review' }).click()
+    await expect(page.getByTestId('conversation')).toBeVisible()
+    // Removing the account takes its review off the screen, also when it was signed out before.
+    await choose(page, 'settings', 'Settings')
+    await settings(page).getByRole('button', { name: 'Remove everything of this account' }).click()
+    await settings(page).getByRole('button', { name: 'Remove everything', exact: true }).click()
+    await expect(settings(page)).toContainText('is removed from this computer')
+    await expect(page.getByRole('button', { name: 'Back to the review' })).toHaveCount(0)
+  })
+
+  test('Status bar over a review: Pipeline failed and Refresh bring the review back', async () => {
+    const fake = createFake(long)
+    fake.change((s) => void Object.assign(s.mr, { head_pipeline: { id: 10477, status: 'failed' } }))
+    const { page } = await launch(fake)
+    await open(page, 'send.ts')
+    const bar_ = page.locator('.status-bar')
+    await choose(page, 'settings', 'Settings')
+    await bar_.getByRole('button', { name: 'Pipeline failed' }).click()
+    await expect(settings(page)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Pipelines/ })).toHaveAttribute('aria-current', /page|true/)
+    await choose(page, 'settings', 'Settings')
+    await bar_.getByRole('button', { name: 'Refresh' }).click()
+    await expect(settings(page)).toHaveCount(0)
+  })
+
+  test('Layout in a narrow window: Inline and Side by side only with code on the screen, and a wide window keeps its choice', async () => {
+    const { page } = await start(newFolder(), createFake(long), { CAIRN_WIDTH: '900' })
+    await search(page, 'inline')
+    await expect(group(page, 'Actions')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await open(page, 'send.ts')
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await choose(page, 'side by side', 'Code changes: Side by side')
+    await expect(button('Side by side')).toHaveAttribute('aria-pressed', 'true')
+    await choose(page, 'inline', 'Code changes: Inline')
+    await expect(button('Inline')).toHaveAttribute('aria-pressed', 'true')
+    expect(await page.evaluate(() => localStorage.getItem('layout'))).toBeNull()
+    await choose(page, 'settings', 'Settings')
+    await search(page, 'inline')
+    await expect(group(page, 'Actions').filter({ hasText: 'Code changes: Inline' })).toHaveCount(0)
+  })
+
+  test('Settings over a page: Cmd+F finds nothing of the page behind it', async () => {
+    const { page } = await launch(createFake(sample))
+    const errors: Error[] = []
+    page.on('pageerror', (error) => errors.push(error))
+    for (const [file, word] of [['proposal.md', 'parcel'], ['retry.ts', 'const']]) {
+      await open_(page, file)
+      await page.keyboard.press('ControlOrMeta+f')
+      await bar(page).fill(word)
+      await expect(page.getByRole('search')).not.toContainText('No matches')
+      await page.keyboard.press('Escape')
+      await choose(page, 'settings', 'Settings: Version')
+      await expect(page.locator('main .sheet-head').first()).toBeHidden()
+      await page.keyboard.press('ControlOrMeta+f')
+      await bar(page).fill(word)
+      await expect(page.getByRole('search')).toContainText('No matches')
+      await page.keyboard.press('Enter')
+      await page.keyboard.press('Escape')
+      if (file === 'proposal.md') await picture(page, 'settings-over-review')
+      await page.getByRole('button', { name: 'Back to the review' }).click()
+    }
+    expect(errors).toEqual([])
+  })
+
+  test('A part of Settings: every part is found by its own words, and has the focus', async () => {
+    const { page } = await launch(createFake(sample))
+    await open(page)
+    for (const [words, name] of [['dark', 'Theme'], ['font', 'Text size'], ['open files', 'Open files in'], ['diff', 'Code changes'], ['account', 'Accounts'], ['project', 'Projects'], ['agent', 'Reading order from your agent'], ['update', 'Version']]) {
+      await choose(page, words, `Settings: ${name}`)
+      const part = settings(page).getByRole('region', { name, exact: true })
+      await expect(part).toBeFocused()
+      await expect(part.getByRole('heading', { name })).toBeInViewport()
+    }
+  })
+
+  test('A choice at once: theme, text size, file list, code changes and updates, without the one that is on', async () => {
+    const { page } = await launch(createFake(long))
+    await open(page, 'send.ts')
+    await search(page, 'theme')
+    await expect(group(page, 'Actions').locator('.sa-name')).toHaveText(['Theme: Light', 'Theme: Lavender', 'Settings: Theme'])
+    await picture(page, 'search-theme')
+    await page.keyboard.press('Escape')
+    await choose(page, 'theme', 'Theme: Light')
+    await choose(page, 'font', 'Text size: Larger')
+    expect(await root(page)).toEqual({ theme: 'light', text: 'larger' })
+    await search(page, 'side by side')
+    await expect(group(page, 'Actions')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await choose(page, 'inline', 'Code changes: Inline')
+    await expect(page.getByRole('button', { name: 'Inline', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await choose(page, 'side by side', 'Code changes: Side by side')
+    await expect(page.getByRole('button', { name: 'Side by side', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await choose(page, 'tree', 'Open files in: File tree')
+    await expect(page.getByRole('tree', { name: 'File tree' })).toBeVisible()
+    await choose(page, 'reading order', 'Open files in: Reading order')
+    await expect(page.getByRole('tree', { name: 'File tree' })).toHaveCount(0)
+    await choose(page, 'update', 'Check for updates')
+    await expect(page.getByRole('status', { name: 'Updates' })).toContainText('This build of cairn gets no updates.')
+  })
+
+  test('Signing out is not offered: nothing to sign out, remove or send', async () => {
+    const fake = createFake(sample)
+    const { page } = await launch(fake)
+    await open(page)
+    for (const words of ['sign out', 'remove', 'send comment', 'approve', 'merge now']) {
+      await search(page, words)
+      await expect(group(page, 'Actions')).toHaveCount(0)
+      await page.keyboard.press('Escape')
+    }
+    expect(fake.writes()).toEqual([])
+  })
+
+  test('Empty field without the app: the choices show once the user types, and Keys stays the same', async () => {
+    const { page } = await launch(createFake(sample))
+    await open(page, 'proposal.md')
+    await search(page, '')
+    await expect(group(page, 'Files').first()).toBeVisible()
+    await expect(group(page, 'Actions').filter({ hasText: /Settings|Theme|Text size|updates/ })).toHaveCount(0)
+  })
+})

@@ -771,3 +771,43 @@ test.describe('Sign out', () => {
     await expect(page.locator('.rail .file', { hasText: 'worker.ts' })).toContainText('Not sent')
   })
 })
+
+test('Switch account from Search anything: the other account by its name, and not in a merge request', async () => {
+  const { page } = await two(twoLists())
+  const switchTo = async (user: User) => {
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('combobox', { name: 'Search anything' }).fill(user.username)
+    await expect(page.getByRole('listbox', { name: 'Results' }).locator('.sa-name')).toHaveText([`Switch to @${user.username}`])
+    await page.keyboard.press('Enter')
+    await expect(who(page)).toHaveText(`@${user.username}`)
+  }
+  await switchTo(home)
+  await switchTo(robin)
+  await openReview(page)
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByRole('combobox', { name: 'Search anything' }).fill('switch')
+  await expect(page.getByRole('listbox', { name: 'Results' }).getByRole('group', { name: 'Actions' })).toHaveCount(0)
+})
+
+test('Settings over a review, another account added there: the review stays of its own account, with its text', async () => {
+  const fake = twoLists()
+  const run = await start(newFolder(), fake)
+  const { page } = run
+  await openReview(page)
+  const field = await comment(page, 'worker.ts')
+  await field.fill('Why 20?')
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByRole('combobox', { name: 'Search anything' }).fill('settings')
+  await page.keyboard.press('Enter')
+  await button(page, 'Add another account').click()
+  run.oauth.browser = home
+  await signIn(run, button(page, 'Open in the browser'))
+  await expect(page.getByText(`@${home.username} is signed in.`)).toBeVisible()
+  await button(page, 'Back to the review').click()
+  await expect(who(page)).toHaveText('@robin')
+  await expect(bar(page, robin)).toBeVisible()
+  await expect(field).toHaveValue('Why 20?')
+  const since = fake.log().length
+  await button(page, 'Refresh').click()
+  await expect.poll(() => askers(fake, since)).toEqual(['robin'])
+})

@@ -29,6 +29,7 @@ import { Count, FileTree, Tick } from './FileTree'
 import { Finish } from './Finish'
 import { MergeDialog } from './Merge'
 import { useScreenFacts } from './facts'
+import { useStored } from './look'
 import { MarkdownFile } from './MarkdownFile'
 import { PinStrip, usePin } from './Pin'
 import { Pipelines } from './Pipelines'
@@ -102,9 +103,11 @@ const onTouch = (then: () => void, signal: AbortSignal) => {
 
 const statusNames: Record<string, string> = { opened: 'Open', merged: 'Merged', closed: 'Closed', locked: 'Locked' }
 
-export function Review({ first, onLeave, onMissing }: {
+export function Review({ first, onLeave, onShow, onMissing }: {
   first: ReviewData & { note?: number }
   onLeave(): void
+  /** Settings can lie over the review. A button of the bars that changes it brings it back. */
+  onShow(): void
   /** GitLab does not give this merge request anymore. */
   onMissing(): void
 }) {
@@ -690,11 +693,7 @@ export function Review({ first, onLeave, onMissing }: {
   const firstFile = news ? nextUnread(all, (p) => !changed(p) || viewed(p)) : nextUnread(all, viewed)
 
   /** Reading order or file tree. One choice on this computer, for every merge request. */
-  const [fileList, setFileList] = useState<'order' | 'tree'>(() => (localStorage.getItem('fileList') === 'tree' ? 'tree' : 'order'))
-  const chooseList = (to: 'order' | 'tree') => {
-    localStorage.setItem('fileList', to)
-    setFileList(to)
-  }
+  const [fileList, chooseList] = useStored('fileList', ['order', 'tree'])
   /**
    * The folders the user opened or closed, for this merge request. A small one starts with all folders open,
    * a large one with only the folders of the open file, or of the first file to read when the conversation opens.
@@ -1067,11 +1066,11 @@ export function Review({ first, onLeave, onMissing }: {
     problem: stale ?? quiet,
     // A problem of a refresh that the user asked for has its own banner.
     background: !stale && !!quiet,
-    refresh,
+    refresh: () => (onShow(), void refresh()),
     review: { name: `${ref.project}!${ref.iid}`, title: snapshot.title, back: onLeave, openInGitLab: () => window.cairn.openLink(linkOf(ref)) },
     pending,
     // Before the user finishes the review. Which job failed is in the Pipelines tab.
-    pipelineFailed: (newer ?? snapshot).pipeline === 'failed' ? () => openPart('pipelines') : undefined,
+    pipelineFailed: (newer ?? snapshot).pipeline === 'failed' ? () => (onShow(), openPart('pipelines')) : undefined,
   })
 
   return (

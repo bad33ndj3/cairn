@@ -1,5 +1,6 @@
 // Finds words on the page on the screen, and goes to them. `Find.tsx` is the bar for it.
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, use } from 'react'
+import { Covered } from './actions'
 import { parseTree, plainText } from '../shared/blocks'
 import type { Words } from '../shared/compare'
 import { countUnits, firstFrom, hitsIn, matchAt, matcher, numberOf, partsOf, type Match, type Unit, type UnitText } from '../shared/find'
@@ -23,10 +24,13 @@ let partly: PartlyDrawn | undefined
 export function usePartlyDrawn(page: PartlyDrawn) {
   const now = useRef(page)
   now.current = page
+  // A screen that another one covers is not on the screen to find in.
+  const covered = use(Covered)
   useLayoutEffect(() => {
+    if (covered) return
     const own = (partly = { units: () => now.current.units(), drawn: () => now.current.drawn(), bring: (key) => now.current.bring(key) })
     return () => void (partly === own && (partly = undefined))
-  }, [])
+  }, [covered])
 }
 
 const held = new WeakMap<Element, () => UnitText>()
@@ -48,6 +52,7 @@ export function drawnUnits(root: Element): Drawn[] {
   const units: Drawn[] = []
   let other = 0
   for (const element of root.querySelectorAll<HTMLElement>('.row, [data-thread], [data-draft], .text, .card-head > strong, .talk .btn-link[title], .recent button, .outdated > pre, .same-text, .same-name, .edit-line')) {
+    if (element.closest('[inert]')) continue
     const { row, thread, draft } = element.dataset
     if (row) {
       const bar = element.querySelector(':scope > .bar')
@@ -206,7 +211,8 @@ export class PageSearch {
     this.clear()
   }
 
-  private root = () => document.querySelector('.reader, .page, .start')
+  // Not on a screen that another one covers.
+  private root = () => [...document.querySelectorAll('.reader, .page, .start')].find((e) => !e.closest('[inert]')) ?? null
   private drawn = () => partly?.drawn() ?? drawnUnits(this.root() ?? document.body)
 
   private read() {

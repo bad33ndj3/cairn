@@ -391,6 +391,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
   const keys = useRef<(event: KeyboardEvent) => void>(undefined)
   keys.current = (event) => {
     const on = event.target as HTMLElement
+    if (scroller.current!.closest('[inert]')) return
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || on.closest('input, textarea, select, [popover]')) return
     if (event.key === 'Escape') {
       setChosen(undefined)

@@ -58,6 +58,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [After the decision](finish-review.md) | finishing-a-review | Back to the list after a decision | [Card](../../../../src/renderer/ReadingOrder.tsx) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'Approve with every file viewed:'` |
 | [Find on the page](find.md) | find-on-page | Next and previous | [Find](../../../../src/renderer/page-search.ts) | `npm run test:app -- tests/search.spec.ts -g 'Next and previous'` |
 | [Search anything](search-anything.md) | search-anything | Open at the line | [Window](../../../../src/renderer/SearchAnything.tsx) | `npm run test:app -- tests/search-anything.spec.ts -g 'Open at the line:'` |
+| [Search anything](search-anything.md) | search-anything | Go to Settings | [Choices](../../../../src/renderer/appActions.ts) | `npm run test:app -- tests/search-anything.spec.ts -g 'Go to Settings:'` |
 | [Speed](speed.md) | speed | List after a restart | [Budget](../../../../src/main/budget.ts) | `npm run test:app -- tests/instant.spec.ts -g 'After a restart it is there'` |
 | [Stored merge request](speed.md) | speed | Slow GitLab | [Open](../../../../src/main/reviews.ts) | `npm run test:app -- tests/instant.spec.ts -g 'Slow GitLab:'` |
 | [Long conversation](speed.md) | speed | Find a comment that is not drawn | [Near](../../../../src/renderer/near.ts) | `npm run test:app -- tests/instant.spec.ts -g 'finds a comment that is not drawn yet'` |
