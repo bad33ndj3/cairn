@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, renam
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { openStore, setAside, StoreError } from './store'
 
 const newFolder = () => mkdtempSync(join(tmpdir(), 'cairn-store-'))
@@ -105,6 +105,31 @@ describe('Damaged database', () => {
     })
     expect(places.map((to) => readFileSync(join(to, 'cairn.db'), 'utf8').slice(0, 3))).toEqual(['one', 'two'])
     expect(readdirSync(folder)).toHaveLength(2)
+  })
+  test('alone: another program that puts new rows beside the database, right before the lock, is noticed', () => {
+    const folder = newFolder()
+    const store = openStore(folder)
+    const other = new DatabaseSync(join(folder, 'cairn.db'))
+    const { exec } = DatabaseSync.prototype
+    const spy = vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, sql) {
+      if (sql === 'BEGIN EXCLUSIVE') exec.call(other, "PRAGMA journal_mode = WAL; INSERT INTO draft VALUES ('mr', 'other', '{}')")
+      return exec.call(this, sql)
+    })
+    const work = vi.fn()
+    expect(() => store.alone(work)).toThrow('another program has the database open')
+    expect(work).not.toHaveBeenCalled()
+    spy.mockRestore()
+    other.close()
+    store.alone(work)
+    expect(work).toHaveBeenCalledOnce()
+    store.close()
+  })
+  test('what SQLite left beside the database goes along, so the new one does not get it', () => {
+    const folder = newFolder()
+    const names = ['cairn.db', 'cairn.db-journal', 'cairn.db-wal']
+    for (const name of names) writeFileSync(join(folder, name), name)
+    expect(readdirSync(setAside(folder)).sort()).toEqual(names)
+    expect(readdirSync(folder)).toEqual(['damaged-1'])
   })
   test('a file that another program has, or that has no access, is not damaged', () => {
     const folder = newFolder()

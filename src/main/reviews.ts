@@ -616,7 +616,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       store.putRecent(key, { ref, title: s.title, path: progress.path, opened: new Date().toISOString() })
       // Cleaning up can take a moment, and the user does not wait for it.
       const own = s
-      setImmediate(() => store.tidy(key, own))
+      setImmediate(() => store.isOpen() && store.tidy(key, own))
       return { snapshot: s, drafts: drafts(key), progress, marks: store.marks(key), unsure, ...(note && { note }) }
     },
 

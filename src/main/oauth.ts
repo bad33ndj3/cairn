@@ -186,14 +186,30 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
     return done
   }
 
-  /** Answers false when GitLab did not confirm. The tokens on this computer are gone in both cases. */
+  /** Answers false when GitLab did not confirm, or when the stored login could not be read, so GitLab was not told. The tokens on this computer are gone in both cases. */
   async function signOut(): Promise<boolean> {
     await load()
     await refreshing?.catch(() => {})
     const asked = tokens && revoke(tokens)
+    const read = !!loading
     over = false
     await forget()
-    return (await asked) ?? true
+    return (await asked) ?? read
+  }
+  /** Signs out as a part of something larger. When `work` fails, the login is back. GitLab hears it after that, because nothing brings it back there. */
+  async function signOutWith(work: () => void): Promise<boolean> {
+    await load()
+    await refreshing?.catch(() => {})
+    const [old, user, read] = [tokens, owner, !!loading]
+    try {
+      await forget()
+      work()
+    } catch (error) {
+      owner = user
+      if (old) await keep(old)
+      throw error
+    }
+    return old ? revoke(old) : read
   }
 
   const send: SendRequest = async (host, method, path, body, read) => {
@@ -245,6 +261,7 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
     signIn,
     stopSignIn: () => signing?.stop(),
     signOut,
+    signOutWith,
     notSignedIn,
     async login(): Promise<Login> {
       await load()

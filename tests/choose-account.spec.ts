@@ -214,7 +214,7 @@ test.describe('Add an account', () => {
     const both = async (page: Page) => {
       for (const user of [robin, home]) {
         await expect(row(page, user)).toContainText('gitlab.com, signed in')
-        await expect(row(page, user).getByRole('button')).toHaveText(['Sign out', 'Check connection'])
+        await expect(row(page, user).getByRole('button')).toHaveText(['Sign out', 'Remove everything of this account', 'Check connection'])
       }
       await row(page, home).getByRole('button', { name: 'Check connection' }).click()
       await expect(row(page, home).getByRole('status')).toHaveText('The connection works. Signed in as Robin at home (@robin-home).')
@@ -723,7 +723,7 @@ test.describe('Sign out', () => {
     expect(check!.x - (out!.x + out!.width)).toBeGreaterThan(100)
     await signOut(page)
     await expect(row(page, robin).getByRole('status')).toHaveText('@robin is signed out. The list is now of @robin-home.')
-    await expect(row(page, robin).getByRole('button')).toHaveText(['Sign in again as @robin'])
+    await expect(row(page, robin).getByRole('button')).toHaveText(['Sign in again as @robin', 'Remove everything of this account'])
     await expect(row(page, robin)).toContainText('2 texts that you did not send stay')
     await expect(row(page, home)).toContainText('gitlab.com, signed in')
     expect(oauth.revoked.length).toBeGreaterThan(0)

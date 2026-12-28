@@ -1,14 +1,16 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import fs, { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync, StatementSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createFake, link, people } from '../../tests/fake-gitlab'
-import { createFakeOAuth, type FakeOAuth } from '../../tests/fake-oauth'
+import { createFakeOAuth, testClient, type FakeOAuth } from '../../tests/fake-oauth'
 import { memoryVault, startAccounts, type Logins, type Started } from '../../tests/start-accounts'
 import { firstAccount, type AccountKey } from '../shared/account'
 import type { CairnApi, MrRef } from '../shared/types'
 import { accountCalls } from './calls'
+import { setAside, StoreError } from './store'
 
 const { robin, home } = people
 const homeKey = 'gitlab_gitlab.com_3' as AccountKey
@@ -538,3 +540,378 @@ export function doesNotCompile(cairn: CairnApi) {
   // @ts-expect-error A merge request is not an account.
   void cairn.refresh(ref)
 }
+
+describe('Remove everything of an account', () => {
+  const remove = (account: AccountKey, unsent: number) => cairn.accounts.remove(account, unsent)
+  const done = { told: true, gone: true }
+  const of = { [firstAccount]: 'robin', [homeKey]: 'home' } as Record<AccountKey, string>
+  /** Everything that an account can store. Its words name the account. */
+  async function use(account: AccountKey) {
+    const { snapshot } = await cairn.ask(account, 'open', link)
+    await cairn.ask(account, 'file', ref, snapshot.refs, 'src/worker.ts', false)
+    await cairn.ask(account, 'mark', ref, snapshot.refs, ['src/worker.ts'], true)
+    await cairn.ask(account, 'saveDraft', ref, text(`Text of ${of[account]}`))
+    await cairn.ask(account, 'saveProgress', ref, { places: {}, path: 'src/worker.ts' })
+    await cairn.ask(account, 'overview')
+    cairn.accounts.of(account).store.putFaces([[2, { path: `/face-of-${of[account]}`, picture: 'data:image/png;base64,AAAA', checked: 1 }]])
+  }
+  const rowsOf = (at: string) => {
+    const db = new DatabaseSync(join(at, 'cairn.db'), { readOnly: true })
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]
+    const rows = Object.fromEntries(tables.map(({ name }) => [name, db.prepare(`SELECT * FROM ${name}`).all()]))
+    db.close()
+    return rows
+  }
+  const homeAt = (at = folder) => join(at, 'accounts', homeKey)
+  const wordsIn = (at: string, words: string) => readdirSync(at, { recursive: true, encoding: 'utf8' }).filter((f) => statSync(join(at, f)).isFile() && readFileSync(join(at, f)).includes(words))
+  const own = (at = folder) => readdirSync(at).filter((f) => !/^(cairn\.db.*|accounts)$/.test(f))
+  const seen = async (one = cairn) => (await one.accounts.list()).filter((a) => a.user).map((a) => [a.key, a.state, a.unsent])
+  const both = [[firstAccount, 'in', 1], [homeKey, 'in', 1]]
+
+  const real = { ...fs }
+  const changing = ['mkdirSync', 'renameSync', 'rmSync', 'writeFileSync'] as const
+  /** Runs this before every change of a file, with the name of the change. It can throw, as a full disk does. */
+  function beforeEveryChange(work: (name: string, path: string) => void) {
+    for (const name of changing) (fs as any)[name] = (...args: unknown[]) => (work(name, String(args[0])), (real as any)[name](...args))
+    syncBuiltinESMExports()
+  }
+  const asBefore = () => (Object.assign(fs, Object.fromEntries(changing.map((name) => [name, real[name]]))), syncBuiltinESMExports())
+  afterEach(asBefore)
+
+  beforeEach(async () => {
+    await cairn.signIn(home)
+    await use(firstAccount)
+    await use(homeKey)
+  })
+
+  test('The first account: its rows, its words and its login are gone, and the other account is unchanged', async () => {
+    const other = rowsOf(homeAt())
+    const login = tokenOf()
+    // Things of Chromium and of the updater stand in the same folder.
+    mkdirSync(join(folder, 'update'))
+    writeFileSync(join(folder, 'Preferences'), '{}')
+    expect(wordsIn(folder, 'Text of robin')).not.toEqual([])
+    expect(await remove(firstAccount, 1)).toEqual(done)
+    expect(oauth.revoked).toContain(login)
+    expect([...logins.keys()]).toEqual([`/accounts/${homeKey}`])
+    for (const words of ['Text of robin', 'face-of-robin', '"robin"']) expect(wordsIn(folder, words), words).toEqual([])
+    expect(own().sort()).toEqual(['Preferences', 'update'])
+    expect(rowsOf(homeAt())).toEqual(other)
+    expect(await textsOf(homeKey)).toEqual(['Text of home'])
+    expect(await seen()).toEqual([both[1]])
+    // It does not come back, and the next one who signs in there starts empty.
+    await cairn.stop()
+    start()
+    await cairn.first(homeKey)
+    expect(await seen()).toEqual([both[1]])
+    expect(await cairn.signIn(robin)).toEqual({ account: firstAccount, login: 'in', already: false })
+    expect(await cairn.ask(firstAccount, 'recent')).toEqual([])
+    expect(await textsOf()).toEqual([])
+  })
+
+  test('Another account: its folder is gone, and the first one is unchanged', async () => {
+    const other = rowsOf(folder)
+    expect(await remove(homeKey, 1)).toEqual(done)
+    expect([names(), own()]).toEqual([[], []])
+    expect([...logins.keys()]).toEqual([''])
+    expect(rowsOf(folder)).toEqual(other)
+    expect(await textsOf()).toEqual(['Text of robin'])
+    expect(() => cairn.accounts.of(homeKey)).toThrow('unknown account')
+    await expect(remove(homeKey, 1)).rejects.toThrow('unknown account')
+    expect(await cairn.signIn(home)).toEqual({ account: homeKey, login: 'in', already: false })
+    expect(await textsOf(homeKey)).toEqual([])
+  })
+
+  test('An account that is signed out, and GitLab does not confirm', async () => {
+    await cairn.ask(homeKey, 'signOut')
+    expect(await remove(homeKey, 1)).toEqual(done)
+    expect(names()).toEqual([])
+    const { fetch } = globalThis
+    vi.stubGlobal('fetch', async (url: string, options: RequestInit) => (String(url).includes('/revoke') ? Promise.reject(new TypeError('fetch failed')) : fetch(url, options)))
+    expect(await remove(firstAccount, 1)).toEqual({ told: false, gone: true })
+    vi.unstubAllGlobals()
+    expect(await seen()).toEqual([])
+  })
+
+  test('Login that cannot be read: GitLab was not told, and cairn does not say that it was', async () => {
+    await cairn.stop()
+    start((all, name) => ({ ...memoryVault(all, name), load: async () => (name ? all.get(name) : Promise.reject(new Error('locked'))) }))
+    const before = oauth.revoked.length
+    expect(await remove(firstAccount, 1)).toEqual({ told: false, gone: true })
+    expect(oauth.revoked).toHaveLength(before)
+    expect([...logins.keys()]).toEqual([`/accounts/${homeKey}`])
+  })
+
+  test('More texts than the question said: nothing goes', async () => {
+    await cairn.ask(firstAccount, 'saveDraft', ref, { ...text('One more'), id: 'two' })
+    await expect(remove(firstAccount, 1)).rejects.toThrow('There are more texts now that you did not send. Nothing is removed.')
+    expect(await cairn.first()).toMatchObject({ username: 'robin' })
+    expect(await textsOf()).toEqual(['Text of robin', 'One more'])
+  })
+  test('More texts than the question said, written while the login goes: nothing goes, and the login is back', async () => {
+    await cairn.stop()
+    let late = () => {}
+    start((all, name) => ({ ...memoryVault(all, name), clear: async () => (late(), void all.delete(name)) }))
+    await cairn.first()
+    late = () => cairn.accounts.of(firstAccount).store.putDraft('gitlab.com/parcels/api!12', { ...text('Written now'), id: 'two' })
+    await expect(remove(firstAccount, 1)).rejects.toThrow('There are more texts now')
+    late = () => {}
+    expect(await cairn.first()).toMatchObject({ username: 'robin' })
+    expect([logins.size, await textsOf()]).toEqual([2, ['Text of robin', 'Written now']])
+  })
+
+  test.each([firstAccount, homeKey])('Another program has the database open: nothing changes, and a text of after that stays (%s)', async (account) => {
+    const at = account === firstAccount ? folder : homeAt()
+    const before = [rowsOf(at), [...logins]]
+    for (const holds of ['SELECT 1 FROM draft', 'BEGIN IMMEDIATE']) {
+      const program = new DatabaseSync(join(at, 'cairn.db'))
+      program.exec(holds)
+      await expect(remove(account, 1), holds).rejects.toThrow('Nothing is removed. Another program can have the data of cairn open, or the disk can be full.')
+      program.close()
+    }
+    expect([rowsOf(at), [...logins]]).toEqual(before)
+    expect(await seen()).toEqual(both)
+    await cairn.ask(account, 'saveDraft', ref, { ...text('Written after the error'), id: 'two' })
+    await cairn.stop()
+    start()
+    await cairn.first(account)
+    expect(await textsOf(account)).toEqual([`Text of ${of[account]}`, 'Written after the error'])
+    expect(await remove(account, 2)).toEqual(done)
+  })
+
+  test.each([firstAccount, homeKey])('Another program starts to write while the login goes, or before the next try: nothing is removed (%s)', async (account) => {
+    const file = join(account === firstAccount ? folder : homeAt(), 'cairn.db')
+    await cairn.stop()
+    let program: DatabaseSync | undefined
+    const write = () => {
+      program = new DatabaseSync(file)
+      program.exec("BEGIN IMMEDIATE; INSERT INTO draft VALUES ('other', 'other', '{}')")
+    }
+    let late = write
+    start((all, name) => ({ ...memoryVault(all, name), clear: async () => (late(), void all.delete(name)) }))
+    await cairn.first(account)
+    await expect(remove(account, 1)).rejects.toThrow('Nothing is removed.')
+    program!.exec("DELETE FROM draft WHERE mr = 'other'; COMMIT")
+    program!.close()
+    late = () => {}
+    beforeEveryChange((name) => {
+      if (name === 'renameSync') throw new Error('ENOSPC')
+    })
+    await expect(remove(account, 1)).rejects.toThrow('Nothing is removed.')
+    asBefore()
+    write()
+    await expect(remove(account, 1)).rejects.toThrow('Nothing is removed.')
+    program!.exec('ROLLBACK')
+    program!.close()
+    expect(await seen()).toEqual(both)
+    expect(await remove(account, 1)).toEqual(done)
+  })
+  test.each([firstAccount, homeKey])('Another program that writes during the move, or after it, gets an error: its words never go without one (%s)', async (account) => {
+    const program = new DatabaseSync(join(account === firstAccount ? folder : homeAt(), 'cairn.db'))
+    const write = () => {
+      try {
+        program.exec("INSERT INTO draft VALUES ('other', 'other', '{}')")
+        return 'written'
+      } catch (error) {
+        return (error as Error).message
+      }
+    }
+    const said: string[] = []
+    beforeEveryChange((name) => void (name === 'rmSync' || said.push(write())))
+    expect(await remove(account, 1)).toEqual(done)
+    asBefore()
+    said.push(write())
+    program.close()
+    expect(said).toEqual(['database is locked', 'database is locked', 'attempt to write a readonly database'])
+  })
+
+  test.each([firstAccount, homeKey])('A file or the login cannot go: whatever fails, the account is still there and works (%s)', async (account) => {
+    await cairn.stop()
+    let locked = false
+    start((all, name) => ({ ...memoryVault(all, name), clear: async () => (locked ? Promise.reject(new Error('locked')) : void all.delete(name)) }))
+    await cairn.first(account)
+    const before = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((f) => !/-(wal|shm)$/.test(f)).sort()
+    locked = true
+    await expect(remove(account, 1)).rejects.toThrow('locked')
+    locked = false
+    for (let n = 1; ; n++) {
+      let count = 0
+      beforeEveryChange((name) => {
+        // After the last move, only the files that are out of cairn go.
+        if (name !== 'rmSync' && ++count === n) throw new Error('ENOSPC')
+      })
+      const answer = await remove(account, 1).catch((error) => error.message)
+      asBefore()
+      if (typeof answer !== 'string') break
+      expect(answer).toContain('Nothing is removed.')
+      expect(await cairn.first(account), `change ${n}`).toMatchObject({ username: account === firstAccount ? 'robin' : 'robin-home' })
+      expect(await seen(), `change ${n}`).toEqual(both)
+      expect(readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((f) => !/-(wal|shm)$|^removed-\d$/.test(f)).sort(), `change ${n}`).toEqual(before)
+      expect(n).toBeLessThan(4)
+    }
+    expect(await seen()).toEqual(both.filter(([key]) => key !== account))
+  })
+
+  test.each([firstAccount, homeKey])('Open merge request with a request that is still busy: it brings nothing back (%s)', async (account) => {
+    gitlab.change((s) => (s.hold = 'merge_requests/12'))
+    const asked = oauth.api.length
+    const busy = [cairn.ask(account, 'refresh', ref), cairn.ask(account, 'pipelines', ref)].map((p) => p.then((value) => value.problem?.kind ?? 'fine', (error) => error.problem?.kind ?? error.message))
+    await vi.waitFor(() => expect(oauth.api.length).toBeGreaterThan(asked))
+    expect(await remove(account, 1)).toEqual(done)
+    gitlab.change((s) => (s.hold = undefined))
+    expect(await Promise.all(busy)).toEqual(['cancelled', 'cancelled'])
+    // What the page of that merge request still writes when it goes.
+    for (const late of [() => cairn.ask(account, 'saveDraft', ref, text('Late')), () => cairn.ask(account, 'saveProgress', ref, { places: {} })]) await expect(late()).rejects.toThrow()
+    await new Promise(setImmediate)
+    expect(wordsIn(folder, `Text of ${of[account]}`)).toEqual([])
+    if (account === homeKey) expect(names()).toEqual([])
+    expect(logins.size).toBe(1)
+  })
+
+  test('Request that waits until cairn knows whose the folder is, and parts that somebody still holds: the folder does not come back', async () => {
+    await cairn.stop()
+    start()
+    const held = cairn.accounts.of(homeKey)
+    const gone = remove(homeKey, 1)
+    const late = cairn.ask(homeKey, 'overview').then((o) => o.problem?.kind, (error) => error.problem?.kind)
+    expect(await gone).toEqual(done)
+    expect(await late).toBe('cancelled')
+    await expect(held.gitlab.me('gitlab.com')).rejects.toThrow()
+    expect(names()).toEqual([])
+    expect([...logins.keys()]).toEqual([''])
+  })
+
+  /** As a start leaves it when the folder of robin-home cannot be written. */
+  function textForHome() {
+    const db = new DatabaseSync(join(folder, 'cairn.db'))
+    db.exec('CREATE TABLE aside (batch TEXT, user TEXT, username TEXT, person TEXT, mr TEXT, part TEXT, name TEXT, value TEXT, opened INTEGER)')
+    db.prepare("INSERT INTO aside VALUES ('b1', '3', 'robin-home', 'Robin', 'gitlab.com/parcels/api!13', 'draft', 'waits', ?, NULL)").run(JSON.stringify({ ...text('Waits for home'), id: 'waits' }))
+    db.close()
+  }
+  test('Damaged files stay, because a text of another account can be in them: the list names each one', async () => {
+    await cairn.stop()
+    textForHome()
+    writeFileSync(join(folder, 'cairn.db'), readFileSync(join(folder, 'cairn.db')).fill(0, 0, 100))
+    expect(() => start()).toThrow(StoreError)
+    const aside = setAside(folder)
+    start()
+    await cairn.first()
+    expect((await cairn.accounts.list()).map((a) => a.damaged)).toEqual([[aside], [aside]])
+    expect(await remove(firstAccount, 0)).toEqual(done)
+    expect(await remove(homeKey, 1)).toEqual(done)
+    expect(own()).toEqual(['damaged-1'])
+    expect(wordsIn(folder, 'Waits for home')).toEqual(['damaged-1/cairn.db'])
+  })
+
+  describe('Text that waits for another person', () => {
+    let good: Buffer
+    async function wait() {
+      await cairn.stop()
+      textForHome()
+      good = readFileSync(join(homeAt(), 'cairn.db'))
+      writeFileSync(join(homeAt(), 'cairn.db'), 'broken'.repeat(1000))
+      start()
+      await cairn.first()
+      expect(rowsOf(folder).aside).toHaveLength(1)
+    }
+    test('the account where it waits: nothing goes until the text is in the folder of its person', async () => {
+      await wait()
+      const before = [rowsOf(folder), [...logins]]
+      await expect(remove(firstAccount, 1)).rejects.toThrow('What @robin-home read here cannot go to the folder of that account now, so nothing is removed.')
+      expect([rowsOf(folder), [...logins]]).toEqual(before)
+      writeFileSync(join(homeAt(), 'cairn.db'), good)
+      expect(await remove(firstAccount, 1)).toEqual(done)
+      expect(await seen()).toEqual([[homeKey, 'in', 2]])
+      expect(wordsIn(folder, 'Text of robin')).toEqual([])
+    })
+    test('its person: the text goes to its folder first, and is counted then', async () => {
+      await wait()
+      writeFileSync(join(homeAt(), 'cairn.db'), good)
+      await expect(remove(homeKey, 1)).rejects.toThrow('There are more texts now')
+      expect(await remove(homeKey, 2)).toEqual(done)
+      expect(rowsOf(folder).aside).toEqual([])
+      expect(names()).toEqual([])
+    })
+  })
+
+  test.each([firstAccount, homeKey])('Stop halfway a removal: the account is whole or gone, and what comes in its place stays (%s)', async (account) => {
+    await cairn.stop()
+    const stops: { at: string; folder: string; logins: Logins }[] = []
+    let copying = false
+    const stop = (at: string) => {
+      if (copying) return
+      copying = true
+      const to = mkdtempSync(join(tmpdir(), 'cairn-store-'))
+      cpSync(folder, to, { recursive: true, filter: (from) => !from.endsWith('-shm') })
+      stops.push({ at, folder: to, logins: new Map(logins) })
+      copying = false
+    }
+    start((all, name) => ({ ...memoryVault(all, name), clear: async () => (stop('before the login goes'), all.delete(name), stop('after the login went')) }))
+    await cairn.first(account)
+    beforeEveryChange((name, path) => stop(`before ${name} ${path.slice(folder.length)}`))
+    expect(await remove(account, 1)).toEqual(done)
+    asBefore()
+    stop('at the end')
+    // Half of the files that are out of cairn are gone.
+    const { at: last, ...moved } = stops.findLast(({ at }) => at.startsWith('before rmSync'))!
+    const half = mkdtempSync(join(tmpdir(), 'cairn-store-'))
+    cpSync(moved.folder, half, { recursive: true })
+    rmSync(join(half, 'removed-1', account === firstAccount ? 'cairn.db' : `${homeKey}/cairn.db`))
+    stops.push({ at: `halfway ${last}`, folder: half, logins: moved.logins })
+    expect(stops.map(({ at }) => at)).toEqual([
+      'before the login goes', 'after the login went', 'before mkdirSync /removed-1',
+      `before renameSync ${account === firstAccount ? '/cairn.db' : `/accounts/${homeKey}`}`, 'before rmSync /removed-1', 'at the end', 'halfway before rmSync /removed-1',
+    ])
+
+    const other = both.find(([key]) => key !== account)!
+    const found: string[] = []
+    for (const one of stops) {
+      const place = account === firstAccount ? one.folder : homeAt(one.folder)
+      const whole = existsSync(join(place, 'cairn.db')) && wordsIn(place, `Text of ${of[account]}`).length > 0
+      // cairn 0.3.2 only knows the first folder. It writes there after the stop, in what is there or in a new file.
+      const old = new DatabaseSync(join(one.folder, 'cairn.db'))
+      old.exec('CREATE TABLE IF NOT EXISTS draft (mr TEXT, id TEXT, value TEXT, PRIMARY KEY (mr, id))')
+      old.prepare('INSERT INTO draft VALUES (?, ?, ?)').run('gitlab.com/parcels/api!12', 'later', JSON.stringify({ ...text('Written after the stop'), id: 'later' }))
+      old.close()
+      for (const turn of [1, 2]) {
+        const next = startAccounts(oauth, one.folder, one.logins)
+        started.push(next)
+        const where = `${one.at}, start ${turn}`
+        const more = (key: unknown) => (key === firstAccount ? 2 : 1)
+        const mine = [account, one.logins.has(account === firstAccount ? '' : `/accounts/${homeKey}`) ? 'in' : 'ended', more(account)]
+        const list = await seen(next)
+        expect(list.find(([key]) => key === account), where).toEqual(whole ? mine : undefined)
+        expect(list.find(([key]) => key === other[0]), where).toEqual([other[0], 'in', more(other[0])])
+        expect(wordsIn(one.folder, 'Written after the stop'), where).not.toEqual([])
+        expect(wordsIn(one.folder, `Text of ${of[account]}`).length > 0, where).toBe(whole)
+        expect(own(one.folder).filter((f) => f.startsWith('removed')), where).toEqual([])
+        await next.stop()
+      }
+      found.push(whole ? 'whole' : 'gone')
+    }
+    expect(found).toEqual(['whole', 'whole', 'whole', 'whole', 'gone', 'gone', 'gone'])
+  })
+
+  test('First start: the data folder is not there yet, and nothing has to be removed', async () => {
+    await cairn.stop()
+    rmSync(folder, { recursive: true })
+    logins.clear()
+    start()
+    expect(await cairn.accounts.list()).toMatchObject([{ key: firstAccount, state: 'out', unsent: 0 }])
+  })
+
+  test('Files that cannot be removed now: cairn says so, does not open them, and the next start removes them', async () => {
+    beforeEveryChange((name) => {
+      if (name === 'rmSync') throw new Error('EACCES')
+    })
+    expect(await remove(homeKey, 1)).toEqual({ told: true, gone: false })
+    expect(await remove(firstAccount, 1)).toEqual({ told: true, gone: false })
+    asBefore()
+    expect(await seen()).toEqual([])
+    expect(own()).toEqual(['removed-1', 'removed-2'])
+    await cairn.stop()
+    start()
+    expect(own()).toEqual([])
+    expect(await seen()).toEqual([])
+  })
+})

@@ -140,6 +140,7 @@ function listen(updater: Updater) {
     }
     return signedIn
   })
+  on('removeAccount', (account, unsent) => accounts.remove(account, check.count(unsent)))
   tell('stopSignIn', () => accounts.stopSignIn())
   // The screens have no right to use the clipboard themselves.
   on('copy', (text) => (clipboard.writeText(check.text(text, 1_000_000)), null))

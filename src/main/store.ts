@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readSync, renameSync, statSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { asText, goesAlong, type StoredDraft } from '../shared/pending'
@@ -93,15 +93,41 @@ function closeAsItIs(file: string, db: DatabaseSync) {
   reader?.close()
 }
 
+/** Makes the first of `name-1`, `name-2`… that is not there yet. */
+function newFolder(folder: string, name: string): string {
+  let to: string
+  for (let n = 1; existsSync((to = join(folder, `${name}-${n}`))); n++);
+  mkdirSync(to, { mode: 0o700 })
+  return to
+}
+
 /** Puts the damaged database of this folder in a new folder inside it, and gives that one. Unsent texts can be in it, so nothing is removed. */
 export function setAside(folder: string): string {
   const file = join(folder, 'cairn.db')
-  let to: string
-  for (let n = 1; existsSync((to = join(folder, `damaged-${n}`))); n++);
-  mkdirSync(to, { mode: 0o700 })
-  // The database itself goes last. When this stops halfway, the next start finds it damaged again, and never a new one with an old `-wal`.
-  for (const f of [`${file}-wal`, `${file}-shm`, file]) if (existsSync(f)) renameSync(f, join(to, basename(f)))
+  const to = newFolder(folder, 'damaged')
+  // The database itself goes last. When this stops halfway, the next start finds it damaged again, and never a new one with an old `-wal` or `-journal`.
+  for (const f of [`${file}-wal`, `${file}-shm`, `${file}-journal`, file]) if (existsSync(f)) renameSync(f, join(to, basename(f)))
   return to
+}
+/** The damaged databases that were put aside in this folder. */
+export const damagedIn = (folder: string) => readdirSync(folder).filter((name) => /^damaged-\d+$/.test(name)).map((name) => join(folder, name))
+
+/** Takes a file or a folder out of cairn: in one step it goes to a new folder that no cairn ever opens. */
+export const moveAway = (folder: string, path: string) => renameSync(path, join(newFolder(folder, 'removed'), basename(path)))
+/** Removes what was taken out of cairn, and nothing else. Answers whether all of it is gone: the next start tries again. */
+export function dropRemoved(folder: string): boolean {
+  // The first start of cairn.
+  if (!existsSync(folder)) return true
+  let gone = true
+  for (const name of readdirSync(folder).filter((name) => /^removed-\d+$/.test(name))) {
+    try {
+      rmSync(join(folder, name), { recursive: true })
+    } catch (error) {
+      gone = false
+      console.error(`cairn: a removed account is still on the disk: ${error instanceof Error ? error.message : 'unknown'}`)
+    }
+  }
+  return gone
 }
 
 function storeIn(file: string, db: DatabaseSync) {
@@ -331,6 +357,23 @@ function storeIn(file: string, db: DatabaseSync) {
         check.close()
       }
     },
+    /**
+     * Does this while no other program can read or write here, and with everything in the one file `cairn.db`. An error means that another program has it open, or comes from `work`.
+     * SQLite holds the lock until `work` is done, so nothing is written in between. When the file moved, a program that still has it open gets an error at its next write.
+     */
+    alone<T>(work: () => T): T {
+      db.exec('PRAGMA journal_mode = DELETE')
+      db.exec('BEGIN EXCLUSIVE')
+      try {
+        // Only now: another program can undo the first line until the lock is there.
+        const { journal_mode: mode } = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
+        if (mode !== 'delete') throw new Error('another program has the database open')
+        return work()
+      } finally {
+        db.exec('ROLLBACK')
+      }
+    },
+    isOpen: () => db.isOpen,
     close: () => db.close(),
   }
 }
