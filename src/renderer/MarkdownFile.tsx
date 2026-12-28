@@ -1,7 +1,7 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { useCairn } from './account'
 import { BarTools } from './BarTools'
-import { besidesWords, plainText, type Block } from '../shared/blocks'
+import { besidesWords, hiddenMark, plainText, shownAddresses, type Block } from '../shared/blocks'
 import { compareBlocks, compareWords, type Row, type Words } from '../shared/compare'
 import { connectors } from '../shared/connectors'
 import { slugOf, type Target } from '../shared/link'
@@ -11,6 +11,7 @@ import { reasonsFor, type Lines, type Reason } from '../shared/reading-order'
 import { pinLimit, pinOf } from '../shared/pin'
 import { placeAt, placeThreads, rowsAt, threadsByFile, type Placed } from '../shared/threads'
 import type { ChangedFile, Draft, FileText, Problem, ReadingPlace, Side, Thread } from '../shared/types'
+import { unseenLines } from '../shared/unseen'
 import { knows } from './highlight'
 import { PlaceKeeper } from './keeper'
 import { useOffer } from './actions'
@@ -20,6 +21,7 @@ import { BlockText, Check, type TextContext } from './render'
 import { parse } from './parse'
 import { PinIcon } from './Pin'
 import { ReasonCard, TopReasons } from './ReadingOrder'
+import { UnseenCard } from './UnseenCard'
 import { lineName, selectorOf, spotIn, useReview, type Target as PageTarget } from './review-context'
 import { boxAt, offsetIn, quoteAt } from './text'
 import { Composer, ThreadCard } from './Threads'
@@ -137,6 +139,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
   const { snapshot, drafts, begin, text, order, pinned } = useReview()
   const { rows, source } = page
   const { head, base } = snapshot.refs
+  const unseen = useMemo(() => (unchanged ? [] : unseenLines(source.old, source.new)), [source.old, source.new, unchanged])
   const scroller = useRef<HTMLDivElement>(null)
   const doc = useRef<HTMLDivElement>(null)
   const adder = useRef<HTMLDivElement>(null)
@@ -245,6 +248,14 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     activate(next)
     next.focus({ preventScroll: true })
     next.scrollIntoView({ block })
+  }
+  /** The block with this line, or the nearest one when it is between two blocks. */
+  const goToLine = (line: number, side: Side = 'new') => {
+    const far = (r: Row) => Math.max(r.block.start - line, line - r.block.end, 0)
+    const near = rows.flatMap((r, i) => (sideOf(r) === side && !r.spec?.elsewhere && !r.block.hidden ? [i] : [])).sort((a, b) => far(rows[a]) - far(rows[b]))[0]
+    const row = near === undefined ? undefined : element(near)
+    if (row) goTo(row, 'center')
+    return row
   }
   const goToHeading = (name: string) => {
     const wanted = slugOf(name)
@@ -525,13 +536,8 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
   }, [heading])
   useEffect(() => {
     if (target && 'line' in target) {
-      // The block with this line, or the nearest one when it is between two blocks.
-      const far = (r: Row) => Math.max(r.block.start - target.line, target.line - r.block.end, 0)
-      const side = target.side ?? 'new'
-      const near = rows.flatMap((r, i) => (sideOf(r) === side && !r.spec?.elsewhere && !r.block.hidden ? [i] : [])).sort((a, b) => far(rows[a]) - far(rows[b]))[0]
-      const row = near === undefined ? undefined : element(near)
+      const row = goToLine(target.line, target.side)
       if (!row) return
-      goTo(row, 'center')
       lineShown()
       // The cards above still get their old lines. They must not push this one away.
       const text = row.querySelector<HTMLElement>('.block [data-start]')
@@ -630,6 +636,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
         reasons={why.top}
         beside={why.beside.map((b) => ({ name: lineName(b.start, b.end), level: b.reason.level, go: () => goTo(element(rows.findIndex((r) => r.block.id === b.row))!, 'center') }))}
       />
+      {!unchanged && <UnseenCard path={path} lines={unseen} go={goToLine} />}
       {(above.length > 0 || lost.length > 0) && (
         <section className="above" aria-label="Comments without a place in the text">
           <h2>Comments without a place in this text</h2>
@@ -737,13 +744,13 @@ const RowView = memo(
           (!opens ? (
             <span className="bar" title={spec?.under ? 'Text of the current spec' : names[change].replace(' block', '')} />
           ) : (
-            <button className="bar" tabIndex={-1} title={change === 'changed' ? 'Changed. Click for the old text.' : 'Removed. Click for the text.'} aria-label={`${oldOpen ? 'Hide' : 'Show'} the old text`} aria-pressed={oldOpen} ref={old && change === 'changed' && !oldOpen ? holds(() => oldAndNew(old, block).words) : undefined} onClick={() => onToggle(block.id)} />
+            <button className="bar" tabIndex={-1} title={change === 'changed' ? 'Changed. Click for the old text.' : 'Removed. Click for the text.'} aria-label={`${oldOpen ? 'Hide' : 'Show'} the old text`} aria-pressed={oldOpen} ref={old && change === 'changed' && !oldOpen ? holds(() => oldAndNew(old, block).words.map((w) => ({ ...w, text: w.text.replaceAll(hiddenMark, '') }))) : undefined} onClick={() => onToggle(block.id)} />
           ))}
         {children}
         <div className={`block is-${block.node.type}${block.marker ? ' item' : ''}`} data-side={spec?.elsewhere ? 'current' : side} data-marker={block.checked == null ? block.marker : undefined}>
           {block.checked != null && <Check checked={block.checked} />}
           {folded ? (
-            <button className="gone" ref={holds(() => plainText(block.node, true, false))} data-start={block.start} data-end={block.end} onClick={() => onToggle(block.id)}>Removed: {block.hidden ? 'hidden text' : block.text.replace(/\s+/g, ' ').slice(0, 80) || block.node.type}</button>
+            <button className="gone" ref={holds(() => [plainText(block.node, true, false), ...shownAddresses(block.node)].join('\n'))} data-start={block.start} data-end={block.end} onClick={() => onToggle(block.id)}>Removed: {block.hidden ? 'hidden text' : block.text.replace(/\s+/g, ' ').slice(0, 80) || block.node.type}</button>
           ) : old && change === 'changed' && oldOpen ? (
             <OldAndNew before={old} after={block} />
           ) : (
@@ -771,12 +778,15 @@ function oldAndNew(before: Block, after: Block) {
   const signs = before.text === after.text
   // Addresses are only in the way when they are the same.
   const besides = besidesWords(before.node).join('\n') !== besidesWords(after.node).join('\n')
-  const text = (b: Block) => (signs ? b.key.slice(b.key.indexOf(' ', 2) + 1) : plainText(b.node, true, besides))
+  const text = (b: Block) => (signs ? b.key.slice(b.key.indexOf(' ', 2) + 1) : plainText(b.node, true, besides, hiddenMark))
   const code = signs || after.node.type === 'code' || after.node.type === 'source' || after.node.type === 'table' || after.node.type === 'front'
   const result = { before, words: compareWords(text(before), text(after), code), code }
   compared.set(after, result)
   return result
 }
+
+/** The words, with the label from the style before what GitLab hides. */
+const labelled = (text: string) => text.split(hiddenMark).map((part, i) => <Fragment key={i}>{i > 0 && <span className="hidden-text muted" />}{part}</Fragment>)
 
 /** The old and the new words of one block. */
 function OldAndNew({ before, after }: { before: Block; after: Block }) {
@@ -784,7 +794,7 @@ function OldAndNew({ before, after }: { before: Block; after: Block }) {
   const Tag = after.node.type === 'heading' ? (`h${after.node.depth}` as 'h1') : 'p'
   return (
     <Tag className={`words${code ? ' as-code' : ''}`} data-start={after.start} data-end={after.end}>
-      {words.map((w, i) => (w.change === 'new' ? <ins key={i}>{w.text}</ins> : w.change === 'removed' ? <del key={i}>{w.text}</del> : w.text))}
+      {words.map((w, i) => (w.change === 'new' ? <ins key={i}>{labelled(w.text)}</ins> : w.change === 'removed' ? <del key={i}>{labelled(w.text)}</del> : <Fragment key={i}>{labelled(w.text)}</Fragment>))}
     </Tag>
   )
 }

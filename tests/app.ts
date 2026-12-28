@@ -134,13 +134,13 @@ export async function signOut(page: Page, user = 'robin') {
 }
 
 /** How a test starts the app: only its own folder, the fake GitLab and the sign-in server of this computer. */
-export function launchOptions(folder: string, fake: Fake | undefined, oauth: FakeOAuth, env: Record<string, string> = {}, { shown = false, keepLogin = true } = {}) {
+export function launchOptions(folder: string, fake: Fake | undefined, oauth: FakeOAuth, env: Record<string, string> = {}, { shown = false, keepLogin = true, answers }: { shown?: boolean; keepLogin?: boolean; answers?: string[] } = {}) {
   // The key of the login goes to a keychain of this folder, never to the login keychain. A test may name another one, and it always exists:
   // a missing keychain makes macOS show a dialog.
   const keychain: Record<string, string> = process.platform === 'darwin' ? { CAIRN_KEYCHAIN: testKeychain(env.CAIRN_KEYCHAIN ?? `${folder}.keychain-db`)! } : {}
   return {
     executablePath: packaged,
-    args: ['-r', join(import.meta.dirname, 'no-dialog.cjs'), ...(keepLogin ? ['-r', join(import.meta.dirname, 'keep-login.cjs')] : []), ...(packaged ? [] : ['.']), '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--use-mock-keychain',
+    args: ['-r', join(import.meta.dirname, 'no-dialog.cjs'), ...(keepLogin ? ['-r', join(import.meta.dirname, 'keep-login.cjs')] : []), ...(answers ? ['-r', join(import.meta.dirname, 'answer-dialog.cjs')] : []), ...(packaged ? [] : ['.']), '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--use-mock-keychain',
       // Linux draws on Chromium's headless platform: no screen is needed and nobody can see a window.
       ...(linux ? ['--ozone-platform=headless'] : [])],
     env: {
@@ -148,7 +148,7 @@ export function launchOptions(folder: string, fake: Fake | undefined, oauth: Fak
       CAIRN_WIDTH: '1440', CAIRN_HEIGHT: '1000',
       PATH: process.env.PATH!, HOME: folder, TMPDIR: tmpdir(), ...env, ...keychain,
       CAIRN_USER_DATA: folder, CAIRN_WINDOW: shown ? 'inactive' : 'hidden', CAIRN_FAKE: fake?.folder ?? '',
-      CAIRN_CLIENT_ID: testClient, CAIRN_OAUTH_SERVER: oauth.url,
+      CAIRN_CLIENT_ID: testClient, CAIRN_OAUTH_SERVER: oauth.url, ...(answers && { CAIRN_ANSWERS: JSON.stringify(answers) }),
     },
   }
 }
@@ -158,14 +158,15 @@ export function launchOptions(folder: string, fake: Fake | undefined, oauth: Fak
  * unless the folder already holds a login, or `signedOut` is set. `shown`: a window on the screen, without the focus, to measure frames.
  * The login stays after a restart, also on a Linux computer without a key store (keep-login.cjs stores it as plain text there).
  * `keepLogin: false`: for a test about the real storing of the login.
+ * `answers`: the buttons that the test chooses when the stored file does not open.
  */
-export async function start(folder: string, fake: Fake | undefined, env: Record<string, string> = {}, { signedOut = false, shown = false, keepLogin = true } = {}): Promise<Run> {
+export async function start(folder: string, fake: Fake | undefined, env: Record<string, string> = {}, { signedOut = false, shown = false, keepLogin = true, answers }: { signedOut?: boolean; shown?: boolean; keepLogin?: boolean; answers?: string[] } = {}): Promise<Run> {
   for (const name of ['CAIRN_CLIENT_ID', 'CAIRN_OAUTH_SERVER']) if (name in env) throw new Error(`start() sets ${name} itself`)
   // The app does not read it anymore. A test that sets it still thinks glab matters.
   if ('CAIRN_GLAB' in env) throw new Error('cairn does not use glab')
   if (fake) samples.add(fake)
   const oauth = await oauthOf(fake)
-  const app = await _electron.launch(launchOptions(folder, fake, oauth, env, { shown, keepLogin }))
+  const app = await _electron.launch(launchOptions(folder, fake, oauth, env, { shown, keepLogin, answers }))
   try {
     const run = { app, page: await app.firstWindow(), oauth }
     runs.push(run)

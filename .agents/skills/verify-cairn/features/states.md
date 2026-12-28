@@ -4,6 +4,8 @@
 
 Three rows of BUILD.md section 5 on real screens. No access: a card that covers the screen between the band and the status bar, with Back. Offline: the status bar says "You are offline. You can read on." while files read before, marks and new pending comments keep working. Too many requests: the list stays, the line above it and the bar say "GitLab asks cairn to wait.", and the next try waits for `Retry-After`.
 
+Damaged file: when `cairn.db` does not open, or only `cairn.db-wal` is left, a dialog says where it is, before there is a window.
+
 ## How to get to it (user POV)
 
 Open a link to a merge request that does not exist, such as `!77` of the parcel project, from the start screen or from Search anything. Click Back. For offline: open the parcel review, read two files, pull the network and read on, then write a comment. For too many requests: stay on the start screen while GitLab answers the list with 429 and click Refresh in the status bar.
@@ -21,5 +23,7 @@ Behind the cover the screen is `inert`: fill the link field only after Back. A f
 “Too many requests” now checks the card and its Retry button above the retained list. “Offline” checks the local storage message before and after the first pending comment.
 
 “Not on this computer” cuts the fake GitLab and opens !77, which was never stored, from Search anything and from the start screen. Then !12, opened before, still opens.
+
+“Damaged database” writes other words over `cairn.db` before the start. `start(…, { answers })` gives the buttons to choose, through `tests/answer-dialog.cjs`. In every other test a dialog stops the app.
 
 “Page that cannot be drawn” makes one function of the window throw, because no text is known that stops a page. Put the function back before “Back to the list”.

@@ -43,7 +43,7 @@ describe('Format of the block', () => {
       expect(withoutCairnBlock(text)).toBe('Why.')
     }
     // Any other line of HTML is still a step that cannot be read, with its own number.
-    expect(readingOrder(block('**low** `go.sum`: One.').replace('1. ', '<b>no</b>\n1. '), files).skipped).toEqual([{ step: 1, why: 'format' }])
+    expect(readingOrder(block('**low** `go.sum`: One.').replace('1. ', '<b>no</b>\n1. '), files).skipped).toEqual([{ step: 1, why: 'format', words: '<b>no</b>' }])
   })
   test('Several lines or ranges', () => {
     const order = one('**high** `go.sum:12,32-38`: Two places.')
@@ -79,11 +79,11 @@ describe('Format of the block', () => {
     expect(order.from).toBe('description')
     expect(order.files[0]).toMatchObject({ level: 'low', number: 1 })
     expect(order.skipped).toEqual([
-      { step: 1, why: 'level', level: 'urgent', path: 'go.sum' },
-      { step: 2, why: 'reason', path: 'go.sum' },
-      { step: 3, why: 'reason', path: 'go.sum' },
-      { step: 4, why: 'not-changed', path: 'old/worker.go' },
-      { step: 5, why: 'format' },
+      { step: 1, why: 'level', level: 'urgent', path: 'go.sum', words: '1. **urgent** `go.sum`: A.' },
+      { step: 2, why: 'reason', path: 'go.sum', words: '2. **high** `go.sum`' },
+      { step: 3, why: 'reason', path: 'go.sum', words: '3. **high** `go.sum`:' },
+      { step: 4, why: 'not-changed', path: 'old/worker.go', words: '4. **high** `old/worker.go:3`: A.' },
+      { step: 5, why: 'format', words: '5. go.sum is important' },
     ])
   })
   test('Lines that do not exist', () => {
@@ -147,6 +147,9 @@ test('the block is left out of the description, and nothing else', () => {
   expect(withoutCairnBlock(text.slice(text.indexOf('<!--')))).toBe('')
   expect(withoutCairnBlock('Text <!-- cairn:v1 --> in a line')).toBe('Text <!-- cairn:v1 --> in a line')
   expect(withoutCairnBlock('<!-- cairn:v1 head=a -->\nnever closed')).toContain('never closed')
+  // Of these cairn shows nothing in the list, so their words stay in the description.
+  expect(withoutCairnBlock(`${text}\n${block('**low** `b.md`: the second')}`)).toContain('the second')
+  expect(withoutCairnBlock(text.replace('cairn:v1', 'cairn:v3'))).toContain('read this')
   const [found] = findBlocks(text)
   expect(text.slice(found.from, found.to)).toBe(text.slice(text.indexOf('<!--')))
 })
@@ -177,9 +180,26 @@ describe('Named steps in v2', () => {
   })
   test('one missing file invalidates its step only', () => {
     const order = readingOrder(v2(['### Before: Why.', '1. **low** `docs/plan.md`', '2. **low** `old.md`', '### After: Generated.', '3. **skip** `go.sum`']), files)
-    expect(order.skipped).toEqual([{ heading: 'Before', step: 2, why: 'not-changed', path: 'old.md' }])
+    expect(order.skipped).toEqual([{ heading: 'Before', step: 2, why: 'not-changed', path: 'old.md', words: '### Before: Why.\n1. **low** `docs/plan.md`\n2. **low** `old.md`' }])
     expect(paths(order)).toEqual(['go.sum', 'docs/plan.md', 'internal/delivery/worker.go'])
     expect(order.files[1].reasons).toEqual([])
+  })
+  test('Line that is not used: it is a skipped step, with its words', () => {
+    const skipped = (text: string) => readingOrder(text, files).skipped
+    const lost = '## This also changes the limits'
+    expect(skipped(block('**low** `go.sum`: One.').replace('1. ', `${lost}\n1. `))).toEqual([{ step: 1, why: 'heading', words: lost }])
+    expect(skipped(v2(['### Delivery: Read both files.', '1. **low** `docs/plan.md`', lost, '2. **low** `go.sum`: One.']))).toEqual([{ step: 2, why: 'heading', words: lost }])
+    // A heading with a reason, but without a file that shows it.
+    expect(skipped(v2(['1. **low** `go.sum`: One.', '### Limits: They are higher now.', '### Again: Look here too.', '2. **low** `go.sum:3`: Two.']))).toEqual([
+      { step: 2, why: 'heading', words: '### Limits: They are higher now.' },
+      { step: 2, why: 'heading', words: '### Again: Look here too.' },
+    ])
+    expect(skipped(v2(['<details>', '<summary>Also the limits</summary>', '1. **low** `go.sum`: One.', '</details>']))).toEqual([{ step: 1, why: 'format', words: '<summary>Also the limits</summary>' }])
+    // The name of the order itself says nothing.
+    for (const title of ['# Reading order', '## reading order', '<summary>Reading order</summary>']) expect(skipped(v2([title, '1. **low** `go.sum`: One.']))).toEqual([])
+    const long = skipped(block(`go.sum ${'a'.repeat(5000)}`))[0].words
+    expect(long).toHaveLength(1001)
+    expect(long.endsWith('…')).toBe(true)
   })
   test('missing reasons still require a valid heading', () => {
     expect(readingOrder(v2(['1. **low** `go.sum`']), files).skipped[0].why).toBe('reason')

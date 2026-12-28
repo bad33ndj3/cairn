@@ -9,7 +9,9 @@ import { linesNow, placeOnLines, threadsByFile, type Placed } from '../shared/th
 import { parseTree, plainText } from '../shared/blocks'
 import type { Unit } from '../shared/find'
 import type { ChangedFile, Draft, FileSizes, FileText, Problem, ReadingPlace, Side } from '../shared/types'
+import { unseenLines } from '../shared/unseen'
 import { StateCard } from './StateCard'
+import { UnseenCard } from './UnseenCard'
 import { CodeDiff, spotKey, type DiffHandle, type Layout, type Lines, type Spot } from './CodeDiff'
 import { many, NearContext, useNear } from './near'
 import { ReasonCard, TopReasons } from './ReadingOrder'
@@ -297,6 +299,7 @@ function Sheet({ file, reviewed, place, scroll, target, bar, together, onPlace, 
   }
 
   const why = useMemo(() => reasonsFor(order, path, texts.new.length), [order, texts])
+  const unseen = useMemo(() => unseenLines(before, after, changes), [changes, after])
 
   // Every thread and every unsent text gets a place. What has none, stands above the diff.
   const { at, marked, pointed, above, lost, shown } = useMemo(() => {
@@ -502,6 +505,7 @@ function Sheet({ file, reviewed, place, scroll, target, bar, together, onPlace, 
         beside={why.beside.map((b, i) => ({ name: lineName(b.start, b.end), level: b.reason.level, go: () => diff.current?.show(`[data-reason="${i}"]`, { side: 'new', line: b.start }) }))}
       />
       {kind && <p className="muted small kind">{kind}</p>}
+      <UnseenCard path={path} lines={unseen} go={(line) => diff.current?.go({ side: 'new', line })} />
       {(above.length > 0 || lost.length > 0) && (
         <section className="above" aria-label="Comments without a line in this diff">
           <h2>Comments without a line in this diff</h2>

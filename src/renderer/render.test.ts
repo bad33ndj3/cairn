@@ -75,6 +75,14 @@ describe('every word of a changed file', () => {
     ['a link to a part of a file', '[alpha](beta/gamma.md?delta#epsilon "zeta")'],
     ['a list and a quote in each other', '- alpha\n  > beta\n  >\n  > 1. gamma\n  >    - delta'],
   ])('%s', (_, text) => everyWord(text))
+  // `everyWord` also counts words on hover, but such a link has nothing to point at.
+  test.each([
+    ['alone', '[](https://alpha.example/beta "gamma")', 'https://alpha.example/beta &quot;gamma&quot;'],
+    ['with only a space that shows nothing', '[\u00a0](https://alpha.example/beta "gamma")', 'https://alpha.example/beta &quot;gamma&quot;'],
+    ['to an address that stands elsewhere', '[][alpha]\n\n[alpha]: https://beta.example/gamma', '[alpha]'],
+  ])('the address of a link without words is on the page itself: %s', (_, text, address) => {
+    expect(markup(text)).toContain(`<span class="hidden-text muted small">${address}</span>`)
+  })
   test('the comments in a diagram stand above it, whatever space or line end is in them', () => {
     const html = markup('```mermaid\nflowchart LR\n  %% alpha\u2028beta\n\u00a0%% gamma\n  A --> B\n```')
     expect(html).toContain('<span class="hidden-text muted small">%% alpha\u2028beta\n%% gamma</span>')

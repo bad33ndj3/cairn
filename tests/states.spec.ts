@@ -1,5 +1,10 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
-import { newFolder, picture, start, test, openFile } from './app'
+import electron from 'electron'
+import { close, launchOptions, newFolder, oauthOf, picture, start, test, openFile } from './app'
 import { createFake, fifty, link, people, project, type Fake } from './fake-gitlab'
 import { description, sample } from './sample'
 
@@ -156,5 +161,58 @@ test.describe('states and failures', () => {
     await expect(line).toHaveCount(0)
     await expect(bar(page).getByRole('status')).toHaveText('')
     await expect(rows).toHaveCount(count)
+  })
+
+  test.describe('Damaged database', () => {
+    const damaged = async (fake: Fake) => {
+      const folder = newFolder()
+      const { app } = await start(folder, fake, size)
+      await close(app)
+      const file = join(folder, 'cairn.db')
+      writeFileSync(file, 'These are not the words of a database. '.repeat(300))
+      return { folder, file, before: readFileSync(file) }
+    }
+    test('cairn says where the file is, and starts with a new one after the user chose that', async () => {
+      const fake = createFake(sample, description)
+      const { folder, file, before } = await damaged(fake)
+      const { app, page } = await start(folder, fake, size, { answers: ['Show the file', 'Start with a new file'] })
+      await open(page)
+      await expect(page.getByTestId('conversation')).toContainText('Please read the spec first')
+      const asked = await app.evaluate(() => (globalThis as any).asked as Electron.MessageBoxOptions[])
+      expect(asked).toHaveLength(2)
+      // Return and Escape never start with a new file.
+      expect(asked[0]).toMatchObject({ message: 'cairn cannot read what it stored on this computer', buttons: ['Quit', 'Show the file', 'Start with a new file'], defaultId: 0, cancelId: 0 })
+      expect(asked[0].detail).toContain(file)
+      // SQLite gives the same error for both.
+      expect(asked[0].detail).toContain('damaged, or made by a newer cairn')
+      expect(await app.evaluate(() => (globalThis as any).shown)).toEqual([file])
+      expect(readFileSync(join(folder, 'damaged-1/cairn.db')).equals(before)).toBe(true)
+    })
+    test('Only the last changes are left: they stay, and the dialog names their file', async () => {
+      const fake = createFake(sample, description)
+      const { folder, file } = await damaged(fake)
+      // As after "Show the file", when the user moves away only the file that Finder shows.
+      renameSync(file, join(folder, 'moved.db'))
+      const texts = Buffer.from('The last texts are in this file. '.repeat(300))
+      writeFileSync(`${file}-wal`, texts)
+      const { app, page } = await start(folder, fake, size, { answers: ['Show the file', 'Start with a new file'] })
+      await open(page)
+      expect(await app.evaluate(() => (globalThis as any).shown)).toEqual([`${file}-wal`])
+      expect(readFileSync(join(folder, 'damaged-1/cairn.db-wal')).equals(texts)).toBe(true)
+    })
+    test('Quit leaves the file as it is', async () => {
+      const fake = createFake(sample, description)
+      const { folder, file, before } = await damaged(fake)
+      // Not with Playwright: it wants a window, and there is none.
+      const { executablePath, args, env } = launchOptions(folder, fake, await oauthOf(fake), size, { answers: ['Quit'] })
+      const cairn = spawn(executablePath ?? (electron as unknown as string), args, { env: env as NodeJS.ProcessEnv })
+      let said = ''
+      cairn.stderr.on('data', (words) => (said += words))
+      const [code] = await once(cairn, 'exit')
+      expect(said).toContain('cairn: the stored file does not open')
+      expect(code).toBe(0)
+      expect(readFileSync(file).equals(before)).toBe(true)
+      expect(readdirSync(folder).filter((name) => name.startsWith('damaged'))).toEqual([])
+    })
   })
 })

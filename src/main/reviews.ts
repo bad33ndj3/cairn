@@ -17,6 +17,7 @@ import { fail, ProblemError } from './problem'
 import { changesOf, filePosition, positionOf, type GitLab } from './gitlab'
 import type { Lane } from './budget'
 import { createTextSearch, notText, tooLarge, type Readable } from './search'
+import { bodyOf as readUpTo } from './faces'
 import { onlyOurHost } from './oauth'
 import { targetOf, type Store } from './store'
 
@@ -785,14 +786,25 @@ export function createReviews(gitlab: GitLab, store: Store) {
       return dataUrl(type, body)
     },
 
-    /** Only after a click of the user. The other computer sees the address of the user, so the screen says which one it is. */
+    /**
+     * Only after a click of the user. The other computer sees the address of the user, so the screen says which one it is.
+     * Is the picture at another website? Then this gives the address there, and the user decides again.
+     */
     async outsideImage(url: string): Promise<string> {
-      const answer = new URL(url).protocol === 'https:' ? await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20_000) }).catch(() => undefined) : undefined
+      const signal = AbortSignal.timeout(20_000)
+      let answer: Response | undefined
+      for (let at: URL | null = new URL(url), hops = 0; at?.protocol === 'https:' && !at.username && !at.password && hops < 5; hops++) {
+        if (at.host !== new URL(url).host) return at.href
+        answer = await fetch(at.href, { credentials: 'omit', redirect: 'manual', referrerPolicy: 'no-referrer', signal }).catch(() => undefined)
+        const next = answer && answer.status >= 300 && answer.status < 400 && answer.headers.get('location')
+        if (!next) break
+        void answer!.body?.cancel().catch(() => {})
+        at = URL.parse(next, at)
+      }
       const type = answer?.headers.get('content-type')?.split(';')[0].trim() ?? ''
       if (!answer?.ok || !Object.values(pictures).includes(type) || Number(answer.headers.get('content-length')) > pictureLimit) return fail('other', 'This picture did not load.')
-      const body = await answer.arrayBuffer()
-      if (body.byteLength > pictureLimit) fail('other', 'This picture is too large.')
-      return dataUrl(type, new Uint8Array(body))
+      const body = (await readUpTo(answer, pictureLimit)) ?? fail('other', 'This picture is too large.')
+      return dataUrl(type, body)
     },
 
     async saveDraft(ref: MrRef, draft: Draft) {

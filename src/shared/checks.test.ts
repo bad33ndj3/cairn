@@ -77,4 +77,13 @@ describe('the lines of the Checks card', () => {
     expect(heads(about({ approvals: { required: 0, left: 0, by: ['Kim'] } }))[1]).toBe('ok Approved · Kim approved')
     expect(heads(about({ status: 'not_approved', approvals: undefined }))[1]).toBe('wait Waiting for approval')
   })
+
+  test('What GitLab did not say is not known, and never a check that passed', () => {
+    expect(heads(about({ approvals: undefined }))[1]).toBe('skip Approvals not known · GitLab did not say')
+    for (const status of ['', 'unchecked', 'checking', 'preparing', 'approvals_syncing']) {
+      expect(heads(about({ status }))[3], status).toBe('skip Conflicts not known · GitLab is still checking')
+      expect(heads(about({ status, conflict: true }))[3], status).toBe('fail Conflict with main')
+    }
+    expect(heads(about({ status: 'draft_status' }))[3]).toBe('ok No conflicts')
+  })
 })

@@ -49,7 +49,10 @@ test.describe('open', () => {
     const talk = page.getByTestId('conversation')
     await expect(talk).toContainText('Please read the spec first')
     await expect(talk).toContainText('Good idea.')
-    await expect(talk).not.toContainText('must not be shown')
+    // The reading order leaves the description. A line that is not a step stands with the skipped steps.
+    await expect(talk.locator('.description')).toContainText('Please read the spec first')
+    await expect(talk.locator('.description')).not.toContainText('must not be shown')
+    await expect(talk.locator('.order-problems')).toContainText('this must not be shown')
     await toFiles(page)
     expect(await page.locator('.rail .file .name').allTextContents()).toEqual(['proposal.md', 'delivery/spec.md', 'design.md', 'tasks.md', 'by-hand.md', 'couriers.md', 'queue.png', 'retry.ts'])
     await page.getByRole('button', { name: /^Conversation/ }).click()

@@ -16,7 +16,7 @@ Use `getByTestId('conversation')`. The Checks card is `.checks-card`; its `summa
 
 ## Gotchas
 
-Without `detailed_merge_status` the fake says nothing, so the card says "Checking if it can be merged". The watch sees changes to mergeability and conflicts even without a new timestamp. Run `npx vitest run src/main/look.test.ts`. The card is not there for a merged or closed merge request. See [Merge](merge.md) for the actions below the card.
+Without `detailed_merge_status` the fake says nothing, so the card says "Checking if it can be merged". Its line for the branch then says "Conflicts not known", and without an answer about approvals the line says "Approvals not known" (rule: `checksOf()`). The watch sees changes to mergeability and conflicts even without a new timestamp. Run `npx vitest run src/main/look.test.ts`. The card is not there for a merged or closed merge request. See [Merge](merge.md) for the actions below the card.
 
 For “Checks after a push”, switch the fake from failed to passing and refresh. Check the verdict and pipeline before showing the newer files.
 

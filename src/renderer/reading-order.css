@@ -20,6 +20,7 @@
 .order-problems { display: grid; gap: var(--space-8); margin: 0 var(--space-12) var(--space-16); padding: var(--space-8) var(--space-12); border: 1px solid var(--diff-changed); border-radius: var(--radius-medium); overflow-wrap: anywhere; }
 .order-problems summary { cursor: pointer; }
 .order-problems ul { margin: var(--space-8) 0 0; padding-left: var(--space-16); list-style: disc; }
+.skipped-words { margin: 0; white-space: pre-wrap; }
 .order-problems li + li { margin-top: var(--space-6); }
 
 /* Above the text of a file */
@@ -27,7 +28,8 @@
 .reason { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); border-left: 3px solid var(--text-muted); }
 .reasons .reason { padding: 0; border: 0; background: transparent; }
 .reason-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); font-size: var(--text-small); }
-.reason-links { display: flex; flex-wrap: wrap; gap: var(--space-6) var(--space-16); }
+.sheet-head ~ .state-card { margin-top: var(--space-16); }
+.reason-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-6) var(--space-16); }
 .viewed-label { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--accent); font-size: var(--text-small); }
 .viewed-label svg { width: var(--size-icon); height: var(--size-icon); }
 

@@ -386,7 +386,7 @@ ins { background: var(--diff-added-word); text-decoration: none; border-radius: 
 .reader:focus, .page:focus { outline: none; }
 .code-top .kind { padding: var(--space-12) var(--space-16); }
 .code-top .above { border-width: 0 0 1px; }
-.code-top .reasons { margin: var(--space-16) var(--space-24); }
+.code-top :is(.reasons, .state-card) { margin: var(--space-16) var(--space-24); }
 .code-top { padding-bottom: var(--space-8); }
 .code-bottom { padding: var(--space-8) 0 var(--space-48); }
 /* The row for hidden lines belongs to the code, so there is no room between them. */

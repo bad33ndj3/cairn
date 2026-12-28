@@ -75,6 +75,7 @@ var most = {
 	ranges: 20,
 	text: 1e3
 };
+var cut = (text, length = most.text) => text.length > length ? `${text.slice(0, length)}…` : text;
 var endLine = "<!-- /cairn -->";
 function readStart(line) {
 	if (!line.startsWith("<!-- cairn:v", line.search(/[^ ]|$/)) || /^ {4}/.test(line)) return;
@@ -165,41 +166,54 @@ function readStep(line, heading) {
 	return {
 		level,
 		name,
-		text: text.length > most.text ? `${text.slice(0, most.text)}…` : text
+		text: cut(text)
 	};
 }
-/** The lines that fold the block on GitLab. They say nothing about the order. */
-var isFold = (line) => /^ {0,3}(?:<details>|<\/details>|(?:<details>)?<summary>[^<>]*<\/summary>)$/i.test(line);
-/** A v2 heading applies up to the next heading. Only an explicit reason can replace a file reason. */
+/** The lines that fold the block on GitLab, and its name above it. They say nothing about the order. */
+var isFrame = (line) => /^ {0,3}(?:<details>|<\/details>|(?:<details>)?<summary> *reading order *<\/summary>|#{1,6} +reading order)$/i.test(line);
+/** Every line that is not a frame, so no words of the author get lost. A v2 heading applies up to the next heading. Only an explicit reason can replace a file reason. */
 function* entries(block) {
 	let heading;
 	let number = 0;
 	let section = 0;
 	for (const raw of block.lines) {
 		const line = raw.trimEnd();
-		if (!line || isFold(line)) continue;
+		const words = cut(line.trim());
+		if (!line) continue;
 		if (/^ {0,3}#{1,6} /.test(line)) {
-			if (block.version !== 2) continue;
-			heading = void 0;
-			if (!/^ {0,3}### /.test(line)) continue;
+			if (block.version === 2) heading = void 0;
+			if (isFrame(line)) continue;
+			if (block.version !== 2 || !/^ {0,3}### /.test(line)) {
+				yield {
+					number: number + 1,
+					words,
+					step: { why: "heading" }
+				};
+				continue;
+			}
 			const title = line.trim().slice(4);
 			const at = title.indexOf(":");
 			const name = at > 0 && title.slice(0, at).trim();
 			const reason = title.slice(at + 1).trim();
 			if (name && reason) heading = {
 				number: ++section,
-				name: name.slice(0, 300),
-				reason: reason.slice(0, most.text)
+				name: cut(name, 300),
+				reason: cut(reason)
 			};
-			else yield {
-				number: ++number,
-				step: { why: "format" },
+			yield heading ? {
+				number: number + 1,
+				words,
 				heading
+			} : {
+				number: ++number,
+				words,
+				step: { why: "format" }
 			};
 			continue;
 		}
-		yield {
+		if (!isFrame(line)) yield {
 			number: ++number,
+			words,
 			step: readStep(line, heading),
 			heading
 		};
@@ -228,12 +242,22 @@ function readingOrder(description, files) {
 	const listed = /* @__PURE__ */ new Map();
 	const skipped = [];
 	const parsed = [];
-	const invalid = /* @__PURE__ */ new Set();
-	for (const { number, step, heading } of entries(block)) {
+	const invalid = /* @__PURE__ */ new Map();
+	/** The lines of each heading, with its own line first. */
+	const written = /* @__PURE__ */ new Map();
+	const used = /* @__PURE__ */ new Set();
+	for (const { number, words, step, heading } of entries(block)) {
+		if (heading && !step) written.set(heading, {
+			step: number,
+			lines: [words]
+		});
+		if (!step) continue;
+		if (heading) written.get(heading).lines.push(words);
 		if ("why" in step) {
 			skipped.push({
 				step: number,
-				...step
+				...step,
+				words
 			});
 			continue;
 		}
@@ -244,13 +268,15 @@ function readingOrder(description, files) {
 		file ??= whole;
 		if (!file) {
 			if (heading && invalid.has(heading)) continue;
-			if (heading) invalid.add(heading);
-			skipped.push({
+			const missing = {
 				step: number,
 				...heading && { heading: heading.name },
 				why: "not-changed",
-				path: (lines ? step.name.slice(0, colon) : step.name).slice(0, 300)
-			});
+				path: (lines ? step.name.slice(0, colon) : step.name).slice(0, 300),
+				words
+			};
+			if (heading) invalid.set(heading, missing);
+			skipped.push(missing);
 			continue;
 		}
 		const reason = {
@@ -259,6 +285,7 @@ function readingOrder(description, files) {
 			lines: whole ? [] : lines ?? []
 		};
 		parsed.push({
+			words,
 			file,
 			step,
 			reason,
@@ -269,8 +296,9 @@ function readingOrder(description, files) {
 	for (const [heading, rows] of Map.groupBy(parsed, (item) => item.heading)) {
 		if (heading && invalid.has(heading)) continue;
 		if (heading) rows.sort((a, b) => Number(!a.step.text) - Number(!b.step.text));
-		for (const { file, step, reason, number } of rows) {
+		for (const { words, file, step, reason, number } of rows) {
 			const known = listed.get(file);
+			if (heading && (!known || !step.text && known.reasons.length < most.reasons)) used.add(heading);
 			if (!known) listed.set(file, {
 				file,
 				level: step.level,
@@ -283,13 +311,24 @@ function readingOrder(description, files) {
 			else if (known.reasons.length >= most.reasons) skipped.push({
 				step: number,
 				why: "too-many",
-				path: pathOf(file)
+				path: pathOf(file),
+				words
 			});
 			else {
 				known.reasons.push(reason);
 				if (levels.indexOf(step.level) < levels.indexOf(known.level)) known.level = step.level;
 			}
 		}
+	}
+	for (const [heading, { step, lines }] of written) {
+		if (used.has(heading)) continue;
+		const missing = invalid.get(heading);
+		if (missing) missing.words = cut(lines.join("\n"), 10 * most.text);
+		else skipped.push({
+			step,
+			why: "heading",
+			words: lines[0]
+		});
 	}
 	if (!listed.size) return own(["empty", ...warnings], skipped);
 	if (!block.head) warnings.push("no-commit");
@@ -319,6 +358,7 @@ function blockOf(text) {
 }
 var whySkipped = ({ step, why, path, level }) => `Step ${step}: ${{
 	format: "not in the form: 1. **level** `path:lines`: reason",
+	heading: "there is a heading without files before it. Leave it out.",
 	level: `"${level}" is not a level. Use high, medium, low or skip.`,
 	reason: `there is no reason after \`${path}\`.`,
 	"not-changed": `\`${path}\` is not changed in this diff.`,

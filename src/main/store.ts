@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { chmodSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readSync, renameSync, statSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { asText, goesAlong, type StoredDraft } from '../shared/pending'
 import type { StoredFace } from './faces'
@@ -34,14 +34,77 @@ const parts = { content: 'name', draft: 'id', progress: 'NULL', viewed: 'path', 
 /** A text beside the ones that are there, because a merge request has one summary, and one text by each name. The same words always get the same name. */
 const beside = (d: StoredDraft): StoredDraft => ({ ...asText(d), id: `text-${createHash('sha256').update(JSON.stringify(d)).digest('hex').slice(0, 24)}` })
 
+/** The database does not open. When it is `damaged`, trying again does not help. */
+export class StoreError extends Error {
+  readonly damaged: boolean
+  constructor(readonly file: string, cause: unknown) {
+    super(cause instanceof Error ? cause.message : 'unknown', { cause })
+    // SQLITE_CORRUPT and SQLITE_NOTADB. The bits above these only say more about the same.
+    this.damaged = [11, 26].includes(((cause as { errcode?: number }).errcode ?? 0) & 0xff)
+  }
+}
+
 /** Everything that stays on this computer. Only this file knows the database. */
 export function openStore(folder: string) {
-  mkdirSync(folder, { recursive: true, mode: 0o700 })
-  chmodSync(folder, 0o700)
   const file = join(folder, 'cairn.db')
-  // Another cairn that just stops can still have it for a moment.
-  const db = new DatabaseSync(file, { timeout: 2000 })
-  chmodSync(file, 0o600)
+  let db: DatabaseSync | undefined
+  try {
+    mkdirSync(folder, { recursive: true, mode: 0o700 })
+    chmodSync(folder, 0o700)
+    checkLastTexts(file)
+    // Another cairn that just stops can still have it for a moment.
+    db = new DatabaseSync(file, { timeout: 2000 })
+    chmodSync(file, 0o600)
+    return storeIn(file, db)
+  } catch (error) {
+    if (db) closeAsItIs(file, db)
+    // The user can have moved the first file already. Name the one that is still there.
+    const wal = `${file}-wal`
+    throw new StoreError(!existsSync(file) && existsSync(wal) ? wal : file, error)
+  }
+}
+
+/**
+ * The last texts can be only in `cairn.db-wal`. Without the database that it belongs to, or without its own start,
+ * SQLite skips that file and writes over it, and gives no error. So this looks before SQLite opens anything.
+ */
+function checkLastTexts(file: string) {
+  const wal = `${file}-wal`
+  const size = (f: string) => statSync(f, { throwIfNoEntry: false })?.size ?? 0
+  const damaged = (words: string) => Object.assign(new Error(words), { errcode: 11 })
+  if (size(wal) && !size(file)) throw damaged('cairn.db-wal is there without its cairn.db')
+  // Its first 32 bytes say what it is. SQLite makes sure that they are on the disk before the texts, so a normal stop never leaves texts without them.
+  if (size(wal) <= 32) return
+  const start = Buffer.alloc(4)
+  const open = openSync(wal, 'r')
+  readSync(open, start)
+  closeSync(open)
+  if (![0x377f0682, 0x377f0683].includes(start.readUInt32BE())) throw damaged('the start of cairn.db-wal is damaged')
+}
+
+/** The last one that closes a database moves `cairn.db-wal` into it. In a damaged one that writes over what is there, so here a reader closes last. */
+function closeAsItIs(file: string, db: DatabaseSync) {
+  let reader: DatabaseSync | undefined
+  try {
+    reader = new DatabaseSync(file, { readOnly: true })
+    reader.prepare('SELECT 1 FROM sqlite_master').get()
+  } catch {}
+  db.close()
+  reader?.close()
+}
+
+/** Puts the damaged database of this folder in a new folder inside it, and gives that one. Unsent texts can be in it, so nothing is removed. */
+export function setAside(folder: string): string {
+  const file = join(folder, 'cairn.db')
+  let to: string
+  for (let n = 1; existsSync((to = join(folder, `damaged-${n}`))); n++);
+  mkdirSync(to, { mode: 0o700 })
+  // The database itself goes last. When this stops halfway, the next start finds it damaged again, and never a new one with an old `-wal`.
+  for (const f of [`${file}-wal`, `${file}-shm`, file]) if (existsSync(f)) renameSync(f, join(to, basename(f)))
+  return to
+}
+
+function storeIn(file: string, db: DatabaseSync) {
   db.exec(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS content (mr TEXT, name TEXT, value TEXT, PRIMARY KEY (mr, name));

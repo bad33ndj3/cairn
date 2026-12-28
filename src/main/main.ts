@@ -1,6 +1,6 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron'
 import { readFile } from 'node:fs/promises'
-import { extname, isAbsolute, join, normalize, sep } from 'node:path'
+import { dirname, extname, isAbsolute, join, normalize, sep } from 'node:path'
 import { lookup } from '../shared/table'
 import type { CairnApi, Result } from '../shared/types'
 import { releasePage } from '../shared/updates'
@@ -9,6 +9,7 @@ import { accountCalls } from './calls'
 import * as check from './check'
 import { clientId } from './oauth'
 import { ProblemError } from './problem'
+import { setAside, StoreError } from './store'
 import { createUpdater, updateSettings, type Updater } from './updates'
 import { openVaults } from './vault'
 
@@ -149,6 +150,42 @@ function listen(updater: Updater) {
   tell('openReleases', () => void shell.openExternal(releasePage))
 }
 
+/** Opens what is stored, and then the window. There is no window without it, so a dialog asks the user what to do, until it opens. */
+async function open(updater: Updater) {
+  for (let failed = ''; ; ) {
+    try {
+      listen(updater)
+      return createWindow()
+    } catch (error) {
+      if (!(error instanceof StoreError)) throw error
+      console.error(`cairn: the stored file does not open: ${error.message}`)
+      const { file, damaged } = error
+      const buttons = ['Quit', 'Show the file', damaged ? 'Start with a new file' : 'Try again']
+      const { response } = await dialog.showMessageBox({
+        type: 'warning',
+        message: damaged ? 'cairn cannot read what it stored on this computer' : 'cairn cannot open what it stored on this computer',
+        detail: `${failed}${damaged
+          ? 'This file is damaged, or made by a newer cairn. Texts that you did not send can still be in it, and in the files beside it that start with cairn.db. So keep those files together. When you start with a new file, cairn puts the old ones in a folder of their own, and removes nothing.'
+          : 'Another program can have this file open, the disk can be full, or cairn has no access to it. Your texts stay in it.'}\n\n${file}`,
+        buttons,
+        // Return and Escape change nothing.
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      })
+      if (response === 0) return app.quit()
+      if (response === 1) shell.showItemInFolder(file)
+      if (response === 2 && damaged) {
+        try {
+          setAside(dirname(file))
+        } catch {
+          failed = 'cairn cannot move the file. Look if the disk is full.\n\n'
+        }
+      }
+    }
+  }
+}
+
 const page = 'cairn://app/index.html'
 let window: BrowserWindow | undefined
 
@@ -231,8 +268,7 @@ else {
         { role: 'windowMenu' },
       ]),
     )
-    listen(updater)
-    createWindow()
+    void open(updater)
   })
   app.on('window-all-closed', () => app.quit())
 }
