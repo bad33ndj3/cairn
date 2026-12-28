@@ -25,7 +25,7 @@ const head = at('head')
 type Gate = { held: (() => void)[]; most: number; now: number }
 
 function setup(fake: Fake = createFake(files), folder = mkdtempSync(join(tmpdir(), 'cairn-store-')), more: { gate?: Gate; signedOut?: () => boolean } = {}) {
-  const send: SendRequest = async (_, method, path, body) => {
+  const send: SendRequest = async (_, method, path, body, read) => {
     const file = path.includes('/raw?')
     if (file && more.signedOut?.()) fail('sign-in', 'GitLab no longer accepts your login. Sign in again.')
     const { gate } = more
@@ -36,7 +36,8 @@ function setup(fake: Fake = createFake(files), folder = mkdtempSync(join(tmpdir(
     }
     const answer = handle(fake.folder, method, path, body) ?? fail('offline', 'GitLab did not answer.')
     const headers = new Map(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]))
-    return { status: answer.status, headers, body: Buffer.from(answer.body as string) }
+    const bytes = Buffer.from(answer.body as string)
+    return { status: answer.status, headers, ...(read ? await read(new Response(bytes)) : { body: bytes }) }
   }
   const store = openStore(folder)
   return { fake, folder, store, reviews: createReviews(createGitLab(send), store) }

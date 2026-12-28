@@ -14,6 +14,7 @@ import { StateCard } from './StateCard'
 import { UnseenCard } from './UnseenCard'
 import { CodeDiff, spotKey, type DiffHandle, type Layout, type Lines, type Spot } from './CodeDiff'
 import { many, NearContext, useNear } from './near'
+import { FileThreads, NotLoaded } from './NotLoaded'
 import { ReasonCard, TopReasons } from './ReadingOrder'
 import { drawnUnits, unitOf, usePartlyDrawn, type Drawn } from './page-search'
 import { lineName, selectorOf, useReview, type Target } from './review-context'
@@ -70,21 +71,6 @@ export default function CodeFile(props: Props) {
       </div>
       <FileThreads file={file} />
     </div>
-  )
-}
-
-/** All comments on a file that cairn does not show line by line. */
-function FileThreads({ file }: { file: ChangedFile }) {
-  const { snapshot, drafts } = useReview()
-  const threads = threadsByFile(snapshot.threads, snapshot.files).byFile.get(pathOf(file)) ?? []
-  const own = drafts.filter((d) => d.kind === 'thread' && d.path === pathOf(file))
-  if (!threads.length && !own.length) return
-  return (
-    <section className="above" aria-label="Comments on this file">
-      <h2>Comments on this file</h2>
-      {threads.map((t) => <ThreadCard key={t.id} thread={t} where={t.place!.start ? capital(`${t.place!.side === 'old' ? 'old ' : ''}${lineName(t.place!.start, t.place!.end)}`) : 'On the whole file'} />)}
-      {own.map((d) => <div className="card card-body" key={d.id}><Composer draft={d} label="Comment on the whole file" /></div>)}
-    </section>
   )
 }
 
@@ -193,11 +179,7 @@ function Loaded(props: Props) {
         <>
           {together?.top}
           <TopReasons reasons={reasonsFor(order, path).top} />
-          <div className="doc empty" role="alert" data-not-searched="This file did not load, so its text is not searched.">
-            <p>{problem.kind === 'offline' ? 'This file needs a connection, because it was never fetched before.' : problem.message}</p>
-            <button className="btn" onClick={load}>Try again</button>
-          </div>
-          {together?.lines}
+          <NotLoaded file={file} problem={problem} reviewed={reviewed} lines={together?.lines} onAgain={load} />
           {together?.bottom}
         </>
       ) : (

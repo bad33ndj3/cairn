@@ -1,5 +1,6 @@
 import { diffArrays } from 'diff'
 import type { FileGroup } from './file-groups'
+import { newAs } from './files'
 import { pathOf } from './order'
 import type { OrderedFile } from './reading-order'
 import type { ChangedFile } from './types'
@@ -42,7 +43,7 @@ export function editKey(file: ChangedFile): string | undefined {
   // GitLab leaves the diff out when only the path changed, and also when it did not load it. Only the first has `noLines`.
   if (!file.diff) return file.kind === 'renamed' && file.noLines && !file.modes ? 'moved' : undefined
   const lines = changedLines(file.diff)
-  return lines ? `${file.kind} ${file.modes?.join(' ') ?? ''} ${lines}` : undefined
+  return lines ? `${file.kind} ${file.modes?.join(' ') ?? newAs(file) ?? ''} ${lines}` : undefined
 }
 
 /** A line that says something. A bracket or an empty line stands in every edit. */
@@ -141,6 +142,7 @@ export function differences(group: SameEdit): Difference[] {
     const mode = file.modes?.join(' to ')
     const also = [
       ...(file.kind === example.kind ? [] : [kinds[file.kind]]),
+      ...(newAs(file) === newAs(example) ? [] : newAs(file) ? [`The file is ${newAs(file)}.`] : file.kind === 'new' ? [`The file is not ${newAs(example)}.`] : []),
       ...(mode === modes ? [] : [mode ? `The mode changed from ${mode}.` : 'The mode did not change.']),
     ].join(' ')
     return { files, ...(also && { also }), lines, another: group.lines.length > 0 && lines.length === group.lines.length + own.length }

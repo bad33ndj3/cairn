@@ -1,6 +1,7 @@
 // The page of files with the same edit: what is the same, which files they are, and what is different next to them.
 import { useMemo, type ReactNode } from 'react'
 import { compareWords } from '../shared/compare'
+import { newAs } from '../shared/files'
 import { pathOf } from '../shared/order'
 import { differences, type Difference, type OtherLine, type SameEdit } from '../shared/same-edit'
 import type { ChangedFile } from '../shared/types'
@@ -107,6 +108,7 @@ export function SameTop({ group, onOpen }: { group: SameEdit; onOpen(path: strin
         <>
           <p className="same-text">cairn compared the removed and added lines of all {n} files. They are the same, letter for letter. <strong>The lines around them are not compared.</strong></p>
           {together[file.kind] && <p className="same-text">{together[file.kind]}</p>}
+          {newAs(file) && <p className="same-text">Each of them is <strong>{newAs(file)}</strong>.</p>}
           {file.modes && <p className="same-text">The mode of every file also changed, from <code>{file.modes[0]}</code> to <code>{file.modes[1]}</code>.</p>}
           <p className="same-text">You see them here in <code>{group.first}</code>. A comment on a line goes to that file.</p>
         </>

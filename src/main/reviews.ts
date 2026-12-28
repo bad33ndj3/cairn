@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { viewOf } from '../shared/code'
+import { knowsModes } from '../shared/files'
 import { changesFromTexts, splitLines, textFromDiff } from '../shared/lines'
 import { keyOf, notALink, parseLink } from '../shared/link'
 import { currentSpecOf, isDelta } from '../shared/openspec'
@@ -14,7 +15,7 @@ import { summaryOf, verdictOf } from '../shared/checks'
 import { mergeAction, newerCommit } from '../shared/merge'
 import type { Added, ChangedFile, HowToMerge, Commit, Decision, Draft, Excerpt, FileSizes, FileText, Finished, Happened, Looked, Mark, Marks, MrRef, Note, Problem, Progress, Refs, Review, Seen, Sent, Side, Since, Snapshot, TextSearch, Thread, ThreadPlace, VersionId } from '../shared/types'
 import { fail, ProblemError } from './problem'
-import { changesOf, filePosition, positionOf, type GitLab } from './gitlab'
+import { changesOf, fileLimit, filePosition, positionOf, textLimit, TooLarge, type GitLab } from './gitlab'
 import type { Lane } from './budget'
 import { createTextSearch, notText, tooLarge, type Readable } from './search'
 import { bodyOf as readUpTo } from './faces'
@@ -24,8 +25,6 @@ import { targetOf, type Store } from './store'
 const pictures: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml',
 }
-const pictureLimit = 10_000_000
-const textLimit = 2_000_000
 /** Every commit costs a request. */
 const commitsToRead = 20
 /** How many merge requests of the start screen cairn reads ahead. They stay in memory. */
@@ -146,8 +145,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
   async function readable(ref: MrRef, path: string, commit: string): Promise<Readable> {
     const stored = store.file(keyOf(ref), commit, path)
     if (stored !== undefined) return stored
-    const body = await gitlab.raw(ref, path, commit)
-    if (body.length > textLimit) return { skip: tooLarge }
+    const body = await gitlab.rawUpTo(ref, path, commit, textLimit)
+    if (!body) return { skip: tooLarge }
     if (body.includes(0)) return { skip: notText }
     const fresh = new TextDecoder().decode(body)
     store.putFile(keyOf(ref), commit, path, fresh)
@@ -209,9 +208,15 @@ export function createReviews(gitlab: GitLab, store: Store) {
   }
   /** Another mode is a change too. Without one, the fingerprint stays as it always was. */
   const modesOf = (file: ChangedFile) => (file.modes ? ` ${file.modes.join(' ')}` : '')
+  /** All bytes of a file, to compare it with another one. */
+  async function content(ref: MrRef, path: string, commit: string) {
+    const body = await gitlab.rawUpTo(ref, path, commit, fileLimit)
+    if (!body) throw new TooLarge()
+    return body
+  }
   /** For a file without lines in its diff: the old and the new content. */
   async function printOfContent(s: Snapshot, file: ChangedFile) {
-    const read = isMarkdown(pathOf(file)) ? text : gitlab.raw
+    const read = isMarkdown(pathOf(file)) ? text : content
     const [before, after] = await Promise.all([
       file.kind === 'new' ? '' : read(s.ref, file.oldPath, s.refs.base).then(hash),
       file.kind === 'deleted' ? '' : read(s.ref, file.newPath, s.refs.head).then(hash),
@@ -250,6 +255,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
     now.catch(() => asked.delete(id))
     return now
   }
+  /** Nothing changed in GitLab, and nothing is missing here. */
+  const upToDate = (mark: string, s: Snapshot) => mark === s.mark && knowsModes(s.files)
   const sameRefs = (a: VersionId, b: VersionId) => nameOf(a) === nameOf(b)
   const textOrNothing = (ref: MrRef, path: string, commit: string) => text(ref, path, commit).catch((error) => (error instanceof ProblemError && error.problem.kind === 'no-access' ? undefined : Promise.reject(error)))
 
@@ -278,13 +285,13 @@ export function createReviews(gitlab: GitLab, store: Store) {
   /** Has this file other changes than in the review? A change that only came from the target branch is not one. */
   async function isNew(s: Snapshot, file: ChangedFile, then: NonNullable<Round['then']>): Promise<boolean> {
     const was = sameFile(then.files, file)
-    if (!was || was.newPath !== file.newPath || (was.kind === 'deleted') !== (file.kind === 'deleted') || modesOf(was) !== modesOf(file)) return true
+    if (!was || was.newPath !== file.newPath || (was.kind === 'deleted') !== (file.kind === 'deleted') || modesOf(was) !== modesOf(file) || (was.mode && file.mode && was.mode !== file.mode)) return true
     const [a, b] = [changedLines(was.diff), changedLines(file.diff)]
     if (a && a === b) return false
     if (a && b && then.refs.base === s.refs.base) return true
     if (file.kind === 'deleted') return false
     if ([file, was].some((f) => viewOf(f) === 'binary')) {
-      const [before, now] = await Promise.all([gitlab.raw(s.ref, was.newPath, then.refs.head), gitlab.raw(s.ref, file.newPath, s.refs.head)])
+      const [before, now] = await Promise.all([content(s.ref, was.newPath, then.refs.head), content(s.ref, file.newPath, s.refs.head)])
       return !before.equals(now)
     }
     // Both only moved, or only have another mode.
@@ -326,7 +333,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
       if (!version) return { since: noVersion }
       const then = { refs: found.refs, files: version.files }
       try {
-        const [all, changed] = await Promise.all([commitsOf(ref, s), Promise.all(s.files.map((f) => isNew(s, f, then)))])
+        // A file that is too large to compare counts as new. That is the safe side.
+        const [all, changed] = await Promise.all([commitsOf(ref, s), Promise.all(s.files.map((f) => isNew(s, f, then).catch((error) => error instanceof TooLarge || Promise.reject(error))))])
         const gone = then.files.filter((f) => !s.files.some((x) => sameFile([f], x))).map(pathOf)
         return { since: { commits: newCommits(version.commits, all), files: s.files.filter((_, i) => changed[i]).map(pathOf), gone }, then }
       } catch (error) {
@@ -622,7 +630,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       else {
         const { latest } = now
         const [mark, target] = await Promise.all([gitlab.mark(ref), latest.state === 'opened' ? gitlab.targetHead(ref, latest.targetBranch) : undefined])
-        s = !extras && mark === latest.mark ? accept({ ...latest, ...(target && { target }), fetched: new Date().toISOString() }) : accept(await fetchNow(ref))
+        s = !extras && upToDate(mark, latest) ? accept({ ...latest, ...(target && { target }), fetched: new Date().toISOString() }) : accept(await fetchNow(ref))
       }
       await sync(s, pending)
       return { snapshot: opened(ref).latest, drafts: drafts(keyOf(ref)) }
@@ -692,7 +700,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       const mark = await gitlab.mark(ref)
       if (turns !== turn) return {}
       const fetched = new Date().toISOString()
-      if (mark === now.latest.mark || mark === now.seen) {
+      if (upToDate(mark, now.latest) || mark === now.seen) {
         now.latest = { ...now.latest, fetched }
         return { fetched }
       }
@@ -781,8 +789,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       const from = file ? (side === 'old' ? file.oldPath : file.newPath) : path
       const full = target.startsWith('/') ? posix.normalize(target.slice(1)) : posix.join(posix.dirname(from), target)
       const type = lookup(pictures, posix.extname(full).slice(1).toLowerCase()) ?? fail('other', 'This is not a picture that cairn can show.')
-      const body = await gitlab.raw(ref, full, side === 'old' ? s.refs.base : s.refs.head)
-      if (body.length > pictureLimit) fail('other', 'This picture is too large.')
+      const body = (await gitlab.rawUpTo(ref, full, side === 'old' ? s.refs.base : s.refs.head, fileLimit)) ?? fail('other', 'This picture is too large.')
       return dataUrl(type, body)
     },
 
@@ -802,8 +809,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
         at = URL.parse(next, at)
       }
       const type = answer?.headers.get('content-type')?.split(';')[0].trim() ?? ''
-      if (!answer?.ok || !Object.values(pictures).includes(type) || Number(answer.headers.get('content-length')) > pictureLimit) return fail('other', 'This picture did not load.')
-      const body = (await readUpTo(answer, pictureLimit)) ?? fail('other', 'This picture is too large.')
+      if (!answer?.ok || !Object.values(pictures).includes(type) || Number(answer.headers.get('content-length')) > fileLimit) return fail('other', 'This picture did not load.')
+      const body = (await readUpTo(answer, fileLimit)) ?? fail('other', 'This picture is too large.')
       return dataUrl(type, body)
     },
 
@@ -1018,7 +1025,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
         store.dropMarks(key, paths)
         return {}
       }
-      const marks = new Map<string, Mark>(files.map(({ print }, i) => [paths[i], { head: s.refs.head, base: s.refs.base, ...(print && { print }), ...(as !== undefined && { as }) }]))
+      const marks = new Map<string, Mark>(files.map(({ print, mode }, i) => [paths[i], { head: s.refs.head, base: s.refs.base, ...(print && { print }), ...(mode && { mode }), ...(as !== undefined && { as }) }]))
       store.putMarks(key, Object.fromEntries(marks))
       await Promise.all(files.map(async (file, i) => {
         const path = paths[i]

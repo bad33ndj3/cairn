@@ -92,6 +92,13 @@ test('Install with an agent: the README, the instructions and the script name fi
   for (const name of ['release.yml', 'dmg.yml']) expect(readFileSync(join('.github/workflows', name), 'utf8')).toMatch(/real-update\.mjs[^]*- run: sh install\.sh && /)
 })
 
+test('Download the script: in a new folder that only this user can write in', () => {
+  const guide = readFileSync('docs/install-for-agents.md', 'utf8')
+  const commands = [...guide.matchAll(/```sh\n([^]*?)```/g)].map((m) => m[1]).join('')
+  expect(commands).toMatch(/^dir=\$\(mktemp -d\) && curl .* -o "\$dir\/install-cairn\.sh"/m)
+  expect(commands).not.toContain('/tmp/')
+})
+
 test('New versions come once a week and wait first, the diff viewer moves by hand, and no package runs a script at install', () => {
   const [npm, actions, ...more] = readFileSync('.github/dependabot.yml', 'utf8').split('  - package-ecosystem: ').slice(1)
   expect(more).toEqual([])

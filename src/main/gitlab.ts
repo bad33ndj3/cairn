@@ -1,5 +1,6 @@
-import { toFile } from '../shared/files'
+import { knowsModes, toFile } from '../shared/files'
 import { changesFromDiff, changesFromTexts, linePairs, type Change, type Pair } from '../shared/lines'
+import { isMarkdown } from '../shared/order'
 import { findBlocks, sameCommit } from '../shared/reading-order'
 import type { RemoteDraft } from '../shared/pending'
 import type { MergeFacts } from '../shared/checks'
@@ -9,11 +10,21 @@ import { lastDecision } from '../shared/since'
 import { toPerson, toThread } from '../shared/threads'
 import type { ChangedFile, Commit, CommitChanges, Job, MrRef, Person, PipelineDetail, PipelineRow, Refs, Side, Snapshot, Standing, Thread } from '../shared/types'
 import { lineCounts } from '../shared/header'
-import type { Faces } from './faces'
+import { bodyOf, type Faces } from './faces'
 import type { OverviewRow } from './overview'
 import { fail, ProblemError } from './problem'
 import { createHash } from 'node:crypto'
 import { createBudget, type Lane } from './budget'
+
+/** Markdown, and a text that the merge request does not change. Each block of Markdown is a part of the page, so its limit is lower. */
+export const textLimit = 2_000_000
+/** Every other file. */
+export const fileLimit = 10_000_000
+export class TooLarge extends ProblemError {
+  constructor() {
+    super({ kind: 'only-in-gitlab', message: 'This file is larger than cairn reads. Open it in GitLab to see all of it.' })
+  }
+}
 
 export type Method = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'DELETE'
 export type Answer = { status: number; headers: Map<string, string>; body: Buffer; cut?: boolean }
@@ -296,7 +307,7 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
   /** GitLab still has the version that cairn knows. Then its files are the same too. A list that was not complete is read again. */
   const sameVersion = (mr: any, s: Snapshot) => {
     const r = mr.diff_refs
-    return !s.filesMissing && s.files.length > 0 && String(mr.changes_count) === String(s.files.length) && r?.head_sha === s.refs.head && r.base_sha === s.refs.base && r.start_sha === s.refs.start
+    return !s.filesMissing && s.files.length > 0 && knowsModes(s.files) && String(mr.changes_count) === String(s.files.length) && r?.head_sha === s.refs.head && r.base_sha === s.refs.base && r.start_sha === s.refs.start
   }
 
   /**
@@ -394,7 +405,14 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     if (!path || path.split('/').some((p) => p === '' || p === '.' || p === '..')) fail('other', 'This path is not a file in the repository.')
     return `${project(ref)}/repository/files/${encodeURIComponent(path)}${what}?ref=${commit}`
   }
-  const raw = async (ref: MrRef, path: string, commit: string): Promise<Buffer> => (await get(ref.host, inRepository(ref, path, commit, '/raw'))).body
+  /** The only way to read a file. Undefined when it is larger than the limit. It stops reading there. */
+  async function rawUpTo(ref: MrRef, path: string, commit: string, limit: number): Promise<Buffer | undefined> {
+    const { body, cut } = await get(ref.host, inRepository(ref, path, commit, '/raw'), 'GET', 3, async (answer) => {
+      const body = await bodyOf(answer, limit)
+      return { body: body ?? Buffer.alloc(0), cut: !body }
+    })
+    return cut ? undefined : body
+  }
 
   /** GitLab gives at most 100 items for one question, and allows 250 points. A file costs 2, and a question for 100 files costs 225. */
   let textsAtOnce = 100
@@ -541,10 +559,15 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     versions,
     versionOf,
     folder,
-    raw,
+    rawUpTo,
     texts,
     size,
-    text: async (ref: MrRef, path: string, commit: string) => new TextDecoder().decode(await raw(ref, path, commit)),
+    /** The text of a changed file, or of a spec. */
+    text: async (ref: MrRef, path: string, commit: string) => {
+      const body = await rawUpTo(ref, path, commit, isMarkdown(path) ? textLimit : fileLimit)
+      if (!body) throw new TooLarge()
+      return new TextDecoder().decode(body)
+    },
     async createThread(s: Snapshot, body: string, position: object): Promise<Thread | undefined> {
       return toThread(await write(s, 'POST', 'discussions', { body, position }))
     },

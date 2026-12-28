@@ -37,6 +37,8 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [File with any name](reading-order.md) | reading-order | File with the name of a word of JavaScript | [Tables](../../../../src/shared/table.ts) | `npm run test:app -- tests/odd-text.spec.ts -g 'File with the name of a word of JavaScript:'` |
 | [Reading order skill](reading-order.md) | reading-order | Local reading order check | [Checker](../../../../src/skill/reading-order.ts) | `npm run test:app -- tests/skill.spec.ts -g 'Local reading order check'` |
 | [Continue reading](reading-order.md) | reading-order | Interrupted review | [Place](../../../../src/renderer/keeper.ts) | `npm run test:app -- tests/offline.spec.ts -g 'design.md line'` |
+| [Mode of a file](code-diff.md) | file-modes | New link | [Words](../../../../src/shared/files.ts) | `npm run test:app -- tests/safer-reading.spec.ts -g 'New link, New program'` |
+| [Certificate of GitLab](login.md) | start-and-connection | Certificates | [Main](../../../../src/main/main.ts) | `npm run test:app -- tests/safer-reading.spec.ts -g 'Certificates:'` |
 | [Code diff](code-diff.md) | code-diff | Switch layout | [Diff](../../../../src/renderer/CodeDiff.tsx) | `npm run test:app -- tests/code.spec.ts -g 'Switch layout:'` |
 | [Hidden lines](code-diff.md) | code-diff | Hidden lines | [Row](../../../../src/renderer/CodeFile.tsx) | `npm run test:app -- tests/code.spec.ts -g 'Hidden lines, Inline'` |
 | [Next change](code-diff.md) | code-diff | Next change side by side | [Diff](../../../../src/renderer/CodeDiff.tsx) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'Side by side: n goes'` |

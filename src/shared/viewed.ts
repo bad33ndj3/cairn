@@ -15,14 +15,16 @@ export function changedLines(diff: string): string {
 export type ViewState = 'viewed' | 'changed' | undefined
 
 /** A mark counts for the version it was made on, and for every version where the file has the same changes. */
-export function viewState(mark: Mark | undefined, file: Pick<ChangedFile, 'print'>, refs: Refs): ViewState {
+export function viewState(mark: Mark | undefined, file: Pick<ChangedFile, 'print' | 'mode'>, refs: Refs): ViewState {
   if (!mark) return
   if (mark.head === refs.head && mark.base === refs.base) return 'viewed'
-  return mark.print && mark.print === file.print ? 'viewed' : 'changed'
+  // Without a mode on one side, nobody knows that it changed.
+  const otherMode = mark.mode !== undefined && file.mode !== undefined && mark.mode !== file.mode
+  return mark.print && mark.print === file.print && !otherMode ? 'viewed' : 'changed'
 }
 
 /** How many files of this version count as viewed. */
-export const countViewed = (marks: Marks, files: Pick<ChangedFile, 'oldPath' | 'newPath' | 'kind' | 'print'>[], refs: Refs) => files.filter((f) => viewState(lookup(marks, pathOf(f)), f, refs) === 'viewed').length
+export const countViewed = (marks: Marks, files: Pick<ChangedFile, 'oldPath' | 'newPath' | 'kind' | 'print' | 'mode'>[], refs: Refs) => files.filter((f) => viewState(lookup(marks, pathOf(f)), f, refs) === 'viewed').length
 
 /** The next file that is not viewed, and after the last one the first that was left. */
 export function nextUnread(paths: string[], viewed: (path: string) => boolean, current?: string): string | undefined {

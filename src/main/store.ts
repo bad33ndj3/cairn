@@ -16,8 +16,8 @@ const keep = 20
 const keepFaces = 1000
 
 /** What the lists need of a stored version: enough to count the viewed files, without reading all its text. */
-export type Brief = { refs: Refs; files: Pick<ChangedFile, 'oldPath' | 'newPath' | 'kind' | 'print'>[] }
-const briefOf = (s: Snapshot): Brief => ({ refs: s.refs, files: s.files.map(({ oldPath, newPath, kind, print }) => ({ oldPath, newPath, kind, ...(print && { print }) })) })
+export type Brief = { refs: Refs; files: Pick<ChangedFile, 'oldPath' | 'newPath' | 'kind' | 'print' | 'mode'>[] }
+const briefOf = (s: Snapshot): Brief => ({ refs: s.refs, files: s.files.map(({ oldPath, newPath, kind, print, mode }) => ({ oldPath, newPath, kind, ...(print && { print }), ...(mode && { mode }) })) })
 
 /** The version that the user reviewed last. `after` is the last note that GitLab had then: a decision after it is a newer review. */
 export type StoredReview = { refs: Refs; after: number }

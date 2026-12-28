@@ -19,6 +19,7 @@ import { many, NearContext, useNear } from './near'
 import { holds, lineShown } from './page-search'
 import { BlockText, Check, type TextContext } from './render'
 import { parse } from './parse'
+import { NotLoaded } from './NotLoaded'
 import { PinIcon } from './Pin'
 import { ReasonCard, TopReasons } from './ReadingOrder'
 import { UnseenCard } from './UnseenCard'
@@ -109,10 +110,7 @@ export function MarkdownFile({ file, unchanged, reviewed = false, place, target,
       <div className="page">
         <div className="sheet-head">{bar}</div>
         <TopReasons reasons={reasonsFor(order, path).top} />
-        <div className="doc empty" role="alert" data-not-searched="This file did not load, so its text is not searched.">
-          <p>{problem.kind === 'offline' ? 'This file needs a connection, because it was never fetched before.' : problem.message}</p>
-          <button className="btn" onClick={load}>Try again</button>
-        </div>
+        <NotLoaded file={file} problem={problem} reviewed={reviewed} onAgain={load} />
       </div>
     )
   if (!page)

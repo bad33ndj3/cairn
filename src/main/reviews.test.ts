@@ -5,13 +5,16 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { at, createFake, discussion, handle, link, people, sha, type Fake, type Files } from '../../tests/fake-gitlab'
 import { keyOf } from '../shared/link'
+import { modeWords } from '../shared/files'
+import { pathOf } from '../shared/order'
 import { countViewed, viewState } from '../shared/viewed'
-import type { Draft } from '../shared/types'
+import type { Draft, Snapshot } from '../shared/types'
 import { draft as checkDraft, ref as checkRef, version as checkVersion, website } from './check'
 import { createGitLab, type SendRequest } from './gitlab'
 import { fail } from './problem'
 import { createReviews } from './reviews'
 import { openStore } from './store'
+import viewedBefore from './viewed-before-modes.json'
 
 const lines = (n: number, word = 'Parcel') => Array.from({ length: n }, (_, i) => `${word} ${i + 1} is on its way.\n\n`)
 const before = lines(60)
@@ -29,13 +32,14 @@ const files: Files = {
 function setup(fake: Fake = createFake(files), folder = mkdtempSync(join(tmpdir(), 'cairn-store-'))) {
   /** What happens while GitLab is busy with a request. */
   const during: { request?: (method: string, path: string) => Promise<unknown> } = {}
-  const send: SendRequest = async (_, method, path, body) => {
+  const send: SendRequest = async (_, method, path, body, read) => {
     await during.request?.(method, path)
     const answer = handle(fake.folder, method, path, body) ?? fail('offline', 'GitLab did not answer.')
     // Like the OAuth client: a 401 on a GET ends the login. Only a POST such as approve gets the 401 itself.
     if (answer.status === 401 && method === 'GET') fail('sign-in', 'Your login on gitlab.com has ended. Sign in again.')
     const headers = new Map(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]))
-    return { status: answer.status, headers, body: Buffer.from(answer.body as string) }
+    const bytes = Buffer.from(answer.body as string)
+    return { status: answer.status, headers, ...(read ? await read(new Response(bytes)) : { body: bytes }) }
   }
   const store = openStore(folder)
   return { fake, folder, store, during, reviews: createReviews(createGitLab(send), store) }
@@ -108,6 +112,82 @@ describe('a picture from another website', () => {
     answers({ [picture]: () => new Response(body, { headers: { 'content-type': 'image/png' } }) })
     await expect(load()).rejects.toThrow('This picture is too large.')
     expect(given).toBeLessThan(20)
+  })
+})
+
+describe('Large file in the repository', () => {
+  const delta = 'openspec/changes/x/specs/parcels/spec.md'
+  const changed: Files = { ...files, 'src/changed.ts': { old: 'a\n', new: 'b\n' }, 'data.bin': { new: 'base64:AAAA' }, [delta]: { new: '# Spec Delta\n\n## MODIFIED Requirements\n\n### Requirement: A\nThe system SHALL a.\n\n#### Scenario: B\n- **WHEN** a\n- **THEN** b\n' } }
+  const repo = createFake(changed, '', { 'docs/pictures/map.png': 'base64:AAAA', 'film.txt': 'x', 'src/used.ts': 'x', 'openspec/specs/parcels/spec.md': 'x' })
+  const part = 100_000
+  /** GitLab gives these files in small parts, and counts what went out. */
+  async function withFile(size: number, name = '') {
+    const count = { bytes: 0, stopped: false }
+    const send: SendRequest = async (_, method, path, body, read) => {
+      const answer = handle(repo.folder, method, path, body)!
+      const headers = new Map(Object.entries(answer.headers ?? {}))
+      if (!path.includes('/raw')) return { status: answer.status, headers, body: Buffer.from(answer.body as string) }
+      if (!path.includes(encodeURIComponent(name))) return { status: 200, headers, ...(read ? await read(new Response(answer.body as string)) : { body: Buffer.from(answer.body as string) }) }
+      const stream = new ReadableStream({
+        pull(c) {
+          if (count.bytes >= size) return c.close()
+          const next = Math.min(part, size - count.bytes)
+          count.bytes += next
+          c.enqueue(new Uint8Array(next).fill(65))
+        },
+        cancel: () => void (count.stopped = true),
+      })
+      const response = new Response(stream)
+      return { status: 200, headers, ...(read ? await read(response) : { body: Buffer.from(await response.arrayBuffer()) }) }
+    }
+    const reviews = createReviews(createGitLab(send), openStore(mkdtempSync(join(tmpdir(), 'cairn-store-'))))
+    await reviews.open(link)
+    return { reviews, count }
+  }
+  const picture = (reviews: Awaited<ReturnType<typeof withFile>>['reviews']) => reviews.image(ref, at('head'), 'docs/plan.md', 'new', 'pictures/map.png')
+
+  test('Picture: cairn stops reading at the limit, and one of exactly that size still shows', async () => {
+    const large = await withFile(40_000_000)
+    await expect(picture(large.reviews)).rejects.toThrow('This picture is too large.')
+    expect(large.count.stopped).toBe(true)
+    // One part ahead can be on its way.
+    expect(large.count.bytes).toBeLessThanOrEqual(10_000_000 + 2 * part)
+    const fits = await withFile(10_000_000)
+    expect((await picture(fits.reviews)).length).toBeGreaterThan(13_000_000)
+    expect(fits.count).toEqual({ bytes: 10_000_000, stopped: false })
+  })
+  test('Text: the same for a file that the merge request does not change', async () => {
+    const large = await withFile(20_000_000)
+    expect(await large.reviews.file(ref, at('head'), 'film.txt')).toEqual({ since: {} })
+    expect(large.count.stopped).toBe(true)
+    expect(large.count.bytes).toBeLessThanOrEqual(2_000_000 + 2 * part)
+    const fits = await withFile(2_000_000)
+    expect((await fits.reviews.file(ref, at('head'), 'src/used.ts')).new).toHaveLength(2_000_000)
+  })
+  test.each([['src/changed.ts', 10_000_000], ['docs/plan.md', 2_000_000]])('Changed text, %s: one of the limit opens, and above it cairn stops and names GitLab', async (path, limit) => {
+    const large = await withFile(40_000_000, path)
+    await expect(large.reviews.file(ref, at('head'), path)).rejects.toMatchObject({ problem: { kind: 'only-in-gitlab', message: 'This file is larger than cairn reads. Open it in GitLab to see all of it.' } })
+    // The old and the new one.
+    expect(large.count.bytes).toBeLessThanOrEqual(2 * (limit + 2 * part))
+    // The old and the new one share the counter, so each has a part of the limit.
+    const fits = await withFile(limit, path)
+    const { old, new: now } = await fits.reviews.file(ref, at('head'), path)
+    expect(old!.length + now!.length).toBe(limit)
+  })
+  test('Current spec larger than the limit: the changed spec shows, and says why nothing is compared', async () => {
+    const large = await withFile(20_000_000, 'openspec/specs/parcels/spec.md')
+    const { current, ...text } = await large.reviews.file(ref, at('head'), delta)
+    expect(text.new).toContain('# Spec Delta')
+    expect(current).toMatchObject({ path: 'openspec/specs/parcels/spec.md', problem: { message: 'This file is larger than cairn reads. Open it in GitLab to see all of it.' } })
+    expect(large.count.bytes).toBeLessThanOrEqual(2_000_000 + 2 * part)
+  })
+  test('Binary file larger than the limit: the mark stays without a fingerprint, and one below it has one', async () => {
+    const large = await withFile(40_000_000, 'data.bin')
+    const { print, ...mark } = (await large.reviews.mark(ref, at('head'), ['data.bin'], true))['data.bin']
+    expect([print, mark.head]).toEqual([undefined, sha('head')])
+    expect(large.count.bytes).toBeLessThanOrEqual(10_000_000 + 2 * part)
+    const fits = await withFile(9_000_000, 'data.bin')
+    expect((await fits.reviews.mark(ref, at('head'), ['data.bin'], true))['data.bin'].print).toBeTruthy()
   })
 })
 
@@ -465,7 +545,7 @@ describe('Viewed files', () => {
     const { reviews, fake } = setup()
     await reviews.open(link)
     fake.change((s) => (s.faults = [{ match: 'repository', times: 2, act: 'drop' }]))
-    expect(await reviews.mark(ref, at('head'), ['docs/large.md'], true)).toEqual({ 'docs/large.md': { head: sha('head'), base: sha('base') } })
+    expect(await reviews.mark(ref, at('head'), ['docs/large.md'], true)).toEqual({ 'docs/large.md': { head: sha('head'), base: sha('base'), mode: '100644' } })
     expect(await state(reviews, 'docs/large.md')).toBe('viewed')
     fake.push('newer', files)
     expect(await state(reviews, 'docs/large.md')).toBe('changed')
@@ -657,6 +737,54 @@ test('a viewed file that gets another mode is changed, and other files keep the 
   const after = await prints()
   expect(after['a.sh']).toBe(before['a.sh'])
   expect(after['run.sh']).not.toBe(before['run.sh'])
+})
+
+describe('Viewed files of an older cairn', () => {
+  type Row = { mr: string; name?: string; path?: string; value: string; opened?: number }
+  const normal = ['0', '100644'] as [string, string]
+  const was: Files = {
+    'a.ts': { old: 'a\n', new: 'b\n' }, 'new.txt': { new: 'go\n' }, link: { new: '../secret', modes: ['0', '120000'] }, 'new.sh': { new: 'go\n', modes: ['0', '100755'] },
+    'run.sh': { old: 'go\n', new: 'stop\n', modes: ['100644', '100755'] }, 'mode.sh': { old: 'go\n', new: 'go\n', modes: ['100644', '100755'] },
+    'moved.ts': { old: 'a\n', new: 'a\n', from: 'was.ts' }, 'new.bin': { new: 'base64:AAAA' }, 'large.txt': { new: Array.from({ length: 9000 }, (_, i) => `row ${i} of a very large table`).join('\n') + '\n' },
+  }
+  // What the real code of 0.3.2, and the code right before the modes, stored of these files. The user viewed all of them.
+  test.each(Object.entries(viewedBefore))('%s: the labels are there, and no file comes back, also after a push', async (_, rows) => {
+    const folder = mkdtempSync(join(tmpdir(), 'cairn-store-'))
+    openStore(folder).close()
+    const db = new DatabaseSync(join(folder, 'cairn.db'))
+    for (const r of rows.content as Row[]) db.prepare('INSERT INTO content VALUES (?, ?, ?)').run(r.mr, r.name!, r.value)
+    for (const r of rows.viewed as Row[]) db.prepare('INSERT INTO viewed VALUES (?, ?, ?)').run(r.mr, r.path!, r.value)
+    for (const r of rows.recent as Row[]) db.prepare('INSERT INTO recent VALUES (?, ?, ?)').run(r.mr, r.value, r.opened!)
+    db.close()
+    const fake = createFake(was)
+    const { reviews, store } = setup(fake, folder)
+    const all = Object.keys(was)
+    const viewedIn = (s: Snapshot) => s.files.filter((f) => viewState(store.marks(keyOf(ref))[pathOf(f)], f, s.refs) === 'viewed').map(pathOf)
+    const { snapshot: stored } = await reviews.begin(link)
+    expect(viewedIn(stored)).toEqual(all)
+    const { snapshot } = await reviews.confirm(ref)
+    expect(Object.fromEntries(snapshot.files.map((f) => [pathOf(f), modeWords(f)]))).toMatchObject({ link: 'A link to another place', 'new.sh': 'A program', 'run.sh': 'Now a program, mode 100644 to 100755', 'new.txt': undefined })
+    expect(viewedIn(snapshot)).toEqual(all)
+    // The list of files is read once more, and not again at the next look.
+    const asked = () => fake.log().filter((l) => l.path.includes('/diffs')).length
+    expect(asked()).toBe(1)
+    await reviews.begin(link)
+    await reviews.confirm(ref)
+    expect(asked()).toBe(1)
+    fake.push('second', was)
+    const { snapshot: next } = await reviews.refresh(ref)
+    expect(viewedIn(next)).toEqual(all)
+    expect(reviews.recent()).toMatchObject([{ viewed: all.length, files: all.length }])
+  })
+  test('a new file that was viewed and becomes a program is changed, here and in the list', async () => {
+    const { reviews, fake, store } = setup(createFake({ 'new.sh': { new: 'go\n', modes: normal } }))
+    await reviews.open(link)
+    await reviews.mark(ref, at('head'), ['new.sh'], true)
+    fake.push('second', { 'new.sh': { new: 'go\n', modes: ['0', '100755'] } })
+    const { snapshot } = await reviews.refresh(ref)
+    expect(viewState(store.marks(keyOf(ref))['new.sh'], snapshot.files[0], snapshot.refs)).toBe('changed')
+    expect(reviews.recent()).toMatchObject([{ viewed: 0 }])
+  })
 })
 
 test('the target branch, the commits and the fingerprints survive a comment, a refresh and a restart', async () => {

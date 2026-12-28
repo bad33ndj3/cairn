@@ -59,6 +59,18 @@ describe('the same edit', () => {
     expect(also({ deleted_file: true }).also).toBe('The file is deleted.')
     expect(also({ a_mode: '100644', b_mode: '100755' }).also).toBe('The mode changed from 100644 to 100755.')
   })
+  test('New link or program: never in one group with normal files, and the page says why', () => {
+    const added = (path: string, b_mode = '100644') => file(path, '@@ -0,0 +1 @@\n+../notes\n', { new_file: true, a_mode: '0', b_mode })
+    for (const [mode, words] of [['120000', 'The file is a link to another place.'], ['100755', 'The file is a program.']]) {
+      const { edits } = find([...names(3).map((p) => added(p)), added('src/z.ts', mode)])
+      expect(edits.of('src/z.ts')).toBeUndefined()
+      expect(edits.of(names(1)[0])!.paths).toEqual(names(3))
+      expect(differences(edits.beside('src/z.ts')!.group)[0]).toMatchObject({ also: words, lines: [] })
+    }
+    expect(inOne(names(4).map((p) => added(p, '100755')))).toBe(true)
+    const { edits } = find([...names(3).map((p) => added(p, '100755')), added('src/z.ts')])
+    expect(differences(edits.beside('src/z.ts')!.group)[0].also).toBe('The file is not a program.')
+  })
   test('without a complete diff there is no edit: too large, not loaded, not text, or only another mode', () => {
     for (const [diff, more] of [[edit, { too_large: true }], ['', { too_large: true }], ['', { collapsed: true }], ['', { collapsed: true, renamed_file: true }], ['Binary files a/x and b/x differ\n', {}], ['', { a_mode: '100644', b_mode: '100755' }], ['', { new_file: true }]] as const) {
       const files = names(4).map((p) => file(p, diff, more))
