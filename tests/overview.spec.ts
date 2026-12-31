@@ -114,7 +114,7 @@ test.describe('Search or paste', () => {
     ]))
     return fake
   }
-  const field = (page: Page) => page.getByLabel('Search, or paste a GitLab link to a merge request')
+  const field = (page: Page) => page.getByLabel('Search, or paste a link to a merge request')
 
   test('Search: only what fits stays', async () => {
     const { page } = await start(newFolder(), withList())

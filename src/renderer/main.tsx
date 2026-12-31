@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import type { AccountKey } from '../shared/account'
 import { keyOf, linkOf } from '../shared/link'
 import type { Review as ReviewData } from '../shared/types'
-import { AccountContext, askAccounts, useChosen } from './account'
+import { AccountContext, askAccounts, useChosen, useWords } from './account'
 import { Covered, useOffer } from './actions'
 import { appActions } from './appActions'
 import { Boundary, Stopped } from './Boundary'
@@ -102,8 +102,9 @@ function App({ last, stopped }: { last: RefObject<string | undefined>; stopped?:
 /** A page that cannot be drawn never leaves an empty window. The way back starts the screens again, on the list. */
 function Root() {
   const last = useRef<string>(undefined)
+  const service = useWords()
   const [stopped, setStopped] = useState<string>()
-  return <Boundary fallback={(again) => <Stopped onBack={() => (setStopped(last.current), again())} />}><App last={last} stopped={stopped} /></Boundary>
+  return <Boundary fallback={(again) => <Stopped service={service} onBack={() => (setStopped(last.current), again())} />}><App last={last} stopped={stopped} /></Boundary>
 }
 
 createRoot(document.getElementById('root')!).render(<Root />)

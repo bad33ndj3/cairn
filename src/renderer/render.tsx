@@ -26,7 +26,7 @@ export type TextContext = {
   whole?: boolean
 }
 
-/** What GitLab hides, in the text of a changed file. The style adds "Hidden in GitLab", so a quote has only words of the file. */
+/** What GitLab hides, in the text of a changed file. The style adds the words of `--hidden-text`, so a quote has only words of the file. */
 const Hidden = ({ words, ...at }: { words: string } & Lines) => <span {...at} className="hidden-text muted small">{words}</span>
 
 /** Words that cairn does not lay out, with the reason. All of them are there, so the user can still read and comment. */

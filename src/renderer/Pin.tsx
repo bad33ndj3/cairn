@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { shortName, pathOf } from '../shared/order'
 import { findPin, lineNear } from '../shared/pin'
 import type { Pin, Snapshot } from '../shared/types'
-import { useCairn } from './account'
+import type { Words } from '../shared/words'
+import { useCairn, useWords } from './account'
 import { parse } from './parse'
 import { StateIcon } from './StateCard'
 
@@ -58,16 +59,17 @@ export function usePin(snapshot: Snapshot, first: Pin | undefined, save: (pin: P
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 16 16" aria-hidden><path d={d} /></svg>
 export const PinIcon = () => <Icon d="M5.5 2.5h5M6.5 2.5v4L4 9.5h8L9.5 6.5v-4M8 9.5v4" />
 
-const messages: Record<Exclude<State, 'same'>, (name: string) => string> = {
+const messages: Record<Exclude<State, 'same'>, (name: string, service: Words) => string> = {
   looking: (name) => `cairn compares the pinned text with this version of ${name}.`,
   changed: (name) => `The pinned text or its heading changed in ${name}.`,
-  gone: (name) => `${name} is not in this merge request anymore. You pinned a text from it.`,
+  gone: (name, { thing }) => `${name} is not in this ${thing} anymore. You pinned a text from it.`,
   unknown: (name) => `cairn does not know if the pinned text is the same in this version of ${name}. Open it to see.`,
 }
 
 /** Between the name of the file and its code. It has its own room, so it never covers a line. */
 export function PinStrip({ pinned: { pin, state, line, set }, onGo }: { pinned: Pinned; onGo(): void }) {
   const [oldShown, setOldShown] = useState(false)
+  const service = useWords()
   // After a push the old words only come when the user asks, and then with their version.
   useEffect(() => setOldShown(false), [pin, state])
   const forget = () => {
@@ -91,7 +93,7 @@ export function PinStrip({ pinned: { pin, state, line, set }, onGo }: { pinned: 
     <section className={`pin${same ? '' : ' old'}`} aria-label={same ? 'Pinned text' : 'Pinned text, not from this version'}>
       {same ? <PinIcon /> : <StateIcon icon={state === 'looking' ? 'wait' : 'warn'} tone={state === 'looking' ? 'muted' : 'attention'} />}
       <div className="pin-words">
-        {!same && <p>{messages[state](name)}</p>}
+        {!same && <p>{messages[state](name, service)}</p>}
         {(same || oldShown) && text}
       </div>
       <div className="pin-tools">

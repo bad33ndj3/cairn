@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { inPlay, type Account } from '../shared/account'
 import type { Problem } from '../shared/types'
-import { askAccounts, useAccount, useAccounts, useMe } from './account'
+import { askAccounts, useAccount, useAccounts, useMe, useWords } from './account'
 
 /** One sign-in in the browser. The browser decides who it is, so the one who comes can be someone else. */
 function useSignIn(onCame: (came: Account, already: boolean) => void) {
@@ -42,6 +42,7 @@ function Waiting({ on, copy, go }: { on: 'browser' | 'copied'; copy: boolean; go
 export function SignIn({ onDone, inRow = false }: { onDone?(): void; inRow?: boolean }) {
   const account = useAccount()
   const me = useMe()
+  const service = useWords()
   const name = me?.user && `@${me.user.username}`
   /** There is another account to mix it up with. */
   const more = inPlay(useAccounts() ?? []).some((a) => a.key !== account)
@@ -58,7 +59,7 @@ export function SignIn({ onDone, inRow = false }: { onDone?(): void; inRow?: boo
     <div className="sign-in">
       {waiting ? <Waiting on={waiting} copy={more || !!other} go={go} /> : (
         <div className="actions">
-          <button className="btn" onClick={() => (setOther(undefined), go(false))}>{as ? `Sign in again as ${as}` : 'Sign in with GitLab'}</button>
+          <button className="btn" onClick={() => (setOther(undefined), go(false))}>{as ? `Sign in again as ${as}` : `Sign in with ${service.name}`}</button>
           {other && <button className="btn" onClick={() => go(true)}>Copy the address</button>}
         </div>
       )}
@@ -76,6 +77,7 @@ export function AddAccount() {
   const [open, setOpen] = useState(false)
   const [came, setCame] = useState<{ name: string; already: boolean }>()
   const mine = inPlay(useAccounts() ?? [])
+  const service = useWords()
   const here = useAccount()
   const browser = (mine.find((a) => a.key === here) ?? mine[0])?.user
   const { waiting, problem, go } = useSignIn(({ user }, already) => {
@@ -88,7 +90,7 @@ export function AddAccount() {
       <button className="btn" aria-expanded={open || !!waiting} disabled={!!waiting} onClick={() => (setOpen(!open), setCame(undefined))}>Add another account</button>
       {(open || waiting) && (
         <div ref={intoView} className="settings-box add-account" role="group" aria-label="Add another account">
-          <p>{browser && <>Your browser may still be signed in as <strong>@{browser.username}</strong>. </>}GitLab shows the name before you allow cairn.</p>
+          <p>{browser && <>Your browser may still be signed in as <strong>@{browser.username}</strong>. </>}{service.name} shows the name before you allow cairn.</p>
           <p>For another account, copy the address and open it in a private window.</p>
           {came?.already && <p ref={intoView} className="problem" role="alert">This is {came.name}, who is already in cairn. Nothing changed. Copy the address and open it in a private window to sign in as someone else.</p>}
           {waiting ? <Waiting on={waiting} copy go={start} /> : (

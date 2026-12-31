@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
-import { useCairn } from './account'
+import { useCairn, useWords } from './account'
 import { BarTools } from './BarTools'
 import { besidesWords, hiddenMark, plainText, shownAddresses, type Block } from '../shared/blocks'
 import { compareBlocks, compareWords, type Row, type Words } from '../shared/compare'
@@ -81,6 +81,7 @@ export function MarkdownFile({ file, unchanged, reviewed = false, place, target,
 }) {
   const cairn = useCairn()
   const { snapshot, drafts, order, pinned } = useReview()
+  const service = useWords()
   const path = pathOf(file)
   const [page, setPage] = useState<Page>()
   const [problem, setProblem] = useState<Problem>()
@@ -124,7 +125,7 @@ export function MarkdownFile({ file, unchanged, reviewed = false, place, target,
     return (
       <div className="page">
         <div className="sheet-head">{bar}</div>
-        <div className="doc empty" data-not-searched="This file is not searched."><p>cairn cannot show this kind of file. Open it in GitLab to see it.</p></div>
+        <div className="doc empty" data-not-searched="This file is not searched."><p>cairn cannot show this kind of file. Open it in {service.name} to see it.</p></div>
       </div>
     )
   return <Sheet {...{ file, unchanged, reload: load, path, page, place, target, heading, bar, onPlace }} />
@@ -135,6 +136,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
 }) {
   const cairn = useCairn()
   const { snapshot, drafts, begin, text, order, pinned } = useReview()
+  const service = useWords()
   const { rows, source } = page
   const { head, base } = snapshot.refs
   const unseen = useMemo(() => (unchanged ? [] : unseenLines(source.old, source.new)), [source.old, source.new, unchanged])
@@ -327,13 +329,13 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
   const here = () => Number((current() ?? inView(element(Number(adder.current!.dataset.for ?? -1))) ?? firstSeen())?.dataset.index ?? -1)
   /** `part`: the name of a part of a diagram in this block. It is the quote, and the comment is on the whole diagram. */
   const comment = (index?: number, part?: string) => {
-    if (unchanged) return setSaid('You cannot comment here. GitLab takes no comments on the lines of a file that is not changed.')
+    if (unchanged) return setSaid(`You cannot comment here. ${service.name} takes no comments on the lines of a file that is not changed.`)
     const picked = part === undefined ? selection() : undefined
     if (part === undefined) chosenPart.current = null
     const at = index ?? here()
     const range = picked ?? (part === undefined && chosen && at >= chosen.from && at <= chosen.to ? chosen : { from: at, to: at })
     const list = rows.slice(range.from, range.to + 1).filter((r) => !r.block.hidden)
-    if (!list.length) return setSaid(rows[at] ? 'You cannot comment on text that GitLab hides. Comment on the text beside it.' : '')
+    if (!list.length) return setSaid(rows[at] ? `You cannot comment on text that ${service.name} hides. Comment on the text beside it.` : '')
     // Lines of the new text go first. Only removed text has old lines.
     const side: Side = list.some((r) => sideOf(r) === 'new') ? 'new' : 'old'
     if (side === 'old' && source.reviewed) return setSaid('You cannot comment on this old text here. Choose All changes, or comment on new text.')
@@ -589,7 +591,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     return next
   }), [])
 
-  const noteText = file.noLines ? `GitLab cannot place a comment on the lines of this file. It will show this comment at the file, and the text will name the lines. cairn shows it here.` : undefined
+  const noteText = file.noLines ? `${service.name} cannot place a comment on the lines of this file. It will show this comment at the file, and the text will name the lines. cairn shows it here.` : undefined
   const composer = (d: Draft, warning?: string) => {
     const list = rows.filter((r) => !r.spec?.elsewhere && (d.side === 'old' ? sideOf(r) === 'old' : sideOf(r) === 'new') && !r.block.hidden && r.block.start <= d.end! && r.block.end >= d.start!)
     return (
@@ -601,7 +603,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
   }
   const { current: spec } = source
   const was = file.kind === 'renamed' ? `Was ${file.oldPath}. ` : ''
-  const kind = unchanged ? (snapshot.filesMissing ? 'This file is not in the list that GitLab gives. You can read it here, but not comment on it.' : 'This merge request does not change this file. You can read it here, but GitLab takes no comments on its lines.')
+  const kind = unchanged ? (snapshot.filesMissing ? `This file is not in the list that ${service.name} gives. You can read it here, but not comment on it.` : `This ${service.thing} does not change this file. You can read it here, but ${service.name} takes no comments on its lines.`)
     : spec ? undefined
     : source.reviewed ? (source.old === undefined ? 'This file is new since your review.' : source.new === undefined ? 'Deleted since your review. This is the text as you reviewed it.' : 'Compared with the text that you reviewed.')
     : {
@@ -621,7 +623,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
 
   const near = useNear([...notes.values()].reduce((sum, n) => sum + n.threads.length, 0) > many, scroller, () => new Set(), 'ask')
   return (
-    <NearContext value={near}><div className="page" ref={scroller} data-testid="page" role="region" aria-label={path} tabIndex={-1} onFocus={(event) => event.target !== event.currentTarget && keeper.current?.userMoves()}>
+    <NearContext value={near}><div className="page" style={{ '--hidden-text': `"Hidden in ${service.name}: "` } as CSSProperties} ref={scroller} data-testid="page" role="region" aria-label={path} tabIndex={-1} onFocus={(event) => event.target !== event.currentTarget && keeper.current?.userMoves()}>
       <div className="sheet-head">
         <BarTools value={{
           extra: !page.plain && changes.length > 0 && <>
@@ -639,7 +641,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
       {(above.length > 0 || lost.length > 0) && (
         <section className="above" aria-label="Comments without a place in the text">
           <h2>Comments without a place in this text</h2>
-          {lost.map(({ draft: d, oldText }) => composer(d, !d.start ? undefined : oldText ? `You wrote this on old text of this file (${lineName(d.start!, d.end!)}). ${source.reviewed ? 'Choose All changes to see it there.' : 'That text is not on this page.'}` : `The lines of this comment changed after you wrote it (${lineName(d.start!, d.end!)}). Your text is safe. GitLab will place it on the version you read then.`))}
+          {lost.map(({ draft: d, oldText }) => composer(d, !d.start ? undefined : oldText ? `You wrote this on old text of this file (${lineName(d.start!, d.end!)}). ${source.reviewed ? 'Choose All changes to see it there.' : 'That text is not on this page.'}` : `The lines of this comment changed after you wrote it (${lineName(d.start!, d.end!)}). Your text is safe. ${service.name} will place it on the version you read then.`))}
           {above.map((p) => (
             <ThreadCard key={p.thread.id} thread={p.thread} where={`${p.top === 'old-text' && source.reviewed ? otherView : reasons[p.top!]}${p.start ? ` (${p.side === 'old' ? 'old ' : ''}${lineName(p.start, p.end)})` : ''}`} />
           ))}

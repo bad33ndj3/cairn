@@ -5,6 +5,7 @@ import { newAs } from '../shared/files'
 import { pathOf } from '../shared/order'
 import { differences, type Difference, type OtherLine, type SameEdit } from '../shared/same-edit'
 import type { ChangedFile } from '../shared/types'
+import { useWords } from './account'
 import { Tick } from './FileTree'
 
 const count = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
@@ -95,6 +96,7 @@ const together: Record<ChangedFile['kind'], string | undefined> = { changed: und
 export function SameTop({ group, onOpen }: { group: SameEdit; onOpen(path: string): void }) {
   const { file } = group.files[0]
   const n = group.paths.length
+  const service = useWords()
   const others = group.differs.length + group.unknown.length
   const random = () => {
     const rest = group.paths.slice(1)
@@ -103,7 +105,7 @@ export function SameTop({ group, onOpen }: { group: SameEdit; onOpen(path: strin
   return (
     <section className="same-top" aria-label="What is the same">
       {group.kind === 'moved' ? (
-        <p className="same-text">These {n} files only got another path. GitLab says that no line changed.</p>
+        <p className="same-text">These {n} files only got another path. {service.name} says that no line changed.</p>
       ) : (
         <>
           <p className="same-text">cairn compared the removed and added lines of all {n} files. They are the same, letter for letter. <strong>The lines around them are not compared.</strong></p>

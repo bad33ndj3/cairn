@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { pathOf, shortName } from '../shared/order'
 import { outdated, type Level, type Lines, type OrderWarning, type ReadingOrder, type Reason, type SkippedStep } from '../shared/reading-order'
 import type { Snapshot } from '../shared/types'
+import { useWords } from './account'
 import { Text } from './render'
 import { lineName, useReview } from './review-context'
 
@@ -148,6 +149,7 @@ export function OrderCard({ order, viewed, next, together, onNext, openThreads, 
   quiet: boolean
   onLeave(): void
 }) {
+  const service = useWords()
   const total = order.files.length
   if (!total) return
   const high = order.files.filter((f) => f.level === 'high').length
@@ -170,12 +172,12 @@ export function OrderCard({ order, viewed, next, together, onNext, openThreads, 
         <>
           <p role="status">
             {settled && `${settled.replace(/\.$/, '')}. `}
-            {complete ? `You viewed all ${total} files.` : `You viewed the ${total} files that GitLab gave. The list is not complete.`}{' '}
+            {complete ? `You viewed all ${total} files.` : `You viewed the ${total} files that ${service.name} gave. The list is not complete.`}{' '}
             {openThreads === 0 ? 'No thread is open.' : openThreads === 1 ? '1 thread is still open.' : `${openThreads} threads are still open.`}{' '}
             {pending > 0 && `You have ${pending} pending ${pending === 1 ? 'comment' : 'comments'}.`}
           </p>
           {settled
-            ? <button className={quiet ? 'btn' : 'btn-primary'} onClick={onLeave}>Back to merge requests</button>
+            ? <button className={quiet ? 'btn' : 'btn-primary'} onClick={onLeave}>Back to {service.thing}s</button>
             : <button className="btn-primary" popoverTarget="finish">Finish review</button>}
         </>
       )}

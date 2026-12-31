@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { behind, behindAfter, nextChange, slept, type Age } from '../shared/behind'
 import { checkingWords, connection, pendingShort, pendingWords } from '../shared/connection'
 import * as map from '../shared/height-map.made'
-import { useMe } from './account'
+import { capital } from '../shared/words'
+import { useMe, useWords } from './account'
 import { AccountName } from './AccountName'
 import { useFrame } from './facts'
 import { openSearchAnything } from './SearchAnything'
@@ -27,6 +28,8 @@ export type Place = 'start' | 'settings'
 /** The band on top of every screen: the mark, the way back or the places, a strip of a hiking map that slides slowly, and the search field. */
 export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement | null): void; place?: Place; onPlace(place: Place): void }) {
   const { review } = useFrame()
+  const service = useWords()
+  const things = capital(`${service.thing}s`)
   // The map stands still while nobody can see it.
   const [hidden, setHidden] = useState(document.visibilityState === 'hidden')
   useEffect(() => {
@@ -34,7 +37,7 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
     document.addEventListener('visibilitychange', change)
     return () => document.removeEventListener('visibilitychange', change)
   }, [])
-  const hint = review ? 'Search files and words' : 'Search, or paste a GitLab link'
+  const hint = review ? 'Search files and words' : 'Search, or paste a link'
   return (
     <header className={`band${hidden ? ' still' : ''}`}>
       <span className="logo"><StonesMark /><span>cair<span className="logo-n">n</span></span></span>
@@ -42,7 +45,7 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
         <>
           <span className="band-rule" aria-hidden />
           <nav className="band-places" aria-label="Places">
-            <button className="band-button" data-word="Merge requests" aria-current={place === 'start' ? 'page' : undefined} onClick={() => onPlace('start')}>Merge requests</button>
+            <button className="band-button" data-word={things} aria-current={place === 'start' ? 'page' : undefined} onClick={() => onPlace('start')}>{things}</button>
             <button className="band-button" data-word="Settings" aria-current={place === 'settings' ? 'page' : undefined} onClick={() => onPlace('settings')}>Settings</button>
           </nav>
         </>
@@ -52,7 +55,7 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
           <span className="band-rule" aria-hidden />
           <button className="band-button band-back" onClick={review.back}>
             <svg viewBox="0 0 24 24" aria-hidden><path d="M20 12H4m7-7-7 7 7 7" /></svg>
-            Merge requests
+            {things}
           </button>
           <span className="band-path cut" title={review.name}>/ {review.name}</span>
         </>
@@ -98,7 +101,7 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
       {review && (
         <button className="band-button band-line" onClick={review.openInGitLab}>
           <svg viewBox="0 0 24 24" aria-hidden><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" /></svg>
-          Open in GitLab
+          Open in {service.name}
         </button>
       )}
       {/* The last one, so it stands at the same place on every screen. */}

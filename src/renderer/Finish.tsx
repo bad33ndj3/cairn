@@ -5,7 +5,7 @@ import { choices } from '../shared/pending'
 import { lookup } from '../shared/table'
 import { isOpen } from '../shared/threads'
 import type { Decision, Draft, Problem, Snapshot } from '../shared/types'
-import { useNamed } from './account'
+import { useNamed, useWords } from './account'
 import { StateCard, StateIcon } from './StateCard'
 import { useReview } from './review-context'
 import { Composer } from './Threads'
@@ -35,6 +35,7 @@ const pipelines: Record<string, string> = { success: 'passed', running: 'is runn
 export function Finish({ total, viewed, onNewer }: { total: number; viewed: number; onNewer(): void }) {
   const { snapshot, drafts, words, write, finish, openPage } = useReview()
   const named = useNamed()
+  const service = useWords()
   const panel = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -49,7 +50,7 @@ export function Finish({ total, viewed, onNewer }: { total: number; viewed: numb
   const pending = drafts.filter((d) => d.pending)
   const others = drafts.filter((d) => !d.pending && d.kind !== 'summary' && words(d.id).trim()).length
   const { standing, pipeline } = snapshot
-  const why = choices(snapshot, pending.length, summary)
+  const why = choices(snapshot, pending.length, summary, service)
   const refused = failed && pending.filter((d) => failed.refused.includes(d.id))
   const threads = snapshot.threads.filter(isOpen).length
 
@@ -140,7 +141,7 @@ export function Finish({ total, viewed, onNewer }: { total: number; viewed: numb
             <div className="banner banner-danger" role="alert">
               <p>{problem.message}</p>
               {problem.kind === 'newer' && <button className="btn-small" onClick={() => (setProblem(undefined), panel.current?.hidePopover(), onNewer())}>Show the newer version</button>}
-              {problem.kind === 'only-in-gitlab' && <button className="btn-small" onClick={() => window.cairn.openLink(linkOf(snapshot.ref))}>Open in GitLab</button>}
+              {problem.kind === 'only-in-gitlab' && <button className="btn-small" onClick={() => window.cairn.openLink(linkOf(snapshot.ref))}>Open in {service.name}</button>}
             </div>
           )}
           {viewed < total && <p className="unread"><StateIcon icon="warn" tone="attention" />{total - viewed} {total - viewed === 1 ? 'file' : 'files'} not viewed yet</p>}

@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { inPlay } from '../shared/account'
-import { AccountContext, choose, useAccount, useAccounts, useMe } from './account'
+import { AccountContext, choose, useAccount, useAccounts, useMe, useWords } from './account'
 import { Avatar } from './Threads'
 
 /**
@@ -10,13 +10,14 @@ import { Avatar } from './Threads'
 export function AccountName({ choice }: { choice: boolean }) {
   const menu = useRef<HTMLDivElement>(null)
   const here = useAccount()
+  const service = useWords()
   const user = useMe()?.user
   const all = inPlay(useAccounts() ?? [])
   if (all.length < 2 || !user) return null
   const name = `@${user.username}`
   const who = <><Avatar person={user} /><span className="cut">{name}</span></>
   if (!choice) {
-    return <span className="account-name" title={`You read and send as ${name}. A merge request stays with the account that opened it. Choose another account in the list of merge requests.`}>{who}</span>
+    return <span className="account-name" title={`You read and send as ${name}. A ${service.thing} stays with the account that opened it. Choose another account in the list of ${service.thing}s.`}>{who}</span>
   }
   return (
     <>
@@ -37,7 +38,7 @@ export function AccountName({ choice }: { choice: boolean }) {
             >
               {user && <Avatar person={user} />}
               <span className="account-row">
-                <span className="cut">{user ? `@${user.username}` : 'GitLab'}</span>
+                <span className="cut">{user ? `@${user.username}` : service.name}</span>
                 <span className="muted small">{host}{state === 'ended' && ', sign in again'}</span>
               </span>
               {/* For the eye. A screen reader gets it from `aria-pressed`. */}
