@@ -144,6 +144,8 @@ export async function createFakeOAuth(folder?: string) {
     }
     json(404, {})
   })
+  // Node closes a silent connection after 5 seconds. A test that holds the database longer then lost its next request, on a slow Mac.
+  server.keepAliveTimeout = 60_000
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
   fake.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   return fake
