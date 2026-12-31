@@ -1,6 +1,7 @@
 /** The header of a merge request: whose turn it is, a branch name cut in the middle, and the changed lines. Plain functions, without a window. */
 import { isOpen } from './threads'
 import type { ChangedFile, Person, Thread } from './types'
+import { wordsOf, type Words } from './words'
 
 export type Tone = 'attention' | 'success' | 'muted'
 export type TurnKind = 'you' | 'author' | 'approved' | 'mine' | 'draft' | 'merged' | 'closed'
@@ -36,15 +37,15 @@ export type TurnFacts = {
 const count = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 
 /** One sentence that says whose turn it is. The first case that fits wins. */
-export function turnOf(f: TurnFacts): Turn {
+export function turnOf(f: TurnFacts, service: Words = wordsOf.gitlab): Turn {
   const read = 'You can still read and comment.'
   if (f.state === 'merged') return { kind: 'merged', text: `Merged. ${read}`, tone: 'success' }
   if (f.state !== 'opened') return { kind: 'closed', text: `Closed without merging. ${read}`, tone: 'muted' }
   if (f.mine) {
     if (f.threads) return { kind: 'mine', text: `Your turn: answer ${count(f.threads, 'thread')}`, tone: 'attention' }
-    if (f.draft) return { kind: 'mine', text: 'Your draft. Mark it as ready in GitLab when it is done.', tone: 'muted' }
+    if (f.draft) return { kind: 'mine', text: `Your draft. Mark it as ready in ${service.name} when it is done.`, tone: 'muted' }
     if (f.ready) return { kind: 'mine', text: 'Ready to merge', tone: 'success' }
-    return { kind: 'mine', text: 'Your merge request. Waiting for the reviewers.', tone: 'muted' }
+    return { kind: 'mine', text: `Your ${service.thing}. Waiting for the reviewers.`, tone: 'muted' }
   }
   const you = (text: string): Turn => ({ kind: 'you', text: `Your turn: ${text}`, tone: 'attention' })
   if (f.newer) return you('new commits came while you read')

@@ -1,6 +1,7 @@
 import { stepsOf } from './reading-order'
 import type { Problem } from './types'
 import { pauseAfter } from './watch'
+import { wordsOf, type Words } from './words'
 
 /** The groups of the overview, in the order that decides: a merge request is in the first one that fits. */
 export const groups = ['review', 'yours', 'author'] as const
@@ -55,8 +56,8 @@ export function orderOf(description: string): { high?: number; orderHead?: strin
 }
 
 /** Does the merge request fit every word? Title, number, project and author count. */
-export function fits(item: { title: string; ref: { project: string; iid: number }; author: { name: string; username: string } }, words: string): boolean {
-  const text = `${item.title} !${item.ref.iid} ${item.ref.iid} ${item.ref.project} ${item.author.name} ${item.author.username}`.toLowerCase()
+export function fits(item: { title: string; ref: { project: string; iid: number }; author: { name: string; username: string } }, words: string, service: Words = wordsOf.gitlab): boolean {
+  const text = `${item.title} ${service.sign}${item.ref.iid} ${item.ref.iid} ${item.ref.project} ${item.author.name} ${item.author.username}`.toLowerCase()
   return words.toLowerCase().split(/\s+/).filter(Boolean).every((word) => text.includes(word))
 }
 
@@ -78,7 +79,7 @@ export function ago(iso: string, now = Date.now()): string {
 }
 
 /** The short name of a merge request, as GitLab writes it: `web!30`. */
-export const shortRef = (ref: { project: string; iid: number }) => `${ref.project.split('/').pop()}!${ref.iid}`
+export const shortRef = (ref: { project: string; iid: number }, service: Words = wordsOf.gitlab) => `${ref.project.split('/').pop()}${service.sign}${ref.iid}`
 
 /** What GitLab says about one merge request on its own: the list of merge requests does not know the pipeline. */
 export type Facts = {
@@ -213,11 +214,12 @@ export function waited(iso: string, now = Date.now()): { text: string; long: boo
 }
 
 /** The heading above the list. */
-export const needWords = (n: number) => (n === 0 ? 'No merge request needs you' : n === 1 ? '1 merge request needs you' : `${n} merge requests need you`)
+export const needWordsOf = ({ thing }: Words) => (n: number) => (n === 0 ? `No ${thing} needs you` : n === 1 ? `1 ${thing} needs you` : `${n} ${thing}s need you`)
+export const needWords = needWordsOf(wordsOf.gitlab)
 
 /** The line above the list. GitLab that does not answer, or asks to wait, keeps the last list with its age, such as "3 min ago". */
-export function listLine(problem: Problem, age: string | undefined): { text: string; quiet: boolean } {
-  const first = problem.kind === 'offline' ? 'GitLab does not answer.' : problem.kind === 'too-many' ? 'GitLab asks cairn to wait.' : undefined
+export function listLine(problem: Problem, age: string | undefined, { name }: Words = wordsOf.gitlab): { text: string; quiet: boolean } {
+  const first = problem.kind === 'offline' ? `${name} does not answer.` : problem.kind === 'too-many' ? `${name} asks cairn to wait.` : undefined
   if (!first) return { text: `The list could not be loaded. ${problem.message}`, quiet: false }
   return { text: `${first} ${age ? `The list is from ${age}. ` : ''}cairn tries again by itself.`, quiet: true }
 }

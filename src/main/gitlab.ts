@@ -10,6 +10,7 @@ import { lastDecision } from '../shared/since'
 import { toPerson, toThread } from '../shared/threads'
 import type { ChangedFile, Commit, CommitChanges, Job, MrRef, Person, PipelineDetail, PipelineRow, Refs, Side, Snapshot, Standing, Thread } from '../shared/types'
 import { lineCounts } from '../shared/header'
+import { wordsOf } from '../shared/words'
 import { bodyOf, type Faces } from './faces'
 import type { OverviewRow } from './overview'
 import { fail, ProblemError } from './problem'
@@ -79,7 +80,7 @@ export type Version = { id: number; created: string; refs: Refs }
 /** `hear` gets the people in these answers as GitLab gave them, with the address of their picture. */
 export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {}) {
   const people = new Map<string, Promise<Person>>()
-  const budget = createBudget(sendNow)
+  const budget = createBudget(sendNow, wordsOf.gitlab)
   const { send } = budget
 
   async function get(host: string, path: string, method: 'GET' | 'HEAD' = 'GET', again = 3, read?: ReadBody): Promise<Answer> {
@@ -514,6 +515,8 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
   }
 
   return {
+    /** For the messages of every part that asks through this one. */
+    words: wordsOf.gitlab,
     /** After signing in or out, it can be someone else. */
     forgetPeople: () => people.clear(),
     me,

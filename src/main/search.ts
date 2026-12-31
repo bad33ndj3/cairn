@@ -5,6 +5,7 @@ import { pathOf } from '../shared/order'
 import { readingOrder } from '../shared/reading-order'
 import { linesWith, type LineHit } from '../shared/search'
 import type { ChangedFile, MrRef, Problem, Snapshot, TextLine, TextSearch } from '../shared/types'
+import { wordsOf, type Words } from '../shared/words'
 import { ProblemError } from './problem'
 
 /** The text of a file, or why cairn does not search it. */
@@ -12,7 +13,6 @@ export type Readable = string | { skip: string }
 
 export const notText = 'It is not text.'
 export const tooLarge = 'It is larger than cairn reads.'
-const noAccess = 'GitLab does not have it, or your account has no access to it.'
 
 const atOnce = 4
 /** So many files go in one question, when the source can read many at once. */
@@ -48,6 +48,8 @@ type Found = { room: number; lines: LineHit[]; count: number }
  * a question searches what is there now, and asks for the files that are not there yet, four at a time.
  */
 export function createTextSearch(source: {
+  /** The words of the service that it asks. */
+  service?: Words
   /** What this computer has stored, without a request. */
   stored(ref: MrRef, path: string, commit: string): Readable | undefined
   /** Asks GitLab, and stores the text. */
@@ -58,6 +60,7 @@ export function createTextSearch(source: {
    */
   readMany?(ref: MrRef, commit: string, paths: string[]): Promise<{ found: Map<string, Readable>; later: string[] } | undefined>
 }) {
+  const noAccess = `${(source.service ?? wordsOf.gitlab).name} does not have it, or your account has no access to it.`
   /** One version for each merge request: the one of the last question. */
   const readings = new Map<string, Reading>()
 

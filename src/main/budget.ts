@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { wordsOf, type Words } from '../shared/words'
 import type { SendRequest } from './gitlab'
 import { ProblemError } from './problem'
 
@@ -31,7 +32,7 @@ const lastAtOnce = 2
 
 const lanes = new AsyncLocalStorage<Lane>()
 
-export function createBudget(sendNow: SendRequest) {
+export function createBudget(sendNow: SendRequest, service: Words = wordsOf.gitlab) {
   const running = { click: 0, list: 0, ahead: 0 }
   const waiting: { lane?: Lane; go(): void; drop(): void }[] = []
   /** The moments of the last requests ahead. */
@@ -91,7 +92,7 @@ export function createBudget(sendNow: SendRequest) {
 
   const send: SendRequest = async (...request) => {
     const lane = lanes.getStore()
-    const tooMany = () => new ProblemError({ kind: 'too-many', message: 'GitLab got too many requests. Try again in a minute.', host: request[0], ...(left && lowOn('list') && { wait: Math.ceil((left.until - Date.now()) / 1000) }) })
+    const tooMany = () => new ProblemError({ kind: 'too-many', message: `${service.name} got too many requests. Try again in a minute.`, host: request[0], ...(left && lowOn('list') && { wait: Math.ceil((left.until - Date.now()) / 1000) }) })
     if (lane && kindOf(lane) === 'ahead' && tooMuch(lane)) throw tooMany()
     let kind!: ReturnType<typeof kindOf>
     await new Promise<void>((go, stop) => {

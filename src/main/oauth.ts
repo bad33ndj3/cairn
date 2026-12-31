@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { onlyGitLabCom } from '../shared/link'
 import type { Login } from '../shared/types'
+import { wordsOf } from '../shared/words'
 import type { Answer, SendRequest } from './gitlab'
 import { fail, ProblemError } from './problem'
 
@@ -10,6 +11,7 @@ import { fail, ProblemError } from './problem'
 /** Names the application on gitlab.com. It is public, not a secret. */
 export const clientId = '32f3c51e5ee62f796719bad8671d0a52a83d110e4a6df77cfb3d98ef18c0896a'
 export const oauthHost = 'gitlab.com'
+const { name: service } = wordsOf.gitlab
 /** Each GitLab server needs an OAuth application of its own, so other servers come later. Nothing goes out for them. */
 export const onlyOurHost = (host: string) => host === oauthHost || fail('other-server', onlyGitLabCom, host)
 
@@ -33,7 +35,7 @@ const random = () => randomBytes(32).toString('base64url')
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 const askAgain = (message: string): never => fail('sign-in', message, oauthHost)
 const ended = () => askAgain('Your login on gitlab.com has ended. Sign in again. Text you did not send stays.')
-const noAnswer = () => fail('offline', 'GitLab did not answer.')
+const noAnswer = () => fail('offline', `${service} did not answer.`)
 
 function page(answer: ServerResponse, status: number, text: string) {
   answer.writeHead(status, {
@@ -87,9 +89,9 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
 
   async function askTokens(fields: Record<string, string>): Promise<Tokens> {
     const answer = await post('token', { redirect_uri: redirect, ...fields })
-    if (answer.status === 429 || answer.status >= 500) return fail('offline', `GitLab has a problem (HTTP ${answer.status}).`)
+    if (answer.status === 429 || answer.status >= 500) return fail('offline', `${service} has a problem (HTTP ${answer.status}).`)
     const t = answer.status === 200 ? await answer.json().catch(() => undefined) : undefined
-    if (typeof t?.access_token !== 'string' || typeof t.refresh_token !== 'string') return askAgain('GitLab did not accept the login. Sign in again.')
+    if (typeof t?.access_token !== 'string' || typeof t.refresh_token !== 'string') return askAgain(`${service} did not accept the login. Sign in again.`)
     return { access: t.access_token, refresh: t.refresh_token, ends: Date.now() + (Number(t.expires_in) || 7200) * 1000 }
   }
 
@@ -138,7 +140,7 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
         used = true
         try {
           const code = url.searchParams.get('code')
-          if (!code) askAgain('You did not give cairn access in GitLab.')
+          if (!code) askAgain(`You did not give cairn access in ${service}.`)
           const next = await askTokens({ grant_type: 'authorization_code', code: code!, code_verifier: verifier })
           // The user stopped while GitLab was answering.
           if (!listener.listening) return void (await revoke(next))
@@ -245,7 +247,7 @@ export function createOAuth({ clientId, vault, openBrowser, server = `https://${
       if (answer.status >= 300 && answer.status < 400) {
         // GitLab does this for a project that moved. The token never goes to another place.
         const next = new URL(answer.headers.get('location') ?? '', address).href
-        if (!['GET', 'HEAD'].includes(method) || turn > 3 || !next.startsWith(api)) return fail('other', 'GitLab sent cairn to another address. cairn does not follow it.')
+        if (!['GET', 'HEAD'].includes(method) || turn > 3 || !next.startsWith(api)) return fail('other', `${service} sent cairn to another address. cairn does not follow it.`)
         address = next
         continue
       }

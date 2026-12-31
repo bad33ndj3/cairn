@@ -2,6 +2,7 @@ import { withoutCommands } from './body'
 import { pathOf } from './order'
 import { bodyOf, toPlace } from './threads'
 import type { ChangedFile, Decision, Draft, Seen, Snapshot, Thread } from './types'
+import { wordsOf, type Words } from './words'
 
 /**
  * Pending comments are private drafts in GitLab, with a copy here.
@@ -57,7 +58,8 @@ const samePlace = (a: any, b: any) =>
 const isSame = (d: StoredDraft, r: RemoteDraft) =>
   r.body === (d.tried ?? bodyFor(d)) && (d.kind === 'reply' ? r.threadId === d.threadId : !r.threadId && (d.kind === 'general' ? !toPlace(r.position)?.newPath : samePlace(d.asFile ? d.filePosition : d.position, r.position)))
 
-export const placeRefused = 'GitLab cannot place a comment on these lines.'
+/** Only GitLab keeps a pending comment as a private draft of its own, so this is always about GitLab. */
+export const placeRefused = `${wordsOf.gitlab.name} cannot place a comment on these lines.`
 /** GitLab stores a draft at almost any place. It only says with a missing line code that it can never be sent. */
 export const noPlace = (r: RemoteDraft) => !r.placed && toPlace(r.position)?.type === 'text'
 
@@ -142,12 +144,12 @@ export const sameList = (pending: Draft[], seen: Seen[]) =>
   pending.length === seen.length && pending.every((d) => seen.some((x) => x.id === d.id && x.text === d.text))
 
 /** For each decision: why it cannot be chosen. */
-export function choices(s: Snapshot, pending: number, summary: string): Record<Decision, string | undefined> {
+export function choices(s: Snapshot, pending: number, summary: string, service: Words = wordsOf.gitlab): Record<Decision, string | undefined> {
   const { standing } = s
   const comment = pending || summary.trim() ? undefined : 'There is nothing to send: no pending comment and no summary.'
   const no =
-    s.state !== 'opened' ? 'This merge request is not open.'
-    : !standing ? 'GitLab did not say what you are allowed to do. Click Refresh.'
+    s.state !== 'opened' ? `This ${service.thing} is not open.`
+    : !standing ? `${service.name} did not say what you are allowed to do. Click Refresh.`
     : standing.mayApprove ? undefined
     : s.me.id === s.author.id ? 'This project does not let the author approve or request changes.'
     : 'You are not allowed to approve in this project. Request changes needs the same right.'

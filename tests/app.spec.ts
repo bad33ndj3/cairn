@@ -37,7 +37,7 @@ test.describe('open', () => {
     const { page, at } = await launch(fake)
     await expect(page.getByText('will come back here')).toBeVisible()
     await open(page, 'hello')
-    await expect(page.getByRole('alert')).toContainText('not a link to a merge request')
+    await expect(page.getByRole('alert')).toContainText('cairn does not know this link')
     await expect(page.getByLabel('Link to a merge request')).toHaveValue('hello')
     await open(page, link.replace('/12', '/99'))
     // GitLab does not give it: a screen of its own, with Back.
