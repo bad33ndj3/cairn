@@ -149,7 +149,7 @@ Hidden rules of GitLab in the shared code, found while reading, and what happens
 These three are on every page of the website, in every link and in what colleagues say. If cairn used one word for both, the user would have to translate each time they switch. For everything else, one word is easier. So the rule is short: **three words change, all others never do.** Also "pipeline" stays. The tab of GitHub is called "Checks", but cairn already has a card "Checks" with another meaning, and two things with one name are harder to read than one name on two websites.
 
 - `src/shared/words.ts` has this table, by service. `Service` in `connection.ts` gets its values from it. A screen gets the words from the account that it already knows. Messages of main get them from the stack.
-- A rule in `scripts/ratchet.mjs` counts "GitLab", "GitHub", "merge request" and "pull request" in texts outside `words.ts`. The number may only go down. What is only true for one service, in `gitlab*.ts` and `github*.ts`, does not count.
+- A rule in `scripts/ratchet.mjs` counts "GitLab", "GitHub", "merge request", "pull request" and the sign before a number in texts outside `words.ts`. The number may only go down. What is only true for one service, in `gitlab*.ts` and `github*.ts`, does not count.
 
 Rejected:
 
@@ -303,9 +303,10 @@ These things are not proven by documentation, and the design depends on them. Th
 | File | Step | Reason |
 | --- | --- | --- |
 | `src/shared/words.ts` and its test (new) | 1 | The table of three words |
-| `src/shared/connection.ts`, `src/shared/link.ts`, `checks.ts`, `overview.ts`, `pending.ts`, `header.ts`, `since.ts` in `src/shared/` | 1 | Words |
+| `src/shared/connection.ts`, `src/shared/link.ts`, `checks.ts`, `overview.ts`, `pending.ts`, `header.ts`, `pipelines.ts` in `src/shared/` | 1 | Words |
 | The 23 files in `src/renderer/` with such a text, such as `Review.tsx`, `Overview.tsx`, `Start.tsx`, `SearchAnything.tsx` | 1 | Words |
-| `src/main/reviews.ts`, `src/main/overview.ts`, `src/main/accounts.ts`, `src/main/oauth.ts` | 1 | Words in messages. The stack knows its service |
+| `src/renderer/account.ts`, `src/renderer/style.css`, `scripts/design.mjs` | 1 | `useWords`, and the label of hidden text, which was in the style |
+| `src/main/reviews.ts`, `overview.ts`, `accounts.ts`, `oauth.ts`, `budget.ts`, `search.ts` and `gitlab.ts` in `src/main/` | 1 | Words in messages. `gitlab.ts` gives them to the parts of its stack |
 | `scripts/ratchet.mjs`, `scripts/ratchet.json` | 1 | Counts words outside the table |
 | `tests/fake-github.ts`, `tests/github-api.json`, `tests/github-schema.graphql`, `scripts/github-api.mjs`, `tests/measure-github.ts` (new), `package.json` | 2, 7 | The fake, what it checks against, and the measurements |
 | `src/main/github.ts` and its test (new) | 3, 4, 5, 7 | Every question to GitHub |
@@ -325,7 +326,7 @@ These things are not proven by documentation, and the design depends on them. Th
 | `tests/github-*.spec.ts` (new), `tests/start-accounts.ts`, `tests/app.ts` | 3, 4, 5, 7, 8 | The scenarios in the window, with both fakes |
 | `.agents/skills/verify-cairn/features/github.md` (new), `README.md` and `accounts.md` there | 3, 4, 5, 7, 8 | The map of the features |
 
-Not touched: `vault.ts`, `keychain.ts`, `search.ts`, the colours and sizes in `design/tokens.json`, and every existing expectation about GitLab apart from the two texts in the proposal.
+Not touched: `vault.ts`, `keychain.ts`, the colours and sizes in `design/tokens.json`, and every existing expectation about GitLab apart from the two texts in the proposal.
 
 ## Risks / Trade-offs
 

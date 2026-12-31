@@ -11,7 +11,7 @@ The system SHALL show the same band of 44 px on top and the same status bar of 3
 
 #### Scenario: Start screen
 - **WHEN** the user is on the start screen
-- **THEN** the band shows the stones mark, the wordmark "cairn" and a search field "Search, or paste a GitLab link"
+- **THEN** the band shows the stones mark, the wordmark "cairn" and a search field "Search, or paste a link"
 - **AND** the bar shows Refresh and "gitlab.com · @robin", and no word about the check
 
 #### Scenario: In a merge request

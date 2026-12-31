@@ -14,4 +14,6 @@ Use `tests/search-anything.spec.ts`. Press `ControlOrMeta+k`, then fill `getByRo
 
 ## Gotchas
 
+A link that cairn cannot open gives the same words here and on the start screen, with an example of a link: `notALink` in `src/shared/link.ts`.
+
 The first 30 results come at once and the rest a moment later, so wait for a count and do not read it once. After a word was typed, the file of the chosen result is read ahead. The words stay, so a test that opens the window a second time sees the words of last time. Fill the field with an empty string for all results. The recent list is empty until a merge request was opened once. A merge request from the recent list opens at the file of last time, not at the conversation. A file that is not text counts as not searched, so "No matches" never shows in the sample, which has a picture.
