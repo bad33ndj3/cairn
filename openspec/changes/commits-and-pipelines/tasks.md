@@ -20,6 +20,7 @@ Names between quotes are requirements or scenarios in `specs/`. Window tests go 
 - [x] 3.4 Problems. Verify "GitLab does not answer".
 - [x] 3.5 "Pipeline failed" in the status bar. Verify "From the status bar".
 - [x] 3.6 Add the rows to the feature map of verify-cairn, with their page.
+- [x] 3.7 Ask the commits again after another target branch. Verify "Commits after another target branch" in `tests/commits-and-pipelines.spec.ts`, and for the reading order in `src/main/reviews.test.ts` ("Outdated order").
 
 ## 4. Check in the running app
 

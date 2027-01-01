@@ -40,11 +40,11 @@
   },
   "sign": {},
   "head": {
-    "src/main/gitlab.ts": 2,
+    "src/main/gitlab.ts": 1,
     "src/main/overview.ts": 2,
     "src/main/reviews.ts": 8,
     "src/renderer/Pin.tsx": 5,
-    "src/renderer/Review.tsx": 5,
+    "src/renderer/Review.tsx": 4,
     "src/renderer/Threads.tsx": 1,
     "src/renderer/paths.ts": 1,
     "src/shared/overview.ts": 1,

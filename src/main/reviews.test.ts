@@ -737,6 +737,20 @@ describe('Outdated order', () => {
     fake.push('third', files)
     expect((await reviews.refresh(ref)).snapshot.commits).toEqual([sha('third'), sha('second'), sha('head')])
   })
+  test('after another target branch the commits are asked again, and without one they are not', async () => {
+    const { reviews, fake } = setup(createFake(files, order(sha('gone'))))
+    fake.push('second', files)
+    expect((await openNow(reviews, link)).snapshot.commits).toEqual([sha('second'), sha('head')])
+    const asked = () => fake.log().filter((l) => l.path.includes('/commits')).length
+    const before = asked()
+    fake.change((s) => void (s.mr.title = 'Another title'))
+    expect((await reviews.refresh(ref)).snapshot.commits).toHaveLength(2)
+    expect(asked()).toBe(before)
+    // The new target branch has the first commit already.
+    fake.retarget('release', files)
+    fake.change((s) => void s.commits.pop())
+    expect((await reviews.refresh(ref)).snapshot.commits).toEqual([sha('second')])
+  })
   test('without an answer about the commits, the merge request still opens', async () => {
     const { reviews, fake } = setup(createFake(files, order(sha('gone'))))
     fake.change((s) => (s.faults = [{ match: '/commits', times: 9, act: 404 }]))

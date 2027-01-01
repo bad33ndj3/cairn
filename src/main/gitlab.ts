@@ -7,6 +7,7 @@ import type { MergeFacts } from '../shared/checks'
 import { newerCommit } from '../shared/merge'
 import { orderOf, type Facts } from '../shared/overview'
 import { lastDecision } from '../shared/since'
+import { sameRefs } from '../shared/refs'
 import { toPerson, toThread } from '../shared/threads'
 import type { ChangedFile, Commit, CommitChanges, Job, MrRef, Note, Person, PipelineDetail, PipelineRow, Refs, Side, Snapshot, Standing, Thread } from '../shared/types'
 import { lineCounts } from '../shared/header'
@@ -412,7 +413,7 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
           // Who approved and how many are needed. Without it, the Checks card says less.
           approvals.then(approvalsOf, () => undefined),
           // Without this list, the warning about an old order only says less.
-          written && !sameCommit(written, snapshot.refs.head) ? (known?.refs.head === snapshot.refs.head && known.commits) || commits(ref).then((all) => all.map((c) => c.id), () => undefined) : undefined,
+          written && !sameCommit(written, snapshot.refs.head) ? (known && sameRefs(known.refs, snapshot.refs) && known.commits) || commits(ref).then((all) => all.map((c) => c.id), () => undefined) : undefined,
         ])
         return { ...(target && { target }), ...(ids && { commits: ids }), ...(rights && { standing: rights }), merge: { ...merge, ...(approved && { approvals: approved }) } }
       }
