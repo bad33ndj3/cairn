@@ -227,3 +227,36 @@ describe('What happened to the lines of a comment', () => {
     void card
   })
 })
+
+describe('A file with comments on other texts', () => {
+  const more = (fake: Fake) => fake.change((s) => s.discussions.push(discussion(people.sam, 'Here too', fake.position('src/a.ts', { new_line: 2, old_line: 2 }, sha('head')))))
+  test.each([
+    ['an older version', () => { const fake = commented(1); more(fake); return fake }, 3],
+    ['the same commit with another target branch', () => {
+      const fake = createFake(two(' // before'))
+      fake.change((s) => s.discussions.push(discussion(people.sam, 'Why?', fake.position('src/a.ts', { old_line: 5 }))))
+      fake.retarget('release', { ...two(' // before'), 'src/a.ts': { old: `new\n${lines('a')}`, new: lines('a', ' // before') } })
+      return fake
+    }, 3],
+  ])('%s: everything in one round', async (_, make, questions) => {
+    const { reviews, snapshot, rounds } = await opened(make())
+    const { answer, asked } = await rounds(reviews.file(ref, snapshot.refs, 'src/a.ts'))
+    expect(Object.values(answer.since)).toEqual([expect.any(Array)])
+    expect(asked).toEqual([questions])
+  })
+
+  test('a deleted file: no question for a text that it does not use', async () => {
+    const fake = commented(0)
+    fake.push('v1', { 'src/a.ts': { old: lines('a') } })
+    const { reviews, snapshot, rounds } = await opened(fake)
+    const { answer, asked } = await rounds(reviews.file(ref, snapshot.refs, 'src/a.ts'))
+    expect(answer.since).toEqual({ [sha('head')]: null })
+    expect(asked).toEqual([1])
+  })
+
+  test('an older text that does not come: the file is there, and the comment has no place', async () => {
+    const { reviews, snapshot, rounds } = await opened(commented(1))
+    const { answer } = await rounds(reviews.file(ref, snapshot.refs, 'src/a.ts'), (all) => all.forEach((h) => h.go(h.path.includes(sha('head')) ? 500 : undefined)))
+    expect(answer).toMatchObject({ new: lines('a', ' // after'), since: { [sha('head')]: null } })
+  })
+})

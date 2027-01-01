@@ -92,6 +92,7 @@ cairn reads the file at the version of the thread and at the version of now, and
 - The threads go before the list of merge requests, which is not on the screen then. The list gets the places that they leave.
 - When little is left of what GitLab allows in a minute, the threads wait for the next minute, and a click still goes out. A thread that the user opens is a click: it waits for neither. The list of versions and the list of commits that a thread asks for can be for a click too, so they also go at once.
 - When the target branch changed the lines, the thread says that.
+- A file with comments on other texts asks for those texts together with its own. So it opens after one wait, and a text that does not come only costs that comment its place.
 - cairn never resolves a thread by itself.
 
 ### 7. Threads that need the user

@@ -559,7 +559,11 @@ export function createReviews(gitlab: GitLab, store: Store) {
     const file = known(s, path)
     // The merge request does not change it. There is nothing to compare, and no comment can be on it.
     if (!file) return { ...(await unchanged(ref, path, at.head)), since: {} }
-    const texts = await sides(s, file)
+    const own = sides(s, file)
+    // Its own texts go first, and nobody waits for them before asking the others.
+    const others = [...otherVersions(at, file, path, [...s.threads, ...opened(ref).latest.threads], store.drafts(keyOf(ref)).map((d) => ({ ...d, base: baseOf(d) })))]
+      .map(([name, { side, commit, path }]) => ({ name, side, then: path === undefined || file.kind === (side === 'new' ? 'deleted' : 'new') ? undefined : early(text(ref, path, commit)) }))
+    const texts = await own
     let now: FileText = { ...texts, since: {} }
     if (reviewed) {
       const { then } = await lookBack(ref, s)
@@ -567,11 +571,10 @@ export function createReviews(gitlab: GitLab, store: Store) {
       now = { ...now, old: await reviewedText(s, file, then), reviewed }
     }
     const current = reviewed ? undefined : await currentSpec(s, file.newPath, now.new)
-    const others = otherVersions(at, file, path, [...s.threads, ...opened(ref).latest.threads], store.drafts(keyOf(ref)).map((d) => ({ ...d, base: baseOf(d) })))
     await Promise.all(
-      [...others].map(async ([name, { side, commit, path }]) => {
+      others.map(async ({ name, side, then }) => {
         const own = texts[side]
-        now.since[name] = own === undefined || path === undefined ? null : await text(ref, path, commit).then((t) => changesFromTexts(t, own), () => null)
+        now.since[name] = own === undefined || !then ? null : await then.then((t) => changesFromTexts(t, own), () => null)
       }),
     )
     return { ...now, ...(current && { current }) }
