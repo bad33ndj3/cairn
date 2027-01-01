@@ -5,6 +5,7 @@ import { pathOf, shortName } from '../shared/order'
 import { withoutCairnBlock } from '../shared/reading-order'
 import { isOpen, type threadsByFile } from '../shared/threads'
 import type { ChangedFile, Snapshot } from '../shared/types'
+import { useWords } from './account'
 import { Text } from './render'
 import { lineName, selectorOf, spotIn, useReview, when, type Target } from './review-context'
 import { ChecksCard, NotSentCard } from './Checks'
@@ -39,6 +40,7 @@ export function Conversation({ checks, homes, files, unread, target, back, child
   children?: ReactNode
 }) {
   const { snapshot, drafts, begin, text, openPage } = useReview()
+  const service = useWords()
   const refused = drafts.filter((d) => d.pending && d.refused)
   const mine = snapshot.author.id === snapshot.me.id
   const box = useRef<HTMLDivElement>(null)
@@ -115,7 +117,7 @@ export function Conversation({ checks, homes, files, unread, target, back, child
             <p className="opened">
               <Avatar person={snapshot.author} />
               <span><strong>{mine ? 'You' : snapshot.author.name}</strong> opened this <time dateTime={snapshot.created} title={when(snapshot.created)}>{ago(snapshot.created)}</time></span>
-              {mine && <button className="btn-link edit" onClick={() => window.cairn.openLink(`${linkOf(snapshot.ref)}/edit`)}>Edit in GitLab</button>}
+              {mine && <button className="btn-link edit" onClick={() => window.cairn.openLink(`${linkOf(snapshot.ref)}/edit`)}>Edit in {service.name}</button>}
             </p>
             {description ? <Text text={description} c={text} /> : <p className="muted">There is no description.</p>}
           </section>
@@ -136,7 +138,7 @@ export function Conversation({ checks, homes, files, unread, target, back, child
           )}
           {(homes.elsewhere.length > 0 || lost.length > 0 || answers.length > 0) && (
             <section aria-label="Comments on files that are gone">
-              <h2>Comments on files that are no longer in this merge request</h2>
+              <h2>Comments on files that are no longer in this {service.thing}</h2>
               {homes.elsewhere.map((t) => <ThreadCard key={t.id} thread={t} where={`${t.place!.newPath}${t.place!.start ? `, ${lineName(t.place!.start, t.place!.end)}` : ''}`} />)}
               {[...lost, ...answers].map((d) => (
                 <div className="card card-body" key={d.id}>

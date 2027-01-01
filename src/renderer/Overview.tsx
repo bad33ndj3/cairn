@@ -1,13 +1,14 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { keyOf, linkOf, onlyGitLabCom, parseLink } from '../shared/link'
 import {
-  ago, arrange, countFilters, filters, fits, inScope, listLine, needsYou, needWords, projectsOf, retryIn, scopeNames, scopes, sectionNames, sections, shortRef, statuses, statusWords, waited,
+  ago, arrange, countFilters, filters, fits, inScope, listLine, needsYou, needWordsOf, projectsOf, retryIn, scopeNames, scopes, sectionNames, sections, shortRef, statuses, statusWords, waited,
   type Filter, type Scope, type Section, type Status,
   listEvery,
 } from '../shared/overview'
 import type { Overview as Answer, OverviewItem, Problem } from '../shared/types'
 import type { AccountKey } from '../shared/account'
-import { askAccounts, callsOf, chosenAccount, useAccount, useCairn } from './account'
+import { capital } from '../shared/words'
+import { askAccounts, callsOf, chosenAccount, useAccount, useCairn, useWords } from './account'
 import { StateCard } from './StateCard'
 import { Avatar } from './Threads'
 import { useScreenFacts } from './facts'
@@ -57,6 +58,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst }: {
 }) {
   const cairn = useCairn()
   const account = useAccount()
+  const service = useWords()
   const own = listOf(account)
   const { view } = own
   const [answer, setAnswer] = useState(own.last)
@@ -190,7 +192,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst }: {
   /** GitLab did not say it yet. That is not the same as nothing to say. */
   const waits = (item: OverviewItem) => asking && !(keyOf(item.ref) in states)
   const items = all.filter((item) =>
-    (other ? false : link ? item.ref.project === link.project && item.ref.iid === link.iid : !searching || fits(item, words))
+    (other ? false : link ? item.ref.project === link.project && item.ref.iid === link.iid : !searching || fits(item, words, service))
     && (!picked || item.ref.project === picked) && inScope(scope, item.group),
   )
   const counts = countFilters(items.map(statusOf))
@@ -212,7 +214,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst }: {
   }
   const fold = (group: Section, closed: boolean) => setFolded((own.view.folded = { ...own.view.folded, [group]: closed }))
   const narrowed = scope !== 'all' || !!filter || !!picked
-  const line = problem && problem.kind !== 'sign-in' && listLine(problem, answer && ago(answer.checked, now))
+  const line = problem && problem.kind !== 'sign-in' && listLine(problem, answer && ago(answer.checked, now), service)
 
   // Up and down go from row to row, also over the group heads. Enter opens, as on any button.
   const move = (event: KeyboardEvent) => {
@@ -225,14 +227,14 @@ export function Overview({ words, busy, onOpen, onClear, onFirst }: {
   }
 
   return (
-    <section ref={list} aria-label="Merge requests that need you" className="overview" onKeyDown={move} onPointerLeave={letGo} onBlur={letGo}>
+    <section ref={list} aria-label={`${capital(service.thing)}s that need you`} className="overview" onKeyDown={move} onPointerLeave={letGo} onBlur={letGo}>
       {other && <p className="problem">{onlyGitLabCom}</p>}
       {link && !other && !items.length && (
         <ul className="recent">
           <li>
             <button disabled={!!busy} onClick={() => onOpen(words)}>
-              <span className="recent-title"><strong>!{link.iid} in {link.project}</strong><span>{busy === words ? 'Opening' : 'Open'}</span></span>
-              <span className="muted small">This merge request is not in your list.</span>
+              <span className="recent-title"><strong>{service.sign}{link.iid} in {link.project}</strong><span>{busy === words ? 'Opening' : 'Open'}</span></span>
+              <span className="muted small">This {service.thing} is not in your list.</span>
             </button>
           </li>
         </ul>
@@ -240,11 +242,11 @@ export function Overview({ words, busy, onOpen, onClear, onFirst }: {
       {!!all.length && !link && (
         <>
           <div className="list-head">
-            <h1>{all.some((item) => item.checking) ? 'Checking which merge requests need you' : needWords(needs.filter((item) => (!picked || item.ref.project === picked) && needsYou(item)).length)}</h1>
+            <h1>{all.some((item) => item.checking) ? `Checking which ${service.thing}s need you` : needWordsOf(service)(needs.filter((item) => (!picked || item.ref.project === picked) && needsYou(item)).length)}</h1>
             {projects.length > 1 && <Picker projects={projects} picked={picked} onPick={(name) => remember('project', name, setProject)} />}
           </div>
           <div className="list-filters">
-            <div className="seg" role="group" aria-label="Whose merge requests">
+            <div className="seg" role="group" aria-label={`Whose ${service.thing}s`}>
               {scopes.map((s) => <button key={s} aria-pressed={scope === s} onClick={() => remember('scope', s, setScope)}>{scopeNames[s]}</button>)}
             </div>
             <div className="seg" role="group" aria-label="Status">
@@ -267,16 +269,16 @@ export function Overview({ words, busy, onOpen, onClear, onFirst }: {
         <p className="muted">Nothing matches “{words.trim()}”. <button className="btn-link" onClick={onClear}>Clear the search</button></p>
       )}
       {!!items.length && !visible.length && (
-        <p className="muted">No merge request has this status. <button className="btn-link" onClick={() => remember('filter', undefined, setFilter)}>Show all</button></p>
+        <p className="muted">No {service.thing} has this status. <button className="btn-link" onClick={() => remember('filter', undefined, setFilter)}>Show all</button></p>
       )}
       {!searching && !link && narrowed && !items.length && !!all.length && (
-        <p className="muted">No merge request here. <button className="btn-link" onClick={() => {
+        <p className="muted">No {service.thing} here. <button className="btn-link" onClick={() => {
           remember('scope', 'all', setScope)
           remember('filter', undefined, setFilter)
           remember('project', '', setProject)
         }}>Show all</button></p>
       )}
-      {answer && !answer.items.length && !words.trim() && <div className="list-empty"><h1>Nothing waits for you</h1><p className="muted">A merge request that needs you shows up here.</p></div>}
+      {answer && !answer.items.length && !words.trim() && <div className="list-empty"><h1>Nothing waits for you</h1><p className="muted">A {service.thing} that needs you shows up here.</p></div>}
       {parts.map(({ section, items }) => {
         // Drafts and updates from bots wait closed at the bottom. A search or a filter opens them, without changing the fold.
         const quiet = section === 'drafts' || section === 'bots'
@@ -298,7 +300,7 @@ export function Overview({ words, busy, onOpen, onClear, onFirst }: {
           </details>
         </section>
       )}
-      {!!answer?.missing.length && <p className="muted small">{answer.missing.join(', ')} did not answer. Their merge requests can be missing here.</p>}
+      {!!answer?.missing.length && <p className="muted small">{answer.missing.join(', ')} did not answer. Their {service.thing}s can be missing here.</p>}
     </section>
   )
 }
@@ -340,6 +342,7 @@ const usual = new Set(['Start reading', 'Open', 'Merge'])
 
 const Item = memo(function Item({ item, status, waits, now, busy, onOpen }: { item: OverviewItem; status?: Status; waits: boolean; now: number; busy: string; onOpen(address: string): void }) {
   const address = linkOf(item.ref)
+  const service = useWords()
   const { viewed, files } = item
   const next = busy === address ? 'Opening' : item.next
   const kind = kindOf(item.title)
@@ -352,7 +355,7 @@ const Item = memo(function Item({ item, status, waits, now, busy, onOpen }: { it
           {/* A long title is cut, so the status always stays on the row. The full title is in the tooltip. */}
           <span className="mr-title" title={item.title}>{kind && <span className="muted">{kind}</span>}{item.title.slice(kind.length)}</span>
           <span className="mr-facts">
-            <span className="mr-meta" title={`${shortRef(item.ref)} · ${item.author.name}`}><span className="mr-ref">{shortRef(item.ref)}</span><span className="mr-by"> · {item.author.name}</span></span>
+            <span className="mr-meta" title={`${shortRef(item.ref, service)} · ${item.author.name}`}><span className="mr-ref">{shortRef(item.ref, service)}</span><span className="mr-by"> · {item.author.name}</span></span>
             {item.high !== undefined && (
               <span className="mr-order" title={item.olderOrder ? 'With a reading order, written for an older commit' : 'With a reading order'}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h11M10 12h11M10 18h11M4 4h1v5m-1 0h2M4 14.5c.5-1 2-.5 2 .5 0 1-2 2-2 3.5h2.3" /></svg>

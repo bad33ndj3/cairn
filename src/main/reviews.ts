@@ -36,6 +36,7 @@ const dataUrl = (type: string, body: Uint8Array) => `data:${type};base64,${Buffe
 
 /** The merge requests that are open now, and everything the user can do with them. */
 export function createReviews(gitlab: GitLab, store: Store) {
+  const service = gitlab.words
   /** `asked` keeps the answers about a version that do not change anymore. `seen` is the mark that the last look found news at. */
   type Open = { latest: Snapshot; /** By `nameOf`. */ versions: Map<string, Snapshot>; asked: Map<string, Promise<unknown>>; seen?: string; /** What the page did not wait for. */ extras?: () => Promise<Partial<Snapshot>>; pending?: ReturnType<typeof look> }
   type Round = { since: Since | null; then?: { refs: Refs; files: ChangedFile[] } }
@@ -56,12 +57,12 @@ export function createReviews(gitlab: GitLab, store: Store) {
     return result
   }
 
-  const opened = (ref: MrRef) => open.get(keyOf(ref)) ?? fail('other', 'This merge request is not open.')
+  const opened = (ref: MrRef) => open.get(keyOf(ref)) ?? fail('other', `This ${service.thing} is not open.`)
   /** The head commit alone is not enough: after another target branch it is the same, and the changes are others. */
   const nameOf = ({ head, base }: VersionId) => `${head} ${base}`
   const version = (ref: MrRef, at: VersionId) => opened(ref).versions.get(nameOf(at)) ?? fail('other', 'cairn does not know this version.')
   const known = (s: Snapshot, path: string) => s.files.find((f) => pathOf(f) === path)
-  const fileOf = (s: Snapshot, path: string) => known(s, path) ?? fail('other', 'This file is not in the merge request.')
+  const fileOf = (s: Snapshot, path: string) => known(s, path) ?? fail('other', `This file is not in the ${service.thing}.`)
 
   /** The screens do not need the place in the words of GitLab. */
   const drafts = (key: string): Draft[] =>
@@ -159,6 +160,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
   /** The file view keeps any text. The search only reads what fits. */
   const fits = (text: string): Readable => (text.length > textLimit ? { skip: tooLarge } : text.includes('\0') ? { skip: notText } : text)
   const textSearch = createTextSearch({
+    service,
     stored(ref, path, commit) {
       const text = store.file(keyOf(ref), commit, path)
       return text === undefined ? undefined : fits(text)
@@ -300,7 +302,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
   }
 
   const nothingNew: Since = { commits: [], files: [], gone: [] }
-  const noVersion: Since = { ...nothingNew, missing: 'GitLab no longer has the version that you reviewed. So cairn cannot tell what is new, and you see all changes.' }
+  const noVersion: Since = { ...nothingNew, missing: `${service.name} no longer has the version that you reviewed. So cairn cannot tell what is new, and you see all changes.` }
   /**
    * The version that the user reviewed last. Null when there was no review, `gone` when GitLab does not have that version.
    * GitLab knows most reviews, also from another program or computer. cairn remembers its own:
@@ -471,7 +473,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
     sending.add(id)
     try {
       if (draft.state === 'sending') {
-        const now = withThreads(s, await gitlab.threads(ref).catch((error) => error instanceof ProblemError && error.problem.kind === 'sign-in' ? Promise.reject(error) : fail('unknown-result', 'GitLab does not answer. Your text is safe. It may have arrived, so cairn looks first before it sends again.')))
+        const now = withThreads(s, await gitlab.threads(ref).catch((error) => error instanceof ProblemError && error.problem.kind === 'sign-in' ? Promise.reject(error) : fail('unknown-result', `${service.name} does not answer. Your text is safe. It may have arrived, so cairn looks first before it sends again.`)))
         const note = settle(key, draft, now)
         if (note) {
           if (store.draft(key, id)) return fail('other', 'Your earlier text did arrive. The text you typed after that is still here.')
@@ -480,7 +482,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
         draft = store.draft(key, id)!
       }
       const position = draft.kind === 'thread' ? (asFile ? draft.filePosition : draft.position) : undefined
-      if (draft.kind === 'thread' && !position) return fail('refused-line', 'GitLab cannot place a comment on these lines.')
+      if (draft.kind === 'thread' && !position) return fail('refused-line', placeRefused)
       const body = bodyOf(draft, asFile)
       store.putDraft(key, { ...draft, state: 'sending', sent: { body, text: draft.text, afterNote: lastNote(opened(ref).latest.threads), ...(position && { position }) } })
       let threads = opened(ref).latest.threads
@@ -503,7 +505,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
         if (problem && !['offline', 'other'].includes(problem.kind)) {
           // A clear refusal: nothing was placed.
           store.putDraft(key, { ...(store.draft(key, id) ?? draft), state: 'draft', sent: undefined })
-          if (problem.kind === 'refused' && draft.kind === 'thread' && !asFile && /line_code|position/i.test(problem.message)) return fail('refused-line', 'GitLab cannot place a comment on these lines.')
+          if (problem.kind === 'refused' && draft.kind === 'thread' && !asFile && /line_code|position/i.test(problem.message)) return fail('refused-line', placeRefused)
           throw error
         }
         // No clear answer. Look what arrived.
@@ -513,8 +515,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
         return fail(
           'unknown-result',
           now
-            ? 'GitLab did not answer, and your comment is not there. Your text is safe. You can send it again.'
-            : 'GitLab does not answer. Your text is safe. It may have arrived, so cairn looks first before it sends again.',
+            ? `${service.name} did not answer, and your comment is not there. Your text is safe. You can send it again.`
+            : `${service.name} does not answer. Your text is safe. It may have arrived, so cairn looks first before it sends again.`,
         )
       }
       // The user can type on, or delete it, while GitLab answers.
@@ -607,7 +609,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
         const pending = ahead ? undefined : look(ref)
         const read = await (ahead?.found.catch(() => gitlab.read(ref)) ?? gitlab.read(ref)).catch((error) => {
           if (!(error instanceof ProblemError) || error.problem.kind !== 'offline') throw error
-          throw new ProblemError({ ...error.problem, message: `${error.problem.message} !${ref.iid} is not on this computer. You can open it when GitLab answers again.` }, error.status)
+          throw new ProblemError({ ...error.problem, message: `${error.problem.message} ${service.sign}${ref.iid} is not on this computer. You can open it when ${service.name} answers again.` }, error.status)
         })
         s = accept(await withPrints(read.snapshot))
         Object.assign(open.get(key)!, { extras: read.extras, pending })
@@ -861,7 +863,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       const s = opened(ref).latest
       const d = store.draft(key, id) ?? fail('other', 'This text was already sent or deleted.')
       if (d.kind === 'summary') return fail('other', 'The summary is not a comment.')
-      if (d.state === 'sending') return fail('other', 'GitLab did not answer when you sent this, so it may be there already. Click Send now. Then cairn looks first.')
+      if (d.state === 'sending') return fail('other', `${service.name} did not answer when you sent this, so it may be there already. Click Send now. Then cairn looks first.`)
       if (!d.text.trim()) return fail('other', 'There is nothing to add yet.')
       if (d.kind === 'thread' && (asFile ? !d.filePosition : !d.whole && !d.position)) return fail('refused-line', placeRefused)
       const result = (problem?: Problem): Added => ({ snapshot: opened(ref).latest, drafts: drafts(key), ...(problem && { problem }) })
@@ -902,11 +904,11 @@ export function createReviews(gitlab: GitLab, store: Store) {
         const now = pendingOf(key)
         if (!sameList(now, seen)) {
           const fewer = now.every((d) => seen.some((x) => x.id === d.id && x.text === d.text))
-          return stop({ kind: 'other-list', message: fewer ? 'Some comments are not pending anymore: they arrived earlier, or were deleted in GitLab. Look at the list, and choose again.' : 'Your pending comments changed in GitLab. Nothing is sent. Look at the list, and choose again.' })
+          return stop({ kind: 'other-list', message: fewer ? `Some comments are not pending anymore: they arrived earlier, or were deleted in ${service.name}. Look at the list, and choose again.` : `Your pending comments changed in ${service.name}. Nothing is sent. Look at the list, and choose again.` })
         }
         if (pendingOf(key).some((d) => !d.text.trim())) return stop({ kind: 'other', message: 'One comment has no text. Write it, or delete it.' })
         const summary = store.draft(key, 'summary')
-        const why = choices(s, seen.length, summary?.text ?? '')[decision]
+        const why = choices(s, seen.length, summary?.text ?? '', service)[decision]
         // After a lost answer, the approval can be there while the summary still waits.
         if (why && !(decision === 'approve' && s.standing?.approved)) return stop({ kind: 'not-allowed', message: why })
 
@@ -917,12 +919,12 @@ export function createReviews(gitlab: GitLab, store: Store) {
             throw error
           })
           const { list } = await look(ref)
-          if (!list) return stop({ kind: 'unknown-result', message: 'GitLab does not answer. Your comments may have arrived, so cairn looks first before it sends again.' })
+          if (!list) return stop({ kind: 'unknown-result', message: `${service.name} does not answer. Your comments may have arrived, so cairn looks first before it sends again.` })
           const left = new Set(list.map((d) => d.id))
-          if (lost && ready.every((d) => left.has(d.remote!.id))) return stop({ kind: 'unknown-result', message: 'GitLab did not answer, and your comments are not sent. You can send them again.' })
+          if (lost && ready.every((d) => left.has(d.remote!.id))) return stop({ kind: 'unknown-result', message: `${service.name} did not answer, and your comments are not sent. You can send them again.` })
           for (const { remote, ...d } of ready) {
             const now = store.draft(key, d.id)
-            if (left.has(remote!.id)) store.putDraft(key, { ...now!, refused: 'GitLab did not take this comment, and gave no reason.' })
+            if (left.has(remote!.id)) store.putDraft(key, { ...now!, refused: `${service.name} did not take this comment, and gave no reason.` })
             // Words that were typed after the click are a new text.
             else if (now && now.text !== d.text) store.putDraft(key, { ...now, pending: undefined, remote: undefined, whole: undefined })
             else store.dropDraft(key, d.id)
@@ -941,7 +943,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
               if (!sameRefs(now.refs, at)) return fail('newer', `There is a newer version that you did not read. ${notSent}`)
               // The user did read this version. From 19.7, GitLab refuses the commit when an earlier version with it had other changes:
               // https://docs.gitlab.com/api/merge_request_approvals/#approve-merge-request. It says to leave the commit out. Then nothing checks what the user read.
-              return fail('only-in-gitlab', `The target branch changed, and the last push is from before that. Until the next push, you can only approve on the website of GitLab. ${notSent}`)
+              return fail('only-in-gitlab', `The target branch changed, and the last push is from before that. Until the next push, you can only approve on the website of ${service.name}. ${notSent}`)
             }
             if (!now.standing?.approved) throw error
           })
@@ -978,13 +980,13 @@ export function createReviews(gitlab: GitLab, store: Store) {
         if (s.state === 'merged') return result()
         if (s.targetBranch !== how.target) return result({ kind: 'not-allowed', message: 'The target branch changed. Check the new target before merging.' })
         if (s.state !== 'opened') return result({ kind: 'not-allowed', message: 'It is closed, so it cannot be merged.' })
-        const merge = s.merge ?? fail('other', 'GitLab did not say whether it can be merged. Click Refresh.')
+        const merge = s.merge ?? fail('other', `${service.name} did not say whether it can be merged. Click Refresh.`)
         const about = { merge, pipeline: s.pipeline, draft: s.draft, state: s.state }
         const action = mergeAction(about)
         if (!action || (action === 'when-ready' && !how.whenReady)) {
-          const { reason } = summaryOf(verdictOf(about), { target: s.targetBranch, openThreads: s.threads.filter(isOpen).length, approvals: merge.approvals })
-          if (merge.autoMerge) return result({ kind: 'not-allowed', message: 'GitLab already merges it when the pipeline passes.' })
-          return result({ kind: 'not-allowed', message: merge.canMerge === false ? 'GitLab does not let you merge this merge request.' : `It cannot be merged now. ${reason ?? ''}`.trim() })
+          const { reason } = summaryOf(verdictOf(about), { target: s.targetBranch, openThreads: s.threads.filter(isOpen).length, approvals: merge.approvals }, service)
+          if (merge.autoMerge) return result({ kind: 'not-allowed', message: `${service.name} already merges it when the pipeline passes.` })
+          return result({ kind: 'not-allowed', message: merge.canMerge === false ? `${service.name} does not let you merge this ${service.thing}.` : `It cannot be merged now. ${reason ?? ''}`.trim() })
         }
         const problem = await gitlab.merge(s, head, how).then(() => undefined, (error) => {
           if (error instanceof ProblemError && ['offline', 'other', 'newer'].includes(error.problem.kind)) return error.problem
@@ -993,8 +995,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
         // After a push, the screen gets the newer version. After a lost answer, this look says whether it merged.
         const now = await fresh().catch(() => undefined)
         if (problem?.kind === 'newer') return result(problem)
-        if (problem && !(now && done(now))) return result(now ? { ...problem, message: `It is not merged. ${problem.message}` } : { kind: 'unknown-result', message: 'GitLab did not answer. Click Refresh to see whether it is merged.' })
-        if (!now || !done(now)) return result({ kind: 'unknown-result', message: 'GitLab accepted the request. Click Refresh to check the result.' })
+        if (problem && !(now && done(now))) return result(now ? { ...problem, message: `It is not merged. ${problem.message}` } : { kind: 'unknown-result', message: `${service.name} did not answer. Click Refresh to see whether it is merged.` })
+        if (!now || !done(now)) return result({ kind: 'unknown-result', message: `${service.name} accepted the request. Click Refresh to check the result.` })
         return result()
       } catch (error) {
         if (error instanceof ProblemError) return result(error.problem)
@@ -1011,7 +1013,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
 
     resolve: (ref: MrRef, threadId: string, resolved: boolean): Promise<Snapshot> => inTurn(ref, async () => {
       const s = opened(ref).latest
-      if (!s.threads.some((t) => t.id === threadId)) fail('other', 'This thread is not in the merge request.')
+      if (!s.threads.some((t) => t.id === threadId)) fail('other', `This thread is not in the ${service.thing}.`)
       const thread = await gitlab.resolve(s, threadId, resolved)
       const { latest } = opened(ref)
       return withThreads(latest, latest.threads.map((t) => (t.id === threadId && thread ? thread : t)))

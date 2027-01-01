@@ -5,7 +5,7 @@ import { readMarker } from '../shared/body'
 import { plainText, parseTree } from '../shared/blocks'
 import { hasRange } from '../shared/threads'
 import type { ChangedFile, Draft, Happened as What, Note, Person, Problem, Thread } from '../shared/types'
-import { useCairn, useNamed } from './account'
+import { useCairn, useNamed, useWords } from './account'
 import { useFace } from './faces'
 import { commentWords, holds } from './page-search'
 import { NearContext } from './near'
@@ -235,6 +235,7 @@ export function Composer(props: ComposerProps) {
 
 function PendingCard({ draft, label, warning, quoteForFile, inList }: ComposerProps) {
   const { words, write, add, edit, remove, takesFocus, text } = useReview()
+  const service = useWords()
   const [sure, setSure] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<Problem>()
@@ -259,7 +260,7 @@ function PendingCard({ draft, label, warning, quoteForFile, inList }: ComposerPr
       {draft.quote && <blockquote className="quote">{draft.quote.replace(/\s+/g, ' ').slice(0, 300)}</blockquote>}
       {warning && <p className="warning">{warning}</p>}
       {own.trim() ? <Text text={ownWords(own)} c={text} /> : <p className="muted">There is no text.</p>}
-      {draft.here && !draft.refused && <p className="notice">Only on this computer. GitLab gets it when you click Refresh, or with your next comment.</p>}
+      {draft.here && !draft.refused && <p className="notice">Only on this computer. {service.name} gets it when you click Refresh, or with your next comment.</p>}
       {draft.refused && <p className="problem">Not sent. {draft.refused}</p>}
       {problem && <p className="problem" role="alert">{problem.message}</p>}
       <div className="actions">
@@ -275,13 +276,14 @@ function PendingCard({ draft, label, warning, quoteForFile, inList }: ComposerPr
 /** A field for a comment that is not sent yet. Every key is stored, so the words are never lost. */
 function Field({ draft, label, notice, warning, quoteForFile, inList }: ComposerProps) {
   const { words, write, remove, send, add, takesFocus } = useReview()
+  const service = useWords()
   const named = useNamed()
   const [text, setText] = useState(() => words(draft.id))
   const [folded, setFolded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [sure, setSure] = useState(false)
   const [problem, setProblem] = useState<Problem | undefined>(
-    draft.state === 'sending' ? { kind: 'unknown-result', message: 'GitLab did not answer when you sent this. It may have arrived, so cairn looks first before it sends again.' } : undefined,
+    draft.state === 'sending' ? { kind: 'unknown-result', message: `${service.name} did not answer when you sent this. It may have arrived, so cairn looks first before it sends again.` } : undefined,
   )
   const field = useRef<HTMLTextAreaElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -371,7 +373,7 @@ function Field({ draft, label, notice, warning, quoteForFile, inList }: Composer
         {notice && <p className="notice">{notice}</p>}
         {problem && (
           <p className="problem" role="alert">
-            {refused ? 'GitLab cannot place a comment on these lines. Your text is safe. It can go on the whole file. It will then name these lines, and cairn still shows it here.' : problem.message}
+            {refused ? `${service.name} cannot place a comment on these lines. Your text is safe. It can go on the whole file. It will then name these lines, and cairn still shows it here.` : problem.message}
           </p>
         )}
       </div>

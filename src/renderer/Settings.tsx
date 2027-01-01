@@ -4,7 +4,8 @@ import { textSizes, themes, type ProjectChoice } from '../shared/settings'
 import { inPlay, isIn, type Account } from '../shared/account'
 import type { Person, Problem } from '../shared/types'
 import { versionText, type Build } from '../shared/version'
-import { AccountContext, accountsNow, askAccounts, chosenAccount, useAccount, useAccounts, useCairn, useNamed } from './account'
+import { capital, type Words } from '../shared/words'
+import { AccountContext, accountsNow, askAccounts, chosenAccount, useAccount, useAccounts, useCairn, useNamed, useWords } from './account'
 import { CopyButton } from './CopyButton'
 import { chooseTextSize, chooseTheme, useLook, useStored } from './look'
 import { forgetOverview } from './Overview'
@@ -20,6 +21,7 @@ const build = versionText(__BUILD__)
 /** Every choice on one page. Each change works at once. */
 export function Settings({ spot, onBack, onLeft }: { spot: { part?: string }; onBack?(): void; onLeft: OnLeft }) {
   const account = useAccount()
+  const service = useWords()
   const named = useNamed()
   const { theme, textSize } = useLook()
   const [fileList, setFileList] = useStored('fileList', ['order', 'tree'])
@@ -66,8 +68,8 @@ export function Settings({ spot, onBack, onLeft }: { spot: { part?: string }; on
           <button aria-pressed={layout === 'unified'} onClick={() => setLayout('unified')}>Inline</button>
         </div>
       </Part>
-      <Part title="Accounts" note="The code of your last merge requests stays on this computer after you sign out."><Accounts onLeft={onLeft} /></Part>
-      <Part title="Projects" note={named ? `Merge requests from these projects show up in the list of ${named}.` : 'Merge requests from these projects show up in your list.'}><Projects key={account} /></Part>
+      <Part title="Accounts" note={`The code of your last ${service.thing}s stays on this computer after you sign out.`}><Accounts onLeft={onLeft} /></Part>
+      <Part title="Projects" note={named ? `${capital(service.thing)}s from these projects show up in the list of ${named}.` : `${capital(service.thing)}s from these projects show up in your list.`}><Projects key={account} /></Part>
       <Part title="Reading order from your agent"><Skill /></Part>
       <Part title="Version">
         <div><strong>{build.name}</strong><p className="muted">{build.note}</p></div>
@@ -120,7 +122,7 @@ const listMoved = (before: string, key: string) => {
   return before === key && next?.user && next.key !== key ? ` The list is now of @${next.user.username}.` : ''
 }
 /** cairn could not read the login that it had to end, or GitLab did not answer. */
-const notTold = 'GitLab was not told, or did not confirm it. Remove cairn under Applications in your GitLab profile to be sure.'
+const notTold = ({ name }: Words) => `${name} was not told, or did not confirm it. Remove cairn under Applications in your ${name} profile to be sure.`
 
 const leftHere = (n: number) => `${n === 1 ? '1 text that you did not send stays' : `${n} texts that you did not send stay`} on this computer until you sign in again.`
 
@@ -128,6 +130,7 @@ const leftHere = (n: number) => `${n === 1 ? '1 text that you did not send stays
 function AccountRow({ account, onGone, onLeft }: { account: Account; onGone(gone: Gone): void; onLeft: OnLeft }) {
   const cairn = useCairn()
   const { key, host, user, state, unsent } = account
+  const service = useWords()
   const [checking, setChecking] = useState(false)
   const [answer, setAnswer] = useState<{ person?: Person; problem?: Problem }>()
   const [said, setSaid] = useState('')
@@ -152,9 +155,9 @@ function AccountRow({ account, onGone, onLeft }: { account: Account; onGone(gone
     onLeft(key)
     const who = inPlay(accountsNow()).length ? `@${user?.username} is` : 'You are'
     const list = listMoved(before, key)
-    setSaid(r.value ? `${who} signed out.${list}` : `${who} signed out here. ${notTold}${list}`)
+    setSaid(r.value ? `${who} signed out.${list}` : `${who} signed out here. ${notTold(service)}${list}`)
   }
-  const name = user ? `@${user.username}` : 'GitLab'
+  const name = user ? `@${user.username}` : service.name
   if (!isIn(account)) {
     return (
       <div className="settings-box account" role="group" aria-label={name}>
@@ -195,6 +198,7 @@ function AccountRow({ account, onGone, onLeft }: { account: Account; onGone(gone
 /** Removes what cairn stored of one account, after a question. The question always has the number of texts of now, and main refuses when there are more. */
 function RemoveAccount({ account: { key, unsent, damaged }, user, onGone, onLeft }: { account: Account; user: Person; onGone(gone: Gone): void; onLeft: OnLeft }) {
   const [asking, setAsking] = useState(false)
+  const service = useWords()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<Problem>()
   const opener = useRef<HTMLButtonElement>(null)
@@ -222,7 +226,7 @@ function RemoveAccount({ account: { key, unsent, damaged }, user, onGone, onLeft
     const { told, gone } = r.value
     const words = [
       gone ? `Everything of ${name} is removed from this computer${damaged ? ', except what is in the damaged files' : ''}.` : `${name} is gone from cairn, but some of its files are still on the disk. cairn removes them at the next start.`,
-      ...(told ? [] : [notTold]),
+      ...(told ? [] : [notTold(service)]),
     ].join(' ')
     onGone({ user, words: words + listMoved(before, key) })
   }
@@ -234,7 +238,7 @@ function RemoveAccount({ account: { key, unsent, damaged }, user, onGone, onLeft
           <p><strong>Remove everything of {name} from this computer?</strong></p>
           <p>cairn signs out, and removes the code, the pictures and what you viewed.{unsent > 0 && ` ${unsent === 1 ? '1 text that you did not send goes' : `${unsent} texts that you did not send go`} too.`}</p>
           {damaged && <><p>These damaged files stay. cairn cannot read them, so texts of another account can be in them. Texts and code of {name} can be in them too.</p><ul className="paths">{damaged.map((path) => <li key={path}><code>{path}</code></li>)}</ul></>}
-          <p className="muted">This cannot be undone. What you sent stays in GitLab.</p>
+          <p className="muted">This cannot be undone. What you sent stays in {service.name}.</p>
           {problem && <p className="problem" role="alert">{problem.message}</p>}
           <div className="actions">
             <button className="btn" disabled={busy} onClick={remove}>{busy ? 'Removing…' : 'Remove everything'}</button>
@@ -250,6 +254,7 @@ function RemoveAccount({ account: { key, unsent, damaged }, user, onGone, onLeft
 function Projects() {
   const cairn = useCairn()
   const [projects, setProjects] = useState<ProjectChoice[]>()
+  const service = useWords()
   const [problem, setProblem] = useState<Problem>()
   useEffect(() => void cairn.projects().then((r) => (r.ok ? setProjects(r.value) : setProblem(r.problem))), [])
   const turn = async (name: string, on: boolean) => {
@@ -260,7 +265,7 @@ function Projects() {
   }
   if (problem) return <p className="problem" role="alert">{problem.message}</p>
   if (!projects) return null
-  if (!projects.length) return <p className="muted">Your projects show up here after the first check of your merge requests.</p>
+  if (!projects.length) return <p className="muted">Your projects show up here after the first check of your {service.thing}s.</p>
   return (
     <ul className="settings-box projects">
       {projects.map((p) => (
@@ -278,6 +283,7 @@ function Projects() {
 
 /** The skill is text for the agent of the author. cairn only reads what it writes. */
 function Skill() {
+  const service = useWords()
   const [said, setSaid] = useState('')
   const copy = async (text: string, words: string) => {
     setSaid('')
@@ -287,7 +293,7 @@ function Skill() {
   }
   return (
     <>
-      <p className="settings-read">cairn does not use AI itself. This skill teaches your coding agent to add a reading order to the merge request description. Reviewers then see where to start and what is risky.</p>
+      <p className="settings-read">cairn does not use AI itself. This skill teaches your coding agent to add a reading order to the {service.thing} description. Reviewers then see where to start and what is risky.</p>
       <CopyButton className="btn" name="Copy skill" label="Copy skill" text={skill} said="The skill is on the clipboard." copy={copy} />
       <p className="muted">An optional local checker is available in <code>skills/reading-order</code> of the cairn repository.</p>
       <p className="unseen" role="status">{said}</p>

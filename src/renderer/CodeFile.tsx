@@ -1,7 +1,7 @@
 import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Covered } from './actions'
 import { onNarrowLayout, useStored, wideWindow } from './look'
-import { useAccount, useCairn } from './account'
+import { useAccount, useCairn, useWords } from './account'
 import { BarTools } from './BarTools'
 import { asNewLines, countLines, findLine, hunksOf, linesAround, pickLines, rowsOf, showMore, viewOf, type CodeRow, type Gap, type Hunk, type Range } from '../shared/code'
 import { changesFromDiff, changesFromTexts, nearNew, splitLines } from '../shared/lines'
@@ -77,6 +77,7 @@ export default function CodeFile(props: Props) {
 }
 
 function NoLines({ file, view, onOpen }: { file: ChangedFile; view: ReturnType<typeof viewOf>; onOpen(): void }) {
+  const service = useWords()
   if (view === 'binary') return <Binary file={file} />
   if (view === 'moved')
     return (
@@ -88,7 +89,7 @@ function NoLines({ file, view, onOpen }: { file: ChangedFile; view: ReturnType<t
   if (view === 'mode') return <p>Only the mode of this file changed, from <code>{file.modes![0]}</code> to <code>{file.modes![1]}</code>. The text is the same.</p>
   if (view === 'too-large')
     return (
-      <StateCard icon="warn" tone="attention" head="GitLab does not show this diff, because it is too large." actions={<button className="btn" onClick={onOpen}>Compare both versions</button>}>
+      <StateCard icon="warn" tone="attention" head={`${service.name} does not show this diff, because it is too large.`} actions={<button className="btn" onClick={onOpen}>Compare both versions</button>}>
         <p>cairn can load both versions and compare them on this computer.</p>
       </StateCard>
     )
@@ -255,6 +256,7 @@ function useLayout() {
 
 function Sheet({ file, reviewed, place, scroll, target, bar, together, onPlace, source }: Props & { source: FileText }) {
   const account = useAccount()
+  const service = useWords()
   const { snapshot, drafts, begin, write, words, order } = useReview()
   const path = pathOf(file)
   const { head, base } = snapshot.refs
@@ -425,7 +427,7 @@ function Sheet({ file, reviewed, place, scroll, target, bar, together, onPlace, 
 
   const deleted = source.new === undefined
   const nameLines = (side: Side, start: number, end: number) => `${side === 'old' && !deleted ? 'old ' : ''}${lineName(start, end)}`
-  const noteText = file.noLines ? 'GitLab cannot place a comment on the lines of this file. It will show this comment at the file, and the text will name the lines. cairn shows it here.' : undefined
+  const noteText = file.noLines ? `${service.name} cannot place a comment on the lines of this file. It will show this comment at the file, and the text will name the lines. cairn shows it here.` : undefined
   const composer = (d: Draft, warning?: string) => {
     // On the page of a group, the user must know which file gets the comment.
     const name = `${nameLines(d.side!, d.start!, d.end!)}${together ? ` of ${path}` : ''}`
@@ -497,7 +499,7 @@ function Sheet({ file, reviewed, place, scroll, target, bar, together, onPlace, 
       {(above.length > 0 || lost.length > 0) && (
         <section className="above" aria-label="Comments without a line in this diff">
           <h2>Comments without a line in this diff</h2>
-          {lost.map((d) => composer(d, !d.start ? undefined : reviewed && d.side === 'old' ? `You wrote this on ${nameLines(d.side, d.start, d.end!)}. Choose All changes to see it there.` : `The lines of this comment changed after you wrote it (${nameLines(d.side!, d.start!, d.end!)}). Your text is safe. GitLab will place it on the version you read then.`))}
+          {lost.map((d) => composer(d, !d.start ? undefined : reviewed && d.side === 'old' ? `You wrote this on ${nameLines(d.side, d.start, d.end!)}. Choose All changes to see it there.` : `The lines of this comment changed after you wrote it (${nameLines(d.side!, d.start!, d.end!)}). Your text is safe. ${service.name} will place it on the version you read then.`))}
           {above.map((p) => (
             <div className="outdated" key={p.thread.id}>
               <ThreadCard thread={p.thread} where={p.top === 'file' ? 'On the whole file' : p.top === 'old-text' ? `On ${nameLines(p.side, p.start, p.end)}. Choose All changes to see it there` : `Outdated thread${p.start ? `, ${nameLines(p.side, p.start, p.end)} of the version it was written on` : ''}`} />

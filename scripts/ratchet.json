@@ -36,6 +36,10 @@
     "src/shared/since.ts": 1,
     "src/shared/updates.ts": 1
   },
+  "words": {
+    "src/shared/since.ts": 1
+  },
+  "sign": {},
   "wait": {
     "tests/app-updates.spec.ts": 2,
     "tests/app.spec.ts": 4,

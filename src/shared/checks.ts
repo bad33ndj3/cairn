@@ -1,4 +1,5 @@
 import { lookup } from './table'
+import { wordsOf, type Words } from './words'
 
 /** What GitLab says about merging one merge request. It is about the latest commit, whatever version the user reads. */
 export type MergeFacts = {
@@ -56,19 +57,19 @@ export function verdictOf({ merge, pipeline = '', draft }: About): Verdict {
 const plural = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 
 /** The words of a reason that GitLab gives, for the ones cairn has no own reason for. */
-const otherWords: Record<string, string> = {
+const otherWords = ({ thing }: Words): Record<string, string> => ({
   requested_changes: 'A reviewer asked for changes.',
-  blocked_status: 'Another merge request must merge first.',
+  blocked_status: `Another ${thing} must merge first.`,
   ci_must_pass: 'The pipeline must pass first.',
   not_open: 'It is not open.',
-  merge_request_blocked: 'Another merge request must merge first.',
-}
+  merge_request_blocked: `Another ${thing} must merge first.`,
+})
 
 /** The head of the Checks card and its one reason. */
-export function summaryOf(verdict: Verdict, { target, openThreads, approvals }: { target: string; openThreads: number; approvals?: MergeFacts['approvals'] }): { head: string; reason?: string } {
+export function summaryOf(verdict: Verdict, { target, openThreads, approvals }: { target: string; openThreads: number; approvals?: MergeFacts['approvals'] }, service: Words = wordsOf.gitlab): { head: string; reason?: string } {
   if (verdict.kind === 'ready') return { head: 'Ready to merge' }
-  if (verdict.kind === 'checking') return { head: 'Checking if it can be merged', reason: 'GitLab is still checking.' }
-  if (verdict.kind === 'other') return { head: 'Not ready to merge', reason: lookup(otherWords, verdict.status) ?? 'GitLab does not allow the merge yet.' }
+  if (verdict.kind === 'checking') return { head: 'Checking if it can be merged', reason: `${service.name} is still checking.` }
+  if (verdict.kind === 'other') return { head: 'Not ready to merge', reason: lookup(otherWords(service), verdict.status) ?? `${service.name} does not allow the merge yet.` }
   const given = approvals ? approvals.required - approvals.left : 0
   const reason: Record<Blocker, string> = {
     'pipeline-failed': 'The pipeline failed.',
@@ -89,7 +90,7 @@ export type Check = { name: string; tone: CheckTone; icon: CheckIcon; head: stri
 const pipelineWords: Record<string, string> = { canceled: 'Pipeline stopped', skipped: 'Pipeline skipped', manual: 'Pipeline waits for a person' }
 
 /** The lines of the open Checks card: pipeline, approvals, threads, the branch, and draft. Each has an icon and a word. */
-export function checksOf({ merge, pipeline, draft }: About, { target, openThreads, waitsOnYou }: { target: string; openThreads: number; waitsOnYou: boolean }): Check[] {
+export function checksOf({ merge, pipeline, draft }: About, { target, openThreads, waitsOnYou }: { target: string; openThreads: number; waitsOnYou: boolean }, service: Words = wordsOf.gitlab): Check[] {
   const list: Check[] = []
   list.push(
     !pipeline ? { name: 'pipeline', tone: 'muted', icon: 'skip', head: 'No pipeline' }
@@ -106,14 +107,14 @@ export function checksOf({ merge, pipeline, draft }: About, { target, openThread
     list.push(a.left > 0 ? { name: 'approvals', tone: 'attention', icon: 'wait', head: `${given} of ${a.required} approvals`, sub } : { name: 'approvals', tone: 'success', icon: 'ok', head: `${given} of ${a.required} approved`, sub: by })
   } else if (merge.status === 'not_approved') list.push({ name: 'approvals', tone: 'attention', icon: 'wait', head: 'Waiting for approval', ...(a && { sub }) })
   else if (a?.by.length) list.push({ name: 'approvals', tone: 'success', icon: 'ok', head: 'Approved', sub: by })
-  else list.push(a ? { name: 'approvals', tone: 'muted', icon: 'skip', head: 'No approval needed' } : { name: 'approvals', tone: 'muted', icon: 'skip', head: 'Approvals not known', sub: 'GitLab did not say' })
+  else list.push(a ? { name: 'approvals', tone: 'muted', icon: 'skip', head: 'No approval needed' } : { name: 'approvals', tone: 'muted', icon: 'skip', head: 'Approvals not known', sub: `${service.name} did not say` })
   list.push(openThreads > 0 ? { name: 'threads', tone: 'attention', icon: 'wait', head: plural(openThreads, 'open thread') } : { name: 'threads', tone: 'success', icon: 'ok', head: 'No open threads' })
   list.push(
     merge.conflict || merge.status === 'conflict' ? { name: 'branch', tone: 'danger', icon: 'fail', head: `Conflict with ${target}` }
       : merge.status === 'need_rebase' ? { name: 'branch', tone: 'attention', icon: 'wait', head: `Behind ${target}`, sub: 'Rebase it first' }
-        : checking.has(merge.status) ? { name: 'branch', tone: 'muted', icon: 'skip', head: 'Conflicts not known', sub: 'GitLab is still checking' }
+        : checking.has(merge.status) ? { name: 'branch', tone: 'muted', icon: 'skip', head: 'Conflicts not known', sub: `${service.name} is still checking` }
           : { name: 'branch', tone: 'success', icon: 'ok', head: 'No conflicts' },
   )
-  if (draft || merge.status === 'draft_status') list.push({ name: 'draft', tone: 'muted', icon: 'skip', head: 'Draft', sub: 'Mark it as ready in GitLab' })
+  if (draft || merge.status === 'draft_status') list.push({ name: 'draft', tone: 'muted', icon: 'skip', head: 'Draft', sub: `Mark it as ready in ${service.name}` })
   return list
 }

@@ -4,16 +4,15 @@ import { shortName } from '../shared/order'
 import { rank } from '../shared/rank'
 import type { LineHit } from '../shared/search'
 import type { MrRef, Problem, Recent, Review, TextSearch } from '../shared/types'
-import { useCairn } from './account'
+import { capital } from '../shared/words'
+import { useCairn, useWords } from './account'
 import { available, openReview } from './actions'
 import { Help } from './Start'
 
 const mac = navigator.platform.startsWith('Mac')
 
-type Group = 'Actions' | 'Merge requests' | 'Files' | 'Text'
-const groups: Group[] = ['Actions', 'Merge requests', 'Files', 'Text']
 /** Two options with the same `key` and `looks` look the same. `path`: the file that it opens. */
-type Option = { key: string; looks: string; group: Group; name: string; body: ReactNode; path?: string; run(): void }
+type Option = { key: string; looks: string; /** The heading above it. */ group: string; name: string; body: ReactNode; path?: string; run(): void }
 /** So many results are drawn at once. The rest follows right after, so a key never waits for hundreds of rows. */
 const atOnce = 30
 
@@ -50,6 +49,9 @@ export const openSearchAnything = (words?: string) => opener?.(words)
 /** Cmd+K: an action, a merge request, a file or words in all changed files. */
 export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & { note?: number }): void; onMissing(link: string): void }) {
   const cairn = useCairn()
+  const service = useWords()
+  const things = capital(`${service.thing}s`)
+  const groups = ['Actions', things, 'Files', 'Text']
   const [open, setOpen] = useState(false)
   // The words stay for the next time.
   const [words, setWords] = useState('')
@@ -167,9 +169,9 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
   }
 
   // The choices of the app show once the user types.
-  const actions = open ? available().filter((a) => a.words === undefined || words.trim()) : []
+  const actions = open ? available(service).filter((a) => a.words === undefined || words.trim()) : []
   /** An action does what the screen behind offers now, not what it offered when the result was drawn. */
-  const act = (id: string) => () => available().find((a) => a.id === id)?.run()
+  const act = (id: string) => () => available(service).find((a) => a.id === id)?.run()
   const value = text?.words === wanted ? text.value : undefined
   const message = open && looksLikeLink(words) && !parseLink(words) ? notALink : ''
   const options = useMemo(() => {
@@ -186,16 +188,16 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
       })
     }
     if (looksLikeLink(words)) {
-      if (parseLink(words)) options.push({ key: 'mr:link', looks: busy, group: 'Merge requests', name: 'Open this merge request', body: <span className="sa-name">{busy === words ? 'Opening' : 'Open this merge request'}</span>, run: () => void openMr(words) })
+      if (parseLink(words)) options.push({ key: 'mr:link', looks: busy, group: things, name: `Open this ${service.thing}`, body: <span className="sa-name">{busy === words ? 'Opening' : `Open this ${service.thing}`}</span>, run: () => void openMr(words) })
     } else {
-      for (const r of rank(recent, words, (r) => `${r.title} !${r.ref.iid} ${r.ref.host}/${r.ref.project}`)) {
+      for (const r of rank(recent, words, (r) => `${r.title} ${service.sign}${r.ref.iid} ${r.ref.host}/${r.ref.project}`)) {
         const link = linkOf(r.ref)
         options.push({
           key: `mr:${keyOf(r.ref)}`,
           looks: `${r.title} ${busy === link}`,
-          group: 'Merge requests',
-          name: `${r.title} !${r.ref.iid}`,
-          body: <><span className="sa-name"><bdi>{r.title}</bdi> <span className="muted">!{r.ref.iid}</span></span><span className="sa-more muted"><bdi>{busy === link ? 'Opening' : `${r.ref.host}/${r.ref.project}`}</bdi></span></>,
+          group: things,
+          name: `${r.title} ${service.sign}${r.ref.iid}`,
+          body: <><span className="sa-name"><bdi>{r.title}</bdi> <span className="muted">{service.sign}{r.ref.iid}</span></span><span className="sa-more muted"><bdi>{busy === link ? 'Opening' : `${r.ref.host}/${r.ref.project}`}</bdi></span></>,
           run: () => void openMr(link),
         })
       }
@@ -226,7 +228,7 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
       }
     }
     return options
-  }, [open, words, recent, busy, value, review, actions.map((a) => a.id).join()])
+  }, [open, words, recent, busy, value, review, service, actions.map((a) => a.id).join()])
   const index = Math.max(0, options.findIndex((o) => chosen?.words === words && o.key === chosen.key))
   const now = options[index]
   // The chosen result stays chosen when more results arrive, and the first one after a key.
@@ -283,7 +285,7 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
           aria-controls="sa-results"
           aria-autocomplete="list"
           aria-activedescendant={now ? `sa-opt-${index}` : undefined}
-          placeholder="Search for an action, a merge request, a file or words in all changed files"
+          placeholder={`Search for an action, a ${service.thing}, a file or words in all changed files`}
           spellCheck={false}
           value={words}
           onChange={(event) => {
@@ -326,7 +328,7 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
                       <ul>{value.skipped.map((s) => <li key={s.path}><bdi>{s.path}</bdi>: {s.reason}</li>)}</ul>
                     </details>
                   )}
-                  {review.incomplete && <p>GitLab does not list every changed file, so cairn cannot search them all.</p>}
+                  {review.incomplete && <p>{service.name} does not list every changed file, so cairn cannot search them all.</p>}
                 </>
               )
             )}

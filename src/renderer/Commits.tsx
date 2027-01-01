@@ -3,7 +3,7 @@ import { cutMiddle } from '../shared/header'
 import { ago } from '../shared/overview'
 import { dayOf } from '../shared/pipelines'
 import type { Commit, CommitChanges, MrRef, Problem } from '../shared/types'
-import { useCairn } from './account'
+import { useCairn, useWords } from './account'
 import { CopyButton } from './CopyButton'
 import { Failed } from './Pipelines'
 
@@ -26,6 +26,7 @@ export function Commits({ mr, commits, problem, lines, files, numbers, onAgain, 
   onFile(path: string): void
 }) {
   const cairn = useCairn()
+  const service = useWords()
   const [changes, setChanges] = useState(new Map<string, Changes>())
   const key = commits?.map((c) => c.id).join()
   useEffect(() => {
@@ -52,7 +53,7 @@ export function Commits({ mr, commits, problem, lines, files, numbers, onAgain, 
         {lines && <span><span className="count-added">+{lines.added}</span> <span className="count-removed">−{lines.removed}</span> in {files === 1 ? '1 file' : `${files} files`}</span>}
         <span className="muted commits-note">Numbers are the place of a file in the reading order</span>
       </div>
-      {!commits.length && <p className="muted part-empty">GitLab gives no commits for this merge request.</p>}
+      {!commits.length && <p className="muted part-empty">{service.name} gives no commits for this {service.thing}.</p>}
       {days.map(([day, list]) => (
         <section key={day} className="commit-day" aria-label={day}>
           <h2 className="commit-group">{day}</h2>
@@ -67,6 +68,7 @@ export function Commits({ mr, commits, problem, lines, files, numbers, onAgain, 
 
 function CommitRow({ mr, commit, changes, numbers, onFile }: { mr: MrRef; commit: Commit; changes?: Changes; numbers: Map<string, number>; onFile(path: string): void }) {
   const who = commit.author || 'Someone'
+  const service = useWords()
   const known = changes && 'files' in changes ? changes : undefined
   // Files in the reading order first, in its order.
   const files = known?.files.slice().sort((a, b) => (numbers.get(a) ?? Infinity) - (numbers.get(b) ?? Infinity))
@@ -81,7 +83,7 @@ function CommitRow({ mr, commit, changes, numbers, onFile }: { mr: MrRef; commit
         {known?.added !== undefined && <span><span className="count-added">+{known.added}</span> <span className="count-removed">−{known.removed}</span></span>}
         <code title={commit.id}>{commit.id.slice(0, 8)}</code>
         <CopyButton className="btn-small icon-button" name="Copy commit id" text={commit.id} said={`${commit.id.slice(0, 8)} is copied.`} />
-        <button className="btn-small" onClick={() => window.cairn.openLink(`https://${mr.host}/${mr.project}/-/commit/${commit.id}`)}>Open in GitLab</button>
+        <button className="btn-small" onClick={() => window.cairn.openLink(`https://${mr.host}/${mr.project}/-/commit/${commit.id}`)}>Open in {service.name}</button>
       </span>
       <span className="commit-files">
         {changes && 'problem' in changes && <span className="muted">cairn could not get the files of this commit. {changes.problem.message}</span>}
@@ -89,7 +91,7 @@ function CommitRow({ mr, commit, changes, numbers, onFile }: { mr: MrRef; commit
           const n = numbers.get(path)
           const name = <><span className="muted">{n === undefined ? '' : `${n}.`}</span> {cutMiddle(path.split('/').pop()!, 36)}</>
           return n === undefined ? (
-            <span key={path} className="file-pill" title={`${path}, not changed by the merge request now`}>{name}</span>
+            <span key={path} className="file-pill" title={`${path}, not changed by the ${service.thing} now`}>{name}</span>
           ) : (
             <button key={path} className="file-pill" title={path} onClick={() => onFile(path)}>{name}</button>
           )

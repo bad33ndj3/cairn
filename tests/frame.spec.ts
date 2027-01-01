@@ -67,7 +67,7 @@ test.describe('the frame of every screen', () => {
     const { page } = await start(newFolder(), createFake(sample, description))
     await test.step('Start screen', async () => {
       await expect(band(page)).toContainText('cairn')
-      await expect(band(page).getByRole('searchbox', { name: 'Search, or paste a GitLab link' })).toBeVisible()
+      await expect(band(page).getByRole('searchbox', { name: 'Search, or paste a link' })).toBeVisible()
       // Refresh stands first, then the account. Nothing else while all is well.
       await quiet(page)
       await expect(bar(page)).toHaveText('Refreshgitlab.com · @robin')
@@ -105,7 +105,7 @@ test.describe('the frame of every screen', () => {
     })
     await test.step('Back on the start screen: the same frame', async () => {
       await band(page).getByRole('button', { name: 'Merge requests', exact: true }).click()
-      await expect(band(page).getByRole('searchbox', { name: 'Search, or paste a GitLab link' })).toBeVisible()
+      await expect(band(page).getByRole('searchbox', { name: 'Search, or paste a link' })).toBeVisible()
       await expect(band(page).getByRole('button', { name: 'Open in GitLab' })).toHaveCount(0)
       await expect(bar(page)).not.toContainText('pending')
     })
@@ -561,7 +561,7 @@ test.describe('the frame of every screen', () => {
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1000, 800))
       await expect(page.locator('.ridge')).toBeHidden()
       // The field and the mark keep their room.
-      await expect(band(page).getByRole('searchbox', { name: 'Search, or paste a GitLab link' })).toBeVisible()
+      await expect(band(page).getByRole('searchbox', { name: 'Search, or paste a link' })).toBeVisible()
     })
   })
 

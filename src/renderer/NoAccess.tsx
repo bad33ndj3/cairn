@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { inPlay, type AccountKey, type WhoCanOpen } from '../shared/account'
 import { parseLink } from '../shared/link'
 import type { Problem, Review } from '../shared/types'
-import { callsOf, useAccount, useAccounts, useNamed } from './account'
+import { callsOf, useAccount, useAccounts, useNamed, useWords } from './account'
 import { StateCard } from './StateCard'
 
 const and = new Intl.ListFormat('en-GB', { type: 'conjunction' })
@@ -15,6 +15,7 @@ const and = new Intl.ListFormat('en-GB', { type: 'conjunction' })
 export function NoAccess({ link, onBack, onOpen }: { link: string; onBack(): void; onOpen(review: Review & { note?: number }, account: AccountKey): void }) {
   const here = useAccount()
   const named = useNamed()
+  const service = useWords()
   const all = useAccounts() ?? []
   const others = inPlay(all).filter((a) => a.key !== here)
   const back = useRef<HTMLButtonElement>(null)
@@ -44,9 +45,9 @@ export function NoAccess({ link, onBack, onOpen }: { link: string; onBack(): voi
   }
   const names = (keys: AccountKey[]) => and.format(keys.map(nameOf))
   const ref = parseLink(link)
-  const what = ref ? `!${ref.iid} in ${ref.project}` : 'this merge request'
+  const what = ref ? `${service.sign}${ref.iid} in ${ref.project}` : `this ${service.thing}`
   return (
-    <main className="state-screen" aria-label="Cannot open the merge request">
+    <main className="state-screen" aria-label={`Cannot open the ${service.thing}`}>
       <div role="alert">
         <StateCard icon="fail" tone="danger" head={`${named ?? 'You'} cannot open ${what}`} actions={
           <>
@@ -54,7 +55,7 @@ export function NoAccess({ link, onBack, onOpen }: { link: string; onBack(): voi
             <button ref={back} className="btn" onClick={onBack}>Back</button>
           </>
         }>
-          {!named ? <p>It does not exist, or your account has no access.</p> : !found ? <p>cairn asks GitLab if another account can.</p> : (
+          {!named ? <p>It does not exist, or your account has no access.</p> : !found ? <p>cairn asks {service.name} if another account can.</p> : (
             <>
               {found.can.length ? <p>{names(found.can)} can.</p> : <p>It does not exist, or {names([here, ...found.cannot])} {found.cannot.length ? 'have' : 'has'} no access.</p>}
               {!!found.unknown.length && <p>cairn could not look as {names(found.unknown)}.</p>}

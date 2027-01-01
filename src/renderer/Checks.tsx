@@ -4,6 +4,7 @@ import { linkOf } from '../shared/link'
 import { mergeAction } from '../shared/merge'
 import { isOpen } from '../shared/threads'
 import type { Draft, Snapshot } from '../shared/types'
+import { useWords } from './account'
 
 import { StateCard, StateIcon } from './StateCard'
 
@@ -29,20 +30,21 @@ export function ChecksCard({ snapshot, mine, unread = 0 }: {
   unread?: number
 }) {
   const [folded, setFolded] = useState(foldedNow)
+  const service = useWords()
   const { merge, pipeline, draft, standing, targetBranch: target } = snapshot
   if (!merge || snapshot.state !== 'opened') return
   const about = { merge, pipeline, draft }
   const openThreads = snapshot.threads.filter(isOpen).length
   const verdict = verdictOf(about)
-  const { head, reason } = summaryOf(verdict, { target, openThreads, approvals: merge.approvals })
-  const checks = checksOf(about, { target, openThreads, waitsOnYou: !mine && !!standing?.mayApprove && !standing.approved })
+  const { head, reason } = summaryOf(verdict, { target, openThreads, approvals: merge.approvals }, service)
+  const checks = checksOf(about, { target, openThreads, waitsOnYou: !mine && !!standing?.mayApprove && !standing.approved }, service)
   const [icon, tone] = verdict.kind === 'ready' ? (['ok', 'success'] as const) : verdict.kind === 'checking' ? (['run', 'muted'] as const) : verdict.kind === 'other' ? (['fail', 'danger'] as const) : looks[verdict.reason]
   const action = mergeAction({ ...about, state: snapshot.state })
   const reason1 = verdict.kind === 'blocked' && verdict.reason
   // D5: only Merge and Merge when ready write to GitLab. The rest opens the merge request there.
-  const inGitLab = (name: string) => <button key={name} className="btn" onClick={() => window.cairn.openLink(linkOf(snapshot.ref))}>{name} in GitLab</button>
+  const inGitLab = (name: string) => <button key={name} className="btn" onClick={() => window.cairn.openLink(linkOf(snapshot.ref))}>{name} in {service.name}</button>
   const actions = [
-    merge.autoMerge && <p key="auto" className="merge-auto"><StateIcon icon="run" tone="muted" />GitLab merges it when the pipeline passes.</p>,
+    merge.autoMerge && <p key="auto" className="merge-auto"><StateIcon icon="run" tone="muted" />{service.name} merges it when the pipeline passes.</p>,
     action === 'merge' && <button key="merge" className={unread ? 'btn-merge waits' : 'btn-merge'} title={unread ? `${unread} ${unread === 1 ? 'file' : 'files'} not viewed yet` : undefined} popoverTarget="merge">Merge</button>,
     action === 'when-ready' && <button key="when-ready" className="btn" popoverTarget="merge">Merge when ready</button>,
     reason1 === 'behind' && inGitLab('Rebase'),

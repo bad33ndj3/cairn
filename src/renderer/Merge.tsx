@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { mergeAction, mergeSentence, newerCommit } from '../shared/merge'
 import { isOpen } from '../shared/threads'
 import type { HowToMerge, Problem, Snapshot } from '../shared/types'
-import { useNamed } from './account'
+import { useNamed, useWords } from './account'
 import { StateCard } from './StateCard'
 
 /**
@@ -11,6 +11,7 @@ import { StateCard } from './StateCard'
  */
 export function MergeDialog({ snapshot, newer, onMerge, onNewer }: { snapshot: Snapshot; newer: boolean; onMerge(how: HowToMerge): Promise<Problem | undefined>; onNewer(): void }) {
   const named = useNamed()
+  const service = useWords()
   const panel = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -45,7 +46,7 @@ export function MergeDialog({ snapshot, newer, onMerge, onNewer }: { snapshot: S
       id="merge"
       popover="auto"
       role="dialog"
-      aria-label="Merge this merge request"
+      aria-label={`Merge this ${service.thing}`}
       ref={panel}
       onBeforeToggle={(event) => {
         const now = event.newState === 'open'
@@ -61,10 +62,10 @@ export function MergeDialog({ snapshot, newer, onMerge, onNewer }: { snapshot: S
       {open && about && (
         <>
           <div className="finish-head">
-            <h2>Merge !{ref.iid} into {target}{whenReady ? ' when the pipeline passes' : ''}?</h2>
+            <h2>Merge {service.sign}{ref.iid} into {target}{whenReady ? ' when the pipeline passes' : ''}?</h2>
             <button className="btn-small" popoverTarget="merge" popoverTargetAction="hide" disabled={busy}>Close</button>
           </div>
-          <p>{mergeSentence(snapshot.title, about, { target, openThreads: snapshot.threads.filter(isOpen).length })}</p>
+          <p>{mergeSentence(snapshot.title, about, { target, openThreads: snapshot.threads.filter(isOpen).length }, service)}</p>
           <label className="merge-option">
             <input type="checkbox" checked={squash} disabled={busy} onChange={(event) => setSquash(event.target.checked)} />
             Squash the commits into one
@@ -73,7 +74,7 @@ export function MergeDialog({ snapshot, newer, onMerge, onNewer }: { snapshot: S
             <input type="checkbox" checked={deleteBranch} disabled={busy} onChange={(event) => setDeleteBranch(event.target.checked)} />
             <span>Delete the branch <code className="branch">{sourceBranch}</code></span>
           </label>
-          <p className="muted">This writes to GitLab and cannot be undone from cairn.</p>
+          <p className="muted">This writes to {service.name} and cannot be undone from cairn.</p>
           {stale ? (
             <StateCard
               alert
@@ -85,7 +86,7 @@ export function MergeDialog({ snapshot, newer, onMerge, onNewer }: { snapshot: S
               <p>Nothing is merged. Someone pushed after the version you read.</p>
             </StateCard>
           ) : problem && (
-            <StateCard alert icon="fail" tone="danger" head={problem.kind === 'unknown-result' ? 'Check the merge in GitLab' : 'Not merged'}>
+            <StateCard alert icon="fail" tone="danger" head={problem.kind === 'unknown-result' ? `Check the merge in ${service.name}` : 'Not merged'}>
               <p>{problem.message}</p>
             </StateCard>
           )}
@@ -96,7 +97,7 @@ export function MergeDialog({ snapshot, newer, onMerge, onNewer }: { snapshot: S
             </button>
             <button className="btn" popoverTarget="merge" popoverTargetAction="hide" disabled={busy}>Cancel</button>
           </div>
-          {busy && <p className="small" role="status">Merging. Wait for GitLab.</p>}
+          {busy && <p className="small" role="status">Merging. Wait for {service.name}.</p>}
         </>
       )}
     </div>

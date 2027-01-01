@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { firstAccount, inPlay, type Account, type AccountKey, type WhoCanOpen } from '../shared/account'
 import { notALink, parseLink } from '../shared/link'
 import type { Login, Person, Removed } from '../shared/types'
+import { wordsOf } from '../shared/words'
 import { createFaces, type Faces } from './faces'
 import { createGitLab, type SendRequest } from './gitlab'
 import { createJobLogs } from './logs'
@@ -78,7 +79,7 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
       // The keychain can answer after that. Nobody asked yet whose login that is, so it is for the next request.
       if (stacks.get(account) === stack && !sure.has(account)) return oauth.notSignedIn()
       // These parts can still hold what is not of this account anymore.
-      if (stacks.get(account) !== stack) return fail('cancelled', 'cairn sorted what it has stored. Open this merge request again.')
+      if (stacks.get(account) !== stack) return fail('cancelled', `cairn sorted what it has stored. Open this ${gitlab.words.thing} again.`)
       const answer = await oauth.send(...request).catch((error) => {
         if (error instanceof ProblemError && error.problem.kind === 'sign-in') changed()
         throw error
@@ -177,7 +178,7 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
         }
         from.dropAside(batch.batch)
       } catch (error) {
-        console.error(`cairn: a merge request of another account waits for its folder: ${error instanceof Error ? error.message : 'unknown'}`)
+        console.error(`cairn: a ${wordsOf.gitlab.thing} of another account waits for its folder: ${error instanceof Error ? error.message : 'unknown'}`)
       }
     }
   }

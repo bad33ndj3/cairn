@@ -1,5 +1,5 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from 'react'
-import { useCairn } from './account'
+import { useCairn, useWords } from './account'
 import { BarEnd } from './BarTools'
 import { viewOf } from '../shared/code'
 import { linkOf } from '../shared/link'
@@ -113,6 +113,7 @@ export function Review({ first, onLeave, onShow, onMissing }: {
 }) {
   const cairn = useCairn()
   const { ref } = first.snapshot
+  const service = useWords()
   /** The version on screen. A newer one waits until the user asks for it. */
   const [snapshot, setSnapshot] = useState(first.snapshot)
   const [incoming, setIncoming] = useState<Snapshot>()
@@ -872,7 +873,7 @@ export function Review({ first, onLeave, onShow, onMissing }: {
     pending,
     threads: mine ? unanswered(snapshot.threads, snapshot.me) : waiting.length,
     ready: !!snapshot.merge && verdictOf({ merge: snapshot.merge, pipeline: snapshot.pipeline, draft: snapshot.draft }).kind === 'ready',
-  })
+  }, service)
   /** The user decided, and nothing came after it. While cairn does not know what is new, the review is not over. */
   const settled = (turn.kind === 'approved' || turn.kind === 'author') && look?.head === head && !look.problem && !look.since?.missing && !news && !pending
   const now = newer ?? snapshot
@@ -900,7 +901,7 @@ export function Review({ first, onLeave, onShow, onMissing }: {
     take(latest)
     takeDrafts(drafts)
     if (problem?.kind === 'sign-in') setStale(problem)
-    if (!problem) setSaid(latest.state === 'merged' ? 'It is merged.' : 'GitLab merges it when the pipeline passes.')
+    if (!problem) setSaid(latest.state === 'merged' ? 'It is merged.' : `${service.name} merges it when the pipeline passes.`)
     return problem
   }
   /** On a page of code, the pinned text stands below the name of the file. */
@@ -947,9 +948,9 @@ export function Review({ first, onLeave, onShow, onMissing }: {
       {modeWords(file) && <span className="label">{modeWords(file)}</span>}
       {order.from === 'description' && entry && !entry.reasons.length && <span className="muted small">Not explained in the reading order</span>}
       {state(pathOf(file)) === 'changed' && <span className="file-changed">Changed since you viewed it</span>}
-      {file.tooLarge && isMarkdown(pathOf(file)) && <span className="muted small">GitLab does not show this diff, because it is too large.</span>}
+      {file.tooLarge && isMarkdown(pathOf(file)) && <span className="muted small">{service.name} does not show this diff, because it is too large.</span>}
     </div>
-  )}{group ? <BarEnd view={viewButtons} /> : <BarEnd extra={toGroup()} view={viewButtons} open={listed ? <OpenFile snapshot={snapshot} file={file} /> : <button className="btn-small" onClick={() => window.cairn.openLink(inGitLab(pathOf(file), 'blob'))}>Open in GitLab</button>} />}{aboveCode && <PinStrip pinned={pinned} onGo={goToPin} />}</>
+  )}{group ? <BarEnd view={viewButtons} /> : <BarEnd extra={toGroup()} view={viewButtons} open={listed ? <OpenFile snapshot={snapshot} file={file} /> : <button className="btn-small" onClick={() => window.cairn.openLink(inGitLab(pathOf(file), 'blob'))}>Open in {service.name}</button>} />}{aboveCode && <PinStrip pinned={pinned} onGo={goToPin} />}</>
   const openMember = (path: string) => follow(path, {})
   /** The texts of the user at a file that are not sent yet. */
   const ownAt = (path: string) => drafts.filter((d) => (d.path === path || homes.byFile.get(path)?.some((t) => t.id === d.threadId)) && texts.current.get(d.id)?.trim())
@@ -1009,8 +1010,8 @@ export function Review({ first, onLeave, onShow, onMissing }: {
     <OrderProblems order={order} />
   </>
   const gone = view === 'since' && news!.gone.length > 0 && (
-    <section aria-label="No longer in this merge request">
-      <h2>No longer in this merge request</h2>
+    <section aria-label={`No longer in this ${service.thing}`}>
+      <h2>No longer in this {service.thing}</h2>
       <ul className="gone-files">{news!.gone.map((path) => <li key={path} className="cut" title={path}>{shortName(path).name}</li>)}</ul>
     </section>
   )
@@ -1067,7 +1068,7 @@ export function Review({ first, onLeave, onShow, onMissing }: {
     // A problem of a refresh that the user asked for has its own banner.
     background: !stale && !!quiet,
     refresh: () => (onShow(), void refresh()),
-    review: { name: `${ref.project}!${ref.iid}`, title: snapshot.title, back: onLeave, openInGitLab: () => window.cairn.openLink(linkOf(ref)) },
+    review: { name: `${ref.project}${service.sign}${ref.iid}`, title: snapshot.title, back: onLeave, openInGitLab: () => window.cairn.openLink(linkOf(ref)) },
     pending,
     // Before the user finishes the review. Which job failed is in the Pipelines tab.
     pipelineFailed: (newer ?? snapshot).pipeline === 'failed' ? () => (onShow(), openPart('pipelines')) : undefined,
@@ -1078,9 +1079,9 @@ export function Review({ first, onLeave, onShow, onMissing }: {
       <div className="review">
         <header className="top">
           <div className="title-line">
-            <h1 title={snapshot.title}>{snapshot.title} <span className="muted">!{ref.iid}</span></h1>
-            {mine && snapshot.state === 'opened' && !snapshot.draft && <button className="btn" onClick={() => window.cairn.openLink(linkOf(ref))}>Back to draft in GitLab</button>}
-            <CopyButton className="btn" name="Copy link to this merge request" label="Copy link" text={linkOf(ref)} said="The link to this merge request is copied." />
+            <h1 title={snapshot.title}>{snapshot.title} <span className="muted">{service.sign}{ref.iid}</span></h1>
+            {mine && snapshot.state === 'opened' && !snapshot.draft && <button className="btn" onClick={() => window.cairn.openLink(linkOf(ref))}>Back to draft in {service.name}</button>}
+            <CopyButton className="btn" name={`Copy link to this ${service.thing}`} label="Copy link" text={linkOf(ref)} said={`The link to this ${service.thing} is copied.`} />
             <button className="btn finish-button" popoverTarget="finish">Finish review{pending ? ` · ${pending} pending` : ''}</button>
           </div>
           <div className="about">
@@ -1094,7 +1095,7 @@ export function Review({ first, onLeave, onShow, onMissing }: {
             <p className={`turn ${turn.tone}`}><TurnIcon tone={turn.tone} kind={turn.kind} />{turn.text}</p>
             {standing?.approved && <button className="btn-small" disabled={takingBack} onClick={takeBack}>Take back approval</button>}
           </div>
-          <nav className="tabs" aria-label="Parts of this merge request">
+          <nav className="tabs" aria-label={`Parts of this ${service.thing}`}>
             <button className="tab" data-word={`Conversation ${open} open`} aria-current={!file && !page.part ? 'page' : undefined} onClick={() => openPage(undefined)}>Conversation <span className="tab-count">{open} open</span></button>
             <button className="tab files-tab" data-word={`Files ${inView.length}`} aria-current={file ? 'page' : undefined} disabled={!inView.length} onClick={() => !file && openStop(stops[0])}>Files <span className="tab-count">{inView.length}</span></button>
             <button className="tab commits-tab" data-word={`Commits ${commitList?.list?.length ?? ''}`} aria-current={page.part === 'commits' ? 'page' : undefined} onClick={() => openPart('commits')}>Commits{commitList?.list && <> <span className="tab-count">{commitList.list.length}</span></>}</button>
@@ -1106,7 +1107,7 @@ export function Review({ first, onLeave, onShow, onMissing }: {
         <MergeDialog key={snapshot.refs.head} snapshot={snapshot} newer={!!newer} onMerge={merge} onNewer={() => showNewer()} />
         {newer && (
           <div className="banner" role="status">
-            <p>There is a newer version of this merge request. You still read the version you opened. Text you did not send stays.</p>
+            <p>There is a newer version of this {service.thing}. You still read the version you opened. Text you did not send stays.</p>
             {/* For a user who reviewed before: the other view then opens with only the new changes. */}
             {look?.since && <button className="btn" onClick={() => showNewer('since')}>Show what is new since your review</button>}
             <button className="btn" onClick={() => showNewer()}>Show the newer version</button>
@@ -1120,7 +1121,7 @@ export function Review({ first, onLeave, onShow, onMissing }: {
             </div>
           )
         )}
-        {snapshot.filesMissing && <div className="banner"><p>GitLab does not give all files of this merge request, because it is too large. This list is not complete.</p></div>}
+        {snapshot.filesMissing && <div className="banner"><p>{service.name} does not give all files of this {service.thing}, because it is too large. This list is not complete.</p></div>}
         {markProblem && <div className="banner banner-danger" role="alert"><p>{markProblem}</p></div>}
         {/* With the list hidden, the warning stands above the file. The conversation has it beside the button that starts the order. */}
         {!listShown && (file || page.part) && <div className="review-state"><OutdatedOrder order={order} snapshot={snapshot} /></div>}
@@ -1218,12 +1219,13 @@ function TurnIcon({ tone, kind }: { tone: Tone; kind: TurnKind }) {
 }
 
 function OpenFile({ snapshot, file }: { snapshot: Snapshot; file: ChangedFile }) {
+  const service = useWords()
   const open = async () => {
     // GitLab names the part of a file in its page by this number.
     const bytes = new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(file.newPath)))
     window.cairn.openLink(`${linkOf(snapshot.ref)}/diffs#${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`)
   }
-  return <button className="btn-small" onClick={open}>Open in GitLab</button>
+  return <button className="btn-small" onClick={open}>Open in {service.name}</button>
 }
 
 /** The keys come from the same list as the actions of Search anything. */
@@ -1238,13 +1240,16 @@ const KeyList = ({ lines }: { lines: KeyLine[] }) => (
   </dl>
 )
 
-const Keys = () => (
-  <div className="panel keys-panel" id="keys" popover="auto" role="dialog" aria-label="Keys">
-    <h2>Keys</h2>
-    <KeyList lines={keyLines} />
-    <h3>In the file tree</h3>
-    <KeyList lines={treeKeyLines} />
-    <h3>In a diagram</h3>
-    <KeyList lines={diagramKeyLines} />
-  </div>
-)
+const Keys = () => {
+  const service = useWords()
+  return (
+    <div className="panel keys-panel" id="keys" popover="auto" role="dialog" aria-label="Keys">
+      <h2>Keys</h2>
+      <KeyList lines={keyLines(service)} />
+      <h3>In the file tree</h3>
+      <KeyList lines={treeKeyLines} />
+      <h3>In a diagram</h3>
+      <KeyList lines={diagramKeyLines} />
+    </div>
+  )
+}

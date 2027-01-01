@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { behind, behindAfter, nextChange, slept, type Age } from '../shared/behind'
-import { checkingWords, connection, pendingShort, pendingWords } from '../shared/connection'
+import { checkingWords, connection, gitlab, pendingShort, pendingWords } from '../shared/connection'
 import * as map from '../shared/height-map.made'
-import { useMe } from './account'
+import { capital } from '../shared/words'
+import { useMe, useWords } from './account'
 import { AccountName } from './AccountName'
 import { useFrame } from './facts'
 import { openSearchAnything } from './SearchAnything'
@@ -27,6 +28,8 @@ export type Place = 'start' | 'settings'
 /** The band on top of every screen: the mark, the way back or the places, a strip of a hiking map that slides slowly, and the search field. */
 export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement | null): void; place?: Place; onPlace(place: Place): void }) {
   const { review } = useFrame()
+  const service = useWords()
+  const things = capital(`${service.thing}s`)
   // The map stands still while nobody can see it.
   const [hidden, setHidden] = useState(document.visibilityState === 'hidden')
   useEffect(() => {
@@ -34,7 +37,7 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
     document.addEventListener('visibilitychange', change)
     return () => document.removeEventListener('visibilitychange', change)
   }, [])
-  const hint = review ? 'Search files and words' : 'Search, or paste a GitLab link'
+  const hint = review ? 'Search files and words' : 'Search, or paste a link'
   return (
     <header className={`band${hidden ? ' still' : ''}`}>
       <span className="logo"><StonesMark /><span>cair<span className="logo-n">n</span></span></span>
@@ -42,7 +45,7 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
         <>
           <span className="band-rule" aria-hidden />
           <nav className="band-places" aria-label="Places">
-            <button className="band-button" data-word="Merge requests" aria-current={place === 'start' ? 'page' : undefined} onClick={() => onPlace('start')}>Merge requests</button>
+            <button className="band-button" data-word={things} aria-current={place === 'start' ? 'page' : undefined} onClick={() => onPlace('start')}>{things}</button>
             <button className="band-button" data-word="Settings" aria-current={place === 'settings' ? 'page' : undefined} onClick={() => onPlace('settings')}>Settings</button>
           </nav>
         </>
@@ -52,7 +55,7 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
           <span className="band-rule" aria-hidden />
           <button className="band-button band-back" onClick={review.back}>
             <svg viewBox="0 0 24 24" aria-hidden><path d="M20 12H4m7-7-7 7 7 7" /></svg>
-            Merge requests
+            {things}
           </button>
           <span className="band-path cut" title={review.name}>/ {review.name}</span>
         </>
@@ -98,7 +101,7 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
       {review && (
         <button className="band-button band-line" onClick={review.openInGitLab}>
           <svg viewBox="0 0 24 24" aria-hidden><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" /></svg>
-          Open in GitLab
+          Open in {service.name}
         </button>
       )}
       {/* The last one, so it stands at the same place on every screen. */}
@@ -171,7 +174,8 @@ export function StatusBar() {
     // Nothing started: nothing to say.
     setTimeout(() => running.current || setAsked(false), 500)
   }
-  const { tone, text, account, announce } = connection({ online, me, problem, background })
+  const service = { host: me?.host ?? gitlab.host, name: useWords().name }
+  const { tone, text, account, announce } = connection({ online, me, problem, background, service })
   const warn = tone === 'warn'
   const age: Age = { checked, now, limit: behindAfter[review ? 'review' : 'list'], back, failed: warn || stored }
   const late = behind(age)
@@ -189,7 +193,7 @@ export function StatusBar() {
     return () => clearTimeout(timer)
   }, [now, wait])
   const check = stored ? 'stored' : checking ? 'checking' : problem ? 'failed' : checked ? 'confirmed' : 'none'
-  const tip = stored ? `Stored version. ${checkingWords()}` : checking ? checkingWords() : checked ? `${problem ? 'Last checked' : 'Checked'} at ${clock(checked)}.` : undefined
+  const tip = stored ? `Stored version. ${checkingWords(service)}` : checking ? checkingWords(service) : checked ? `${problem ? 'Last checked' : 'Checked'} at ${clock(checked)}.` : undefined
   const time = late && checked && <time dateTime={checked}>{late}</time>
   // Which words there are next to a problem. The minutes are not part of it: a new number is not a new entrance.
   const words = warn ? (late ? 'age' : '') : stored && checked ? 'stored' : late ? 'behind' : asked && checking ? 'asked' : ''
@@ -219,14 +223,14 @@ export function StatusBar() {
           {warn ? time : stored && checked ? (
             <>
               <svg viewBox="0 0 24 24" aria-hidden><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2" /></svg>
-              <span>Stored version{time && <>, {time}</>}.{checking && ` ${checkingWords()}`}</span>
+              <span>Stored version{time && <>, {time}</>}.{checking && ` ${checkingWords(service)}`}</span>
             </>
           ) : time ? (
             <>
               <svg viewBox="0 0 24 24" aria-hidden><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2" /></svg>
               {time}
             </>
-          ) : checkingWords()}
+          ) : checkingWords(service)}
         </Words>
       </span>
       <span className="sb-right">

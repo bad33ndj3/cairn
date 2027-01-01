@@ -1,6 +1,7 @@
 /** Pipelines, jobs and their logs, in the words of the screen. Plain functions, without a window or GitLab. */
 import { lookup } from './table'
 import type { Job, LogLine } from './types'
+import { wordsOf, type Words } from './words'
 
 /** The look of a status: the icon and its colour. */
 export type Look = 'passed' | 'failed' | 'warning' | 'running' | 'manual' | 'waiting' | 'skipped'
@@ -43,8 +44,8 @@ const words: Record<string, string> = {
 export const statusWord = (status: string) => lookup(words, status) ?? status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ')
 
 /** Where a pipeline came from, as the design writes it. */
-export function sourceWord(source: string): string {
-  if (source === 'merge_request_event') return 'merge request'
+export function sourceWord(source: string, { thing }: Words = wordsOf.gitlab): string {
+  if (source === 'merge_request_event') return thing
   if (source === 'push') return 'branch'
   return source.replace(/_/g, ' ')
 }

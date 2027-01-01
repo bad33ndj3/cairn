@@ -148,7 +148,7 @@ test.describe('The name of the account', () => {
       await goSettings(page)
       expect(await place(page)).toEqual(first)
       await expect(name(page)).toHaveRole('button')
-      await search('Search, or paste a GitLab link')
+      await search('Search, or paste a link')
       await goList(page)
       await openReview(page)
       expect(await place(page)).toEqual(first)

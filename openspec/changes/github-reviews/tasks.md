@@ -4,14 +4,14 @@ Each group is one merge. The safest group goes first. Inside a group, the riskie
 
 Names between quotes are scenarios in `specs/`. All data is invented. Only the fakes, a temporary `CAIRN_USER_DATA` and a temporary keychain are used. The one exception is task 2.2, which the user and the lead do together. No agent signs in to GitHub. Commands that open windows wait for the shared window lock.
 
-Before group 1: `multiple-accounts` and steps A to D of the audit on testability are merged.
+`multiple-accounts` is merged, and the owner decided that GitHub comes before the open steps of the audit on testability.
 
 ## 1. Three words in one table (only GitLab)
 
-- [ ] 1.1 Add `src/shared/words.ts` with the name, the thing and the sign for GitLab. Let the texts of `src/shared/` and the messages of `src/main/` take them from there. Verify that every existing unit test passes unchanged.
-- [ ] 1.2 Do the same in the 23 files of `src/renderer/`, also in tooltips and names for a screen reader. Change only the search field and the words about an unknown link. Verify "A merge request", "Search field" and "Link of something else", and that the diff in `tests/` shows only those two texts.
-- [ ] 1.3 Count these words outside the table in `scripts/ratchet.mjs`, with a message that names `words.ts`. Verify by adding one such text to a file: the check fails and says what to do.
-- [ ] 1.4 Check in the running app: compare the start screen, a review, Settings and the dialogs with `origin/main`, in three themes and at 700 px. Only the search field differs. Then run `./check`.
+- [x] 1.1 Add `src/shared/words.ts` with the name, the thing and the sign for GitLab. Let the texts of `src/shared/` and the messages of `src/main/` take them from there. Verify that every existing unit test passes unchanged.
+- [x] 1.2 Do the same in the 23 files of `src/renderer/`, also in tooltips and names for a screen reader. Change only the search field and the words about an unknown link. Verify "A merge request", "Search field" and "Link of something else", and that the diff in `tests/` shows only those two texts.
+- [x] 1.3 Count these words outside the table in `scripts/ratchet.mjs`, with a message that names `words.ts`. Verify by adding one such text to a file: the check fails and says what to do.
+- [x] 1.4 Check in the running app: compare the start screen, a review, Settings and the dialogs with `origin/main`, in three themes and at 700 px. Only the search field differs. Then run `./check`.
 
 ## 2. The fake GitHub and the measurements (only tests)
 
@@ -28,7 +28,10 @@ Before group 1: `multiple-accounts` and steps A to D of the audit on testability
 - [ ] 3.3 Move the plain lists of GitLab to `gitlab-lists.ts`, as a commit of its own, and verify that `overview.test.ts` and `tests/overview.spec.ts` pass unchanged. Then add the list of GitHub. Verify all scenarios of `github-list`, and count the points of "Few questions" with the formula of GitHub.
 - [ ] 3.4 Show the places that cairn can see. Verify "Below the list", "Empty list", "Nothing added yet", "The owner must approve", "Only some repositories" and "GitHub does not say it".
 - [ ] 3.5 Give `budget.ts` the headers and the hour of GitHub. Verify "Too many requests", "Little room left" and "A part of an answer", and that the tests for GitLab pass unchanged.
-- [ ] 3.6 Add the choice of service and the code to `SignIn.tsx`, and the service to the band. Verify "Choose the service", "Which account in the browser", "Code that somebody else sends", "Sign out", "The same name on both services" and "The start screen". A click on a row opens github.com for now.
+- [ ] 3.6 Add the choice of service and the code to `SignIn.tsx`, and the service to the band. Let `useWords` look at the account: until now it always gives the words of GitLab. Verify "Choose the service", "Which account in the browser", "Code that somebody else sends", "Sign out", "The same name on both services" and "The start screen". A click on a row opens github.com for now.
+  - Take away the default of GitLab from every parameter that has one, so that the type check names each call that gives no words.
+  - `Root` in `main.tsx` stands above the account, and `AccountName.tsx` uses the words of the current account for every row of the menu. Give each row the words of its own account.
+  - Still fixed on GitLab: `placeRefused` in `pending.ts`, `onlyGitLabCom` and the host in `notALink` in `link.ts`, and the name at the top of `oauth.ts`.
 - [ ] 3.7 Add `github.md` to the feature map, and the promise of 50 ms for the stored list to `tests/speed.spec.ts`. Verify that the other limits did not change.
 - [ ] 3.8 Check in the running app: add a GitHub account beside two of GitLab, choose each of them, and sign out, in three themes and at 700 px. Then run `./check`.
 

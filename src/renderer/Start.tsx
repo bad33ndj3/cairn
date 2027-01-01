@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { isIn } from '../shared/account'
-import { chosenAccount, useAccount, useCairn, useMe } from './account'
+import { chosenAccount, useAccount, useCairn, useMe, useWords } from './account'
 import { openSearchAnything } from './SearchAnything'
 import { useEffect, useState, type FormEvent } from 'react'
 import { linkOf, parseLink } from '../shared/link'
@@ -23,6 +23,7 @@ export function Start({ onOpen, onMissing, tools, covered }: {
   const account = useAccount()
   const cairn = useCairn()
   const me = useMe()
+  const service = useWords()
   const [link, setLink] = useState(typed)
   const [recent, setRecent] = useState<Recent[]>()
   const [problem, setProblem] = useState<{ link: string; problem: Problem }>()
@@ -68,11 +69,11 @@ export function Start({ onOpen, onMissing, tools, covered }: {
             <input
               id="link"
               type="search"
-              aria-label="Search, or paste a GitLab link to a merge request"
+              aria-label={`Search, or paste a link to a ${service.thing}`}
               value={link}
               autoFocus
               spellCheck={false}
-              placeholder="Search, or paste a GitLab link"
+              placeholder="Search, or paste a link"
               onChange={(event) => setLink((typed = event.target.value))}
               onKeyDown={(event) => {
                 if (event.key !== 'ArrowDown' || !hasLogin) return
@@ -93,7 +94,7 @@ export function Start({ onOpen, onMissing, tools, covered }: {
       {hasLogin && ready && <Overview words={link} busy={busy} onOpen={open} onClear={() => setLink((typed = ''))} onFirst={setFirst} />}
       <section aria-label="Recently opened" className="recently">
         <h2>Recently opened</h2>
-        {recent?.length === 0 && <p className="muted">The merge requests you open will come back here.</p>}
+        {recent?.length === 0 && <p className="muted">The {service.thing}s you open will come back here.</p>}
         <ul className="recent">
           {recent?.map((r) => {
             const address = linkOf(r.ref)
@@ -101,7 +102,7 @@ export function Start({ onOpen, onMissing, tools, covered }: {
               <li key={address}>
                 {/* One line of 40 px, as the rows of the list above. */}
                 <button disabled={!!busy} onClick={() => open(address)}>
-                  <span className="recent-title" title={r.title}><strong>{r.title} <span className="muted">!{r.ref.iid}</span></strong></span>
+                  <span className="recent-title" title={r.title}><strong>{r.title} <span className="muted">{service.sign}{r.ref.iid}</span></strong></span>
                   <span className="muted">{r.ref.host}/{r.ref.project}</span>
                   <span className="muted">{r.files !== undefined && `${r.viewed} of ${r.files} viewed`}</span>
                   <span className="muted">{busy === address ? 'Opening' : `${r.path ? `Last file: ${shortName(r.path).name}. ` : ''}Opened ${when(r.opened)}`}</span>
@@ -121,20 +122,21 @@ export function Start({ onOpen, onMissing, tools, covered }: {
  * in the browser (`src/main/oauth.ts`), not with glab. The steps after it are not drawn yet, so the start screen follows as it was.
  */
 function FirstRun({ said }: { said: string }) {
+  const service = useWords()
   return (
     <section className="first-run" aria-labelledby="first-run-title">
-      <h1 id="first-run-title">Connect to GitLab</h1>
-      <p>cairn shows your merge requests and sends your comments. It does that as you, with your own login.</p>
+      <h1 id="first-run-title">Connect to {service.name}</h1>
+      <p>cairn shows your {service.thing}s and sends your comments. It does that as you, with your own login.</p>
       <div className="first-run-login">
         <svg className="settings-icon" viewBox="0 0 24 24" aria-hidden><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 8v.2M12 11v5" /></svg>
         <span>
           <strong>Sign in on gitlab.com in your browser</strong>
-          <span className="muted">cairn opens GitLab's own page. You type your password there, so cairn never sees it.</span>
+          <span className="muted">cairn opens {service.name}'s own page. You type your password there, so cairn never sees it.</span>
         </span>
       </div>
       <SignIn />
       <p role="status" className={said ? undefined : 'unseen'}>{said}</p>
-      <p className="muted">Next: open your first merge request. Projects, theme and text size are in Settings.</p>
+      <p className="muted">Next: open your first {service.thing}. Projects, theme and text size are in Settings.</p>
     </section>
   )
 }

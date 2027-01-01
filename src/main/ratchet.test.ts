@@ -59,3 +59,43 @@ test('A comment, a test and the speed tests do not count', () => {
     'tests/speed.spec.ts': 'await page.waitForTimeout(400)\n',
   }, {})).toMatchObject({ status: 0, said: '' })
 })
+
+test.each([
+  ['a name in a message', 'src/main/new.ts', "\nfail('other', 'GitLab did not answer.')\n"],
+  ['a name in a screen', 'src/renderer/New.tsx', '\n<button>Open in GitLab</button>\n'],
+  ['the name of the other service', 'src/renderer/New.tsx', '\n<p>GitHub keeps an approval.</p>\n'],
+  ['a name after a colon', 'src/shared/new.ts', "\nconst a = 'Not sent: GitLab did not answer.'\n"],
+  ['the thing in a tooltip', 'src/renderer/New.tsx', '\n<b title="Merge requests that need you" />\n'],
+  ['the thing over two lines', 'src/renderer/New.tsx', '\n<p>Open this pull\n  request again.</p>\n'],
+  ['the sign in a screen', 'src/renderer/New.tsx', '\n<span>!{ref.iid}</span>\n'],
+  ['the sign in a text', 'src/shared/new.ts', '\nconst a = `Merge #${mr.ref.iid} now`\n'],
+  ['a name in other capitals', 'src/renderer/New.tsx', '\n<p>Open it in Gitlab.</p>\n'],
+  ['the thing in capitals', 'src/renderer/New.tsx', '\n<h2>Merge Request</h2>\n'],
+  ['a name in a style', 'src/renderer/new.css', "\n.a::before { content: 'Hidden in GitLab'; }\n"],
+])('One word of a service outside the table, %s: the check says where the words are', (_, path, text) => {
+  const { status, said } = ratchet({ [path]: text }, {})
+  expect(status).toBe(1)
+  expect(said).toContain(`${path}: 1 times words, and 0 is the most (lines 2)`)
+  expect(said).toContain('The words are in src/shared/words.ts')
+})
+
+test('The table, the files of one service, a type, a key and an address do not count as words', () => {
+  expect(ratchet({
+    'src/shared/words.ts': "export const wordsOf = { gitlab: { name: 'GitLab', thing: 'merge request' } }\n",
+    'src/main/gitlab.ts': "fail('other', 'GitLab refused this merge request.')\n",
+    'src/main/github-login.ts': "fail('other', 'GitHub did not answer.')\n",
+    'src/main/new.ts': "import { read, type GitLab } from './gitlab'\nimport type { GitLab } from './gitlab'\nconst make = (gitlab: GitLab, own: Pick<GitLab, 'trace'>, all: GitLab['read']) => 'only-in-gitlab'\n",
+    'src/shared/link.ts': '// A merge request of GitLab.\nconst key = `${ref.project}!${ref.iid}`\nconst at = `https://gitlab.com/${ref.project}/-/merge_requests/${ref.iid}`\n',
+  }, {})).toMatchObject({ status: 0, said: '' })
+})
+
+test.each([
+  ['in a screen', 'src/renderer/New.tsx', '\n<b>{project}!{iid}</b>\n'],
+  ['in a text', 'src/renderer/new.ts', '\nconst name = `${ref.project}!${ref.iid}`\n'],
+  ['of the other service', 'src/shared/new.ts', '\nconst name = `${ref.project}#${ref.iid}`\n'],
+])('The sign between a project and a number, %s: the check says where it is', (_, path, text) => {
+  const { status, said } = ratchet({ [path]: text }, {})
+  expect(status).toBe(1)
+  expect(said).toContain(`${path}: 1 times sign, and 0 is the most (lines 2)`)
+  expect(said).toContain('service.sign')
+})

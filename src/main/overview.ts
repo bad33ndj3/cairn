@@ -128,7 +128,7 @@ export function createOverview(gitlab: GitLab, store: Store) {
         // A time limit of GitLab can look like a server error. The plain lists say whether it is there at all.
         if (!kind || kind === 'sign-in' || kind === 'too-many' || (kind === 'offline' && (error as ProblemError).status === undefined)) throw error
         // Without the words of GitLab: they can hold text of others.
-        console.warn(`cairn: a question for ${first} merge requests did not work (${kind}).`)
+        console.warn(`cairn: a question for ${first} ${gitlab.words.thing}s did not work (${kind}).`)
         if (first > 25 && kind !== 'no-access') first = 25
         else {
           store.putOnlyListsUntil(Date.now() + day)

@@ -405,7 +405,7 @@ test('Keyboard: down from the field goes into the list, up and down move, Enter 
   const { page } = await start(newFolder(), fake, wide)
   await expect(rows(page)).toHaveCount(4)
   const focused = () => page.evaluate(() => document.activeElement?.textContent ?? '')
-  await page.getByLabel('Search, or paste a GitLab link to a merge request').focus()
+  await page.getByLabel('Search, or paste a link to a merge request').focus()
   await page.keyboard.press('ArrowDown')
   await expect.poll(focused).toContain('Show the courier')
   await page.keyboard.press('ArrowDown')

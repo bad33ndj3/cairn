@@ -1,11 +1,11 @@
+import { gitlab } from './connection'
 import type { MrRef } from './types'
+import { wordsOf } from './words'
 
 const part = /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u
 
-/** What cairn says about a link that is not to a merge request. */
-export const notALink = 'This is not a link to a merge request in GitLab.'
 /** What cairn says about a link to another server than gitlab.com. */
-export const onlyGitLabCom = 'cairn works with gitlab.com only for now. Other GitLab servers come later.'
+export const onlyGitLabCom = `cairn works with gitlab.com only for now. Other ${wordsOf.gitlab.name} servers come later.`
 
 /** Reads a link to a merge request, or to a part of it. */
 export function parseLink(text: string): (MrRef & { note?: number }) | undefined {
@@ -31,6 +31,8 @@ export function parseLink(text: string): (MrRef & { note?: number }) | undefined
 }
 
 export const linkOf = (ref: MrRef) => `https://${ref.host}/${ref.project}/-/merge_requests/${ref.iid}`
+/** What cairn says about a link that it cannot open. Nobody knows of which service it is, so there is an example of each one instead of a name. */
+export const notALink = `cairn does not know this link. It opens a link such as ${linkOf({ host: gitlab.host, project: 'group/project', iid: 12 })}`
 /** The link to one comment. Undefined when the number is not one of a comment in GitLab. */
 export const noteLinkOf = (ref: MrRef, note: number) => (Number.isSafeInteger(note) && note > 0 && note < 1e15 ? `${linkOf(ref)}#note_${note}` : undefined)
 export const keyOf = (ref: MrRef) => `${ref.host}/${ref.project}!${ref.iid}`

@@ -1,13 +1,14 @@
 /** What the status bar says about the connection with GitLab. */
 import { isIn, type Account } from './account'
 import type { Problem } from './types'
+import { wordsOf } from './words'
 
 /**
  * The service that cairn reads, as the bar names it. Every sentence of the bar takes the name from here.
  * Today there is one. A second one, such as GitHub, is another value of this type.
  */
 export type Service = { host: string; name: string }
-export const gitlab: Service = { host: 'gitlab.com', name: 'GitLab' }
+export const gitlab: Service = { host: 'gitlab.com', name: wordsOf.gitlab.name }
 
 export type Connection = {
   /** `ok`: GitLab answered the last check. `warn`: cairn shows the last data it has. `out`: there is no login. */

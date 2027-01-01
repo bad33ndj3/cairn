@@ -1,10 +1,13 @@
 import { createContext, use, useSyncExternalStore } from 'react'
 import { firstAccount, inPlay, isIn, type Account, type AccountKey } from '../shared/account'
 import type { AccountCalls } from '../shared/types'
+import { wordsOf, type Words } from '../shared/words'
 
 /** The account of a part of the page. Every screen is inside one, so there is no account to fall back on. */
 export const AccountContext = createContext<AccountKey>(undefined as never)
 export const useAccount = () => use(AccountContext)
+/** The words of the service of this part of the page. Every account is of GitLab now. */
+export const useWords = (): Words => wordsOf.gitlab
 
 // Main starts the page again as another account when it finds out that the login is of someone else.
 const asked = new URLSearchParams(location.search).get('account')
