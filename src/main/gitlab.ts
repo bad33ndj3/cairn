@@ -37,6 +37,10 @@ export type SendRequest = (host: string, method: Method, path: string, body?: ob
 type GitLabCommit = { id?: unknown; title?: unknown; message?: unknown; authored_date?: unknown; author_name?: unknown }
 type GitLabJob = { id?: unknown; name?: unknown; stage?: unknown; status?: unknown; allow_failure?: unknown; duration?: unknown; started_at?: unknown }
 type GitLabApprovals = { approvals_required?: unknown; approvals_left?: unknown; approved_by?: { user?: { name?: unknown; username?: unknown } | null }[] | null }
+type GitLabRow = {
+  iid?: unknown; project_id?: unknown; title?: unknown; description?: unknown; author?: Parameters<typeof toPerson>[0]; draft?: unknown; updated_at?: unknown; sha?: unknown
+  references?: { full?: unknown } | null
+}
 type GitLabNote = { id?: unknown; author?: Parameters<typeof toPerson>[0]; body?: unknown; created_at?: unknown }
 type GitLabDraft = { id?: unknown; note?: unknown; resolve_discussion?: unknown; discussion_id?: unknown; position?: unknown; line_code?: unknown }
 
@@ -182,6 +186,37 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     const found = new Map<string, OverviewRow>()
     for (const row of [...review.rows, ...own.rows]) if (!found.has(`${row.ref.project}!${row.ref.iid}`)) found.set(`${row.ref.project}!${row.ref.iid}`, row)
     return { me: review.me, rows: [...found.values()], cost }
+  }
+
+  /** Open merge requests on the whole server. */
+  const openMergeRequests = async (host: string, query: string): Promise<GitLabRow[]> => {
+    const all = await list(host, `merge_requests?state=opened&${query}`)
+    for (const mr of all) hear(mr.author)
+    return all
+  }
+  const rowOf = (host: string, mr: GitLabRow, me: Person, reviewing: Set<string>): OverviewRow | undefined => {
+    const project = String(mr.references?.full ?? '').split('!')[0]
+    if (!project || !Number.isInteger(mr.iid)) return
+    const reviewer = reviewing.has(`${mr.project_id}!${mr.iid}`)
+    return {
+      ref: { host, project, iid: Number(mr.iid) }, projectId: Number(mr.project_id), title: String(mr.title ?? ''), author: toPerson(mr.author), draft: !!mr.draft, updated: String(mr.updated_at ?? ''), head: String(mr.sha ?? ''),
+      ...orderOf(String(mr.description ?? '')), reviewer, mine: mr.author?.id === me.id, asked: false,
+    }
+  }
+  /** Both lists, in plain questions. The merge requests come without the state of the user and without their pipelines. */
+  async function lists(host: string): Promise<{ me: Person; rows: OverviewRow[] }> {
+    const user = await me(host)
+    const [asReviewer, asAuthor] = await Promise.all([
+      openMergeRequests(host, `scope=all&reviewer_id=${user.id}`),
+      openMergeRequests(host, 'scope=created_by_me'),
+    ])
+    const reviewing = new Set<string>(asReviewer.map((mr) => `${mr.project_id}!${mr.iid}`))
+    const seen = new Set<string>()
+    const all = [...asReviewer, ...asAuthor].filter((mr) => {
+      const id = `${mr.project_id}!${mr.iid}`
+      return !seen.has(id) && seen.add(id)
+    })
+    return { me: user, rows: all.map((mr) => rowOf(host, mr, user, reviewing)).filter((row) => row !== undefined) }
   }
 
   const discussions = async (ref: MrRef) => {
@@ -524,12 +559,7 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     me,
     canRead,
     overview,
-    /** Open merge requests on the whole server. `query` comes from cairn, never from a screen. */
-    openMergeRequests: async (host: string, query: string) => {
-      const all = await list(host, `merge_requests?state=opened&${query}`)
-      for (const mr of all) hear(mr.author)
-      return all
-    },
+    lists,
     /** What one merge request says about itself: the pipeline, conflicts, threads and the reason it cannot be merged. Lists often say `unchecked`. This question makes GitLab look. */
     async facts(host: string, projectId: number, iid: number): Promise<Facts> {
       const mr = json(await get(host, `projects/${projectId}/merge_requests/${iid}`))

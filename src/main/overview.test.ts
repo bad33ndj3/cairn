@@ -54,6 +54,30 @@ describe('Groups by who has to act', () => {
     expect(answer.missing).toEqual([])
     expect(fake.writes()).toEqual([])
   })
+  test('The plain lists: who the user is, then both lists, and one row for a merge request that is in both', async () => {
+    const { fake, store, overview } = setup()
+    const order = `<!-- cairn:v1 head=${sha('x')} -->\n1. **high** \`src/a.ts\`: Look.\n<!-- /cairn -->\n`
+    fake.change((s) => (s.others = [
+      other(30, { reviewers: [{ user: people.robin, state: 'unreviewed' }], description: order, head: sha('now'), updated: '2026-01-07T10:00:00Z' }),
+      other(31, { author: people.robin, reviewers: [{ user: people.robin, state: 'unreviewed' }], updated: '2026-01-06T10:00:00Z' }),
+      other(32, { author: people.robin, updated: '2026-01-05T10:00:00Z' }),
+    ]))
+    await overview()
+    const asked = fake.log().map((l) => `${l.method} ${l.path}`).filter((l) => !l.includes('graphql'))
+    expect(asked.slice(0, 3)).toEqual([
+      'GET user',
+      `GET merge_requests?state=opened&scope=all&reviewer_id=${people.robin.id}&per_page=100&page=1`,
+      'GET merge_requests?state=opened&scope=created_by_me&per_page=100&page=1',
+    ])
+    expect(asked.filter((l) => l.startsWith('GET merge_requests'))).toHaveLength(2)
+    const row = (iid: number, more: object) => ({ ref: { host: 'gitlab.com', project: web.path, iid }, projectId: web.id, title: `Change number ${iid}`, draft: false, asked: true, ...more })
+    const person = ({ id, name, username }: typeof people.robin) => ({ id, name, username })
+    expect(store.overview()!.rows).toEqual([
+      row(30, { author: person(people.sam), updated: '2026-01-07T10:00:00Z', head: sha('now'), high: 1, orderHead: sha('x'), reviewer: true, mine: false, state: 'unreviewed' }),
+      row(31, { author: person(people.robin), updated: '2026-01-06T10:00:00Z', head: expect.any(String), reviewer: true, mine: true, state: 'unreviewed' }),
+      row(32, { author: person(people.robin), updated: '2026-01-05T10:00:00Z', head: expect.any(String), reviewer: false, mine: true, mergeable: expect.any(Boolean) }),
+    ])
+  })
   test('Nothing waits: an empty list, with the time of the check', async () => {
     const { overview } = setup()
     const answer = await overview()
