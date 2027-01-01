@@ -131,6 +131,17 @@ export function rowsAt(rows: Row[], side: Side, start: number, end: number): str
   return blocksAt(list, start, end).map((b) => b.id)
 }
 
+/**
+ * The other versions that comments on this file were written on. Without their texts a comment has no place on the page.
+ * Per head commit, the path of the file there. `head` is the version on screen, and `path` is the name that a draft has.
+ */
+export function otherVersions(head: string, file: ChangedFile, path: string, threads: Thread[], drafts: Draft[]) {
+  const found = new Map<string, string>()
+  for (const { place: p } of threads) if (p && p.head !== head && (p.newPath === file.newPath || p.oldPath === file.oldPath)) found.set(p.head, p.newPath)
+  for (const d of drafts) if (d.path === path && d.head && d.head !== head) found.set(d.head, path)
+  return found
+}
+
 /** Where lines of one version are in the version on screen. A text instead of lines says why they have no place. */
 export function linesNow(head: string, source: FileText, at: { side: Side; start: number; end: number; head: string }) {
   let { start, end } = at

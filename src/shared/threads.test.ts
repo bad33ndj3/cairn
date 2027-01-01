@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { readDocument } from './blocks'
-import { bodyOf, findArrived, keepPlaces, linesNow, placeOnLines, placeThreads, rowsAt, threadsByFile, toPlace, toThread } from './threads'
+import { bodyOf, findArrived, keepPlaces, linesNow, otherVersions, placeOnLines, placeThreads, rowsAt, threadsByFile, toPlace, toThread } from './threads'
 import { compareBlocks } from './compare'
 import { changesFromTexts } from './lines'
 import type { ChangedFile, Draft, Thread } from './types'
@@ -172,6 +172,14 @@ test('old lines have no place beside the text that the user reviewed', () => {
   expect(linesNow('h', { old: 'a', new: 'b', since: {} }, at)).toEqual({ start: 1, end: 1 })
   expect(linesNow('h', { old: 'a', new: 'b', since: {}, reviewed: true }, at)).toBe('old-text')
   expect(linesNow('h', { old: 'a', new: 'b', since: {}, reviewed: true }, { ...at, side: 'new' })).toEqual({ start: 1, end: 1 })
+})
+
+test('the other versions that the comments on a file were written on, with the path of the file there', () => {
+  const on = (head_sha: string, path = 'a.md') => toThread(discussion(at({ head_sha, new_line: 1, old_path: path, new_path: path })))!
+  const draft = (head: string, path = 'a.md'): Draft => ({ id: head, kind: 'thread', text: 'Why?', path, head, state: 'draft' })
+  const threads = [on('head'), on('older'), on('before-rename', 'was.md'), on('other-file', 'b.md'), toThread(discussion())!]
+  const drafts = [draft('head'), draft('drafted'), draft('elsewhere', 'b.md'), { id: 'r', kind: 'reply' as const, text: 'Yes.', state: 'draft' as const }]
+  expect([...otherVersions('head', file('a.md', 'was.md'), 'a.md', threads, drafts)]).toEqual([['older', 'a.md'], ['before-rename', 'was.md'], ['drafted', 'a.md']])
 })
 
 test('the body of each kind of comment', () => {

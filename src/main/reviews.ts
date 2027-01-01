@@ -10,7 +10,7 @@ import { baseOf, bodyFor, choices, isReady, noPlace, placeRefused, reconcile, re
 import { newCommits, onNewBase, versionAt, whatHappened } from '../shared/since'
 import { nameOf, sameRefs } from '../shared/refs'
 import { lookup } from '../shared/table'
-import { bodyOf, findArrived, hasRange, isOpen, lastNote, toPerson } from '../shared/threads'
+import { bodyOf, findArrived, hasRange, isOpen, lastNote, otherVersions, toPerson } from '../shared/threads'
 import { changedLines, countViewed, viewState } from '../shared/viewed'
 import { summaryOf, verdictOf } from '../shared/checks'
 import { mergeAction, newerCommit } from '../shared/merge'
@@ -539,9 +539,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       now = { ...now, old: await reviewedText(s, file, then), reviewed }
     }
     const current = reviewed ? undefined : await currentSpec(s, file.newPath, now.new)
-    const heads = new Map<string, string>()
-    for (const { place: p } of [...s.threads, ...opened(ref).latest.threads]) if (p && p.head !== head && (p.newPath === file.newPath || p.oldPath === file.oldPath)) heads.set(p.head, p.newPath)
-    for (const d of store.drafts(keyOf(ref))) if (d.path === path && d.head && d.head !== head) heads.set(d.head, path)
+    const heads = otherVersions(head, file, path, [...s.threads, ...opened(ref).latest.threads], store.drafts(keyOf(ref)))
     await Promise.all(
       [...heads].map(async ([commit, at]) => {
         now.since[commit] = now.new === undefined ? null : await text(ref, at, commit).then((t) => changesFromTexts(t, now.new!), () => null)

@@ -8,7 +8,7 @@ import { changesFromDiff, changesFromTexts, nearNew, splitLines } from '../share
 import { pathOf } from '../shared/order'
 import { reasonsFor, type Lines as ReasonLines, type Reason } from '../shared/reading-order'
 import { sameRefs } from '../shared/refs'
-import { linesNow, placeOnLines, threadsByFile, type Placed } from '../shared/threads'
+import { linesNow, otherVersions, placeOnLines, threadsByFile, type Placed } from '../shared/threads'
 import { parseTree, plainText } from '../shared/blocks'
 import type { Unit } from '../shared/find'
 import type { ChangedFile, Draft, FileSizes, FileText, Problem, ReadingPlace, Side } from '../shared/types'
@@ -168,7 +168,7 @@ function Loaded(props: Props) {
   // A comment on a version we did not see before. Ask what changed since.
   const asked = useRef(new Set<string>())
   const own = snapshot.threads.filter((t) => t.place && (t.place.newPath === file.newPath || t.place.oldPath === file.oldPath))
-  const unknown = source && [...own.map((t) => t.place!.head), ...drafts.filter((d) => d.path === path).map((d) => d.head!)].find((head) => head !== snapshot.refs.head && !Object.hasOwn(source.since, head) && !asked.current.has(head))
+  const unknown = source && [...otherVersions(snapshot.refs.head, file, path, own, drafts).keys()].find((head) => !Object.hasOwn(source.since, head) && !asked.current.has(head))
   useEffect(() => {
     if (!unknown) return
     asked.current.add(unknown)
