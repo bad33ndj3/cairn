@@ -29,6 +29,12 @@ export const keyLines = ({ thing }: Words): KeyLine[] => [
   { keys: ['Esc'], about: 'Close the field. Your text stays.' },
 ]
 
+/** Only while the experiment "Tabs" is on. */
+export const tabKeyLines: KeyLine[] = [
+  { keys: ['Ctrl', 'Tab'], about: 'Next tab. With Shift the previous one.' },
+  { keys: ['Cmd', 'w'], about: 'Close this tab. Your texts stay.' },
+]
+
 export const treeKeyLines: KeyLine[] = [
   { keys: ['↓', '↑'], about: 'Next or previous row' },
   { keys: ['→'], about: 'Open a folder, or go into it' },

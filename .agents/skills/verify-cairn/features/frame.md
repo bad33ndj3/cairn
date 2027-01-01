@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-The band on top of every screen: stones mark, wordmark, a strip of a hiking map that slides slowly (height lines, a dashed trail with cairns, the height of a top) and a search field that opens Search anything. In a merge request also "Merge requests" (back), the project and number, and Open in GitLab. The status bar at the bottom: Refresh, the account, and at the right end "Pipeline failed" and pending comments. It is quiet while the screen is up to date. Words come with a problem, or when the last answer of GitLab is older than 2 minutes in a merge request or 10 minutes in the list ("12 min behind").
+The band on top of every screen: stones mark, wordmark, a strip of a hiking map that slides slowly (height lines, a dashed trail with cairns, the height of a top) and a search field that opens Search anything. In a merge request also "Merge requests" (back), the project and number, and Open in GitLab. With [tabs](tabs.md) on, the places stay on every screen, the tabs take the room of the map, and search is an icon. The status bar at the bottom: Refresh, the account, and at the right end "Pipeline failed" and pending comments. It is quiet while the screen is up to date. Words come with a problem, or when the last answer of GitLab is older than 2 minutes in a merge request or 10 minutes in the list ("12 min behind").
  The current place in the band and the current tab are bold and keep their width: the button holds the room of its bold word in `::after`, from `data-word`. The hairlines of the band and the bar are inside them (`box-shadow`).
 ## How to get to it (user POV)
 

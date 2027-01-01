@@ -15,6 +15,7 @@ const parts = [
   ['Accounts', 'sign in user'],
   ['Projects', 'repository'],
   ['Reading order from your agent', 'skill ai'],
+  ['Experimental', 'tabs try beta'],
   ['Version', 'update'],
 ] as const
 

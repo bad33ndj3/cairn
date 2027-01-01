@@ -20,7 +20,7 @@ import { foldersOf } from '../shared/tree'
 import { nextUnread, viewState, withMarks } from '../shared/viewed'
 import { carry, createWatch } from '../shared/watch'
 import type { ChangedFile, Commit, Draft, FileText, HowToMerge, Finished, Problem, PipelineRow, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Since, Snapshot, TalkPlace } from '../shared/types'
-import { diagramKeyLines, keyLines, treeKeyLines, useOffer, type KeyLine } from './actions'
+import { diagramKeyLines, keyLines, tabKeyLines, treeKeyLines, useOffer, type KeyLine } from './actions'
 import { Commits } from './Commits'
 import { Conversation, talkPlace } from './Conversation'
 import { CopyButton } from './CopyButton'
@@ -41,6 +41,7 @@ import { EditLines, groupTitle, groupWords, SameBottom, SameTop } from './SameEd
 import { LiveContext, NoteContext, ReviewContext, when, type Editing, type LiveReview, type ReviewActions, type Target } from './review-context'
 import { anythingNew, NotNew, SinceBar, type View } from './Since'
 import { Help } from './Start'
+import { useTabsOn } from './tabs'
 
 // The diff library is large. It loads after the first page is there, so a page of text never waits for it.
 type Code = typeof import('./CodeFile')
@@ -1254,6 +1255,12 @@ const Keys = () => {
     <div className="panel keys-panel" id="keys" popover="auto" role="dialog" aria-label="Keys">
       <h2>Keys</h2>
       <KeyList lines={keyLines(service)} />
+      {useTabsOn() && (
+        <>
+          <h3>In the tabs</h3>
+          <KeyList lines={tabKeyLines} />
+        </>
+      )}
       <h3>In the file tree</h3>
       <KeyList lines={treeKeyLines} />
       <h3>In a diagram</h3>

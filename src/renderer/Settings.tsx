@@ -10,6 +10,7 @@ import { CopyButton } from './CopyButton'
 import { chooseTextSize, chooseTheme, useLook, useStored } from './look'
 import { forgetOverview } from './Overview'
 import { AddAccount, SignIn } from './SignIn'
+import { useTabsOn } from './tabs'
 
 const check = 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7'
 const dash = 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 12h8'
@@ -19,13 +20,14 @@ declare const __BUILD__: Build
 const build = versionText(__BUILD__)
 
 /** Every choice on one page. Each change works at once. */
-export function Settings({ spot, onBack, onLeft }: { spot: { part?: string }; onBack?(): void; onLeft: OnLeft }) {
+export function Settings({ spot, onBack, onTabs, onLeft }: { spot: { part?: string }; onBack?(): void; onTabs(on: boolean): void; onLeft: OnLeft }) {
   const account = useAccount()
   const service = useWords()
   const named = useNamed()
   const { theme, textSize } = useLook()
   const [fileList, setFileList] = useStored('fileList', ['order', 'tree'])
   const [layout, setLayout] = useStored('layout', ['split', 'unified'])
+  const withTabs = useTabsOn()
   const heading = useRef<HTMLHeadingElement>(null)
   // A screen reader hears where it is: the page, or the part that Search anything asked for.
   useEffect(() => (spot.part ? document.querySelector<HTMLElement>(`.settings-part[aria-label="${spot.part}"]`) : heading.current)?.focus(), [spot])
@@ -71,6 +73,12 @@ export function Settings({ spot, onBack, onLeft }: { spot: { part?: string }; on
       <Part title="Accounts" note={`The code of your last ${service.thing}s stays on this computer after you sign out.`}><Accounts onLeft={onLeft} /></Part>
       <Part title="Projects" note={named ? `${capital(service.thing)}s from these projects show up in the list of ${named}.` : `${capital(service.thing)}s from these projects show up in your list.`}><Projects key={account} /></Part>
       <Part title="Reading order from your agent"><Skill /></Part>
+      <Part title="Experimental" note="Ideas that we try out. They can change or go away.">
+        <label className="experiment">
+          <input type="checkbox" checked={withTabs} onChange={(event) => onTabs(event.target.checked)} />
+          <span><strong>Tabs for {service.thing}s</strong><span className="muted">Every {service.thing} that you open gets a tab at the top, until you close it.</span></span>
+        </label>
+      </Part>
       <Part title="Version">
         <div><strong>{build.name}</strong><p className="muted">{build.note}</p></div>
         <button className="btn" onClick={() => window.cairn.checkForUpdates()}>Check for updates</button>

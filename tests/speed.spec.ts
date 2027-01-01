@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { cpus } from 'node:os'
 import { join } from 'node:path'
 import { close, launchOptions, newFolder, oauthOf, signIn, start, test } from './app'
-import { at, createFake, discussion, link, people, sha, type Fake } from './fake-gitlab'
+import { at, createFake, discussion, link, other, people, sha, type Fake } from './fake-gitlab'
 import { afterTenCommits, heavy, small } from './load'
 import { frameRate, load as computerLoad, measuring, memory, numbers, runs, scroll, tools } from './speed'
 import { setup, openNow } from './main-setup'
@@ -621,6 +621,63 @@ for (const [load, make] of loads) {
         const diff = await opens(runs)
         hold(load, 'Cmd+K in the diff of 50,000 lines: ready to type', diff.open, 50)
       }
+    })
+
+    if (big) test('heavy: back to a tab, and what five tabs ask in five minutes', async () => {
+      const fake = make()
+      const more = [501, 502, 503, 504]
+      fake.change((s) => s.others!.push(...more.map((iid) => other(iid, { title: `Open the gate of shelf ${iid}`, opens: true, reviewers: [{ user: people.robin, state: 'unreviewed' }] }))))
+      const { page } = await start(newFolder(), fake, {}, onScreen)
+      await ready(page)
+      await page.locator('.band').getByRole('button', { name: 'Settings', exact: true }).click()
+      await page.getByRole('checkbox', { name: /^Tabs for merge requests/ }).check()
+      for (const address of [link, ...more.map((iid) => link.replace('/12', `/${iid}`))]) {
+        await home(page)
+        await open(page, address)
+        await page.locator('.home-search .band-line').click()
+        await page.getByTestId('conversation').waitFor()
+        await settled(fake)
+      }
+      const go = (key: 'next' | 'back', iid: number) => page.evaluate(([key, sign]) => (window as any).timed(
+        () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, shiftKey: key === 'back', bubbles: true, cancelable: true })),
+        () => document.querySelector('.top')?.textContent!.includes(sign) && document.querySelector('[data-testid="conversation"] .description .text'),
+      ) as Promise<number>, [key, `!${iid}`])
+      await go('next', 12)
+      await settled(fake)
+      const again: number[] = []
+      const asked: number[] = []
+      for (let i = 0; i < runs; i++) {
+        await go('next', 501)
+        await settled(fake)
+        const before = fake.log().length
+        again.push(await go('back', 12))
+        // The text is there. What cairn asks for it comes after a wait of 100 ms each.
+        asked.push(again[i] < 100 ? 0 : fake.log().length - before)
+        await settled(fake)
+      }
+      hold(load, 'back to a tab', again, 50, 'ms', 150)
+      hold(load, 'back to a tab: requests before the text', asked, 0, 'requests')
+      // Timers that already run keep the real clock, so the page starts again. The tabs come back.
+      await page.clock.install()
+      await page.reload()
+      await page.locator('.mr-row').first().waitFor()
+      await page.locator('.mr-tab-name').first().click()
+      await expect(page.locator('.top')).toContainText('!12')
+      await settled(fake)
+      const fiveMinutes = async () => {
+        const before = fake.log().length
+        for (let i = 0; i < 10; i++) {
+          await page.clock.runFor(30_000)
+          await page.waitForTimeout(100)
+        }
+        await settled(fake)
+        return fake.log().length - before
+      }
+      const five = await fiveMinutes()
+      while ((await page.locator('.mr-tab').count()) > 1) await page.locator('.mr-tab-close').nth(1).click()
+      const one = await fiveMinutes()
+      expect(one, 'the open review looks for news').toBeGreaterThan(0)
+      hold(load, 'five tabs, and five minutes in one of them: requests', [five], one, 'requests')
     })
 
     if (big) test('heavy: requests in ten minutes on the start screen, and clicking fast through a review', async () => {

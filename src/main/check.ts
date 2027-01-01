@@ -1,4 +1,4 @@
-import type { Decision, Draft, HowToMerge, MrRef, Pin, Progress, ReadingPlace, Seen, Side, VersionId } from '../shared/types'
+import type { Decision, Draft, HowToMerge, MrRef, Pin, Progress, ReadingPlace, Seen, Side, StoredTab, VersionId } from '../shared/types'
 import { pinLimit } from '../shared/pin'
 
 /** Checks everything that a screen sends. A screen shows text of others, so it is not trusted. */
@@ -35,6 +35,10 @@ export function ref(value: unknown): MrRef {
   const { host, project, iid } = object(value)
   return { host: text(host, 300), project: text(project, 1000), iid: whole(iid, 1, 9_999_999_999) }
 }
+
+/** Nobody has this many tabs. A title is text of somebody else. */
+export const tabs = (value: unknown): StoredTab[] =>
+  Array.isArray(value) && value.length <= 1000 ? value.map((t) => ({ ref: ref(object(t).ref), title: text(object(t).title), at: whole(object(t).at) })) : bad()
 
 export function version(value: unknown): VersionId {
   const { head, base } = object(value)

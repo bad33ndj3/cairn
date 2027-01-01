@@ -12,7 +12,7 @@ The system SHALL have no tabs, no keys for tabs, no extra request and nothing ex
 #### Scenario: The switch is off
 - **WHEN** the user never turned the switch on, or turned it off again
 - **THEN** the band has the same parts at the same places as without this change
-- **AND** Ctrl+Tab and Cmd+W do what they did
+- **AND** Ctrl+Tab, Cmd+W, and Cmd with a click in the list do what they did
 
 ### Requirement: Every open merge request has a tab
 The system SHALL give a merge request a tab when the user opens it, and SHALL never make a second tab for the same merge request of the same account.
@@ -81,14 +81,15 @@ The system SHALL close a tab with its cross, with the middle button, and with Cm
 #### Scenario: Close the current tab
 - **WHEN** the user closes the tab on the screen
 - **THEN** the tab after it opens, or the one before it when it was the last of the row
+- **AND** when that one is slow, the closed merge request is on the screen only until then, and not any more after the user goes somewhere else
 
 #### Scenario: Close the last tab
 - **WHEN** the user closes the only tab
 - **THEN** the list is on the screen
 
 #### Scenario: Close another tab
-- **WHEN** the user closes a tab that is not on the screen
-- **THEN** the page on the screen does not change
+- **WHEN** the user closes a tab that is not on the screen, also one that still says "Opening"
+- **THEN** the page on the screen does not change, and a late answer does not open the closed tab
 
 #### Scenario: Cmd+W without a tab on the screen
 - **WHEN** the list or Settings is on the screen and the user presses Cmd+W

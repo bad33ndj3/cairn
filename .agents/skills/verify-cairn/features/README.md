@@ -95,6 +95,15 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Check for updates](updates.md) | app-updates | Up to date | [Line](../../../../src/renderer/UpdateLine.tsx) | `npm run test:app -- tests/app-updates.spec.ts -g 'Already the newest:'` |
 | [Intact release](updates.md) | app-updates | Damaged or other app | [Updater](../../../../src/main/updates.ts) | `npm run test:app -- tests/app-updates.spec.ts -g 'Damaged or other app:'` |
 | [Settings](settings.md) | settings-page | Pick a theme | [Settings](../../../../src/renderer/Settings.tsx) | `npm run test:app -- tests/settings.spec.ts -g 'Open settings, Pick a theme'` |
+| [Experiments](settings.md) | settings-page | Tabs for merge requests | [Settings](../../../../src/renderer/Settings.tsx) | `npm run test:app -- tests/tabs.spec.ts -g 'Find the experiments:'` |
+| [Tabs off](tabs.md) | merge-request-tabs | The switch is off | [Tabs](../../../../src/renderer/tabs.ts) | `npm run test:app -- tests/tabs.spec.ts -g 'The switch is off at 1440 px'` |
+| [Open in a tab](tabs.md) | merge-request-tabs | Open from the list, from Search anything and by a link | [App](../../../../src/renderer/main.tsx) | `npm run test:app -- tests/tabs.spec.ts -g 'Open from the list, from Search'` |
+| [Go from tab to tab](tabs.md) | merge-request-tabs | Fast switching | [Rules](../../../../src/shared/tabs.ts) | `npm run test:app -- tests/tabs.spec.ts -g 'Fast switching:'` |
+| [Text in another tab](tabs.md) | merge-request-tabs | Text that is not sent | [App](../../../../src/renderer/main.tsx) | `npm run test:app -- tests/tabs.spec.ts -g 'Text that is not sent, Text after'` |
+| [Close a tab](tabs.md) | merge-request-tabs | Close the current tab | [Row](../../../../src/renderer/TabStrip.tsx) | `npm run test:app -- tests/tabs.spec.ts -g 'Close the current tab, Close another'` |
+| [More tabs than fit](tabs.md) | merge-request-tabs | The menu | [Row](../../../../src/renderer/TabStrip.tsx) | `npm run test:app -- tests/tabs.spec.ts -g 'The menu: title'` |
+| [Tabs after a restart](tabs.md) | merge-request-tabs | Restart | [Store](../../../../src/main/store.ts) | `npm run test:app -- tests/tabs.spec.ts -g 'Restart: the same tabs'` |
+| [Tabs of an account](tabs.md) | merge-request-tabs | Sign out or remove an account | [Calls](../../../../src/main/calls.ts) | `npm run test:app -- tests/tabs.spec.ts -g 'Sign out or remove an account:'` |
 | [No access](states.md) | states-and-failures | Merge request that GitLab does not give | [No access](../../../../src/renderer/NoAccess.tsx) | `npm run test:app -- tests/states.spec.ts -g 'No access:'` |
 | [Page that stopped](states.md) | states-and-failures | Page that cannot be drawn | [Boundary](../../../../src/renderer/Boundary.tsx) | `npm run test:app -- tests/odd-text.spec.ts -g 'Page that cannot be drawn:'` |
 | [Offline](states.md) | states-and-failures | Offline | [Status bar](../../../../src/renderer/Frame.tsx) | `npm run test:app -- tests/states.spec.ts -g 'Offline:'` |

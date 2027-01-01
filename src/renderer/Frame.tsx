@@ -25,8 +25,11 @@ export const StonesMark = ({ size = 22 }: { size?: number }) => (
 /** Where the user is outside a merge request. */
 export type Place = 'start' | 'settings'
 
-/** The band on top of every screen: the mark, the way back or the places, a strip of a hiking map that slides slowly, and the search field. */
-export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement | null): void; place?: Place; onPlace(place: Place): void }) {
+/**
+ * The band on top of every screen: the mark, the way back or the places, a strip of a hiking map that slides slowly, and the search field.
+ * `withTabs`: the experiment is on. Then the places are always there, `children` has the tabs and takes the room of the map, and search is an icon.
+ */
+export function Band({ place, onPlace, onTools, withTabs, children }: { onTools(node: HTMLDivElement | null): void; place?: Place; onPlace(place: Place): void; withTabs: boolean; children?: ReactNode }) {
   const { review } = useFrame()
   const service = useWords()
   const things = capital(`${service.thing}s`)
@@ -37,11 +40,11 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
     document.addEventListener('visibilitychange', change)
     return () => document.removeEventListener('visibilitychange', change)
   }, [])
-  const hint = review ? 'Search files and words' : 'Search, or paste a link'
+  const hint = review ? 'Search files and words' : withTabs ? 'Search anything' : 'Search, or paste a link'
   return (
-    <header className={`band${hidden ? ' still' : ''}`}>
+    <header className={`band${hidden ? ' still' : ''}${withTabs ? ' with-tabs' : ''}`}>
       <span className="logo"><StonesMark /><span>cair<span className="logo-n">n</span></span></span>
-      {place && !review && (
+      {(withTabs || (place && !review)) && (
         <>
           <span className="band-rule" aria-hidden />
           <nav className="band-places" aria-label="Places">
@@ -50,7 +53,7 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
           </nav>
         </>
       )}
-      {review && (
+      {review && !withTabs && (
         <>
           <span className="band-rule" aria-hidden />
           <button className="band-button band-back" onClick={review.back}>
@@ -60,7 +63,7 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
           <span className="band-path cut" title={review.name}>/ {review.name}</span>
         </>
       )}
-      <div className="ridge" aria-hidden>
+      {children || <div className="ridge" aria-hidden>
         <svg className="map" width={3 * tile} height="44" viewBox={`0 0 ${3 * tile} 44`} style={{ animationDuration: `${map.round}s` }}>
           <defs>
             <path id="map-lines" d={map.lines} />
@@ -77,9 +80,9 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
           <g className="map-index">{everyTile('map-index')}</g>
           {everyTile('map-marks')}
         </svg>
-      </div>
+      </div>}
       {/* The field opens Search anything. What the user types or pastes goes there. */}
-      {place === 'start' ? <div ref={onTools} className="home-tools" /> : <label className="band-search" onClick={() => openSearchAnything()}>
+      {place === 'start' && !withTabs ? <div ref={onTools} className="home-tools" /> : <label className="band-search" onClick={() => openSearchAnything()}>
         <svg viewBox="0 0 24 24" aria-hidden><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6" /></svg>
         <input
           type="search"
@@ -99,7 +102,7 @@ export function Band({ place, onPlace, onTools }: { onTools(node: HTMLDivElement
         <kbd>{mac ? '⌘ K' : 'Ctrl K'}</kbd>
       </label>}
       {review && (
-        <button className="band-button band-line" onClick={review.openInGitLab}>
+        <button className="band-button band-line" title={withTabs ? `Open in ${service.name}` : undefined} onClick={review.openInGitLab}>
           <svg viewBox="0 0 24 24" aria-hidden><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" /></svg>
           Open in {service.name}
         </button>

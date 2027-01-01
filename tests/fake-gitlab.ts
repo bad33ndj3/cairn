@@ -65,7 +65,8 @@ export type State = {
 }
 export type FakeJob = { id: number; name: string; stage: string; status: string; allow_failure: boolean; duration: number | null; started_at: string | null }
 export type FakePipeline = { id: number; sha: string; status: string; source: string; created_at: string; duration: number | null; jobs: FakeJob[] }
-export type Other = { mr: any; reviewers: { user: any; state: string }[] }
+/** `opens`: cairn can open it. It has the same files as the one merge request, and no comments. */
+export type Other = { mr: any; reviewers: { user: any; state: string }[]; opens?: true }
 
 /** An invented open merge request for the overview. Only the lists and its reviewers know it. */
 export type OtherMore = {
@@ -78,9 +79,11 @@ export type OtherMore = {
   draft?: boolean
   /** `detailed_merge_status` when it is not `mergeable` or `not_approved`. */
   merge?: string
+  /** cairn can open it. Then it is in the project of the one merge request. */
+  opens?: true
 }
 export function other(iid: number, more: OtherMore = {}): Other {
-  const at = more.project ?? { id: 5151, path: 'parcels/web' }
+  const at = more.project ?? (more.opens ? project : { id: 5151, path: 'parcels/web' })
   return {
     mr: {
       iid, project_id: at.id, title: more.title ?? `Change number ${iid}`, description: more.description ?? 'Why we do this.', state: 'opened', draft: false,
@@ -91,6 +94,7 @@ export function other(iid: number, more: OtherMore = {}): Other {
       ...(more.pipeline && { head_pipeline: { id: 9000 + iid, status: more.pipeline } }),
     },
     reviewers: more.reviewers ?? [],
+    ...(more.opens && { opens: true }),
   }
 }
 
@@ -449,6 +453,12 @@ export function handle(folder: string, method: string, path: string, body?: any,
 
 const json = (value: unknown, status = 200, headers = {}): Answer => ({ status, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(value) })
 
+/** The state as if this is the one merge request. Nobody can write to it. */
+const asOne = (state: State, { mr, reviewers }: Other): State => ({
+  ...state, others: [], discussions: [], drafts: [], reviewers, pipelines: [], approvals: { ...state.approvals, by: [] },
+  mr: { ...state.mr, iid: mr.iid, title: mr.title, description: mr.description, web_url: mr.web_url, author: mr.author },
+})
+
 function work(folder: string, state: State, me: User, method: string, path: string, body: any): Answer {
   const missing = () => {
     appendFileSync(join(folder, 'missing'), method + ' ' + path + '\n')
@@ -477,6 +487,8 @@ function work(folder: string, state: State, me: User, method: string, path: stri
     return list(all.filter((x) => (!reviewer || x.reviewers.some((r) => String(r.user.id) === reviewer)) && (!mine || x.mr.author.id === me.id)).map(({ mr: { head_pipeline, ...mr } }) => ({ ...mr, detailed_merge_status: 'unchecked' })))
   }
   if (path.startsWith('graphql?') && method === 'GET') return state.graphql ? graphql(state, me, all, url, closed.includes(project.path) ? undefined : project.path) : json({ message: '404 Not Found' }, 404)
+  const opens = all.find((x) => x.opens && [project.path, String(project.id)].includes(parts[1]) && parts[2] === 'merge_requests' && String(x.mr.iid) === parts[3])
+  if (opens) return method === 'GET' ? work(folder, asOne(state, opens), me, method, path, body) : missing()
   const another = all.find((x) => x !== first && String(x.mr.project_id) === parts[1] && String(x.mr.iid) === parts[3])
   if (another && parts[2] === 'merge_requests' && parts[4] === 'reviewers' && method === 'GET') return list(another.reviewers)
   if (another && parts[2] === 'merge_requests' && parts.length === 4 && method === 'GET') return json(another.mr)

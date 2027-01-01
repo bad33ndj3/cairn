@@ -3,6 +3,7 @@ import { inPlay, type AccountKey, type WhoCanOpen } from '../shared/account'
 import { parseLink } from '../shared/link'
 import type { Problem, Review } from '../shared/types'
 import { callsOf, useAccount, useAccounts, useNamed, useWords } from './account'
+import { Help } from './Start'
 import { StateCard } from './StateCard'
 
 const and = new Intl.ListFormat('en-GB', { type: 'conjunction' })
@@ -64,6 +65,17 @@ export function NoAccess({ link, onBack, onOpen }: { link: string; onBack(): voi
           {problem && <p className="problem">{problem.message}</p>}
         </StateCard>
       </div>
+    </main>
+  )
+}
+
+/** A tab that does not open now, such as without a connection. Back goes to where the user was, and the tab stays. */
+export function CannotOpen({ problem, again, onBack }: { problem: Problem; again(): void; onBack(): void }) {
+  const service = useWords()
+  return (
+    <main className="state-screen" aria-label={`Cannot open the ${service.thing}`}>
+      <Help problem={problem} again={again} />
+      <button className="btn" autoFocus onClick={onBack}>Back</button>
     </main>
   )
 }

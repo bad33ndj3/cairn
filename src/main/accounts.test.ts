@@ -70,6 +70,15 @@ test('A call without a good account: every call gives an error, and nothing goes
   expect(names()).toEqual([])
 })
 
+test('Tabs that are not tabs: an error, and nothing is stored', async () => {
+  const { work } = accountCalls(cairn.accounts).told.find((c) => c.name === 'saveTabs')!
+  const good = { ref, title: 'Send failed parcels again', at: 1 }
+  for (const wrong of [undefined, {}, [7], [{ ...good, ref: 7 }], [{ ...good, title: { a: 1 } }], [{ ...good, at: 'x' }], [good, {}]]) expect(() => work(firstAccount, wrong), JSON.stringify(wrong)).toThrow()
+  expect(await cairn.ask(firstAccount, 'tabs')).toEqual([])
+  work(firstAccount, [{ ...good, more: 'not stored' }])
+  expect(await cairn.ask(firstAccount, 'tabs')).toEqual([good])
+})
+
 test('With its account, the same call does its work with the login of that account', async () => {
   expect(await cairn.ask(firstAccount, 'checkConnection')).toMatchObject({ username: 'robin' })
   expect(await cairn.ask(firstAccount, 'open', link)).toMatchObject({ snapshot: { ref } })

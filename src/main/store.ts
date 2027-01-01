@@ -6,7 +6,7 @@ import { asText, goesAlong, type StoredDraft } from '../shared/pending'
 import type { StoredFace } from './faces'
 import type { StoredOverview } from './overview'
 import { storedProjects, type StoredProjects } from '../shared/settings'
-import type { ChangedFile, Mark, Marks, Person, Progress, Recent, Refs, Snapshot } from '../shared/types'
+import type { ChangedFile, Mark, Marks, Person, Progress, Recent, Refs, Snapshot, StoredTab } from '../shared/types'
 
 /** The commit of the target branch that a spec is compared with. */
 export const targetOf = (s: Snapshot) => s.target ?? s.refs.start
@@ -242,6 +242,10 @@ function storeIn(file: string, db: DatabaseSync) {
     /** The last list of merge requests. Titles are text of others. It goes when the user signs out. */
     overview: () => read<StoredOverview>(sql.getSetting.get('overview')),
     putOverview: (overview: StoredOverview) => void sql.putSetting.run('overview', JSON.stringify(overview)),
+    /** The tabs of open merge requests. Titles are text of others. They go when the user signs out. */
+    tabs: () => read<StoredTab[]>(sql.getSetting.get('tabs')) ?? [],
+    putTabs: (tabs: StoredTab[]) => void (tabs.length ? sql.putSetting.run('tabs', JSON.stringify(tabs)) : sql.dropSetting.run('tabs')),
+    dropTabs: () => void sql.dropSetting.run('tabs'),
     dropOverview: () => void sql.dropSetting.run('overview'),
     /** Until then, GitLab does not answer the short question for the list. */
     onlyListsUntil: () => read<number>(sql.getSetting.get('only-lists-until')) ?? 0,

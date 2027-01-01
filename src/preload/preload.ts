@@ -14,6 +14,8 @@ const api = {
   removeAccount: ask('removeAccount'),
   leave: tell('leave'),
   recent: ask('recent'),
+  tabs: ask('tabs'),
+  saveTabs: tell('saveTabs'),
   overview: ask('overview'),
   overviewStates: ask('overviewStates'),
   overviewSoon: ask('overviewSoon'),
