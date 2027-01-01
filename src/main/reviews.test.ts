@@ -386,6 +386,98 @@ describe('send a comment', () => {
   })
 })
 
+describe('What goes to GitLab, letter for letter', () => {
+  const mr = 'projects/4242/merge_requests/12'
+  const line = `{"position_type":"text","base_sha":"${sha('base')}","start_sha":"${sha('base')}","head_sha":"${sha('head')}","old_path":"docs/plan.md","new_path":"docs/plan.md","new_line":19}`
+  const whole = `{"position_type":"file","base_sha":"${sha('base')}","start_sha":"${sha('base')}","head_sha":"${sha('head')}","old_path":"docs/plan.md","new_path":"docs/plan.md"}`
+  const onFile = '"<!-- cairn:lines 19 -->\\n`docs/plan.md:19`\\n\\n> Parcel 10\\n\\nWhy?"'
+  const sent = (fake: Fake) => fake.writes().map(({ method, path, body }) => `${method} ${path} ${JSON.stringify(body)}`)
+  const withThread = () => {
+    const fake = createFake(files)
+    fake.change((s) => s.discussions.push(discussion(people.sam, 'Look', fake.position('docs/plan.md', { new_line: 19 }))))
+    return { fake, threadId: String(fake.state.discussions[0].id) }
+  }
+
+  test('Send now: on a line, on the whole file, an answer and a general comment', async () => {
+    const { fake, threadId } = withThread()
+    const { reviews, store } = setup(fake)
+    await openNow(reviews, link)
+    await reviews.saveDraft(ref, draft())
+    // The place is also on the disk of the user.
+    expect([store.draft(keyOf(ref), 'd1')!.position, store.draft(keyOf(ref), 'd1')!.filePosition].map((p) => JSON.stringify(p))).toEqual([line, whole])
+    await reviews.saveDraft(ref, draft({ id: 'd2' }))
+    await reviews.saveDraft(ref, { id: 'r', kind: 'reply', threadId, text: 'Yes', state: 'draft' })
+    await reviews.saveDraft(ref, { id: 'g', kind: 'general', text: 'All good.', state: 'draft' })
+    await reviews.send(ref, 'd1', false)
+    await reviews.send(ref, 'd2', true)
+    const { snapshot: answered } = await reviews.send(ref, 'r', false)
+    const note = fake.state.discussions[0].notes[1]
+    expect(answered.threads.find((t) => t.id === threadId)).toMatchObject({ resolvable: true, notes: [{ body: 'Look' }, { id: note.id, author: { id: people.robin.id, name: people.robin.name, username: 'robin' }, body: 'Yes', created: note.created_at }] })
+    await reviews.send(ref, 'g', false)
+    await reviews.resolve(ref, threadId, true)
+    expect(sent(fake)).toEqual([
+      `POST ${mr}/discussions {"body":"> Parcel 10\\n\\nWhy?","position":${line}}`,
+      `POST ${mr}/discussions {"body":${onFile},"position":${whole}}`,
+      `POST ${mr}/discussions/${threadId}/notes {"body":"Yes"}`,
+      `POST ${mr}/notes {"body":"All good."}`,
+      `PUT ${mr}/discussions/${threadId} {"resolved":true}`,
+    ])
+  })
+  test('Add to review: on a line, on the whole file, a general comment, and an answer in an open and in a resolved thread', async () => {
+    const { fake, threadId } = withThread()
+    const { reviews } = setup(fake)
+    await openNow(reviews, link)
+    const add = async (d: Draft, asFile = false) => (await reviews.saveDraft(ref, d), reviews.add(ref, d.id, asFile))
+    await add(draft())
+    await add(draft({ id: 'd2' }), true)
+    await add({ id: 'g', kind: 'general', text: 'All good.', state: 'draft' })
+    await add({ id: 'r', kind: 'reply', threadId, text: 'Yes', state: 'draft' })
+    await reviews.resolve(ref, threadId, true)
+    await add({ id: 'r2', kind: 'reply', threadId, text: 'Done', state: 'draft' })
+    await add(draft({ text: 'Why now?' }))
+    const writes = sent(fake).map((write) => write.replace(/(?<=(?:DELETE|PUT) \S+draft_notes\/)\d+/, '(id)'))
+    expect(writes).toEqual([
+      `POST ${mr}/draft_notes {"note":"> Parcel 10\\n\\nWhy?","position":${line}}`,
+      `POST ${mr}/draft_notes {"note":${onFile},"position":${whole}}`,
+      `POST ${mr}/draft_notes {"note":"All good."}`,
+      `POST ${mr}/draft_notes {"note":"Yes","in_reply_to_discussion_id":"${threadId}"}`,
+      `PUT ${mr}/discussions/${threadId} {"resolved":true}`,
+      // The answer that waits must not open the thread again.
+      `DELETE ${mr}/draft_notes/(id) undefined`,
+      `POST ${mr}/draft_notes {"note":"Yes","in_reply_to_discussion_id":"${threadId}","resolve_discussion":true}`,
+      `POST ${mr}/draft_notes {"note":"Done","in_reply_to_discussion_id":"${threadId}","resolve_discussion":true}`,
+      `PUT ${mr}/draft_notes/(id) {"note":"> Parcel 10\\n\\nWhy now?"}`,
+    ])
+  })
+  test('a general comment shows without its thread, when cairn cannot read the list after it', async () => {
+    const { reviews, fake } = setup()
+    await openNow(reviews, link)
+    await reviews.saveDraft(ref, { id: 'g', kind: 'general', text: 'All good.', state: 'draft' })
+    fake.change((s) => (s.faults = [{ match: 'discussions', times: 1, act: 'drop' }]))
+    const { snapshot, drafts } = await reviews.send(ref, 'g', false)
+    const note = fake.state.discussions[0].notes[0]
+    expect(snapshot.threads).toEqual([{ id: `note-${note.id}`, resolvable: false, resolved: false, notes: [{ id: note.id, author: { id: people.robin.id, name: people.robin.name, username: 'robin' }, body: 'All good.', created: note.created_at }] }])
+    expect(drafts).toEqual([])
+  })
+
+  test.each(['reply', 'general'] as const)('the answer on a %s is lost: cairn finds it, also after a restart, and sends it once', async (what) => {
+    for (const restart of [false, true]) {
+      const { fake, threadId } = withThread()
+      const { reviews, folder } = setup(fake)
+      await openNow(reviews, link)
+      await reviews.saveDraft(ref, { id: 'd1', kind: what, ...(what === 'reply' && { threadId }), text: 'Done.', state: 'draft' })
+      fake.change((s) => (s.faults = [{ method: 'POST', match: '', times: 1, act: restart ? 'cut' : 'lose' }]))
+      if (restart) {
+        expect(await kind(reviews.send(ref, 'd1', false))).toBe('unknown-result')
+        fake.change((s) => (s.cut = false))
+        expect((await openNow(setup(fake, folder).reviews, link)).drafts).toEqual([])
+      } else expect((await reviews.send(ref, 'd1', false)).drafts).toEqual([])
+      expect(fake.writes()).toHaveLength(1)
+      expect(fake.state.discussions.flatMap((d) => d.notes.map((n: any) => n.body))).toEqual(['Look', 'Done.'])
+    }
+  })
+})
+
 describe('never twice, never lost', () => {
   const posts = (fake: Fake) => fake.writes().length
   test('the answer is lost, but the comment arrived', async () => {

@@ -8,7 +8,7 @@ import { newerCommit } from '../shared/merge'
 import { orderOf, type Facts } from '../shared/overview'
 import { lastDecision } from '../shared/since'
 import { toPerson, toThread } from '../shared/threads'
-import type { ChangedFile, Commit, CommitChanges, Job, MrRef, Person, PipelineDetail, PipelineRow, Refs, Side, Snapshot, Standing, Thread } from '../shared/types'
+import type { ChangedFile, Commit, CommitChanges, Job, MrRef, Note, Person, PipelineDetail, PipelineRow, Refs, Side, Snapshot, Standing, Thread } from '../shared/types'
 import { lineCounts } from '../shared/header'
 import { wordsOf } from '../shared/words'
 import { bodyOf, type Faces } from './faces'
@@ -37,6 +37,7 @@ export type SendRequest = (host: string, method: Method, path: string, body?: ob
 type GitLabCommit = { id?: unknown; title?: unknown; message?: unknown; authored_date?: unknown; author_name?: unknown }
 type GitLabJob = { id?: unknown; name?: unknown; stage?: unknown; status?: unknown; allow_failure?: unknown; duration?: unknown; started_at?: unknown }
 type GitLabApprovals = { approvals_required?: unknown; approvals_left?: unknown; approved_by?: { user?: { name?: unknown; username?: unknown } | null }[] | null }
+type GitLabNote = { id?: unknown; author?: Parameters<typeof toPerson>[0]; body?: unknown; created_at?: unknown }
 type GitLabDraft = { id?: unknown; note?: unknown; resolve_discussion?: unknown; discussion_id?: unknown; position?: unknown; line_code?: unknown }
 
 const project = (ref: MrRef) => `projects/${encodeURIComponent(ref.project)}`
@@ -490,6 +491,7 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     return answer.status === 204 ? undefined : json(answer)
   }
 
+  const toNote = (n: GitLabNote): Note => ({ id: Number(n.id), author: toPerson(n.author), body: String(n.body), created: String(n.created_at) })
   const toDraft = (d: GitLabDraft): RemoteDraft => ({
     id: Number(d.id),
     body: String(d.note ?? ''),
@@ -574,10 +576,15 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     async createThread(s: Snapshot, body: string, position: object): Promise<Thread | undefined> {
       return toThread(await write(s, 'POST', 'discussions', { body, position }))
     },
-    general: (s: Snapshot, body: string) => write(s, 'POST', 'notes', { body }),
+    /** The answer has no id of the thread, so this thread gets an id of cairn. */
+    async general(s: Snapshot, body: string): Promise<Thread> {
+      const note = toNote(await write(s, 'POST', 'notes', { body }))
+      return { id: `note-${note.id}`, resolvable: false, resolved: false, notes: [note] }
+    },
     /** The pending comments of the user. Nobody else can see them. */
     drafts: async (ref: MrRef): Promise<RemoteDraft[]> => (await list(ref.host, `${mergeRequest(ref)}/draft_notes`)).map(toDraft),
-    createDraft: async (s: Snapshot, note: string, more: { position?: object; in_reply_to_discussion_id?: string; resolve_discussion?: boolean }): Promise<RemoteDraft> => toDraft(await write(s, 'POST', 'draft_notes', { note, ...more })),
+    createDraft: async (s: Snapshot, note: string, { position, threadId, resolve }: { position?: object; threadId?: string; resolve?: boolean }): Promise<RemoteDraft> =>
+      toDraft(await write(s, 'POST', 'draft_notes', { note, position, in_reply_to_discussion_id: threadId, ...(resolve && { resolve_discussion: true }) })),
     /** Undefined when the draft is gone. */
     changeDraft: (s: Snapshot, id: number, note: string): Promise<RemoteDraft | undefined> => write(s, 'PUT', `draft_notes/${id}`, { note }).then(toDraft, nothing),
     /** A draft that is already gone is fine. */
@@ -608,7 +615,7 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
         throw error
       })
     },
-    reply: (s: Snapshot, threadId: string, body: string) => write(s, 'POST', `discussions/${encodeURIComponent(threadId)}/notes`, { body }),
+    reply: async (s: Snapshot, threadId: string, body: string): Promise<Note> => toNote(await write(s, 'POST', `discussions/${encodeURIComponent(threadId)}/notes`, { body })),
     async resolve(s: Snapshot, threadId: string, resolved: boolean): Promise<Thread | undefined> {
       return toThread(await write(s, 'PUT', `discussions/${encodeURIComponent(threadId)}`, { resolved }))
     },
@@ -628,14 +635,16 @@ export function positionOf(file: ChangedFile, refs: Refs, changes: Change[], at:
   // An unchanged line is in both versions. The type says in which one the user chose it, so the thread comes back there.
   const end = (p: Pair) => ({ line_code: `${name}_${p.oldPos}_${p.newPos}`, type: at.side === 'old' ? 'old' : p.old === null ? 'new' : null, ...numbers(p) })
   return {
-    position_type: 'text',
     ...filePosition(file, refs),
+    position_type: 'text',
     ...numbers(line(at.end)),
     ...(at.start !== at.end && { line_range: { start: end(line(at.start)), end: end(line(at.end)) } }),
   }
 }
 
+/** The place of a comment on the whole file. */
 export const filePosition = (file: ChangedFile, refs: Refs) => ({
+  position_type: 'file',
   base_sha: refs.base,
   start_sha: refs.start,
   head_sha: refs.head,
