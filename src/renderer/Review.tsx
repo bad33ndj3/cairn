@@ -19,10 +19,10 @@ import { lookup } from '../shared/table'
 import { foldersOf } from '../shared/tree'
 import { nextUnread, viewState, withMarks } from '../shared/viewed'
 import { carry, createWatch } from '../shared/watch'
-import type { ChangedFile, Commit, Draft, FileText, HowToMerge, Finished, Problem, PipelineRow, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Since, Snapshot } from '../shared/types'
-import { diagramKeyLines, keyLines, treeKeyLines, useOffer, type KeyLine } from './actions'
+import type { ChangedFile, Commit, Draft, FileText, HowToMerge, Finished, Problem, PipelineRow, Progress, ReadingPlace, Result, Review as ReviewData, Sent, Since, Snapshot, TalkPlace } from '../shared/types'
+import { diagramKeyLines, keyLines, tabKeyLines, treeKeyLines, useOffer, type KeyLine } from './actions'
 import { Commits } from './Commits'
-import { Conversation, talkPlace, type TalkPlace } from './Conversation'
+import { Conversation, talkPlace } from './Conversation'
 import { CopyButton } from './CopyButton'
 import { FileIcon } from './FileIcon'
 import { FileList } from './FileList'
@@ -41,6 +41,7 @@ import { EditLines, groupTitle, groupWords, SameBottom, SameTop } from './SameEd
 import { LiveContext, NoteContext, ReviewContext, when, type Editing, type LiveReview, type ReviewActions, type Target } from './review-context'
 import { anythingNew, NotNew, SinceBar, type View } from './Since'
 import { Help } from './Start'
+import { useTabsOn } from './tabs'
 
 // The diff library is large. It loads after the first page is there, so a page of text never waits for it.
 type Code = typeof import('./CodeFile')
@@ -145,7 +146,7 @@ export function Review({ first, onLeave, onShow, onMissing }: {
     if (thread) return { path: of, target: { thread: thread.id, note: first.note } }
     return { path: first.progress.unchanged || snapshot.files.some((f) => pathOf(f) === first.progress.path) ? first.progress.path : undefined, together: first.progress.together }
   }, [])
-  const [page, setPage] = useState<Open>({ ...start, visit: 0 })
+  const [page, setPage] = useState<Open>({ ...start, visit: 0, ...(!start.path && !start.target && { back: first.progress.talk }) })
   /** The pages the user came from, by a path or by Search anything. */
   const [trail, setTrail] = useState<Visit[]>([])
   const order = useMemo(() => readingOrder(snapshot.description, snapshot.files), [snapshot.description, snapshot.files])
@@ -211,17 +212,22 @@ export function Review({ first, onLeave, onShow, onMissing }: {
   const save = useCallback(() => {
     clearTimeout(timer.current)
     timer.current = 0
+    // The place in the conversation is only worked out when it is stored: with 500 threads that takes a moment.
+    const talk = main.current?.querySelector('.conversation')
+    if (talk && !progress.current.path) progress.current = { ...progress.current, talk: talk.scrollTop ? { scroll: talk.scrollTop, talk: talkPlace(talk) } : undefined }
     cairn.saveProgress(ref, progress.current)
   }, [])
   const pinned = usePin(snapshot, first.progress.pin, (pin) => {
     progress.current = { ...progress.current, pin }
     save()
   })
+  const saveLater = () => void (timer.current ||= window.setTimeout(save, 150))
   const saveSoon = (place: ReadingPlace) => {
     progress.current = { ...progress.current, places: { ...progress.current.places, [place.path]: place } }
-    timer.current ||= window.setTimeout(save, 150)
+    saveLater()
   }
-  useEffect(() => {
+  // A layout effect: when the review goes, the conversation is still on the page, so its last place can be read.
+  useLayoutEffect(() => {
     const now = () => timer.current && save()
     addEventListener('pagehide', now)
     return () => {
@@ -1161,7 +1167,7 @@ export function Review({ first, onLeave, onShow, onMissing }: {
             ) : page.part === 'pipelines' ? (
               <Pipelines mr={ref} rows={pipes?.list} problem={pipes?.problem ?? (pipes ? undefined : stale)} commits={commitList?.list} onAgain={againPart} />
             ) : !file ? (
-              <Conversation checks={newer ?? snapshot} key={snapshot.refs.head} homes={homes} files={files} unread={files.length - numberOfViewed} target={page.target} back={page.back?.talk}>
+              <Conversation checks={newer ?? snapshot} key={snapshot.refs.head} homes={homes} files={files} unread={files.length - numberOfViewed} target={page.target} back={page.back?.talk} onScroll={saveLater}>
                 <OrderCard order={order} viewed={numberOfViewed} next={goOn} together={goOn && edits.of(goOn) && wordsOf(goOn)} onNext={() => openStop(goOn)} openThreads={open} pending={pending} complete={!snapshot.filesMissing} settled={settled ? turn.text : undefined} quiet={mergeable} onLeave={onLeave} />
                 {orderState}
                 {/* With no file left to show, the Files tab is off. */}
@@ -1249,6 +1255,12 @@ const Keys = () => {
     <div className="panel keys-panel" id="keys" popover="auto" role="dialog" aria-label="Keys">
       <h2>Keys</h2>
       <KeyList lines={keyLines(service)} />
+      {useTabsOn() && (
+        <>
+          <h3>In the tabs</h3>
+          <KeyList lines={tabKeyLines} />
+        </>
+      )}
       <h3>In the file tree</h3>
       <KeyList lines={treeKeyLines} />
       <h3>In a diagram</h3>

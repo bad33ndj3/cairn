@@ -1,4 +1,4 @@
-import type { Decision, Draft, HowToMerge, MrRef, Pin, Progress, ReadingPlace, Seen, Side, VersionId } from '../shared/types'
+import type { Decision, Draft, HowToMerge, MrRef, Pin, Progress, ReadingPlace, Seen, Side, StoredTab, VersionId } from '../shared/types'
 import { pinLimit } from '../shared/pin'
 
 /** Checks everything that a screen sends. A screen shows text of others, so it is not trusted. */
@@ -36,6 +36,10 @@ export function ref(value: unknown): MrRef {
   return { host: text(host, 300), project: text(project, 1000), iid: whole(iid, 1, 9_999_999_999) }
 }
 
+/** Nobody has this many tabs. A title is text of somebody else. */
+export const tabs = (value: unknown): StoredTab[] =>
+  Array.isArray(value) && value.length <= 1000 ? value.map((t) => ({ ref: ref(object(t).ref), title: text(object(t).title), at: whole(object(t).at) })) : bad()
+
 export function version(value: unknown): VersionId {
   const { head, base } = object(value)
   return { head: id(head), base: id(base) }
@@ -61,10 +65,11 @@ export const decision = (value: unknown): Decision => (value === 'comment' || va
 export const seen = (value: unknown): Seen[] =>
   Array.isArray(value) && value.length <= 1000 ? value.map((v) => ({ id: id(object(v).id), text: text(object(v).text, 1_000_000) })) : bad()
 
+const pixels = (value: unknown): number => (Number.isFinite(value) ? (value as number) : bad())
+
 function place(value: unknown): ReadingPlace {
   const p = object(value)
-  if (typeof p.top !== 'number' || !Number.isFinite(p.top)) return bad()
-  return { path: text(p.path), side: side(p.side), startLine: whole(p.startLine), endLine: whole(p.endLine), textOffset: whole(p.textOffset), quote: text(p.quote, 200), top: p.top, ...(p.near !== undefined && { near: whole(p.near) }) }
+  return { path: text(p.path), side: side(p.side), startLine: whole(p.startLine), endLine: whole(p.endLine), textOffset: whole(p.textOffset), quote: text(p.quote, 200), top: pixels(p.top), ...(p.near !== undefined && { near: whole(p.near) }) }
 }
 
 function pin(value: unknown): Pin {
@@ -80,10 +85,16 @@ function pin(value: unknown): Pin {
   }
 }
 
+function talk(value: unknown): Progress['talk'] {
+  const t = object(value)
+  const at = t.talk === undefined ? undefined : object(t.talk)
+  return { scroll: pixels(t.scroll), ...(at && { talk: { thread: text(at.thread), top: pixels(at.top) } }) }
+}
+
 export function progress(value: unknown): Progress {
   const p = object(value)
   const places = Object.entries(object(p.places)).slice(0, 5000)
-  return { ...(p.path !== undefined && { path: text(p.path) }), ...(p.together !== undefined && { together: yes(p.together) }), ...(p.unchanged !== undefined && { unchanged: yes(p.unchanged) }), ...(p.last !== undefined && { last: text(p.last) }), places: Object.fromEntries(places.map(([k, v]) => [text(k), place(v)])), ...(p.pin !== undefined && { pin: pin(p.pin) }) }
+  return { ...(p.path !== undefined && { path: text(p.path) }), ...(p.together !== undefined && { together: yes(p.together) }), ...(p.unchanged !== undefined && { unchanged: yes(p.unchanged) }), ...(p.last !== undefined && { last: text(p.last) }), places: Object.fromEntries(places.map(([k, v]) => [text(k), place(v)])), ...(p.talk !== undefined && { talk: talk(p.talk) }), ...(p.pin !== undefined && { pin: pin(p.pin) }) }
 }
 
 /** Only links to websites open, and only in the browser. */

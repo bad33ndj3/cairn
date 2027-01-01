@@ -71,6 +71,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Long conversation](speed.md) | speed | Find a comment that is not drawn | [Near](../../../../src/renderer/near.ts) | `npm run test:app -- tests/instant.spec.ts -g 'finds a comment that is not drawn yet'` |
 | [Pinned requirement](pinned-requirement.md) | pinned-requirement | Pin a scenario | [Strip](../../../../src/renderer/Pin.tsx) | `npm run test:app -- tests/pinned-requirement.spec.ts -g 'Pin a scenario, and read it above'` |
 | [Coming back to a review](return.md) | return-visit | One new commit | [Since](../../../../src/renderer/Since.tsx) | `npm run test:app -- tests/return.spec.ts -g 'One new commit:'` |
+| [Back in the conversation](return.md) | return-visit | Back in the conversation | [Conversation](../../../../src/renderer/Conversation.tsx) | `npm run test:app -- tests/return.spec.ts -g 'Back in the conversation, Something new above it'` |
 | [Many threads to look up](return.md) | return-visit | Many threads to look up | [Turns](../../../../src/renderer/turns.ts) | `npm run test:app -- tests/return.spec.ts -g 'Many comments, and many commits since:'` |
 | [Back in the file of last time](return.md) | return-visit | Push in another file | [Review](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'A push in another file, and'` |
 | [A file without news](return.md) | return-visit | Viewed on a page without news | [Review](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'File that is not new:'` |
@@ -94,6 +95,16 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Check for updates](updates.md) | app-updates | Up to date | [Line](../../../../src/renderer/UpdateLine.tsx) | `npm run test:app -- tests/app-updates.spec.ts -g 'Already the newest:'` |
 | [Intact release](updates.md) | app-updates | Damaged or other app | [Updater](../../../../src/main/updates.ts) | `npm run test:app -- tests/app-updates.spec.ts -g 'Damaged or other app:'` |
 | [Settings](settings.md) | settings-page | Pick a theme | [Settings](../../../../src/renderer/Settings.tsx) | `npm run test:app -- tests/settings.spec.ts -g 'Open settings, Pick a theme'` |
+| [Experiments](settings.md) | settings-page | Tabs for merge requests | [Settings](../../../../src/renderer/Settings.tsx) | `npm run test:app -- tests/tabs.spec.ts -g 'Find the experiments:'` |
+| [Tabs off](tabs.md) | merge-request-tabs | The switch is off | [Tabs](../../../../src/renderer/tabs.ts) | `npm run test:app -- tests/tabs.spec.ts -g 'The switch is off at 1440 px'` |
+| [Open in a tab](tabs.md) | merge-request-tabs | Open from the list, from Search anything and by a link | [App](../../../../src/renderer/main.tsx) | `npm run test:app -- tests/tabs.spec.ts -g 'Open from the list, from Search'` |
+| [Go from tab to tab](tabs.md) | merge-request-tabs | Fast switching | [Rules](../../../../src/shared/tabs.ts) | `npm run test:app -- tests/tabs.spec.ts -g 'Fast switching:'` |
+| [Text in another tab](tabs.md) | merge-request-tabs | Text that is not sent | [App](../../../../src/renderer/main.tsx) | `npm run test:app -- tests/tabs.spec.ts -g 'Text that is not sent, Text after'` |
+| [Close a tab](tabs.md) | merge-request-tabs | Close the current tab | [Row](../../../../src/renderer/TabStrip.tsx) | `npm run test:app -- tests/tabs.spec.ts -g 'Close the current tab, Close another'` |
+| [More tabs than fit](tabs.md) | merge-request-tabs | The menu | [Row](../../../../src/renderer/TabStrip.tsx) | `npm run test:app -- tests/tabs.spec.ts -g 'The menu: title'` |
+| [Find an open tab](tabs.md) | merge-request-tabs | Type a word of a tab | [Window](../../../../src/renderer/SearchAnything.tsx) | `npm run test:app -- tests/tabs.spec.ts -g 'Open tabs with an empty field, Type a word'` |
+| [Tabs after a restart](tabs.md) | merge-request-tabs | Restart | [Store](../../../../src/main/store.ts) | `npm run test:app -- tests/tabs.spec.ts -g 'Restart: the same tabs'` |
+| [Tabs of an account](tabs.md) | merge-request-tabs | Sign out or remove an account | [Calls](../../../../src/main/calls.ts) | `npm run test:app -- tests/tabs.spec.ts -g 'Sign out or remove an account:'` |
 | [No access](states.md) | states-and-failures | Merge request that GitLab does not give | [No access](../../../../src/renderer/NoAccess.tsx) | `npm run test:app -- tests/states.spec.ts -g 'No access:'` |
 | [Page that stopped](states.md) | states-and-failures | Page that cannot be drawn | [Boundary](../../../../src/renderer/Boundary.tsx) | `npm run test:app -- tests/odd-text.spec.ts -g 'Page that cannot be drawn:'` |
 | [Offline](states.md) | states-and-failures | Offline | [Status bar](../../../../src/renderer/Frame.tsx) | `npm run test:app -- tests/states.spec.ts -g 'Offline:'` |

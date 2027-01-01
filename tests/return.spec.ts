@@ -523,3 +523,65 @@ test.describe('go through your threads', () => {
     await expect(button(page, 'All changes')).toHaveAttribute('aria-pressed', 'true')
   })
 })
+
+test.describe('The place in the conversation', () => {
+  const talk = (page: Page) => page.getByTestId('conversation')
+  const wheel = async (page: Page, to: number) => {
+    const box = (await talk(page).boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.wheel(0, to - (await talk(page).evaluate((e) => e.scrollTop)))
+    await expect.poll(() => talk(page).evaluate((e) => e.scrollTop)).toBe(to)
+  }
+  const leave = (page: Page) => page.locator('.band').getByRole('button', { name: 'Merge requests', exact: true }).click()
+  const again = async (page: Page) => {
+    await page.getByLabel('Link to a merge request').fill(link)
+    await page.getByRole('button', { name: 'Open', exact: true }).click()
+    await talk(page).waitFor()
+  }
+  /** The first thread on the screen, and how far below the top of the page it stands. */
+  const top = (page: Page) => talk(page).evaluate((e) => {
+    const at = e.getBoundingClientRect().top
+    const card = [...e.querySelectorAll<HTMLElement>('[data-thread]')].find((c) => c.getBoundingClientRect().bottom > at)!
+    return { thread: card.dataset.thread, top: Math.round(card.getBoundingClientRect().top - at) }
+  })
+  const many = () => {
+    const fake = createFake(first)
+    fake.change((s) => s.discussions.push(...Array.from({ length: 20 }, (_, i) => discussion(people.sam, `Question ${i + 1}. ${'Some more words about it. '.repeat(20)}`))))
+    return fake
+  }
+
+  test('Back in the conversation, Something new above it: the same thread stands at the same height, also after a restart', async () => {
+    const fake = many()
+    const { app, page, at } = await launch(fake)
+    await wheel(page, 1500)
+    const then = await top(page)
+    // At once, without waiting until cairn stored it.
+    await leave(page)
+    await again(page)
+    await expect.poll(() => top(page)).toEqual(then)
+    await wheel(page, 1700)
+    const later = await top(page)
+    expect(later).not.toEqual(then)
+    await leave(page)
+    await close(app)
+    fake.change((s) => void s.discussions.unshift(discussion(people.sam, `News. ${'And why that is. '.repeat(40)}`)))
+    const next = await start(at, fake)
+    await next.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 900))
+    await again(next.page)
+    await expect(thread(next.page, 'News.')).toHaveCount(1)
+    await expect.poll(() => top(next.page)).toEqual(later)
+  })
+
+  test('No place stored: a file, the top, and the review of an older cairn', async () => {
+    const fake = many()
+    const { page } = await launch(fake)
+    await wheel(page, 1500)
+    // After a file, the conversation starts at the top, as it did.
+    await file(page, 'guide.md')
+    await button(page, /^Conversation/).click()
+    expect(await talk(page).evaluate((e) => e.scrollTop)).toBe(0)
+    await leave(page)
+    await again(page)
+    expect(await talk(page).evaluate((e) => e.scrollTop)).toBe(0)
+  })
+})

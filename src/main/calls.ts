@@ -19,6 +19,7 @@ const asked: Record<Exclude<keyof AccountCalls, Told>, Work> = {
     const sure = await oauth.signOut()
     try {
       store.putSignedOut()
+      store.dropTabs()
     } catch {
       // The login is gone, and that is what counts. Without the mark, this account only asks to sign in again.
     }
@@ -29,6 +30,7 @@ const asked: Record<Exclude<keyof AccountCalls, Told>, Work> = {
     return sure
   },
   recent: ({ reviews }) => reviews.recent(),
+  tabs: ({ store }) => store.tabs(),
   overview: ({ overview }) => overview(),
   overviewStates: ({ overview }) => overview.states(),
   overviewSoon: ({ overview }) => overview.soon(),
@@ -79,6 +81,7 @@ const told: Record<Told, Work> = {
   listShown: ({ reviews, overview }) => reviews.visitAhead(overview.top()),
   readAhead: ({ reviews }, ref, at, paths) => reviews.readAhead(check.ref(ref), check.version(at), check.paths(paths)),
   stopSearch: ({ reviews }, ref) => reviews.stopSearch(check.ref(ref)),
+  saveTabs: ({ store }, tabs) => store.putTabs(check.tabs(tabs)),
   saveProgress: ({ reviews }, ref, progress) => reviews.saveProgress(check.ref(ref), check.progress(progress)),
 }
 

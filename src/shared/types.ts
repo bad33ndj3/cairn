@@ -272,8 +272,16 @@ export type Progress = {
   /** The last file of the merge request that was open, also when another page is open now. */
   last?: string
   places: Record<string, ReadingPlace>
+  /** Where the user stopped in the conversation, when that was the last page. An older cairn did not store it. */
+  talk?: { scroll: number; talk?: TalkPlace }
   pin?: Pin
 }
+
+/** A place in the conversation. The height of the page above it can be another one the next time, so a number of pixels says too little. */
+export type TalkPlace = { thread: string; top: number }
+
+/** A tab of an open merge request. Title: text of others. `at`: its place in the row, also between the tabs of other accounts. */
+export type StoredTab = { ref: MrRef; title: string; at: number }
 
 /** `viewed` and `files` come from the stored version, and are absent when it is gone. */
 export type Recent = { ref: MrRef; title: string; path?: string; opened: string; viewed?: number; files?: number }
@@ -429,6 +437,9 @@ export type AccountCalls = {
   /** Another account is on the screen now. What was read ahead for this one goes. */
   leave(): void
   recent(): Promise<Result<Recent[]>>
+  /** The tabs of the time before. Only asked while the experiment is on. */
+  tabs(): Promise<Result<StoredTab[]>>
+  saveTabs(tabs: StoredTab[]): void
   /** The merge requests that wait for the user. Only for gitlab.com. */
   overview(): Promise<Result<Overview>>
   /** The first rows of the check that runs now, before the details of each one. Null when there are none. */

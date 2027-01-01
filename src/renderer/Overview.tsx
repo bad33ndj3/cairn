@@ -12,6 +12,7 @@ import { askAccounts, callsOf, chosenAccount, useAccount, useCairn, useWords } f
 import { StateCard } from './StateCard'
 import { Avatar } from './Threads'
 import { useScreenFacts } from './facts'
+import { addTab, staysHere } from './tabs'
 
 // The last list stays while the user reads a review. With 50 merge requests a check takes seconds, so the start screen shows it at once.
 type Kept = {
@@ -343,13 +344,15 @@ const usual = new Set(['Start reading', 'Open', 'Merge'])
 const Item = memo(function Item({ item, status, waits, now, busy, onOpen }: { item: OverviewItem; status?: Status; waits: boolean; now: number; busy: string; onOpen(address: string): void }) {
   const address = linkOf(item.ref)
   const service = useWords()
+  const account = useAccount()
   const { viewed, files } = item
   const next = busy === address ? 'Opening' : item.next
   const kind = kindOf(item.title)
   const age = waited(item.updated, now)
+  const tab = () => addTab({ account, ref: item.ref, title: item.title })
   return (
     <li>
-      <button className="mr-row" data-row disabled={!!busy} title={next} onClick={() => onOpen(address)}>
+      <button className="mr-row" data-row disabled={!!busy} title={next} onClick={(event) => (staysHere(event) ? tab() : onOpen(address))} onAuxClick={(event) => staysHere(event) && tab()}>
         <Avatar person={item.author} />
         <span className="mr-main">
           {/* A long title is cut, so the status always stays on the row. The full title is in the tooltip. */}

@@ -9,13 +9,16 @@ import type { Problem, Recent, Review } from '../shared/types'
 import { focusFirstRow, listOf, Overview } from './Overview'
 import { when } from './review-context'
 import { SignIn } from './SignIn'
+import { addTab, staysHere, useTabsOn } from './tabs'
 
 // The words stay when the user comes back to this screen, also as another account.
 let typed = ''
 
-export function Start({ onOpen, onMissing, tools, covered }: {
+export function Start({ onOpen, onMissing, asks, tools, covered }: {
   tools: HTMLDivElement | null
   covered: boolean
+  /** The user asks for a merge request. It gives a question for after the answer: is this still what the user asked for last? */
+  asks(): () => boolean
   onOpen(review: Review & { note?: number }): void
   /** GitLab does not give this merge request. The whole screen says so. */
   onMissing(link: string): void
@@ -24,6 +27,10 @@ export function Start({ onOpen, onMissing, tools, covered }: {
   const cairn = useCairn()
   const me = useMe()
   const service = useWords()
+  /** With tabs the band has no room for the field, so it stands above the list. */
+  const withTabs = useTabsOn()
+  const [above, setAbove] = useState<HTMLDivElement | null>(null)
+  const place = withTabs ? above : tools
   const [link, setLink] = useState(typed)
   const [recent, setRecent] = useState<Recent[]>()
   const [problem, setProblem] = useState<{ link: string; problem: Problem }>()
@@ -40,10 +47,12 @@ export function Start({ onOpen, onMissing, tools, covered }: {
     if (busy || !address.trim()) return
     setBusy(address)
     setProblem(undefined)
+    const still = asks()
     const answer = await cairn.open(address)
     // The user chose another account in the meantime. The link is still in the field.
     if (chosenAccount() !== account) return
     setBusy('')
+    if (!still()) return answer.ok ? addTab({ account, ref: answer.value.snapshot.ref, title: answer.value.snapshot.title }) : undefined
     if (!answer.ok) {
       if (answer.problem.kind === 'no-access') return onMissing(address)
       return setProblem({ link: address, problem: answer.problem })
@@ -56,7 +65,8 @@ export function Start({ onOpen, onMissing, tools, covered }: {
       {/* The band names the app. Signed in, the list is the first thing on the screen. Signed out, the first step of the first run.
           When a merge request asked to sign in again, its banner has the button. */}
       {me && !isIn(me) && problem?.problem.kind !== 'sign-in' && <FirstRun said={!me.user ? '' : me.state === 'out' ? 'You are signed out.' : `Your login on ${me.host} has ended.`} />}
-      {tools && createPortal(
+      {withTabs && <div className="list-search" ref={setAbove} />}
+      {place && createPortal(
         <form className="home-search" inert={covered}
           onSubmit={(event: FormEvent) => {
             event.preventDefault()
@@ -89,7 +99,7 @@ export function Start({ onOpen, onMissing, tools, covered }: {
               <kbd>{navigator.platform.startsWith('Mac') ? '⌘ K' : 'Ctrl K'}</kbd>
             </button>
           )}
-        </form>, tools)}
+        </form>, place)}
       {problem && <Help problem={problem.problem} again={() => open(problem.link)} />}
       {hasLogin && ready && <Overview words={link} busy={busy} onOpen={open} onClear={() => setLink((typed = ''))} onFirst={setFirst} />}
       <section aria-label="Recently opened" className="recently">
@@ -98,10 +108,11 @@ export function Start({ onOpen, onMissing, tools, covered }: {
         <ul className="recent">
           {recent?.map((r) => {
             const address = linkOf(r.ref)
+            const tab = () => addTab({ account, ref: r.ref, title: r.title })
             return (
               <li key={address}>
                 {/* One line of 40 px, as the rows of the list above. */}
-                <button disabled={!!busy} onClick={() => open(address)}>
+                <button disabled={!!busy} onClick={(event) => (staysHere(event) ? tab() : void open(address))} onAuxClick={(event) => staysHere(event) && tab()}>
                   <span className="recent-title" title={r.title}><strong>{r.title} <span className="muted">{service.sign}{r.ref.iid}</span></strong></span>
                   <span className="muted">{r.ref.host}/{r.ref.project}</span>
                   <span className="muted">{r.files !== undefined && `${r.viewed} of ${r.files} viewed`}</span>

@@ -10,7 +10,7 @@ Sign in, open the parcel link, go back and close cairn. Start it again: the list
 
 ## Driving it with Playwright
 
-Run `npm run test:app -- tests/instant.spec.ts` for what the user sees, and `npx vitest run src/main/budget.test.ts src/main/open-first.test.ts` for what goes to GitLab. `s.wait = 100` makes the fake wait for each request, `s.hold` holds back a path, and `s.graphql = true` lets it answer the two questions for the list.
+`tests/speed.spec.ts -g 'heavy: back to a tab'` measures the way back to a [tab](tabs.md), and what five tabs ask in five minutes. Run `npm run test:app -- tests/instant.spec.ts` for what the user sees, and `npx vitest run src/main/budget.test.ts src/main/open-first.test.ts` for what goes to GitLab. `s.wait = 100` makes the fake wait for each request, `s.hold` holds back a path, and `s.graphql = true` lets it answer the two questions for the list.
 
 Run `npm run measure` for the table: 15 runs or more for each number, with [invented loads](../../../../tests/load.ts). It writes `out/measure/`. For one part, build with `CAIRN_CHECK=1 npm run build` and run `CAIRN_MEASURE=1 npx playwright test tests/speed.spec.ts -g 'heavy: the conversation'`.
 
