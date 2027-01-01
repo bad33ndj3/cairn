@@ -453,8 +453,11 @@ export type AccountCalls = {
   readAhead(ref: MrRef, at: VersionId, paths: string[]): void
   /** The own threads with changed lines that GitLab wrote nothing about. */
   unseen(ref: MrRef, at: VersionId): Promise<Result<string[]>>
-  /** Null when cairn cannot read the version that the thread was written on. */
-  happened(ref: MrRef, at: VersionId, threadId: string): Promise<Result<Happened | null>>
+  /**
+   * Null when cairn cannot read the version that the thread was written on. `asked`: the user opened this comment. Otherwise its card looks
+   * by itself, and a click goes first.
+   */
+  happened(ref: MrRef, at: VersionId, threadId: string, asked: boolean): Promise<Result<Happened | null>>
   /** What stands at these paths in the repository. A path that does not exist is not in the answer. */
   find(ref: MrRef, at: VersionId, paths: string[]): Promise<Result<Record<string, 'file' | 'folder'>>>
   sizes(ref: MrRef, at: VersionId, path: string): Promise<Result<FileSizes>>

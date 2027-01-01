@@ -11,7 +11,7 @@ import { cpus } from 'node:os'
 import { join } from 'node:path'
 import { close, launchOptions, newFolder, oauthOf, signIn, start, test } from './app'
 import { at, createFake, discussion, link, people, sha, type Fake } from './fake-gitlab'
-import { heavy, small } from './load'
+import { afterTenCommits, heavy, small } from './load'
 import { frameRate, load as computerLoad, measuring, memory, numbers, runs, scroll, tools } from './speed'
 import { setup, openNow } from './main-setup'
 import { hostileDescriptions, hostileTags, largeTexts, longText, manyBlocks, manyFiles, manyParts, oddMarkdown, orderFiles, typing } from './rule-load'
@@ -735,6 +735,35 @@ for (const [load, make] of loads) {
     })
   })
 }
+
+/** What the cards ask is a long row of questions, and a click must not stand behind it. A longer wait for each answer makes this a test of the order, and not of how busy the computer is. */
+test('coming back: a click on a file while 12 comments look what happened to their lines', async () => {
+  test.setTimeout(measuring ? 1_800_000 : 240_000)
+  const clicks: number[] = []
+  for (let i = 0; i < runs; i++) {
+    const fake = afterTenCommits()
+    fake.change((s) => void (s.wait = 400))
+    const { page, app } = await start(newFolder(), fake, {}, onScreen)
+    await ready(page)
+    await open(page)
+    await page.getByRole('button', { name: 'Open', exact: true }).click()
+    // In the middle of reading the commits. Before that, all cards can be waiting for one answer.
+    await expect.poll(() => fake.log().filter((l) => l.path.includes('/files/')).length, { intervals: [20] }).toBeGreaterThan(30)
+    clicks.push(await page.evaluate(async () => {
+      const w = window as any
+      // The first file opens with the tab, and cairn reads the next two ahead.
+      const row = () => [...document.querySelectorAll<HTMLElement>('.rail .file')].find((f) => f.textContent!.includes('part-04.ts'))
+      await w.timed(() => document.querySelector<HTMLElement>('.files-tab')!.click(), row)
+      return w.timed(
+        () => row()!.click(),
+        () => document.querySelector('.sheet-head .path')?.getAttribute('title')?.endsWith('part-04.ts') && document.querySelector('diffs-container')?.shadowRoot?.querySelector('[data-line]'),
+      )
+    }))
+    await close(app)
+  }
+  // Its two texts go out at once, so that is one wait of 400 ms. Behind the cards it is two or three.
+  hold('coming back', 'a click on a file that cairn did not read, while 12 comments ask', clicks, 800)
+})
 
 /**
  * Work without a window that has a promise about time. The rule tests check what comes out of the same inputs, and `./check --quick`

@@ -79,6 +79,11 @@ test('With its account, the same call does its work with the login of that accou
   expect(await cairn.login(firstAccount)).toBe('out')
 })
 
+test('What happened to a comment: the screen says whether the user opened it, and nothing else', async () => {
+  const at = { head: 'a'.repeat(40), base: 'b'.repeat(40) }
+  for (const wrong of [undefined, 'yes', 1, null]) await expect((async () => cairn.ask(firstAccount, 'happened', ref, at, 'one', wrong as never))()).rejects.toThrow('unexpected message')
+})
+
 describe('A login proves itself before it takes a place', () => {
   test('a second account gets its own folder, and both work after a restart', async () => {
     expect(await cairn.signIn(home)).toEqual({ account: homeKey, login: 'in', already: false })

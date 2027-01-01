@@ -582,6 +582,10 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     ahead: <T>(work: () => Promise<T>, lane: Lane = { kind: 'ahead' }): Promise<T> => budget.inLane(lane, work),
     /** The details of a list. The user sees the list already, so a click goes first. */
     details: <T>(work: () => Promise<T>): Promise<T> => budget.inLane({ kind: 'list' }, work),
+    /** What the cards on the page look up by themselves. A click goes first, and the list after them. */
+    cards: <T>(work: () => Promise<T>): Promise<T> => budget.inLane({ kind: 'cards' }, work),
+    /** For an answer that cards and a click both wait for: it never stands in the lane of the cards. What is read ahead stays what it is. */
+    shared: <T>(work: () => Promise<T>): Promise<T> => (budget.isAhead() ? work() : budget.inLane(undefined, work)),
     /** Only when nobody asks GitLab anything. */
     last: budget.last,
     hurry: budget.hurry,

@@ -71,6 +71,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Long conversation](speed.md) | speed | Find a comment that is not drawn | [Near](../../../../src/renderer/near.ts) | `npm run test:app -- tests/instant.spec.ts -g 'finds a comment that is not drawn yet'` |
 | [Pinned requirement](pinned-requirement.md) | pinned-requirement | Pin a scenario | [Strip](../../../../src/renderer/Pin.tsx) | `npm run test:app -- tests/pinned-requirement.spec.ts -g 'Pin a scenario, and read it above'` |
 | [Coming back to a review](return.md) | return-visit | One new commit | [Since](../../../../src/renderer/Since.tsx) | `npm run test:app -- tests/return.spec.ts -g 'One new commit:'` |
+| [Many threads to look up](return.md) | return-visit | Many threads to look up | [Turns](../../../../src/renderer/turns.ts) | `npm run test:app -- tests/return.spec.ts -g 'Many comments, and many commits since:'` |
 | [Back in the file of last time](return.md) | return-visit | Push in another file | [Review](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'A push in another file, and'` |
 | [A file without news](return.md) | return-visit | Viewed on a page without news | [Review](../../../../src/renderer/Review.tsx) | `npm run test:app -- tests/clear-next-step.spec.ts -g 'File that is not new:'` |
 | [Staying up to date](watch.md) | start-and-connection | Something new | [Watch](../../../../src/shared/watch.ts) | `npm run test:app -- tests/watch.spec.ts -g 'Something new:'` |

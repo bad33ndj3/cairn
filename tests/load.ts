@@ -88,3 +88,19 @@ export function small(): Fake {
   })
   return fake
 }
+
+/**
+ * The user comes back: 12 comments, each in a file of its own, and after them 10 commits. The first of those changed all the lines.
+ * The first 6 files have no comment.
+ */
+export function afterTenCommits(): Fake {
+  const names = Array.from({ length: 18 }, (_, i) => `src/part-${String(i).padStart(2, '0')}.ts`)
+  // Each file has an edit of its own, otherwise cairn shows them as one.
+  const code = (n: number, name = '') => Array.from({ length: 60 }, (_, i) => `step(${i + 1})${i === 29 && n ? ` // ${n} ${name}` : ''}\n`).join('')
+  const files = (n: number) => Object.fromEntries(names.map((name) => [name, { old: code(0), new: code(n, name) }]))
+  const fake = createFake(files(1))
+  fake.change((s) => s.discussions.push(...names.slice(6).map((name) => discussion(people.robin, `Why in ${name}?`, fake.position(name, { new_line: 30 })))))
+  for (let i = 1; i <= 10; i++) fake.push(`commit-${i}`, files(2), { title: `Commit ${i}` })
+  fake.change((s) => void (s.graphql = true))
+  return fake
+}

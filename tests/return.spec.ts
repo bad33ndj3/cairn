@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { test, close, newFolder, start, openFile, toFiles } from './app'
 import { createFake, discussion, link, people, sha, type Fake, type Files } from './fake-gitlab'
+import { afterTenCommits } from './load'
 
 // The user reviewed the first version. Then the author went on.
 const lines = (...own: string[]) => Array.from({ length: 120 }, (_, i) => own.findLast((l) => l.startsWith(`${i + 1} `))?.replace(/^\d+ /, '') ?? `  step(${i + 1})`).join('\n') + '\n'
@@ -346,6 +347,43 @@ test.describe('what happened to your question', () => {
     await page.keyboard.press('b')
     await expect(what).toBeInViewport()
     expect(fake.writes()).toEqual([])
+  })
+  test('Many comments, and many commits since: the first comment is complete first, and after leaving cairn asks no more', async () => {
+    const fake = afterTenCommits()
+    fake.change((s) => void (s.wait = 150))
+    const { page } = await launch(fake)
+    const cards = page.getByTestId('conversation').locator('.thread')
+    await expect(cards.nth(0).locator('.by')).toHaveText(/Commit 1$/)
+    await expect(cards.nth(11).locator('.by')).toHaveCount(0)
+    await button(page, 'Merge requests').click()
+    await page.getByLabel('Link to a merge request').waitFor()
+    const texts = () => fake.log().filter((l) => l.path.includes('/files/')).map((l) => decodeURIComponent(l.path))
+    let asked = -1
+    await expect.poll(() => asked === (asked = texts().length), { intervals: [600], message: 'cairn goes on asking' }).toBe(true)
+    // Only the cards that were asking go on to the end. The others never began.
+    for (const name of ['part-12.ts', 'part-17.ts']) expect(texts().filter((path) => path.includes(name))).toEqual([])
+    // Back again, every card gets its answer.
+    await page.getByRole('button', { name: /Send failed parcels again/ }).first().click()
+    await expect(cards.locator('.by')).toHaveCount(12)
+  })
+  test('Open a resolved comment while the others wait for the next minute: it does not wait with them', async () => {
+    const fake = afterTenCommits()
+    fake.change((s) => {
+      const own = discussion(people.robin, 'Solved already', fake.position('src/part-05.ts', { new_line: 30 }))
+      Object.assign(own.notes[0], { resolved: true, resolved_by: people.sam })
+      s.discussions.push(own)
+      // The 12 other cards need more than this. They leave the last ones for the user.
+      s.rate = { limit: 120, seconds: 300 }
+    })
+    const { page } = await launch(fake)
+    const others = page.getByTestId('conversation').locator('.thread', { hasText: 'Why in' })
+    await expect(others.nth(0).locator('.by')).toHaveCount(1)
+    let asked = -1
+    await expect.poll(() => asked === (asked = fake.log().length), { intervals: [600], message: 'the cards go on asking' }).toBe(true)
+    await expect(others.nth(11).locator('.by')).toHaveCount(0)
+    await thread(page, 'Solved already').getByRole('button', { name: /Solved already/ }).click()
+    await expect(thread(page, 'Solved already').locator('.by')).toHaveText(/Commit 1$/)
+    await expect(others.nth(11).locator('.by')).toHaveCount(0)
   })
   test('Lines removed: the old lines, and a link to the place', async () => {
     const fake = asked({ new_line: 100 })

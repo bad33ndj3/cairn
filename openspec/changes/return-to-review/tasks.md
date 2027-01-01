@@ -23,6 +23,7 @@ The rules are tested in `src/shared/since.test.ts` and `src/main/since.test.ts`.
 
 - [x] 3.1 Show what happened to the lines. Verify "What happened to your question" with one test per scenario, for code and Markdown.
 - [x] 3.2 Go through the threads. Verify "Go through your threads" with one test per scenario, and that the thread stays on the screen while other cards grow.
+- [x] 3.3 Look a few commits at a time, and let a click go first. Verify "Many commits since the question" and "Many threads to look up" in `src/main/line-history.test.ts`, `src/renderer/turns.test.ts`, `tests/return.spec.ts` and the line "coming back" in `tests/speed.spec.ts`.
 
 ## 4. Check in the running app
 
