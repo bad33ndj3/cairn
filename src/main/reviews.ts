@@ -28,10 +28,14 @@ const pictures: Record<string, string> = {
 }
 /** Every commit costs a request. */
 const commitsToRead = 20
+const commitsAtOnce = 4
 /** How many merge requests of the start screen cairn reads ahead. They stay in memory. */
 const visitsAhead = 3
 /** A text that did not come a moment ago is not asked again behind the back of the user. */
 const failedFor = 5000
+/** Asked before somebody waits for it. So its error only counts when somebody does. */
+const early = <T>(work: Promise<T>) => (work.catch(() => {}), work)
+const atOnce = <T>(work: () => Promise<T>) => work()
 const hash = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
 const dataUrl = (type: string, body: Uint8Array) => `data:${type};base64,${Buffer.from(body).toString('base64')}`
 
@@ -251,7 +255,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
   function once<T>(ref: MrRef, s: Snapshot, name: string, work: () => Promise<T>): Promise<T> {
     const { asked } = opened(ref)
     const id = `${name} ${nameOf(s.refs)}`
-    const now = (asked.get(id) as Promise<T> | undefined) ?? work()
+    const now = (asked.get(id) as Promise<T> | undefined) ?? gitlab.shared(work)
     asked.set(id, now)
     now.catch(() => asked.delete(id))
     return now
@@ -360,9 +364,14 @@ export function createReviews(gitlab: GitLab, store: Store) {
       if (was !== undefined && target !== undefined && !same(onNewBase(was, before, target))) return 'target'
     }
     const all = await commitsOf(ref, s)
+    const read = all.slice(0, commitsToRead)
+    const textAt = async ({ id }: Commit) => (await textOrNothing(ref, path, id)) ?? (path === p.newPath ? undefined : await textOrNothing(ref, p.newPath, id))
+    const texts: ReturnType<typeof textAt>[] = []
     let by: Commit | undefined
-    for (const commit of all.slice(0, commitsToRead)) {
-      if (same((await textOrNothing(ref, path, commit.id)) ?? (path === p.newPath ? undefined : await textOrNothing(ref, p.newPath, commit.id)))) return by
+    for (const [i, commit] of read.entries()) {
+      // A few at a time. They count in the order of the commits, and not in the order of the answers.
+      if (i === texts.length) texts.push(...read.slice(i, i + commitsAtOnce).map((c) => early(textAt(c))))
+      if (same(await texts[i])) return by
       by = commit
     }
     return all.length > commitsToRead ? undefined : by
@@ -550,7 +559,11 @@ export function createReviews(gitlab: GitLab, store: Store) {
     const file = known(s, path)
     // The merge request does not change it. There is nothing to compare, and no comment can be on it.
     if (!file) return { ...(await unchanged(ref, path, at.head)), since: {} }
-    const texts = await sides(s, file)
+    const own = sides(s, file)
+    // Its own texts go first, and nobody waits for them before asking the others.
+    const others = [...otherVersions(at, file, path, [...s.threads, ...opened(ref).latest.threads], store.drafts(keyOf(ref)).map((d) => ({ ...d, base: baseOf(d) })))]
+      .map(([name, { side, commit, path }]) => ({ name, side, then: path === undefined || file.kind === (side === 'new' ? 'deleted' : 'new') ? undefined : early(text(ref, path, commit)) }))
+    const texts = await own
     let now: FileText = { ...texts, since: {} }
     if (reviewed) {
       const { then } = await lookBack(ref, s)
@@ -558,11 +571,10 @@ export function createReviews(gitlab: GitLab, store: Store) {
       now = { ...now, old: await reviewedText(s, file, then), reviewed }
     }
     const current = reviewed ? undefined : await currentSpec(s, file.newPath, now.new)
-    const others = otherVersions(at, file, path, [...s.threads, ...opened(ref).latest.threads], store.drafts(keyOf(ref)).map((d) => ({ ...d, base: baseOf(d) })))
     await Promise.all(
-      [...others].map(async ([name, { side, commit, path }]) => {
+      others.map(async ({ name, side, then }) => {
         const own = texts[side]
-        now.since[name] = own === undefined || path === undefined ? null : await text(ref, path, commit).then((t) => changesFromTexts(t, own), () => null)
+        now.since[name] = own === undefined || !then ? null : await then.then((t) => changesFromTexts(t, own), () => null)
       }),
     )
     return { ...now, ...(current && { current }) }
@@ -717,7 +729,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
       return found.flat()
     },
 
-    async happened(ref: MrRef, at: VersionId, threadId: string): Promise<Happened | null> {
+    /** `asked`: the user opened this comment, so it does not wait for what the other cards look up. */
+    happened: (ref: MrRef, at: VersionId, threadId: string, asked: boolean): Promise<Happened | null> => (asked ? atOnce : gitlab.cards)(async () => {
       const s = version(ref, at)
       const { head } = at
       const thread = s.threads.find((t) => t.id === threadId)
@@ -732,10 +745,11 @@ export function createReviews(gitlab: GitLab, store: Store) {
       }
       if (p.head === head) return hasRange(p) ? withinLines(ref, s, thread, p) : null
       const { side, start, end } = p
+      const path = file?.newPath ?? p.newPath
+      const soon = file?.kind === 'deleted' ? undefined : early(textOrNothing(ref, path, head))
       const before = side === 'new' ? await textOrNothing(ref, p.newPath, p.head) : p.base ? await textOrNothing(ref, p.oldPath, p.base) : undefined
       if (before === undefined) return null
-      const path = file?.newPath ?? p.newPath
-      const now = file?.kind === 'deleted' ? undefined : await textOrNothing(ref, path, head)
+      const now = await soon
       const was = { side, before: excerpt(splitLines(before), start, end) }
       if (now === undefined) return { kind: side === 'old' ? 'same' : 'removed', ...was, ...(side === 'new' && { by: await changedBy(ref, s, p, path, before) }) }
       const lines = splitLines(now)
@@ -744,7 +758,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       const kind = side === 'new' ? what.kind : ({ same: 'back', removed: 'same', changed: 'changed' } as const)[what.kind]
       const by = kind === 'same' || side === 'old' ? undefined : await changedBy(ref, s, p, path, before)
       return { kind, ...was, now: excerpt(lines, what.start, what.end), ...(by && { by }) }
-    },
+    }),
 
     async find(ref: MrRef, at: VersionId, paths: string[]): Promise<Record<string, 'file' | 'folder'>> {
       const s = version(ref, at)

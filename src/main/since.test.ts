@@ -221,7 +221,7 @@ describe('what happened to the lines of a thread', () => {
     fake.change((s) => s.discussions.push(discussion(people.robin, 'Why?', fake.position('src/worker.ts', line))))
     work(fake)
     const { reviews, snapshot } = await look(fake)
-    return { thread: snapshot.threads[0], happened: await reviews.happened(ref, snapshot.refs, snapshot.threads[0].id), fake }
+    return { thread: snapshot.threads[0], happened: await reviews.happened(ref, snapshot.refs, snapshot.threads[0].id, false), fake }
   }
   const worker = (now: string, old = base.worker): Files => ({ ...first, 'src/worker.ts': { old, new: now } })
   test('changed, by the commit that did it and not a later one', async () => {
@@ -276,7 +276,7 @@ describe('what happened to the lines of a thread', () => {
     // After an answer of the user the lines stay there, but it is not news anymore.
     fake.change((s) => s.discussions[0].notes.push({ ...s.discussions[0].notes[0], id: 9000, created_at: new Date(Date.now() + 1000).toISOString(), position: undefined }))
     const { reviews, snapshot } = await look(fake)
-    const again = await reviews.happened(ref, snapshot.refs, snapshot.threads[0].id)
+    const again = await reviews.happened(ref, snapshot.refs, snapshot.threads[0].id, false)
     expect(again).toMatchObject({ kind: 'changed' })
     expect(again).not.toHaveProperty('unseen')
     const other = await ask(range, (fake) => fake.push('second', worker(first['src/worker.ts'].new + 'more\n'), { follow: true }))

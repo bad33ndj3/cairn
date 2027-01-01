@@ -14,6 +14,7 @@ import { Text } from './render'
 import { CopyButton } from './CopyButton'
 import { lineName, NoteContext, useLive, useLivePart, useReview, when } from './review-context'
 import { Happened } from './Since'
+import { inTurn } from './turns'
 
 const colors = ['purple', 'green', 'blue', 'pink', 'brown', 'grey']
 /** The picture of a person, or a letter while there is none. The name stands beside it. */
@@ -146,8 +147,13 @@ function Card({ thread, where, onPoint, lines }: CardProps) {
   useEffect(() => (close || !near ? undefined : near.watch(box.current!, () => setClose(true))), [near, close])
   useEffect(() => {
     let here = true
-    if (ask && shown && close) void cairn.happened(live.now().snapshot.ref, live.now().snapshot.refs, thread.id).then((a) => here && setAnswer({ version, what: a.ok ? a.value : null }))
-    return () => void (here = false)
+    const leave = ask && shown && close
+      ? inTurn(() => cairn.happened(live.now().snapshot.ref, live.now().snapshot.refs, thread.id, open).then((a) => here && setAnswer({ version, what: a.ok ? a.value : null })), open)
+      : undefined
+    return () => {
+      here = false
+      leave?.()
+    }
   }, [thread.id, version, ask && shown && close])
   const same = place?.type === 'text' && !thread.resolved && (!ask || what?.kind === 'same')
   const change = async (resolved: boolean) => {

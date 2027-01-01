@@ -63,6 +63,16 @@ The system SHALL show a thread together with the lines it was about, the lines a
 - **WHEN** there is an answer but the lines are the same
 - **THEN** the system says that the lines did not change and shows the answer
 
+#### Scenario: Many commits since the question
+- **WHEN** the lines of a thread changed some commits ago
+- **THEN** the system reads at most 20 commits, a few at a time, and names the same commit as when it reads them one by one
+
+#### Scenario: Many threads to look up
+- **WHEN** the page has many threads whose lines can have changed
+- **THEN** the first threads on the page are complete first, and the last ones later
+- **AND** a file or a thread that the user opens goes first, also when little is left of what GitLab allows in a minute
+- **AND** a thread that left the screen before its turn is not looked up
+
 #### Scenario: Not resolved automatically
 - **WHEN** the lines of a thread changed
 - **THEN** the thread stays open until someone resolves it

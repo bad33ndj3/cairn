@@ -11,29 +11,31 @@ import { ProblemError } from './problem'
 /** All requests together. */
 const atOnce = 6
 /**
- * What the user waits for has no lane, and goes first. `list`: the details of the list of merge requests. `ahead`: what the user did not
- * ask for yet. Both leave room, so a click never waits for them.
+ * What the user waits for has no lane, and goes first. `cards`: what happened to the lines of the comments on the page. `list`: the details
+ * of the list of merge requests. `ahead`: what the user did not ask for yet. Each alone leaves room for a click. Together they can fill
+ * everything, and then a click is the first one after the next answer.
  */
 export type Lane = {
-  kind: 'list' | 'ahead'
+  kind: 'cards' | 'list' | 'ahead'
   /** The user asks for it now. */
   urgent?: boolean
   /** It belongs to the page that is open, so its texts go to the disk as the others do. */
   opened?: true
 }
-const most = { list: 5, ahead: 4 }
+/** A click on a file asks for two texts, and the cards leave room for both. */
+const most = { cards: 4, list: 5, ahead: 4 }
 /** Fetching ahead takes at most this part of what GitLab allows in a minute, and never more than `most`. Until GitLab says what it allows: `unknown`. */
 const aheadEachMinute = { part: 0.3, most: 200, unknown: 40 }
 /** Below this part of what GitLab allows, only the user asks. Below the first one, nothing is fetched ahead. */
-const low = { ahead: 0.4, list: 0.15 }
+const low = { ahead: 0.4, list: 0.15, cards: 0.15 }
 const minute = 60_000
 /** Pictures of people. They are not in the numbers above: they are no questions to the API, and nothing ever waits for them. */
 const lastAtOnce = 2
 
-const lanes = new AsyncLocalStorage<Lane>()
+const lanes = new AsyncLocalStorage<Lane | undefined>()
 
 export function createBudget(sendNow: SendRequest, service: Words = wordsOf.gitlab) {
-  const running = { click: 0, list: 0, ahead: 0 }
+  const running = { click: 0, cards: 0, list: 0, ahead: 0 }
   const waiting: { lane?: Lane; go(): void; drop(): void }[] = []
   /** The moments of the last requests ahead. */
   let ahead: number[] = []
@@ -47,18 +49,18 @@ export function createBudget(sendNow: SendRequest, service: Words = wordsOf.gitl
   let runningLast = 0
 
   const kindOf = (lane: Lane | undefined) => (!lane || lane.urgent ? 'click' : lane.kind)
-  const total = () => running.click + running.list + running.ahead
-  const lowOn = (kind: 'list' | 'ahead') => !!left && left.until > Date.now() && left.count - total() < left.limit * low[kind]
+  const total = () => running.click + running.cards + running.list + running.ahead
+  const lowOn = (kind: Lane['kind']) => !!left && left.until > Date.now() && left.count - total() < left.limit * low[kind]
 
   function mayGo(lane: Lane | undefined) {
     const kind = kindOf(lane)
-    return kind === 'click' || (running[kind] < most[kind] && !(kind === 'list' && lowOn('list')))
+    return kind === 'click' || (running[kind] < most[kind] && !(kind !== 'ahead' && lowOn(kind)))
   }
   function pump() {
     clearTimeout(timer)
     if (Date.now() < stopped) return void (timer = setTimeout(pump, stopped - Date.now() + 5))
     while (total() < atOnce) {
-      const next = (['click', 'list', 'ahead'] as const).map((kind) => waiting.find((w) => kindOf(w.lane) === kind && mayGo(w.lane))).find(Boolean)
+      const next = (['click', 'cards', 'list', 'ahead'] as const).map((kind) => waiting.find((w) => kindOf(w.lane) === kind && mayGo(w.lane))).find(Boolean)
       if (!next) break
       waiting.splice(waiting.indexOf(next), 1)
       next.go()
@@ -134,7 +136,7 @@ export function createBudget(sendNow: SendRequest, service: Words = wordsOf.gitl
   return {
     send,
     /** Everything that `work` asks goes in this lane. */
-    inLane: <T>(lane: Lane, work: () => Promise<T>): Promise<T> => lanes.run(lane, work),
+    inLane: <T>(lane: Lane | undefined, work: () => Promise<T>): Promise<T> => lanes.run(lane, work),
     /** Does this work when nobody asks GitLab anything, and there is plenty left of what GitLab allows. Nothing else waits for it. */
     async last<T>(work: () => Promise<T>): Promise<T> {
       await new Promise<void>((go) => {

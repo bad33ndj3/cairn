@@ -1346,7 +1346,7 @@ describe('Another target branch without a push: the same head commit, and other 
       const answer = await work()
       return { answer, files: run.fake.log().slice(before).filter((l) => l.path.includes('/files/')).map((l) => l.path.split('ref=')[1]) }
     }
-    return { ...run, snapshot, asked, happened: () => run.reviews.happened(ref, snapshot.refs, snapshot.threads[0].id) }
+    return { ...run, snapshot, asked, happened: () => run.reviews.happened(ref, snapshot.refs, snapshot.threads[0].id, false) }
   }
   const without5 = (fake: Fake) => fake.retarget('release', { 'src/a.ts': { old: ten('a').replace('a(5)\n', ''), new: two['src/a.ts'].new } })
 

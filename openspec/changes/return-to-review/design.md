@@ -86,7 +86,13 @@ cairn reads the file at the version of the thread and at the version of now, and
 | A removed line that is in the file again | The old line, and where it is now |
 
 - To find the commit, cairn reads the file after each commit, at most 20. With more commits the name is left out.
+- It asks for 4 commits at a time, and looks at them from the newest to the oldest, whatever answer comes first. So it can ask for the texts of 3 commits too many: 3 texts, or 6 when the file got another name, because then it looks under both names. One by one, a question from 10 commits ago took 12 answers of GitLab after each other. Now it takes 5.
+- Two threads look at a time, in the order of the page, and all threads together ask for at most 4 texts at once. So the first thread is complete soon. The price: the last of many threads comes later.
+- A click goes before the threads. While only the threads ask, 2 of the 6 places are free, so both texts of a file go out at once. When cairn also reads ahead, still reads the list of merge requests, or looks up a thread that the user just opened, all 6 can be taken. Then the click is next: it gets the first place that comes free.
+- The threads go before the list of merge requests, which is not on the screen then. The list gets the places that they leave.
+- When little is left of what GitLab allows in a minute, the threads wait for the next minute, and a click still goes out. A thread that the user opens is a click: it waits for neither. The list of versions and the list of commits that a thread asks for can be for a click too, so they also go at once.
 - When the target branch changed the lines, the thread says that.
+- A file with comments on other texts asks for those texts together with its own. So it opens after one wait, and a text that does not come only costs that comment its place.
 - cairn never resolves a thread by itself.
 
 ### 7. Threads that need the user
