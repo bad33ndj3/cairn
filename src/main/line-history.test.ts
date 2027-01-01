@@ -265,6 +265,38 @@ describe('What happened to the lines of a comment', () => {
     expect(asked.filter((path) => path.includes('12/commits'))).toHaveLength(1)
     expect(await unseen).toEqual([])
   })
+
+  test('a click that waits for the commits that cairn looks up by itself: without an answer it does not ask them again', async () => {
+    const fake = createFake(two(' // before'))
+    const range = { new_line: 6, old_line: 6, line_range: { start: { new_line: 4, old_line: 4 }, end: { new_line: 6, old_line: 6 } } }
+    fake.change((s) => s.discussions.push(discussion(people.robin, 'Why?', fake.position('src/a.ts', range))))
+    const { reviews, held, hold, quiet, rounds } = setup(fake)
+    const before = (await openNow(reviews, link)).snapshot.refs
+    await quiet()
+    await reviews.file(ref, before, 'src/a.ts')
+    fake.push('v1', two(' // after'), { follow: true })
+    const { snapshot } = await reviews.refresh(ref)
+    await reviews.file(ref, snapshot.refs, 'src/a.ts')
+    hold()
+    const unseen = reviews.unseen(ref, snapshot.refs)
+    await quiet()
+    held.shift()!.go()
+    await quiet()
+    const click = kind(reviews.happened(ref, snapshot.refs, snapshot.threads[0].id, true))
+    await quiet()
+    expect(held.map((h) => h.path)).toEqual([expect.stringContaining('/commits?')])
+    held.shift()!.go(500)
+    const { answer, asked } = await rounds(Promise.all([click, unseen]))
+    expect([answer, asked]).toEqual([['offline', []], []])
+  })
+
+  test('two clicks that wait for the same commits: after "too many requests" cairn does not ask them again', async () => {
+    const { reviews, snapshot, rounds } = await opened(commented(3), { 'Retry-After': '120' })
+    const click = () => kind(reviews.happened(ref, snapshot.refs, snapshot.threads[0].id, true))
+    let commits = 0
+    const { answer } = await rounds(Promise.all([click(), click()]), (all) => all.forEach((h) => h.go(h.path.includes('/commits?') ? (commits++, 429) : undefined)))
+    expect([answer, commits]).toEqual([['too-many', 'too-many'], 1])
+  })
 })
 
 describe('A file with comments on other texts', () => {
