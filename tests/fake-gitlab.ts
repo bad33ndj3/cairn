@@ -376,11 +376,13 @@ type Answer = { status: number; headers?: Record<string, string>; body: string |
  * Is this a line that GitLab knows? Unchanged lines need both numbers, and they must belong together.
  * GitLab looks in the comparison of the three commits that the place names, so a line of an earlier version is good too:
  * https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/lib/gitlab/diff/position.rb (`find_diff_file`)
- * It takes any commits of the repository. This fake only knows the versions of the merge request.
+ * It takes any commits of the repository. This fake only knows the versions of the merge request, so other commits have no lines.
  */
 function validLine(state: State, p: any): boolean {
-  const earlier = state.versions.slice(1).find(({ refs }) => refs.base_sha === p.base_sha && refs.start_sha === p.start_sha && refs.head_sha === p.head_sha)
-  const d = (earlier?.diffs ?? state.diffs).find((x) => x.new_path === p.new_path && x.old_path === p.old_path)
+  const named = ({ refs }: State['versions'][number]) => refs.base_sha === p.base_sha && refs.start_sha === p.start_sha && refs.head_sha === p.head_sha
+  // A test can change `state.diffs`, which are the changes of the newest version.
+  const diffs = state.versions.slice(1).find(named)?.diffs ?? (named(state.versions[0]) ? state.diffs : undefined)
+  const d = diffs?.find((x) => x.new_path === p.new_path && x.old_path === p.old_path)
   if (!d || d.too_large || !d.diff) return false
   let [old, now, offset] = [0, 0, 0]
   const pairs = new Set<string>()
@@ -696,7 +698,7 @@ const approvals = ({ approvals: { rules, can, by, required = 0 } }: State, me: U
 /** Drafts as GitLab has them: almost every place is accepted, and only publishing it can fail. */
 function draftNotes(folder: string, state: State, me: User, method: string, rest: string[], body: any, note: (more: object) => any): Answer {
   const place = (d: any) => d.position?.new_path || d.position?.old_path
-  const knows = (d: any) => !!place(d) && d.position.position_type === 'text' && (d.position.head_sha !== state.mr.diff_refs.head_sha ? !!state.texts[d.position.head_sha] : validLine(state, d.position))
+  const knows = (d: any) => !!place(d) && d.position.position_type === 'text' && validLine(state, d.position)
   const shown = (d: any) => ({ ...d, line_code: knows(d) ? 'abc_1_1' : null })
   // Nobody else gets a pending comment, so another user cannot see, change or publish it.
   const own = state.drafts.filter((d) => d.author_id === me.id)
