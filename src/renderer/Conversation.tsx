@@ -4,7 +4,7 @@ import { ago } from '../shared/overview'
 import { pathOf, shortName } from '../shared/order'
 import { withoutCairnBlock } from '../shared/reading-order'
 import { isOpen, type threadsByFile } from '../shared/threads'
-import type { ChangedFile, Snapshot } from '../shared/types'
+import type { ChangedFile, Snapshot, TalkPlace } from '../shared/types'
 import { useWords } from './account'
 import { Text } from './render'
 import { onOtherOldText } from '../shared/refs'
@@ -15,8 +15,6 @@ import { drawNow, many, NearContext, useNear } from './near'
 import { drawnUnits, unitOf, usePartlyDrawn } from './page-search'
 import { Avatar, Composer, ThreadCard, threadWords } from './Threads'
 
-/** A place in the conversation. The height of the page above it can be another one the next time, so a number of pixels says too little. */
-export type TalkPlace = { thread: string; top: number }
 export function talkPlace(page: Element): TalkPlace | undefined {
   const { top, bottom } = page.getBoundingClientRect()
   for (const card of page.querySelectorAll<HTMLElement>('[data-thread]')) {
@@ -29,7 +27,7 @@ export function talkPlace(page: Element): TalkPlace | undefined {
  * The description as a page, the threads and the comments. Beside it: the reading order and the Checks card.
  * `children` goes on top of the side column.
  */
-export function Conversation({ checks, homes, files, unread, target, back, children }: {
+export function Conversation({ checks, homes, files, unread, target, back, onScroll, children }: {
   checks: Snapshot
   /** Files not viewed yet, for the Merge button. */
   unread?: number
@@ -38,6 +36,7 @@ export function Conversation({ checks, homes, files, unread, target, back, child
   target?: Target
   /** The user comes back: this thread stood this far below the top of the page. */
   back?: TalkPlace
+  onScroll(): void
   children?: ReactNode
 }) {
   const { snapshot, drafts, begin, text, openPage } = useReview()
@@ -103,7 +102,7 @@ export function Conversation({ checks, homes, files, unread, target, back, child
   }, [])
   const started = whole ? withThreads : withThreads.slice(0, 3)
   return (
-    <NearContext value={near}><div className="page steady conversation" ref={box} data-testid="conversation">
+    <NearContext value={near}><div className="page steady conversation" ref={box} data-testid="conversation" onScroll={onScroll}>
       {long && <SearchAll box={box} />}
       <div className="talk">
         <div className="talk-main">

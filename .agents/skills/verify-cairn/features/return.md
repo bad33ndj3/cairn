@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-See how many commits came after your last review. Show only those changes, also after a rebase. See what happened to each of your threads: lines changed, removed or the same, with the answers. Go to the next thread that needs you.
+See how many commits came after your last review. Show only those changes, also after a rebase. See what happened to each of your threads: lines changed, removed or the same, with the answers. Go to the next thread that needs you. The merge request opens at the place where you stopped: in a file, and also in the conversation.
 
 ## How to get to it (user POV)
 

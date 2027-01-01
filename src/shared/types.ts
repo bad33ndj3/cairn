@@ -272,8 +272,13 @@ export type Progress = {
   /** The last file of the merge request that was open, also when another page is open now. */
   last?: string
   places: Record<string, ReadingPlace>
+  /** Where the user stopped in the conversation, when that was the last page. An older cairn did not store it. */
+  talk?: { scroll: number; talk?: TalkPlace }
   pin?: Pin
 }
+
+/** A place in the conversation. The height of the page above it can be another one the next time, so a number of pixels says too little. */
+export type TalkPlace = { thread: string; top: number }
 
 /** `viewed` and `files` come from the stored version, and are absent when it is gone. */
 export type Recent = { ref: MrRef; title: string; path?: string; opened: string; viewed?: number; files?: number }
