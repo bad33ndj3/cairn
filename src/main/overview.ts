@@ -1,8 +1,7 @@
 import { keyOf } from '../shared/link'
-import { arrange, groupOf, nextStep, orderOf, statusOf, type Facts, type Status } from '../shared/overview'
+import { arrange, groupOf, nextStep, statusOf, type Facts, type Status } from '../shared/overview'
 import { afterCheck, isOn } from '../shared/settings'
 import { sameCommit } from '../shared/reading-order'
-import { toPerson } from '../shared/threads'
 import { countViewed } from '../shared/viewed'
 import type { MrRef, Overview, OverviewItem, Person } from '../shared/types'
 import type { GitLab } from './gitlab'
@@ -87,30 +86,6 @@ export function createOverview(gitlab: GitLab, store: Store) {
     return { items, checked, missing: [...missing], states: statesOf(rows) }
   }
 
-  const rowOf = (mr: any, me: Person, reviewing: Set<string>): OverviewRow | undefined => {
-    const project = String(mr.references?.full ?? '').split('!')[0]
-    if (!project || !Number.isInteger(mr.iid)) return
-    const reviewer = reviewing.has(`${mr.project_id}!${mr.iid}`)
-    return {
-      ref: { host, project, iid: mr.iid }, projectId: mr.project_id, title: String(mr.title ?? ''), author: toPerson(mr.author), draft: !!mr.draft, updated: String(mr.updated_at ?? ''), head: String(mr.sha ?? ''),
-      ...orderOf(String(mr.description ?? '')), reviewer, mine: mr.author?.id === me.id, asked: false,
-    }
-  }
-  /** Both lists. The merge requests come without the state of the user and without their pipelines. */
-  async function lists(): Promise<{ me: Person; rows: OverviewRow[] }> {
-    const me = await gitlab.me(host)
-    const [asReviewer, asAuthor] = await Promise.all([
-      gitlab.openMergeRequests(host, `scope=all&reviewer_id=${me.id}`),
-      gitlab.openMergeRequests(host, 'scope=created_by_me'),
-    ])
-    const reviewing = new Set<string>(asReviewer.map((mr) => `${mr.project_id}!${mr.iid}`))
-    const seen = new Set<string>()
-    const all = [...asReviewer, ...asAuthor].filter((mr) => {
-      const id = `${mr.project_id}!${mr.iid}`
-      return !seen.has(id) && seen.add(id)
-    })
-    return { me, rows: all.map((mr) => rowOf(mr, me, reviewing)).filter((row) => row !== undefined) }
-  }
   /**
    * The lists with everything in them, in two questions. Undefined when this GitLab does not answer them: then the plain lists do.
    * A question that is too heavy gets smaller once. When that does not help, cairn remembers it for a day, also after a restart.
@@ -139,7 +114,7 @@ export function createOverview(gitlab: GitLab, store: Store) {
   }
 
   async function check(request: number, rowsAreThere: (answer: Overview) => void): Promise<Overview> {
-    const { me, rows } = (await atOnce()) ?? (await lists())
+    const { me, rows } = (await atOnce()) ?? (await gitlab.lists(host))
     // The settings page lists every project of this list with its open merge requests. The ones the user turned off are not asked further.
     const projects = afterCheck(store.projects(), rows.map((row) => row.ref.project))
     if (request === generation) store.putProjects(projects)

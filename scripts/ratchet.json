@@ -29,7 +29,6 @@
   "any": {
     "src/main/gitlab.ts": 14,
     "src/main/main.ts": 1,
-    "src/main/overview.ts": 1,
     "src/main/updates.ts": 2,
     "src/renderer/draw.ts": 1,
     "src/shared/pending.ts": 3,

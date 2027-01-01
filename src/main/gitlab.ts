@@ -2,13 +2,13 @@ import { knowsModes, toFile } from '../shared/files'
 import { changesFromDiff, changesFromTexts, linePairs, type Change, type Pair } from '../shared/lines'
 import { isMarkdown } from '../shared/order'
 import { findBlocks, sameCommit } from '../shared/reading-order'
-import type { RemoteDraft } from '../shared/pending'
+import { placeRefused, type RemoteDraft } from '../shared/pending'
 import type { MergeFacts } from '../shared/checks'
 import { newerCommit } from '../shared/merge'
 import { orderOf, type Facts } from '../shared/overview'
 import { lastDecision } from '../shared/since'
 import { toPerson, toThread } from '../shared/threads'
-import type { ChangedFile, Commit, CommitChanges, Job, MrRef, Person, PipelineDetail, PipelineRow, Refs, Side, Snapshot, Standing, Thread } from '../shared/types'
+import type { ChangedFile, Commit, CommitChanges, Job, MrRef, Note, Person, PipelineDetail, PipelineRow, Refs, Side, Snapshot, Standing, Thread } from '../shared/types'
 import { lineCounts } from '../shared/header'
 import { wordsOf } from '../shared/words'
 import { bodyOf, type Faces } from './faces'
@@ -37,6 +37,11 @@ export type SendRequest = (host: string, method: Method, path: string, body?: ob
 type GitLabCommit = { id?: unknown; title?: unknown; message?: unknown; authored_date?: unknown; author_name?: unknown }
 type GitLabJob = { id?: unknown; name?: unknown; stage?: unknown; status?: unknown; allow_failure?: unknown; duration?: unknown; started_at?: unknown }
 type GitLabApprovals = { approvals_required?: unknown; approvals_left?: unknown; approved_by?: { user?: { name?: unknown; username?: unknown } | null }[] | null }
+type GitLabRow = {
+  iid?: unknown; project_id?: unknown; title?: unknown; description?: unknown; author?: Parameters<typeof toPerson>[0]; draft?: unknown; updated_at?: unknown; sha?: unknown
+  references?: { full?: unknown } | null
+}
+type GitLabNote = { id?: unknown; author?: Parameters<typeof toPerson>[0]; body?: unknown; created_at?: unknown }
 type GitLabDraft = { id?: unknown; note?: unknown; resolve_discussion?: unknown; discussion_id?: unknown; position?: unknown; line_code?: unknown }
 
 const project = (ref: MrRef) => `projects/${encodeURIComponent(ref.project)}`
@@ -181,6 +186,37 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     const found = new Map<string, OverviewRow>()
     for (const row of [...review.rows, ...own.rows]) if (!found.has(`${row.ref.project}!${row.ref.iid}`)) found.set(`${row.ref.project}!${row.ref.iid}`, row)
     return { me: review.me, rows: [...found.values()], cost }
+  }
+
+  /** Open merge requests on the whole server. */
+  const openMergeRequests = async (host: string, query: string): Promise<GitLabRow[]> => {
+    const all = await list(host, `merge_requests?state=opened&${query}`)
+    for (const mr of all) hear(mr.author)
+    return all
+  }
+  const rowOf = (host: string, mr: GitLabRow, me: Person, reviewing: Set<string>): OverviewRow | undefined => {
+    const project = String(mr.references?.full ?? '').split('!')[0]
+    if (!project || !Number.isInteger(mr.iid)) return
+    const reviewer = reviewing.has(`${mr.project_id}!${mr.iid}`)
+    return {
+      ref: { host, project, iid: Number(mr.iid) }, projectId: Number(mr.project_id), title: String(mr.title ?? ''), author: toPerson(mr.author), draft: !!mr.draft, updated: String(mr.updated_at ?? ''), head: String(mr.sha ?? ''),
+      ...orderOf(String(mr.description ?? '')), reviewer, mine: mr.author?.id === me.id, asked: false,
+    }
+  }
+  /** Both lists, in plain questions. The merge requests come without the state of the user and without their pipelines. */
+  async function lists(host: string): Promise<{ me: Person; rows: OverviewRow[] }> {
+    const user = await me(host)
+    const [asReviewer, asAuthor] = await Promise.all([
+      openMergeRequests(host, `scope=all&reviewer_id=${user.id}`),
+      openMergeRequests(host, 'scope=created_by_me'),
+    ])
+    const reviewing = new Set<string>(asReviewer.map((mr) => `${mr.project_id}!${mr.iid}`))
+    const seen = new Set<string>()
+    const all = [...asReviewer, ...asAuthor].filter((mr) => {
+      const id = `${mr.project_id}!${mr.iid}`
+      return !seen.has(id) && seen.add(id)
+    })
+    return { me: user, rows: all.map((mr) => rowOf(host, mr, user, reviewing)).filter((row) => row !== undefined) }
   }
 
   const discussions = async (ref: MrRef) => {
@@ -490,6 +526,7 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     return answer.status === 204 ? undefined : json(answer)
   }
 
+  const toNote = (n: GitLabNote): Note => ({ id: Number(n.id), author: toPerson(n.author), body: String(n.body), created: String(n.created_at) })
   const toDraft = (d: GitLabDraft): RemoteDraft => ({
     id: Number(d.id),
     body: String(d.note ?? ''),
@@ -522,12 +559,7 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     me,
     canRead,
     overview,
-    /** Open merge requests on the whole server. `query` comes from cairn, never from a screen. */
-    openMergeRequests: async (host: string, query: string) => {
-      const all = await list(host, `merge_requests?state=opened&${query}`)
-      for (const mr of all) hear(mr.author)
-      return all
-    },
+    lists,
     /** What one merge request says about itself: the pipeline, conflicts, threads and the reason it cannot be merged. Lists often say `unchecked`. This question makes GitLab look. */
     async facts(host: string, projectId: number, iid: number): Promise<Facts> {
       const mr = json(await get(host, `projects/${projectId}/merge_requests/${iid}`))
@@ -571,13 +603,22 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
       if (!body) throw new TooLarge()
       return new TextDecoder().decode(body)
     },
-    async createThread(s: Snapshot, body: string, position: object): Promise<Thread | undefined> {
-      return toThread(await write(s, 'POST', 'discussions', { body, position }))
+    /** Lines that GitLab refuses are the problem `refused-line`: then the comment can still go on the whole file. */
+    async createThread(s: Snapshot, body: string, position: { position_type?: unknown }): Promise<Thread | undefined> {
+      return toThread(await write(s, 'POST', 'discussions', { body, position }).catch((error) => {
+        if (position.position_type === 'text' && error instanceof ProblemError && error.problem.kind === 'refused' && /line_code|position/i.test(error.problem.message)) fail('refused-line', placeRefused)
+        throw error
+      }))
     },
-    general: (s: Snapshot, body: string) => write(s, 'POST', 'notes', { body }),
+    /** The answer has no id of the thread, so this thread gets an id of cairn. */
+    async general(s: Snapshot, body: string): Promise<Thread> {
+      const note = toNote(await write(s, 'POST', 'notes', { body }))
+      return { id: `note-${note.id}`, resolvable: false, resolved: false, notes: [note] }
+    },
     /** The pending comments of the user. Nobody else can see them. */
     drafts: async (ref: MrRef): Promise<RemoteDraft[]> => (await list(ref.host, `${mergeRequest(ref)}/draft_notes`)).map(toDraft),
-    createDraft: async (s: Snapshot, note: string, more: { position?: object; in_reply_to_discussion_id?: string; resolve_discussion?: boolean }): Promise<RemoteDraft> => toDraft(await write(s, 'POST', 'draft_notes', { note, ...more })),
+    createDraft: async (s: Snapshot, note: string, { position, threadId, resolve }: { position?: object; threadId?: string; resolve?: boolean }): Promise<RemoteDraft> =>
+      toDraft(await write(s, 'POST', 'draft_notes', { note, position, in_reply_to_discussion_id: threadId, ...(resolve && { resolve_discussion: true }) })),
     /** Undefined when the draft is gone. */
     changeDraft: (s: Snapshot, id: number, note: string): Promise<RemoteDraft | undefined> => write(s, 'PUT', `draft_notes/${id}`, { note }).then(toDraft, nothing),
     /** A draft that is already gone is fine. */
@@ -608,7 +649,7 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
         throw error
       })
     },
-    reply: (s: Snapshot, threadId: string, body: string) => write(s, 'POST', `discussions/${encodeURIComponent(threadId)}/notes`, { body }),
+    reply: async (s: Snapshot, threadId: string, body: string): Promise<Note> => toNote(await write(s, 'POST', `discussions/${encodeURIComponent(threadId)}/notes`, { body })),
     async resolve(s: Snapshot, threadId: string, resolved: boolean): Promise<Thread | undefined> {
       return toThread(await write(s, 'PUT', `discussions/${encodeURIComponent(threadId)}`, { resolved }))
     },
@@ -628,14 +669,16 @@ export function positionOf(file: ChangedFile, refs: Refs, changes: Change[], at:
   // An unchanged line is in both versions. The type says in which one the user chose it, so the thread comes back there.
   const end = (p: Pair) => ({ line_code: `${name}_${p.oldPos}_${p.newPos}`, type: at.side === 'old' ? 'old' : p.old === null ? 'new' : null, ...numbers(p) })
   return {
-    position_type: 'text',
     ...filePosition(file, refs),
+    position_type: 'text',
     ...numbers(line(at.end)),
     ...(at.start !== at.end && { line_range: { start: end(line(at.start)), end: end(line(at.end)) } }),
   }
 }
 
+/** The place of a comment on the whole file. */
 export const filePosition = (file: ChangedFile, refs: Refs) => ({
+  position_type: 'file',
   base_sha: refs.base,
   start_sha: refs.start,
   head_sha: refs.head,

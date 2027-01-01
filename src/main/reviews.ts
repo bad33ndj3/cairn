@@ -10,7 +10,7 @@ import { baseOf, bodyFor, choices, isReady, noPlace, placeRefused, reconcile, re
 import { newCommits, onNewBase, versionAt, whatHappened } from '../shared/since'
 import { nameOf, sameRefs } from '../shared/refs'
 import { lookup } from '../shared/table'
-import { bodyOf, findArrived, hasRange, isOpen, lastNote, otherVersions, toPerson } from '../shared/threads'
+import { bodyOf, findArrived, hasRange, isOpen, lastNote, otherVersions } from '../shared/threads'
 import { changedLines, countViewed, viewState } from '../shared/viewed'
 import { summaryOf, verdictOf } from '../shared/checks'
 import { mergeAction, newerCommit } from '../shared/merge'
@@ -414,7 +414,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
     if (what === 'replace') await gitlab.dropDraft(s, d.remote!.id)
     const position = d.asFile ? d.filePosition : d.position
     try {
-      keep(await gitlab.createDraft(s, body, { ...(d.kind === 'thread' && { position }), ...(d.kind === 'reply' && { in_reply_to_discussion_id: d.threadId }), ...(resolves(d, s.threads) && { resolve_discussion: true }) }))
+      keep(await gitlab.createDraft(s, body, { ...(d.kind === 'thread' && { position }), ...(d.kind === 'reply' && { threadId: d.threadId }), ...(resolves(d, s.threads) && { resolve: true }) }))
     } catch (error) {
       if (isRefusal(error)) store.putDraft(key, { ...store.draft(key, id)!, tried: undefined, refused: error.problem.message })
       throw error
@@ -489,13 +489,11 @@ export function createReviews(gitlab: GitLab, store: Store) {
           const thread = await gitlab.createThread(s, body, position!)
           if (thread) threads = [...threads, thread]
         } else if (draft.kind === 'reply') {
-          const n = await gitlab.reply(s, draft.threadId!, body)
-          const note: Note = { id: Number(n.id), author: toPerson(n.author), body: String(n.body), created: String(n.created_at) }
+          const note = await gitlab.reply(s, draft.threadId!, body)
           threads = threads.map((t) => (t.id === draft.threadId ? { ...t, resolvable: true, notes: [...t.notes, note] } : t))
         } else {
-          const n = await gitlab.general(s, body)
-          // The answer has no id of the thread. So read the list again, or show the words without a thread.
-          const own: Thread = { id: `note-${n.id}`, resolvable: false, resolved: false, notes: [{ id: Number(n.id), author: toPerson(n.author), body: String(n.body), created: String(n.created_at) }] }
+          const own = await gitlab.general(s, body)
+          // It does not have the id of the real thread. So read the list again, or show the words without it.
           threads = await gitlab.threads(ref).catch(() => [...threads, own])
         }
       } catch (error) {
@@ -503,7 +501,6 @@ export function createReviews(gitlab: GitLab, store: Store) {
         if (problem && !['offline', 'other'].includes(problem.kind)) {
           // A clear refusal: nothing was placed.
           store.putDraft(key, { ...(store.draft(key, id) ?? draft), state: 'draft', sent: undefined })
-          if (problem.kind === 'refused' && draft.kind === 'thread' && !asFile && /line_code|position/i.test(problem.message)) return fail('refused-line', placeRefused)
           throw error
         }
         // No clear answer. Look what arrived.
@@ -806,7 +803,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
         next = {
           ...(store.draft(key, draft.id) ?? next),
           ...(!file.noLines && { position: positionOf(file, s.refs, changesOf(file, old, now), at) }),
-          filePosition: { position_type: 'file', ...filePosition(file, s.refs) },
+          filePosition: filePosition(file, s.refs),
         }
       }
       store.putDraft(key, next)
