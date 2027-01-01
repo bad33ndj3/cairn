@@ -36,6 +36,25 @@ test.each([
   expect(said).toContain(says)
 })
 
+test.each([
+  ['with the head of another version', '\nif (now.refs.head !== at.head) reload()\n'],
+  ['with a head in a name of its own', '\nconst same = d.head! === head\n'],
+  ['turned around', '\nconst same = commit === rows[0].refs.head\n'],
+  ['in the words of GitLab', '\nconst same = sha === answer.diff_refs?.head_sha\n'],
+])('One more comparison of a head, %s: the check names sameRefs', (_, text) => {
+  const { status, said } = ratchet({ 'src/shared/new.ts': text }, {})
+  expect(status).toBe(1)
+  expect(said).toContain('src/shared/new.ts: 1 times head, and 0 is the most (lines 2)')
+  expect(said).toContain('sameRefs(a, b) from src/shared/refs.ts')
+})
+
+test('The owner of the comparison, and a name that only holds the word, do not count', () => {
+  expect(ratchet({
+    'src/shared/refs.ts': 'export const sameRefs = (a: Refs, b: Refs) => a.head === b.head && a.base === b.base\n',
+    'src/renderer/New.tsx': "const a = reviewedHead === undefined\nconst b = heading === wanted\nconst c = document.head.append(node)\nconst d = response.headers === undefined\n",
+  }, {})).toMatchObject({ status: 0, said: '' })
+})
+
 test('What was there may stay, and one more in the same file fails', () => {
   const known = { useEffect: { 'src/renderer/Old.tsx': 1 } }
   expect(ratchet({ 'src/renderer/Old.tsx': effect }, known).status).toBe(0)
