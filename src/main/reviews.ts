@@ -913,6 +913,8 @@ export function createReviews(gitlab: GitLab, store: Store) {
       const stop = (problem: Problem) => result({ problem })
       const fresh = async () => accept(await fetchNow(ref))
       try {
+        // Asked now, nothing stands between the last look at the pending comments and sending them.
+        if (decision !== 'approve' || seen.length) gitlab.readyToPublish(ref.host)
         let s = await fresh()
         if (decision === 'approve' && !sameRefs(s.refs, at)) return stop({ kind: 'newer', message: 'There is a newer version that you did not read. Nothing is sent: your approval, your comments and your summary are still here.' })
         for (const { refused, ...d } of pendingOf(key)) if (refused) store.putDraft(key, d)
