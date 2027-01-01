@@ -1,6 +1,7 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
 import type { ReadingOrder } from '../shared/reading-order'
-import type { Decision, Draft, Finished, Problem, Result, Snapshot, Thread } from '../shared/types'
+import { onOtherOldText } from '../shared/refs'
+import type { Decision, Draft, Finished, Problem, Result, Snapshot, Thread, VersionId } from '../shared/types'
 import type { Pinned } from './Pin'
 import type { TextContext } from './render'
 
@@ -73,5 +74,10 @@ export function when(iso: string) {
   if (Number.isNaN(date.getTime())) return ''
   return date.toDateString() === new Date().toDateString() ? clock.format(date) : `${day.format(date)} ${clock.format(date)}`
 }
+const ofThen = ' of the version it was written on'
+/** A thread whose lines are not in this version. */
+export const outdatedName = (lines?: string) => `Outdated thread${lines ? `, ${lines}${ofThen}` : ''}`
+/** Goes after the number of a line, where the texts are not at hand to find the number of now. */
+export const ofVersion = (at: Parameters<typeof onOtherOldText>[0], now: VersionId) => (onOtherOldText(at, now) ? ofThen : '')
 /** A comment on the whole file has no lines. */
 export const lineName = (start: number, end: number) => (!start ? 'the whole file' : start === end ? `line ${start}` : `lines ${start} to ${end}`)

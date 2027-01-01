@@ -170,16 +170,18 @@ export function Review({ first, onLeave, onShow, onMissing }: {
     return () => void (here = false)
   }, [head, base, snapshot.reviewed?.note, looks, sure])
   /** The commits and pipelines, for the counts of their tabs. They come after the page, and only read. */
-  const [commits, setCommitList] = useState<{ head: string; list?: Commit[]; problem?: Problem }>()
-  const commitList = commits?.head === head ? commits : undefined
+  const [commits, setCommitList] = useState<{ of: string; list?: Commit[]; problem?: Problem }>()
+  // Another target branch can have some of the commits already, and the head stays the same then.
+  const version = nameOf(snapshot.refs)
+  const commitList = commits?.of === version ? commits : undefined
   const [pipes, setPipes] = useState<{ list?: PipelineRow[]; problem?: Problem }>()
   const [pipelineRefresh, setPipelineRefresh] = useState(0)
   const [partAgain, setPartAgain] = useState(0)
   useEffect(() => {
     let here = true
-    if (sure) void cairn.commitList(ref).then((a) => here && setCommitList({ head, ...(a.ok ? { list: a.value } : { problem: a.problem }) }))
+    if (sure) void cairn.commitList(ref).then((a) => here && setCommitList({ of: version, ...(a.ok ? { list: a.value } : { problem: a.problem }) }))
     return () => void (here = false)
-  }, [head, partAgain, sure])
+  }, [version, partAgain, sure])
   useEffect(() => {
     let here = true
     // A new state of the latest pipeline comes with a look. Then the list has news too.

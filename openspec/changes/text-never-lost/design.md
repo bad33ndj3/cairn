@@ -12,7 +12,22 @@ GitLab makes a new version when the merge request goes to another target branch.
 
 A text that an older cairn stored has no base of its own. The place in the words of GitLab, stored next to it, has one. So nothing in the store changes, and no old row needs a guess.
 
-Threads and texts at old lines still find their row by the head commit only. After another target branch, one can stand at another row of the old text until the next push. The place that goes to GitLab is right, because cairn made it when the user chose the line. The quote is not always right: for a file without a diff, cairn takes it from the screen when the user sends the text, so it can be the text of another line. Parked.
+A new line stays the same after another target branch, and an old line does not. So a thread or a text at an old line goes along by comparing the two old texts, in the same way as a new line goes along after a push:
+
+- Its text is still there: it stands at that line, with the number of now.
+- Its text is gone or changed, or cairn cannot read one of the two: it has no line. It stands above the file as an outdated thread, or as a text whose lines changed. The card shows the old words when cairn can read them.
+
+This costs one question to GitLab per file and per other target branch, for the old text of before. A text that is on this computer costs none, but that old text goes away when the merge request opens again, so then cairn asks once more. The card in the conversation does not have the file, so it needs both old texts: two questions when the file was never open. With the same head and base, and for new lines, there is no extra question.
+
+A collapsed file, the list of pending comments and a file that is gone do not have the texts, and do not ask for them. There the number has the words "of the version it was written on".
+
+The place that goes to GitLab is the one that cairn made when the user chose the line. For a file without a diff, the quote is a part of the text. It comes from the screen when the lines are on it. Otherwise main reads it from the version that the text belongs to. When that does not work, nothing is sent and the words stay. The same goes for a new line that a push moved.
+
+What stays as it was:
+
+- A thread that cairn 0.3.2 stored has no base. Until the next read of GitLab, the head commit has to do.
+- After a push, an old line that GitLab did not move has no line, also when its text is still there.
+- The marker of cairn on a whole file does not name its side. When the words of its quote also stand in the new text at that number, it stands there.
 
 ### 3. No approval without the commit
 

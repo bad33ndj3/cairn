@@ -51,6 +51,20 @@ const log = (page: Page) => pipelines(page).getByRole('log')
 const job = (page: Page, name: string) => pipelines(page).getByRole('button', { name: new RegExp(`^\\S+ ${name}\\b`) })
 const traces = (fake: Fake) => fake.log().filter((l) => l.path.endsWith('/trace')).map((l) => Number(l.path.split('/jobs/')[1].split('/')[0]))
 
+test('Commits after another target branch: the list is the one of the new target branch', async () => {
+  const fake = sample()
+  const { page } = await launch(fake)
+  await expect(tab(page, 'Commits')).toHaveText('Commits 3')
+  // The new target branch has the first commit already. Nobody pushed.
+  fake.retarget('release', files)
+  fake.change((s) => void s.commits.pop())
+  await page.locator('.status-bar').getByRole('button', { name: 'Refresh' }).click()
+  await page.getByRole('button', { name: 'Show the newer version' }).first().click()
+  await expect(tab(page, 'Commits')).toHaveText('Commits 2')
+  await tab(page, 'Commits').click()
+  await expect(page.getByText('Propose retry-parcels')).toHaveCount(0)
+})
+
 test.describe('commits and pipelines', () => {
   test('Commits by day: authors, ids, files with their place, copy and open', async () => {
     const fake = sample()

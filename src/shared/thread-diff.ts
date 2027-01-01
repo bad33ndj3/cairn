@@ -1,4 +1,5 @@
-import type { ThreadPlace } from './types'
+import { onOtherOldText } from './refs'
+import type { ThreadPlace, VersionId } from './types'
 
 type Line = { hunk: number; old?: number; new?: number; text: string }
 
@@ -23,8 +24,8 @@ export function patchLines(diff: string) {
 }
 
 /** Include the other half of a replacement, with a bounded preview around the anchor. */
-export function threadDiff(lines: Line[], at: ThreadPlace, head: string) {
-  if (at.type !== 'text' || at.head !== head) return []
+export function threadDiff(lines: Line[], at: ThreadPlace, now: VersionId) {
+  if (at.type !== 'text' || at.head !== now.head || onOtherOldText(at, now)) return []
   const index = lines.findIndex((line) => line[at.side] === at.end)
   if (index < 0) return []
   return lines.slice(Math.max(0, index - 3), index + 2).filter((line) => line.hunk === lines[index].hunk)

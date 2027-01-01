@@ -22,6 +22,10 @@ The system SHALL list every commit of the merge request, newest first, grouped b
 - **THEN** the commits show under "Today" and "Yesterday", newest first, each with "Sam authored" and its short id
 - **AND** the copy button puts the full id on the clipboard
 
+#### Scenario: Commits after another target branch
+- **WHEN** the merge request goes to another target branch that already has one of its commits, and nobody pushes
+- **THEN** the tab counts and lists only the commits that the merge request has now
+
 #### Scenario: A file of a commit
 - **WHEN** the user chooses a file under a commit, and the merge request changes that file
 - **THEN** the file opens in the Files tab

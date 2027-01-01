@@ -95,7 +95,7 @@ export function Happened({ what, path }: { what: What; path: string }) {
     <div className="happened" role="group" aria-label="What happened to these lines">
       <p className="small muted">Then, {lines(side, before)}</p>
       <Lines at={before} kind="old" />
-      {kind === 'removed' ? (
+      {kind === 'gone' ? undefined : kind === 'removed' ? (
         <p className="small">These lines were removed. {link('Go to the place')}</p>
       ) : (
         <>
