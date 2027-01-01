@@ -60,9 +60,9 @@ How it goes:
 
 **Choose the account.** With PKCE there is `prompt=select_account`. For the device flow no page names such a choice. So cairn says that the account in the browser counts, and offers the address for a private window.
 
-**Renew.** `POST https://github.com/login/oauth/access_token` with the client id and the renewal token. The [page](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens) says that `client_secret` is "Required unless the user access token was generated using the device flow". The whole choice stands on that, so it is also measured (M7). If it is not true, the user signs in again every 8 hours, and then this decision must be made again. A renewal token works once, so the rule "renew once, for everybody who waits" of `oauth.ts` is needed here too.
+**Renew.** `POST https://github.com/login/oauth/access_token` with the client id and the renewal token. The [page](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens) says that `client_secret` is "Required unless the user access token was generated using the device flow". The whole choice stands on that, so it is also measured (M7). If it is not true, the user signs in again every 8 hours, and then this decision must be made again. The page also says that after renewing "that refresh token and the old user access token will no longer work". So a renewal token works once, and a request that still has the old access token gets a 401. The rule "renew once, for everybody who waits" of `oauth.ts` is needed here too.
 
-**End.** The normal way to end a login needs the secret. `POST https://api.github.com/credentials/revoke` does not: it takes both tokens without a login ([page](https://docs.github.com/en/rest/credentials/revoke)). GitHub made it for tokens that leaked, and using it to sign out is a choice of cairn. The answer 202 means "accepted", not "done". GitHub may send the owner a mail about it. If measuring shows that the mail is alarming, cairn only removes the login here and shows the page of GitHub where the user can end it.
+**End.** The normal way to end a login needs the secret. `POST https://api.github.com/credentials/revoke` does not: it takes both tokens without a login ([page](https://docs.github.com/en/rest/credentials/revoke)). GitHub made it for tokens that leaked, and using it to sign out is a choice of cairn. The answer 202 means "accepted", not "done". The page says that owners hear about it, "except for agent tokens and stateless user-to-server tokens". Whether that is the token of cairn is measured (M7). If measuring shows that the mail is alarming, cairn only removes the login here and shows the page of GitHub where the user can end it.
 
 **Permissions**, all asked from the first day, because [each installation must approve a new permission again](https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration):
 
@@ -260,7 +260,8 @@ GitHub also has things that cairn does not show: the merge queue, viewed files o
 
 **It checks against what GitHub publishes.** GitHub has a [description of its REST API](https://github.com/github/rest-api-description) (MIT) and a [GraphQL schema](https://docs.github.com/en/graphql/overview/public-schema).
 
-- `scripts/github-api.mjs` takes only the addresses and types that cairn uses, and writes them to `tests/github-api.json` and `tests/github-schema.graphql`, with the date. The whole files are 14.7 MB and 1.6 MB, and do not go into the repository. The script runs by hand. A test never needs the network.
+- `scripts/github-api.mjs` takes only the addresses and types that cairn uses, and writes them to `tests/github-api.json` and `tests/github-schema.graphql`, with the date. The whole files are 14.6 MB and 1.6 MB, and do not go into the repository. The parts are 24 KB and 13 KB. The script runs by hand. A test never needs the network.
+- GitHub has a description for [each version of its REST API](https://docs.github.com/en/rest/about-the-rest-api/api-versions). cairn uses 2026-03-10, and every REST request must name it in `X-GitHub-Api-Version`. Without that name, GitHub answers as in 2022.
 - For each REST request, the fake checks the address, the method, required and unknown fields, and the allowed values. Its own answers are checked too: a status code that GitHub does not name, or a field with another type, fails.
 - Each GraphQL question is checked against the schema with the package `graphql`, only for tests. That is a new development dependency, for the reason that checking a question by hand would be a second, weaker parser.
 - The descriptions do not say everything. What was measured (below) is written in the fake with a link to the measurement in this file.
@@ -270,7 +271,7 @@ GitHub also has things that cairn does not show: the merge queue, viewed files o
 - One pending review for each user and pull request, visible for nobody else, also not in a question of another user.
 - A comment on a line outside the changes is refused.
 - Private things of an account that did not install cairn give 404, and are not in a search.
-- A renewal token works once. A login of 8 hours ends.
+- A renewal token works once, and the old access token ends with it. A login of 8 hours ends.
 - An approval of the author is refused. A push between two requests can be set up.
 - An answer in GraphQL with status 200 can hold errors and a part of the data.
 - A fake GitLab and a fake GitHub run in one test, and each fails when it gets a login of the other.
@@ -307,7 +308,8 @@ These things are not proven by documentation, and the design depends on them. Th
 | The 23 files in `src/renderer/` with such a text, such as `Review.tsx`, `Overview.tsx`, `Start.tsx`, `SearchAnything.tsx` | 1 | Words |
 | `src/main/reviews.ts`, `src/main/overview.ts`, `src/main/accounts.ts`, `src/main/oauth.ts` | 1 | Words in messages. The stack knows its service |
 | `scripts/ratchet.mjs`, `scripts/ratchet.json` | 1 | Counts words outside the table |
-| `tests/fake-github.ts`, `tests/github-api.json`, `tests/github-schema.graphql`, `scripts/github-api.mjs`, `tests/measure-github.ts` (new), `package.json` | 2, 7 | The fake, what it checks against, and the measurements |
+| `tests/fake-github.ts`, `tests/github-api.json`, `tests/github-schema.graphql`, `scripts/github-api.mjs`, `tests/measure-github.ts` and their tests (new), `package.json` | 2, 7 | The fake, what it checks against, and the measurements |
+| `vitest.config.ts`, `playwright.config.ts` | 2 | The tests of the fake open no window, so they run with the other rules in `./check --quick` |
 | `src/main/github.ts` and its test (new) | 3, 4, 5, 7 | Every question to GitHub |
 | `src/main/github-login.ts` and its test (new), `src/main/oauth.ts` | 3 | The code, renewing and ending. `oauth.ts` keeps the rules and takes the differences |
 | `src/main/gitlab-lists.ts` (new), `src/main/overview.ts` | 3 | The plain lists of GitLab move out. The list gets the function that reads it |
