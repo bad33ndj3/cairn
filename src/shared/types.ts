@@ -305,7 +305,7 @@ export type Overview = {
 }
 
 /** `unsure`: this comes from this computer (`stored`), or the parts that the page can do without are still on their way (`part`). `confirm` gives what GitLab has now. */
-export type Review = { snapshot: Snapshot; drafts: Draft[]; progress: Progress; marks: Marks; stale?: Problem; unsure?: 'stored' | 'part' }
+export type Review = { snapshot: Snapshot; drafts: Draft[]; progress: Progress; marks: Marks; unsure?: 'stored' | 'part' }
 
 export type FileText = {
   old?: string

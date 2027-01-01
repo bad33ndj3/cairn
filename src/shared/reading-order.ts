@@ -240,7 +240,6 @@ export function stepsOf(description: string): { levels: Level[]; head?: string }
   if (!block || !canRead(block)) return
   return { levels: [...entries(block)].flatMap(({ step }) => (!step || 'why' in step ? [] : [step.level])), head: block.head }
 }
-export const stepLevels = (description: string) => stepsOf(description)?.levels
 
 /**
  * Where the reasons of one file belong. Every view of a file can use this.

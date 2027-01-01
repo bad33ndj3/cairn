@@ -111,7 +111,6 @@ export const unitOf = (drawn: Drawn): Unit => ({ key: drawn.key, text: drawn.ope
 /** The Cmd+F bar, while it is there. `focus`: the first match from the line with the focus. */
 let bar: { open(words?: string, at?: 'focus'): void } | undefined
 export const setFindBar = (now: typeof bar) => void (bar = now)
-export const findOnPage = () => bar?.open()
 let waiting: string | undefined
 let waitTimer = 0
 /** After the page shows the line of a target, the bar opens with these words, and goes on from that line. */

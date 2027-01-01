@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { facePath, facePng, faceUrl } from '../../tests/faces'
 import { createFake, discussion, handle, link, other, people } from '../../tests/fake-gitlab'
+import { openNow } from '../../tests/main-setup'
 import { createBudget } from './budget'
 import { createFaces, faceLimit, rasterType, uploadOf } from './faces'
 import { createGitLab, type Answer, type SendRequest } from './gitlab'
@@ -298,8 +299,8 @@ describe('With GitLab', () => {
       work(s)
       for (const person of [s.me, s.mr.author, s.discussions[0].notes[0].author]) person.avatar_url = faceUrl(person.id)
     })
-    const { snapshot } = await createReviews(createGitLab(send, faces.hear), store).open(link)
-    await createReviews(createGitLab(plain.send), plain.store).open(link)
+    const { snapshot } = await openNow(createReviews(createGitLab(send, faces.hear), store), link)
+    await openNow(createReviews(createGitLab(plain.send), plain.store), link)
     expect(fake.log().map((l) => l.path)).toEqual(plain.fake.log().map((l) => l.path))
     expect(JSON.stringify(snapshot)).not.toContain('avatar')
     for (const id of [1, 2, 3]) faces.picture(id)
@@ -309,7 +310,7 @@ describe('With GitLab', () => {
   test('a version that an older cairn stored opens, and nothing new costs nothing extra: only the author gets a picture', async () => {
     const { faces, fake, send, store, folder } = whole()
     fake.change((s) => void s.discussions.push(discussion(people.sam, 'Hello')))
-    await createReviews(createGitLab(send), store).open(link)
+    await openNow(createReviews(createGitLab(send), store), link)
     // The table was not there.
     new DatabaseSync(join(folder, 'cairn.db')).exec('DROP TABLE face')
     store.close()

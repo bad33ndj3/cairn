@@ -120,7 +120,7 @@ export function Review({ first, onLeave, onShow, onMissing }: {
   /** cairn still looks whether the newer version can come by itself. Until then the user does not hear of it. */
   const [comparing, setComparing] = useState(false)
   const newer = comparing ? undefined : incoming
-  const [stale, setStale] = useState(first.stale)
+  const [stale, setStale] = useState<Problem>()
   /** GitLab did not confirm yet that this is the newest version. Until then, cairn asks nothing else about a stored one. */
   const [unsure, setUnsure] = useState(first.unsure)
   const sure = unsure !== 'stored' && !stale

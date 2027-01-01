@@ -559,35 +559,6 @@ export function createReviews(gitlab: GitLab, store: Store) {
       return s ? { ...r, viewed: countViewed(store.marks(key), s.files, s.refs), files: s.files.length } : r
     }),
 
-    async open(link: string): Promise<Review & { note?: number }> {
-      const found = parseLink(link) ?? fail('bad-link', notALink)
-      const { note, ...ref } = found
-      // Before the stored data is used: a merge request on another server keeps its pending comments, untouched.
-      onlyOurHost(ref.host)
-      const key = keyOf(ref)
-      let stale: Review['stale']
-      let s: Snapshot
-      try {
-        s = await inTurn(ref, async () => {
-          const pending = look(ref)
-          const fresh = accept(await withPrints(await gitlab.snapshot(ref)))
-          await sync(fresh, pending)
-          return fresh
-        })
-      } catch (error) {
-        const before = store.snapshot(key)
-        // Without a connection or a login, the last version stays readable.
-        if (!(error instanceof ProblemError) || !before || !['offline', 'too-many', 'sign-in'].includes(error.problem.kind)) throw error
-        s = before
-        stale = error.problem
-        accept(s)
-      }
-      const progress = store.progress(key) ?? { places: {} }
-      store.putRecent(key, { ref, title: s.title, path: progress.path, opened: new Date().toISOString() })
-      store.tidy(key, s)
-      return { snapshot: s, drafts: drafts(key), progress, marks: store.marks(key), ...(note && { note }), ...(stale && { stale }) }
-    },
-
     /**
      * Opens a merge request as soon as it can be read. What this computer has goes first, without a question to GitLab.
      * Then `confirm` asks whether it is still right. Without anything stored, the page does not wait for what it can do without.
@@ -595,6 +566,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
     async begin(link: string): Promise<Review & { note?: number }> {
       const found = parseLink(link) ?? fail('bad-link', notALink)
       const { note, ...ref } = found
+      // Before the stored data is used: a merge request on another server keeps its pending comments, untouched.
       onlyOurHost(ref.host)
       const key = keyOf(ref)
       let s = open.get(key)?.latest ?? store.snapshot(key)
@@ -1068,4 +1040,3 @@ export function createReviews(gitlab: GitLab, store: Store) {
     },
   }
 }
-export type Reviews = ReturnType<typeof createReviews>

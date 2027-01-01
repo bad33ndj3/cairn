@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { pathOf } from './order'
-import { findBlocks, outdated, stepLevels, readingOrder, reasonsFor, withoutCairnBlock, type ReadingOrder } from './reading-order'
+import { findBlocks, outdated, stepsOf, readingOrder, reasonsFor, withoutCairnBlock, type ReadingOrder } from './reading-order'
 import type { ChangedFile } from './types'
 import { hostileDescriptions } from '../../tests/rule-load'
 
@@ -39,7 +39,7 @@ describe('Format of the block', () => {
       const order = readingOrder(text, files)
       expect(order).toMatchObject({ from: 'description', skipped: [], warnings: [] })
       expect(paths(order).slice(0, 2)).toEqual(['go.sum', 'docs/plan.md'])
-      expect(stepLevels(text)).toEqual(['high', 'low'])
+      expect(stepsOf(text)?.levels).toEqual(['high', 'low'])
       expect(withoutCairnBlock(text)).toBe('Why.')
     }
     // Any other line of HTML is still a step that cannot be read, with its own number.
@@ -175,7 +175,7 @@ describe('Named steps in v2', () => {
     expect(reasonsFor(order, 'docs/plan.md').top[0].text).toBe('Read both files.')
     expect(reasonsFor(order, paths(order)[0], 4).beside[0].start).toBe(2)
     expect(order.files[2].heading).toBeUndefined()
-    expect(stepLevels(text)).toEqual(['low', 'high'])
+    expect(stepsOf(text)?.levels).toEqual(['low', 'high'])
     expect(withoutCairnBlock(text)).toBe('')
   })
   test('one missing file invalidates its step only', () => {

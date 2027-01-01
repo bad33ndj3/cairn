@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { at, createFake, handle, link, sha, type Fake, type Files } from '../../tests/fake-gitlab'
+import { openNow } from '../../tests/main-setup'
 import { manyFiles } from '../../tests/rule-load'
 import type { TextSearch } from '../shared/types'
 import { ref as checkRef, id as checkId, words as checkWords } from './check'
@@ -68,7 +69,7 @@ afterEach(() => void vi.useRealTimers())
 describe('Text in all files', () => {
   test('Find a line: path, number, line and the words', async () => {
     const run = setup()
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     const answer = await done(run, 'COURIER comes')
     expect(answer).toMatchObject({ total: 1, searched: 3, files: 4, offline: 0, reading: false })
     expect(answer.lines).toEqual([{ path: 'docs/plan.md', line: 2, text: 'The courier comes at nine.', marks: [[4, 17]] }])
@@ -76,12 +77,12 @@ describe('Text in all files', () => {
   })
   test('Words across lines: the first of those lines', async () => {
     const run = setup()
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     expect((await done(run, 'last courier')).lines).toEqual([{ path: 'docs/plan.md', line: 3, text: 'The last', marks: [[4, 8]] }])
   })
   test('Deleted file: its old text, and it says so', async () => {
     const run = setup()
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     const { lines } = await done(run, 'courier')
     expect(lines.map((l) => [l.path, l.line, l.deleted])).toEqual([
       ['docs/plan.md', 2, undefined],
@@ -94,7 +95,7 @@ describe('Text in all files', () => {
   test('Many matches: the first 500 lines, and the number of all lines', async () => {
     const many = Array.from({ length: 300 }, (_, i) => `parcel ${i}\n`).join('')
     const run = setup(createFake({ 'a.txt': { new: many }, 'b.txt': { new: many }, 'c.txt': { new: many } }))
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     const answer = await done(run, 'parcel')
     expect(answer.total).toBe(900)
     expect(answer.lines).toHaveLength(500)
@@ -103,7 +104,7 @@ describe('Text in all files', () => {
   test('File that cannot be searched: not text, too large, or not there', async () => {
     const large = 'courier\n'.repeat(260_000)
     const run = setup(createFake({ ...files, 'data/large.txt': { new: large } }))
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     run.fake.change((s) => delete s.texts[head.head]['src/send.ts'])
     const answer = await done(run, 'courier')
     expect(answer.skipped).toEqual([
@@ -122,7 +123,7 @@ describe('Text in all files', () => {
   test('a wrong merge request, version or words are refused', async () => {
     const run = setup()
     expect(kind(() => run.reviews.searchText(ref, head, 'courier'))).toBe('other')
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     expect(kind(() => run.reviews.searchText(ref, at('other'), 'courier'))).toBe('other')
     expect(kind(() => run.reviews.searchText({ ...ref, iid: 13 }, head, 'courier'))).toBe('other')
     expect(kind(() => checkWords('a'.repeat(1001)))).toBe('refused')
@@ -136,7 +137,7 @@ describe('Text in all files', () => {
 describe('Reading files only when needed', () => {
   test('Open without typing: no file text', async () => {
     const run = setup()
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     const before = asked(run.fake).length
     expect(run.reviews.searchText(ref, head, '')).toMatchObject({ lines: [], total: 0, searched: 0, reading: false })
     expect(run.reviews.searchText(ref, head, '   ')).toMatchObject({ lines: [] })
@@ -147,7 +148,7 @@ describe('Reading files only when needed', () => {
     const many: Files = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`src/f${i}.ts`, { new: `courier ${i}\n` }]))
     const gate: Gate = { held: [], most: 0, now: 0 }
     const run = setup(createFake({ ...many, 'openspec/changes/send/proposal.md': { new: 'courier\n' } }), undefined, { gate })
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     expect(run.reviews.searchText(ref, head, 'courier')).toMatchObject({ searched: 0, files: 11, reading: true })
     await vi.waitFor(() => expect(gate.now).toBe(4))
     expect(asked(run.fake)).toEqual([])
@@ -165,7 +166,7 @@ describe('Reading files only when needed', () => {
     const many: Files = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`src/f${i}.ts`, { new: `courier ${i}\n` }]))
     const gate: Gate = { held: [], most: 0, now: 0 }
     const run = setup(createFake(many), undefined, { gate })
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     run.reviews.searchText(ref, head, 'courier')
     await vi.waitFor(() => expect(gate.now).toBe(4))
     run.reviews.stopSearch(ref)
@@ -177,10 +178,10 @@ describe('Reading files only when needed', () => {
   })
   test('Read before, also in an earlier session: no request', async () => {
     const first = setup()
-    await first.reviews.open(link)
+    await openNow(first.reviews, link)
     await done(first, 'courier')
     const again = setup(first.fake, first.folder)
-    await again.reviews.open(link)
+    await openNow(again.reviews, link)
     const before = asked(first.fake).length
     // Complete in the first answer, so the window does not wait for another question.
     expect(again.reviews.searchText(ref, head, 'courier')).toMatchObject({ searched: 3, files: 4, total: 5, reading: false })
@@ -192,7 +193,7 @@ describe('Never more than GitLab allows', () => {
   test('429 with Retry-After: no file is asked before that, and then all are there', async () => {
     const many: Files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`src/f${i}.ts`, { new: `courier ${i}\n` }]))
     const run = setup(createFake(many))
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     run.fake.change((s) => (s.faults = [{ match: '/raw', times: 1, act: 429, wait: 1 }]))
     // The clock of the test: the second of Retry-After is over when the test says so, however slow the computer is.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
@@ -212,7 +213,7 @@ describe('Never more than GitLab allows', () => {
     const many: Files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`src/f${String(i).padStart(2, '0')}.ts`, { old: `parcel ${i}\n`, new: `courier ${i}\n` }]))
     const gate: Gate = { held: [], most: 0, now: 0 }
     const run = setup(createFake(many), undefined, { gate })
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     run.reviews.searchText(ref, head, 'courier')
     await vi.waitFor(() => expect(gate.now).toBe(4))
     const opened = run.reviews.file(ref, head, 'src/f11.ts')
@@ -227,7 +228,7 @@ describe('Never more than GitLab allows', () => {
 describe('Honest about the result', () => {
   test('Loss of connection: stored files are searched, the others when the connection is back', async () => {
     const run = setup()
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     await run.reviews.file(ref, head, 'docs/plan.md')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     run.fake.change((s) => (s.faults = [{ match: '/raw', times: 99, act: 'drop' }]))
@@ -245,7 +246,7 @@ describe('Honest about the result', () => {
   test('Login ended: it says so, and reads again after a sign-in', async () => {
     let out = false
     const run = setup(undefined, undefined, { signedOut: () => out })
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     await run.reviews.file(ref, head, 'docs/plan.md')
     out = true
     const answer = await done(run, 'courier')
@@ -265,7 +266,7 @@ describe('Honest about the result', () => {
 describe('One count for each file, and one merge request at a time', () => {
   test('a file that lost its connection and then is not there counts only as not searched', async () => {
     const run = setup()
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     run.fake.change((s) => (s.faults = [{ match: 'src%2Fsend.ts/raw', times: 1, act: 'drop' }]))
     run.reviews.searchText(ref, head, 'courier')
@@ -279,7 +280,7 @@ describe('One count for each file, and one merge request at a time', () => {
   })
   test('a search in a second merge request drops the first', async () => {
     const run = setup()
-    const { snapshot } = await run.reviews.open(link)
+    const { snapshot } = await openNow(run.reviews, link)
     const other = { ...snapshot, ref: { ...ref, iid: 13 } }
     const looked: number[] = []
     const search = createTextSearch({ stored: (r) => void looked.push(r.iid), read: () => new Promise(() => {}) })
@@ -298,7 +299,7 @@ describe('The same words again', () => {
   test('letter by letter, and while files come in: the same as a new search', async () => {
     const many: Files = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`src/f${i}.ts`, { new: Array.from({ length: 150 }, (_, n) => (n % (i + 1) ? `step ${n}` : `Courier  one ${i}`)).join('\n') }]))
     const run = setup(createFake(many))
-    const { snapshot } = await run.reviews.open(link)
+    const { snapshot } = await openNow(run.reviews, link)
     const texts = (path: string) => many[path].new!
     let late: (() => void)[] = []
     const search = createTextSearch({ stored: (_, path) => (/[1357]/.test(path) ? undefined : texts(path)), read: (_, path) => new Promise((go) => late.push(() => go(texts(path)))) })
@@ -319,10 +320,10 @@ describe('The same words again', () => {
 describe('Large merge request', () => {
   test('200 stored files of 50,000 lines in all: every line is found, without a question to GitLab', { timeout: 60_000 }, async () => {
     const first = setup(createFake(manyFiles()))
-    await first.reviews.open(link)
+    await openNow(first.reviews, link)
     await done(first, 'parcel')
     const again = setup(first.fake, first.folder)
-    await again.reviews.open(link)
+    await openNow(again.reviews, link)
     const before = asked(again.fake).length
     expect(again.reviews.searchText(ref, head, 'await courier.send')).toMatchObject({ total: 50_000, searched: 200, reading: false })
     expect(again.reviews.searchText(ref, head, 'id: 199249')).toMatchObject({ total: 1, searched: 200, reading: false })
@@ -342,7 +343,7 @@ describe('Many files with one question', () => {
 
   test('Files of a text search: 250 files are three questions, and no request for a file', async () => {
     const run = withQuestions(numbered(250))
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     const answer = await done(run, 'courier')
     expect(answer).toMatchObject({ total: 250, searched: 250, files: 250, skipped: [], offline: 0 })
     expect(answer.lines.slice(0, 2).map((l) => l.path)).toEqual(['src/f000.ts', 'src/f001.ts'])
@@ -354,12 +355,12 @@ describe('Many files with one question', () => {
     const answers: TextSearch[] = []
     const bulk = withQuestions(all)
     for (const run of [setup(createFake(all)), bulk]) {
-      await run.reviews.open(link)
+      await openNow(run.reviews, link)
       run.fake.change((s) => delete s.texts[head.head]['src/send.ts'])
       answers.push(await done(run, 'courier'))
       // What is stored is the same too: the next session searches it without a request.
       const next = setup(run.fake, run.folder)
-      await next.reviews.open(link)
+      await openNow(next.reviews, link)
       answers.push(await done(next, 'courier'))
       if (run !== bulk) continue
       // The deleted file is the only one of its commit. The large file is not asked alone anymore: its size came with the question.
@@ -372,32 +373,32 @@ describe('Many files with one question', () => {
   })
   test('one file to read: asked as before', async () => {
     const run = withQuestions({ 'a.txt': { new: 'courier\n' } })
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     await done(run, 'courier')
     expect([questions(run.fake), asked(run.fake)]).toEqual([0, ['a.txt']])
   })
   test('Question too heavy for GitLab: the same files in smaller questions', async () => {
     const run = withQuestions(numbered(60), (s) => (s.points = 100))
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     expect(await done(run, 'courier')).toMatchObject({ total: 60, searched: 60 })
     expect([questions(run.fake), asked(run.fake)]).toEqual([3, []])
   })
   test('Question for files refused: one by one, and cairn asks it once', async () => {
     const run = setup(createFake(numbered(250)))
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     expect(await done(run, 'courier')).toMatchObject({ total: 250, searched: 250 })
     expect([questions(run.fake), asked(run.fake).length]).toEqual([1, 250])
   })
   test('the list already found that GitLab answers no questions: no question', async () => {
     const run = setup(createFake(numbered(10)))
     run.store.putOnlyListsUntil(Date.now() + 60_000)
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     await done(run, 'courier')
     expect([questions(run.fake), asked(run.fake).length]).toEqual([0, 10])
   })
   test('Too many requests: the question waits as long as GitLab says, and then all files are there', async () => {
     const run = withQuestions(numbered(20), (s) => (s.faults = [{ match: 'graphql', times: 1, act: 429, wait: 1 }]))
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     run.reviews.searchText(ref, head, 'courier')
     await vi.waitFor(() => expect(run.reviews.searchText(ref, head, 'courier')).toMatchObject({ total: 20, searched: 20, reading: false }), { timeout: 5000 })
     expect([questions(run.fake), asked(run.fake)]).toEqual([2, []])
@@ -420,7 +421,7 @@ describe('Many files with one question', () => {
   test('paths that do not fit in one address: the rest later, and all are read', async () => {
     const long = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`src/${'folder/'.repeat(40)}f${i}.ts`, { new: `courier ${i}\n` }]))
     const run = withQuestions(long)
-    await run.reviews.open(link)
+    await openNow(run.reviews, link)
     expect(await done(run, 'courier')).toMatchObject({ total: 40, searched: 40 })
     expect(asked(run.fake)).toEqual([])
     expect(run.fake.log().filter((l) => l.path.startsWith('graphql?')).every((l) => l.path.length <= 6000)).toBe(true)
