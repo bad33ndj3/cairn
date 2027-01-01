@@ -697,6 +697,88 @@ test.describe('More tabs than fit', () => {
   })
 })
 
+test.describe('Open tabs in Search anything', () => {
+  const words = (page: Page) => page.getByRole('combobox', { name: 'Search anything' })
+  const results = (page: Page) => page.getByRole('listbox', { name: 'Results' })
+  const group = (page: Page, name: string) => results(page).getByRole('group', { name, exact: true }).getByRole('option')
+  const groups = (page: Page) => results(page).locator('[role="group"] > [role="presentation"]')
+  const search = async (page: Page, text: string) => {
+    await page.keyboard.press('ControlOrMeta+k')
+    await expect(words(page)).toBeFocused()
+    await words(page).fill(text)
+  }
+
+  test('Open tabs with an empty field, Type a word of a tab, Once in the results: also the tabs under "more", and no request', async () => {
+    const fake = invent()
+    const { page } = await launch(fake, [12, 13, 14, 15, 16], { CAIRN_WIDTH: '1000' })
+    await expect(more(page)).toBeVisible()
+    await expect(page.locator('.sb-check')).toHaveAttribute('data-check', 'confirmed')
+    const before = fake.log().length
+    await search(page, '')
+    await expect(groups(page).first()).toHaveText('Open tabs')
+    await expect(group(page, 'Open tabs')).toHaveText([12, 13, 14, 15, 16].map((iid) => `${titles[iid]} !${iid}gitlab.com/parcels/api`))
+    // All of them were opened not long ago too.
+    await expect(group(page, 'Merge requests')).toHaveCount(0)
+    for (const text of ['!13', '13', 'pickup loc']) {
+      await words(page).fill(text)
+      await expect(group(page, 'Open tabs')).toHaveText([/^Save the last pickup location !13/])
+    }
+    await words(page).fill(linkTo(13))
+    await expect(results(page).getByRole('option')).toHaveText([/^Save the last pickup location !13/])
+    // A link to one comment goes to that comment.
+    await words(page).fill(`${linkTo(13)}#note_5001`)
+    await expect(results(page).getByRole('option')).toHaveText(['Open this merge request'])
+    await words(page).fill('parcels/api')
+    await expect(group(page, 'Open tabs')).toHaveCount(5)
+    await words(page).fill('parcel')
+    // All of them are in the project "parcels", and two have the word in their title.
+    await expect(group(page, 'Open tabs')).toHaveText([12, 16, 15, 13, 14].map((iid) => new RegExp(`^${titles[iid]} `)))
+    await picture(page, 'tabs-search')
+    expect(fake.log().slice(before).filter((l) => !/graphql|raw/.test(l.path))).toEqual([])
+    await words(page).fill('pickup loc')
+    await expect(group(page, 'Open tabs')).toHaveCount(1)
+    await page.keyboard.press('Enter')
+    await head(page, 13)
+    await expect(current(page)).toHaveText(titles[13])
+    await cross(page, 13).click()
+    await expect(current(page)).not.toHaveText(titles[13])
+    await search(page, '!13')
+    await expect(group(page, 'Merge requests')).toHaveText([/^Save the last pickup location !13/])
+    await expect(group(page, 'Open tabs')).toHaveCount(0)
+  })
+
+  test('Turn tabs on or off from Search anything: as the switch in Settings, and no group while it is off', async () => {
+    const { page } = await start(newFolder(), invent())
+    await open(page, 12)
+    await search(page, '')
+    await expect(group(page, 'Merge requests')).toHaveCount(1)
+    await expect(groups(page)).not.toContainText(['Open tabs'])
+    await words(page).fill('tabs on')
+    await expect(results(page).getByRole('option').first()).toHaveText('Tabs for merge requests: On')
+    await page.keyboard.press('Enter')
+    await expect(tabs(page)).toHaveText([titles[12]])
+    await expect(current(page)).toHaveText(titles[12])
+    await search(page, 'tabs off')
+    await expect(results(page).getByRole('option').first()).toHaveText('Tabs for merge requests: Off')
+    await page.keyboard.press('Enter')
+    await expect(strip(page)).toHaveCount(0)
+    await head(page, 12)
+  })
+
+  test('Two accounts in Search anything: each tab says whose it is', async () => {
+    const run = await launch(invent(), [12])
+    const { page } = run
+    await addHome(run)
+    await choose(page, 'robin-home')
+    await open(page, 12)
+    await search(page, '!12')
+    await expect(group(page, 'Open tabs')).toHaveText([/@robin$/, /@robin-home$/])
+    await expect(group(page, 'Merge requests')).toHaveCount(0)
+    await page.keyboard.press('Enter')
+    await expect(band(page).locator('.account-name')).toHaveText(/@robin$/)
+  })
+})
+
 test.describe('Tabs after a restart, and accounts', () => {
   test('Restart: the same tabs in the same order, and no request for them', async () => {
     const fake = invent()

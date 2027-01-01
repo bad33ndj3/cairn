@@ -115,6 +115,26 @@ The system SHALL put the tabs that do not fit under a button that says how many 
 - **WHEN** the user goes through the band with the keyboard
 - **THEN** every tab, its cross and the menu have a name, the current tab is marked as current, and a switch is said out loud
 
+### Requirement: Open tabs in Search anything
+The system SHALL offer every open tab in Search anything, as a group of its own, without asking GitLab. While the switch is off, Search anything SHALL have no such group.
+
+#### Scenario: Open tabs with an empty field
+- **WHEN** the user opens Search anything and types nothing
+- **THEN** the first group is "Open tabs", in the order of the band, with the title, the project and the number of each
+- **AND** the tabs under "2 more" are there too
+
+#### Scenario: Type a word of a tab
+- **WHEN** the user types a part of the title or the project, or "!12" or "12", and presses Enter on the tab
+- **THEN** that tab opens
+
+#### Scenario: Once in the results
+- **WHEN** a merge request with a tab was also opened not long ago, or the user pastes its link
+- **THEN** it stands only under "Open tabs"
+
+#### Scenario: Turn tabs on or off from Search anything
+- **WHEN** the user types "tabs" and chooses "Tabs for merge requests: On" or "Tabs for merge requests: Off"
+- **THEN** it does what the switch in Settings does
+
 ### Requirement: Tabs after a restart
 The system SHALL bring the tabs back after a restart as names only.
 

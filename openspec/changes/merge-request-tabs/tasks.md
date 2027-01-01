@@ -17,3 +17,8 @@ Names between quotes are scenarios in `specs/`. All data is invented.
 - [x] 2.7 Restart and accounts. Verify "Restart", "Two accounts" and "Sign out or remove an account". Proof: "Tabs after a restart, and accounts" in `tests/tabs.spec.ts`.
 - [x] 2.8 Limits. Verify "Back to a tab" and "Five tabs". Proof: "heavy: back to a tab" in `tests/speed.spec.ts`.
 - [ ] 2.9 Press Cmd+W and Ctrl+Tab on a real keyboard, on a Mac and on Linux. Playwright sends keys to the page only.
+
+## 3. Open tabs in Search anything
+
+- [x] 3.1 The group, and the choice to turn tabs on or off. Verify "Open tabs with an empty field", "Type a word of a tab", "Once in the results" and "Turn tabs on or off from Search anything". Proof: "Open tabs in Search anything" in `tests/tabs.spec.ts`.
+- [x] 3.2 Verify "Search with open tabs". Proof: "heavy: back to a tab" in `tests/speed.spec.ts`.

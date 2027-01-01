@@ -657,6 +657,22 @@ for (const [load, make] of loads) {
       }
       hold(load, 'back to a tab', again, 50, 'ms', 150)
       hold(load, 'back to a tab: requests before the text', asked, 0, 'requests')
+      const before = fake.log().length
+      const typed = await page.evaluate(async (runs) => {
+        const w = window as any
+        const mac = navigator.platform.startsWith('Mac')
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: mac, ctrlKey: !mac, bubbles: true, cancelable: true }))
+        const field = document.querySelector<HTMLInputElement>('.search-anything [role="combobox"]')!
+        const keys: number[] = []
+        for (let i = 0; i < runs; i++) for (const text of ['!', '!5', '!50', '!502', '']) {
+          keys.push(await w.work(() => w.type(field, text)))
+          await new Promise((done) => setTimeout(done, 40))
+        }
+        return keys
+      }, runs)
+      hold(load, 'Cmd+K with five tabs, each key', typed, 16)
+      expect(fake.log().slice(before).filter((l) => !/graphql|raw/.test(l.path))).toEqual([])
+      await page.keyboard.press('Escape')
       // Timers that already run keep the real clock, so the page starts again. The tabs come back.
       await page.clock.install()
       await page.reload()

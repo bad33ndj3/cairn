@@ -47,6 +47,7 @@ The system SHALL show the results in the groups Actions, Merge requests, Files a
 - **WHEN** the user types words
 - **THEN** the groups Actions, Merge requests and Files show only the results that contain all words, in any order, without a difference between upper and lower case
 - **AND** within a group, a result where the words stand at the start of a name comes first
+- **AND** a merge request with the words in its title or number comes before one that has them only in its project
 
 #### Scenario: No merge request open
 - **WHEN** the user is on the start screen

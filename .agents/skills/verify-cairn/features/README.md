@@ -102,6 +102,7 @@ or `openspec/specs/<capability>/spec.md` after archive.
 | [Text in another tab](tabs.md) | merge-request-tabs | Text that is not sent | [App](../../../../src/renderer/main.tsx) | `npm run test:app -- tests/tabs.spec.ts -g 'Text that is not sent, Text after'` |
 | [Close a tab](tabs.md) | merge-request-tabs | Close the current tab | [Row](../../../../src/renderer/TabStrip.tsx) | `npm run test:app -- tests/tabs.spec.ts -g 'Close the current tab, Close another'` |
 | [More tabs than fit](tabs.md) | merge-request-tabs | The menu | [Row](../../../../src/renderer/TabStrip.tsx) | `npm run test:app -- tests/tabs.spec.ts -g 'The menu: title'` |
+| [Find an open tab](tabs.md) | merge-request-tabs | Type a word of a tab | [Window](../../../../src/renderer/SearchAnything.tsx) | `npm run test:app -- tests/tabs.spec.ts -g 'Open tabs with an empty field, Type a word'` |
 | [Tabs after a restart](tabs.md) | merge-request-tabs | Restart | [Store](../../../../src/main/store.ts) | `npm run test:app -- tests/tabs.spec.ts -g 'Restart: the same tabs'` |
 | [Tabs of an account](tabs.md) | merge-request-tabs | Sign out or remove an account | [Calls](../../../../src/main/calls.ts) | `npm run test:app -- tests/tabs.spec.ts -g 'Sign out or remove an account:'` |
 | [No access](states.md) | states-and-failures | Merge request that GitLab does not give | [No access](../../../../src/renderer/NoAccess.tsx) | `npm run test:app -- tests/states.spec.ts -g 'No access:'` |

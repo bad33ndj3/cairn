@@ -3,12 +3,14 @@ import { keyOf, linkOf, notALink, parseLink } from '../shared/link'
 import { shortName } from '../shared/order'
 import { rank } from '../shared/rank'
 import { nameOf } from '../shared/refs'
+import { tabKey, type Tab } from '../shared/tabs'
 import type { LineHit } from '../shared/search'
 import type { MrRef, Problem, Recent, Review, TextSearch } from '../shared/types'
 import { capital } from '../shared/words'
-import { useCairn, useWords } from './account'
+import { AccountContext, useAccount, useCairn, useNamed, useWords } from './account'
 import { available, openReview } from './actions'
 import { Help } from './Start'
+import { useTabs } from './tabs'
 
 const mac = navigator.platform.startsWith('Mac')
 
@@ -47,15 +49,24 @@ let opener: ((words?: string) => void) | undefined
 /** Opens the window, as Cmd+K does. With words, they replace the words of last time. For the search field in the band. */
 export const openSearchAnything = (words?: string) => opener?.(words)
 
-/** Cmd+K: an action, a merge request, a file or words in all changed files. */
-export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & { note?: number }): void; onMissing(link: string): void }) {
+/** Only with two or more accounts: a tab opens as its own one. */
+const As = () => {
+  const named = useNamed()
+  return named && <> · {named}</>
+}
+
+/** Cmd+K: an action, an open tab, a merge request, a file or words in all changed files. */
+export function SearchAnything({ onOpen, onTab, onMissing }: { onOpen(review: Review & { note?: number }): void; onTab(tab: Tab): void; onMissing(link: string): void }) {
   const cairn = useCairn()
   const service = useWords()
   const things = capital(`${service.thing}s`)
-  const groups = ['Actions', things, 'Files', 'Text']
+  const account = useAccount()
+  const tabs = useTabs()
   const [open, setOpen] = useState(false)
   // The words stay for the next time.
   const [words, setWords] = useState('')
+  // Who types nothing often goes to another tab. Who types an action gets that one first, as without tabs.
+  const groups = [...(words.trim() ? ['Actions', 'Open tabs'] : ['Open tabs', 'Actions']), things, 'Files', 'Text']
   /** The words of last time show, but main reads files only after a key in the field. */
   const [typed, setTyped] = useState(false)
   const [recent, setRecent] = useState<Recent[]>([])
@@ -188,10 +199,24 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
         run: after(act(action.id)),
       })
     }
+    // A word in the title or the number of a merge request says more than one in its project.
+    const byTitle = [(m: Pick<Recent, 'title' | 'ref'>) => `${m.title} ${service.sign}${m.ref.iid}`, (m: Pick<Recent, 'ref'>) => `${m.ref.host}/${m.ref.project}`] as const
+    // A link to one comment goes to that comment, so it is not the tab.
+    const link = parseLink(words)
+    const found = link && !link.note ? tabs.filter((t) => tabKey(t) === tabKey({ account, ref: link })) : rank(tabs, words, ...byTitle)
+    options.splice(words.trim() ? options.length : 0, 0, ...found.map((t): Option => ({
+      key: `tab:${tabKey(t)}`,
+      looks: t.title,
+      group: 'Open tabs',
+      name: `${t.title} ${service.sign}${t.ref.iid}`,
+      body: <><span className="sa-name"><bdi>{t.title}</bdi> <span className="muted">{service.sign}{t.ref.iid}</span></span><span className="sa-more muted"><bdi>{t.ref.host}/{t.ref.project}</bdi><AccountContext value={t.account}><As /></AccountContext></span></>,
+      run: after(() => onTab(t)),
+    })))
+    const inTab = new Set(tabs.map(tabKey))
     if (looksLikeLink(words)) {
-      if (parseLink(words)) options.push({ key: 'mr:link', looks: busy, group: things, name: `Open this ${service.thing}`, body: <span className="sa-name">{busy === words ? 'Opening' : `Open this ${service.thing}`}</span>, run: () => void openMr(words) })
+      if (link && !found.length) options.push({ key: 'mr:link', looks: busy, group: things, name: `Open this ${service.thing}`, body: <span className="sa-name">{busy === words ? 'Opening' : `Open this ${service.thing}`}</span>, run: () => void openMr(words) })
     } else {
-      for (const r of rank(recent, words, (r) => `${r.title} ${service.sign}${r.ref.iid} ${r.ref.host}/${r.ref.project}`)) {
+      for (const r of rank(recent.filter((r) => !inTab.has(tabKey({ account, ref: r.ref }))), words, ...byTitle)) {
         const link = linkOf(r.ref)
         options.push({
           key: `mr:${keyOf(r.ref)}`,
@@ -229,7 +254,7 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
       }
     }
     return options
-  }, [open, words, recent, busy, value, review, service, actions.map((a) => a.id).join()])
+  }, [open, words, recent, tabs, busy, value, review, service, actions.map((a) => a.id).join()])
   const index = Math.max(0, options.findIndex((o) => chosen?.words === words && o.key === chosen.key))
   const now = options[index]
   // The chosen result stays chosen when more results arrive, and the first one after a key.

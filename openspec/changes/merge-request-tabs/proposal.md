@@ -10,6 +10,7 @@ Nobody knows yet whether tabs help in cairn. So this is an experiment, and it is
 
 - Settings gets a part "Experimental" with the switch "Tabs for merge requests". It is off by default. Off is the app of today.
 - With the switch on, every merge request that the user opens gets a tab in the band, until the user closes it.
+- Search anything has the open tabs in a group of their own, and a choice to turn the switch on or off.
 - A review opens where the user stopped in the conversation too. cairn already did that for a file. This is also so without tabs.
 
 It is ready when each scenario below has a test that passes, and the tests of before pass unchanged.

@@ -20,6 +20,13 @@ describe('rank names', () => {
     expect(names(['Send parcels !42 parcels/api', 'Other !142 parcels/web'], '!42')).toEqual(['Send parcels !42 parcels/api'])
     expect(names(['Send parcels !42 parcels/api', 'Other !142 parcels/web'], '42')).toEqual(['Send parcels !42 parcels/api', 'Other !142 parcels/web'])
   })
+  test('a word in the name stands above one that is only behind it', () => {
+    const all = [['Two labels !15', 'parcels/api'], ['Send failed parcels again !12', 'parcels/api'], ['Round the price !16', 'shop/web']]
+    const found = (words: string) => rank(all, words, ([name]) => name, ([, behind]) => behind).map(([name]) => name)
+    expect(found('parcel')).toEqual(['Send failed parcels again !12', 'Two labels !15'])
+    expect(found('api 15')).toEqual(['Two labels !15'])
+    expect(found('')).toHaveLength(3)
+  })
   test('no words: everything, in the same order', () => {
     expect(names(['b', 'a'], '  ')).toEqual(['b', 'a'])
   })

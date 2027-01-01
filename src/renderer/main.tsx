@@ -55,6 +55,7 @@ function App({ last, stopped }: { last: RefObject<string | undefined>; stopped?:
   /** `list`: the account of the list at that moment. The user chose another one: the question is gone. `problem`: why a tab could not open, other than that. */
   const [missing, setMissing] = useState<{ link: string; account: AccountKey; list: AccountKey; problem?: Problem }>()
   if (missing && missing.list !== chosen) setMissing(undefined)
+  const service = useWords()
   const withTabs = useTabsOn()
   const tabs = useTabs()
   /** What the user asked for last, with the key when it is a tab. Every other step makes a new one, so with tabs a late answer never moves the user. */
@@ -133,9 +134,9 @@ function App({ last, stopped }: { last: RefObject<string | undefined>; stopped?:
     turnTabs(on)
     if (review) addTab({ account: review.account, ref: review.snapshot.ref, title: review.snapshot.title })
   }
+  useOffer({ extras: () => appActions((part) => (go('settings'), setSpot({ part })), review ? undefined : chosen, { title: `Tabs for ${service.thing}s`, turn }) })
   /** Signed out or removed in Settings: the review of that account goes. */
   const accountLeft = (key: AccountKey) => (moved(), dropTabsOf(key), setReview((now) => (now?.account === key ? undefined : now)))
-  useOffer({ extras: () => appActions((part) => (go('settings'), setSpot({ part })), review ? undefined : chosen) })
   const miss = (link: string) => setMissing({ link, account, list: chosen })
   return (
     <AccountContext value={account}>
@@ -157,7 +158,7 @@ function App({ last, stopped }: { last: RefObject<string | undefined>; stopped?:
         <StatusBar />
       </div>
       {/* Search anything before the Cmd+F bar, so that Cmd+F closes this window first. One key for both: they start again together, in this order. */}
-      {!missing && <Fragment key={account}><SearchAnything onOpen={open} onMissing={miss} /><Find /></Fragment>}
+      {!missing && <Fragment key={account}><SearchAnything onOpen={open} onTab={(tab) => void goTab(tab)} onMissing={miss} /><Find /></Fragment>}
       <UpdateLine />
     </AccountContext>
   )

@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-An experiment, off until the user turns it on in Settings. Every open merge request gets a tab in the band, where the map is without tabs. Ctrl+Tab and Ctrl+Shift+Tab go to the next and the previous one. The cross, the middle button and Cmd+W (Ctrl+W on Linux) close one. What does not fit is under "2 more". The tabs come back after a restart as names, and go when the account signs out or the switch goes off.
+An experiment, off until the user turns it on in Settings. Every open merge request gets a tab in the band, where the map is without tabs. Ctrl+Tab and Ctrl+Shift+Tab go to the next and the previous one. The cross, the middle button and Cmd+W (Ctrl+W on Linux) close one. What does not fit is under "2 more". Cmd+K has all of them under "Open tabs". The tabs come back after a restart as names, and go when the account signs out or the switch goes off.
 
 ## How to get to it (user POV)
 
