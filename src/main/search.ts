@@ -3,6 +3,7 @@ import { matcher } from '../shared/find'
 import { keyOf } from '../shared/link'
 import { pathOf } from '../shared/order'
 import { readingOrder } from '../shared/reading-order'
+import { sameRefs } from '../shared/refs'
 import { linesWith, type LineHit } from '../shared/search'
 import type { ChangedFile, MrRef, Problem, Snapshot, TextLine, TextSearch } from '../shared/types'
 import { wordsOf, type Words } from '../shared/words'
@@ -175,7 +176,7 @@ export function createTextSearch(source: {
     ask(s: Snapshot, words: string): TextSearch {
       const key = keyOf(s.ref)
       const before = readings.get(key)
-      const r = before?.s.refs.head === s.refs.head && before.s.refs.base === s.refs.base ? before : start(s)
+      const r = before && sameRefs(before.s.refs, s.refs) ? before : start(s)
       if (r !== before) {
         if (before) stop(before)
         readings.set(key, r)

@@ -8,8 +8,9 @@ import { currentSpecOf, isDelta } from '../shared/openspec'
 import { isMarkdown, pathOf } from '../shared/order'
 import { baseOf, bodyFor, choices, isReady, noPlace, placeRefused, reconcile, resolves, sameList, toPush, type RemoteDraft, type StoredDraft } from '../shared/pending'
 import { newCommits, onNewBase, versionAt, whatHappened } from '../shared/since'
+import { nameOf, sameRefs } from '../shared/refs'
 import { lookup } from '../shared/table'
-import { bodyOf, findArrived, hasRange, isOpen, lastNote, toPerson } from '../shared/threads'
+import { bodyOf, findArrived, hasRange, isOpen, lastNote, otherVersions, toPerson } from '../shared/threads'
 import { changedLines, countViewed, viewState } from '../shared/viewed'
 import { summaryOf, verdictOf } from '../shared/checks'
 import { mergeAction, newerCommit } from '../shared/merge'
@@ -58,8 +59,6 @@ export function createReviews(gitlab: GitLab, store: Store) {
   }
 
   const opened = (ref: MrRef) => open.get(keyOf(ref)) ?? fail('other', `This ${service.thing} is not open.`)
-  /** The head commit alone is not enough: after another target branch it is the same, and the changes are others. */
-  const nameOf = ({ head, base }: VersionId) => `${head} ${base}`
   const version = (ref: MrRef, at: VersionId) => opened(ref).versions.get(nameOf(at)) ?? fail('other', 'cairn does not know this version.')
   const known = (s: Snapshot, path: string) => s.files.find((f) => pathOf(f) === path)
   const fileOf = (s: Snapshot, path: string) => known(s, path) ?? fail('other', `This file is not in the ${service.thing}.`)
@@ -234,7 +233,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
     const key = keyOf(s.ref)
     const marks = store.marks(key)
     const before = store.snapshot(key)
-    const known = new Map(before?.refs.head === s.refs.head && before.refs.base === s.refs.base ? before.files.map((f) => [pathOf(f), f.print]) : [])
+    const known = new Map(before && sameRefs(before.refs, s.refs) ? before.files.map((f) => [pathOf(f), f.print]) : [])
     const files = await Promise.all(s.files.map(async (file) => {
       if (file.print) return file
       const path = pathOf(file)
@@ -251,7 +250,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
   /** The work is done once. When it fails, the next one tries again. */
   function once<T>(ref: MrRef, s: Snapshot, name: string, work: () => Promise<T>): Promise<T> {
     const { asked } = opened(ref)
-    const id = `${name} ${s.refs.head} ${s.refs.base}`
+    const id = `${name} ${nameOf(s.refs)}`
     const now = (asked.get(id) as Promise<T> | undefined) ?? work()
     asked.set(id, now)
     now.catch(() => asked.delete(id))
@@ -259,7 +258,6 @@ export function createReviews(gitlab: GitLab, store: Store) {
   }
   /** Nothing changed in GitLab, and nothing is missing here. */
   const upToDate = (mark: string, s: Snapshot) => mark === s.mark && knowsModes(s.files)
-  const sameRefs = (a: VersionId, b: VersionId) => nameOf(a) === nameOf(b)
   const textOrNothing = (ref: MrRef, path: string, commit: string) => text(ref, path, commit).catch((error) => (error instanceof ProblemError && error.problem.kind === 'no-access' ? undefined : Promise.reject(error)))
 
   /** GitLab makes a version for a push and for another target branch. Both change the refs. */
@@ -324,7 +322,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
     if (!review) return { since: null }
     if (review === 'gone') return { since: noVersion }
     if (sameRefs(review, s.refs)) return { since: nothingNew }
-    return once(ref, s, `round ${review.head} ${review.base}`, async () => {
+    return once(ref, s, `round ${nameOf(review)}`, async () => {
       const list = await versionsOf(ref)
       const found = list.find((v) => sameRefs(v.refs, review)) ?? list.find((v) => v.refs.head === review.head)
       if (!found) return { since: noVersion }
@@ -541,9 +539,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       now = { ...now, old: await reviewedText(s, file, then), reviewed }
     }
     const current = reviewed ? undefined : await currentSpec(s, file.newPath, now.new)
-    const heads = new Map<string, string>()
-    for (const { place: p } of [...s.threads, ...opened(ref).latest.threads]) if (p && p.head !== head && (p.newPath === file.newPath || p.oldPath === file.oldPath)) heads.set(p.head, p.newPath)
-    for (const d of store.drafts(keyOf(ref))) if (d.path === path && d.head && d.head !== head) heads.set(d.head, path)
+    const heads = otherVersions(head, file, path, [...s.threads, ...opened(ref).latest.threads], store.drafts(keyOf(ref)))
     await Promise.all(
       [...heads].map(async ([commit, at]) => {
         now.since[commit] = now.new === undefined ? null : await text(ref, at, commit).then((t) => changesFromTexts(t, now.new!), () => null)
@@ -1011,7 +1007,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
         if (now) marks.set(path, now)
         else marks.delete(path)
         // The user can take the mark away while GitLab answers.
-        if (!print || now?.head !== s.refs.head || now.base !== s.refs.base) return
+        if (!print || !now || !sameRefs(now, s.refs)) return
         marks.set(path, { ...now, print })
         store.putMarks(key, { [path]: { ...now, print } })
       }))

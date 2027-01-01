@@ -2,6 +2,7 @@ import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, us
 import { keyOf, linkOf, notALink, parseLink } from '../shared/link'
 import { shortName } from '../shared/order'
 import { rank } from '../shared/rank'
+import { nameOf } from '../shared/refs'
 import type { LineHit } from '../shared/search'
 import type { MrRef, Problem, Recent, Review, TextSearch } from '../shared/types'
 import { capital } from '../shared/words'
@@ -125,7 +126,7 @@ export function SearchAnything({ onOpen, onMissing }: { onOpen(review: Review & 
   }, [])
 
   const review = open ? openReview() : undefined
-  const version = review ? `${keyOf(review.ref)} ${review.at.head} ${review.at.base}` : ''
+  const version = review ? `${keyOf(review.ref)} ${nameOf(review.at)}` : ''
   const wanted = typed && words.trim() && !looksLikeLink(words) ? words : ''
   useEffect(() => {
     if (!review || !wanted) return setText(undefined)

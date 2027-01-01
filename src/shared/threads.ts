@@ -3,6 +3,7 @@ import { commentBody, fileCommentBody, holdsQuote, quoteLine, readMarker } from 
 import { blockOn, type Row } from './compare'
 import { moveLines } from './lines'
 import { pathOf } from './order'
+import { sameRefs } from './refs'
 import { lookup } from './table'
 import type { ChangedFile, Draft, FileText, Note, Person, Side, Thread, ThreadPlace } from './types'
 
@@ -130,6 +131,17 @@ export function rowsAt(rows: Row[], side: Side, start: number, end: number): str
   return blocksAt(list, start, end).map((b) => b.id)
 }
 
+/**
+ * The other versions that comments on this file were written on. Without their texts a comment has no place on the page.
+ * Per head commit, the path of the file there. `head` is the version on screen, and `path` is the name that a draft has.
+ */
+export function otherVersions(head: string, file: ChangedFile, path: string, threads: Thread[], drafts: Draft[]) {
+  const found = new Map<string, string>()
+  for (const { place: p } of threads) if (p && p.head !== head && (p.newPath === file.newPath || p.oldPath === file.oldPath)) found.set(p.head, p.newPath)
+  for (const d of drafts) if (d.path === path && d.head && d.head !== head) found.set(d.head, path)
+  return found
+}
+
 /** Where lines of one version are in the version on screen. A text instead of lines says why they have no place. */
 export function linesNow(head: string, source: FileText, at: { side: Side; start: number; end: number; head: string }) {
   let { start, end } = at
@@ -217,7 +229,7 @@ const same = (a: string, b: string) => a.replace(/\r\n?/g, '\n').trim() === b.re
 function sentTo(sent: object | undefined, now: ThreadPlace) {
   const at = toPlace(sent)
   if (!at || at.type !== now.type || (at.newPath !== now.newPath && at.oldPath !== now.oldPath)) return false
-  return at.head !== now.head || at.base !== now.base || (at.side === now.side && at.start === now.start && at.end === now.end)
+  return !sameRefs(at, now) || (at.side === now.side && at.start === now.start && at.end === now.end)
 }
 
 /** Looks for a comment that was sent, when the answer of GitLab never came. The same words elsewhere are another comment. */

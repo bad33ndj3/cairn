@@ -9,7 +9,7 @@ import { compareSpec } from '../shared/openspec'
 import { isMarkdown, pathOf } from '../shared/order'
 import { reasonsFor, type Lines, type Reason } from '../shared/reading-order'
 import { pinLimit, pinOf } from '../shared/pin'
-import { placeAt, placeThreads, rowsAt, threadsByFile, type Placed } from '../shared/threads'
+import { otherVersions, placeAt, placeThreads, rowsAt, threadsByFile, type Placed } from '../shared/threads'
 import type { ChangedFile, Draft, FileText, Problem, ReadingPlace, Side, Thread } from '../shared/types'
 import { unseenLines } from '../shared/unseen'
 import { knows } from './highlight'
@@ -98,8 +98,7 @@ export function MarkdownFile({ file, unchanged, reviewed = false, place, target,
 
   // A comment on a version we did not see before. Ask what changed since.
   const asked = useRef(new Set<string>())
-  const unknown = page && [...snapshot.threads.filter((t) => t.place && (t.place.newPath === file.newPath || t.place.oldPath === file.oldPath)).map((t) => t.place!.head), ...drafts.filter((d) => d.path === path).map((d) => d.head!)]
-    .find((head) => head !== snapshot.refs.head && !Object.hasOwn(page.source.since, head) && !asked.current.has(head))
+  const unknown = page && [...otherVersions(snapshot.refs.head, file, path, snapshot.threads, drafts).keys()].find((head) => !Object.hasOwn(page.source.since, head) && !asked.current.has(head))
   useEffect(() => {
     if (!unknown) return
     asked.current.add(unknown)

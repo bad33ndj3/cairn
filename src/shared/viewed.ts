@@ -1,4 +1,5 @@
 import { pathOf } from './order'
+import { sameRefs } from './refs'
 import { lookup } from './table'
 import type { ChangedFile, Mark, Marks, Refs } from './types'
 
@@ -17,7 +18,7 @@ export type ViewState = 'viewed' | 'changed' | undefined
 /** A mark counts for the version it was made on, and for every version where the file has the same changes. */
 export function viewState(mark: Mark | undefined, file: Pick<ChangedFile, 'print' | 'mode'>, refs: Refs): ViewState {
   if (!mark) return
-  if (mark.head === refs.head && mark.base === refs.base) return 'viewed'
+  if (sameRefs(mark, refs)) return 'viewed'
   // Without a mode on one side, nobody knows that it changed.
   const otherMode = mark.mode !== undefined && file.mode !== undefined && mark.mode !== file.mode
   return mark.print && mark.print === file.print && !otherMode ? 'viewed' : 'changed'

@@ -54,6 +54,17 @@ const rules = {
     for a person: take it from the words of the service, as in {project}{service.sign}{iid}, or use shortRef (src/shared/overview.ts).
     for a key: keyOf (src/shared/link.ts).`,
   },
+  head: {
+    files: 'src/**/*.{ts,tsx}',
+    // The owner of "the same version".
+    skip: (path) => isTest(path) || path === 'src/shared/refs.ts',
+    // `a.head === b.head` counts once.
+    find: /(?<![\w$])head(?:_sha)?!?\s*[!=]==?(?:\s*[\w$.?!\[\]]*\.head(?:_sha)?\b)?|[!=]==?\s*(?:[\w$\[\]]+[?!]*\.)*head(?:_sha)?\b/g,
+    say: `Another comparison of a head commit. After another target branch the head is the same, and the changes are others.
+    the same version of a merge request: sameRefs(a, b) from src/shared/refs.ts.
+    one text for a version, for a key: nameOf(refs) from the same file.
+    only the commit matters, such as for a merge or the text of a file: raise the number.`,
+  },
   wait: {
     files: 'tests/**/*.spec.ts',
     // Measuring time is what the speed tests do.
