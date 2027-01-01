@@ -81,6 +81,8 @@ the decision: approve with the sha on the screen, or requested_changes
 the summary, as a general comment
 ```
 
+- The pending comments are read after the merge request, and not together with it. GitLab publishes what a draft says at that moment, and cairn cannot ask it to check the text. So the last look stays one question before publishing. Reading both at once saves one wait, but then a comment that changed on the website meanwhile goes out unseen.
+- Only GitLab 19.7 or newer can publish a list of ids. cairn asks for the version once, at the start of the first review that publishes something. So that question does not stand between the last look and publishing. Without an answer, cairn asks again when it publishes.
 - The decision comes after the comments. So an approval never goes out while a comment failed.
 - The summary comes last and goes through the same path as "Send now". That path already looks first when an answer is lost. GitLab can also send the summary together with the drafts, but then a second try gives it twice.
 - Every step can stop. What was sent is no longer in the list, so trying again is safe. After a lost answer, the user sees the new list and chooses again.

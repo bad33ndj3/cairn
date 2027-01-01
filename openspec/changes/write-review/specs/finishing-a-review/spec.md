@@ -75,6 +75,10 @@ The system SHALL send all pending comments, the summary and the decision togethe
 - **WHEN** GitLab accepts everything
 - **THEN** no comment is pending anymore, and the decision is shown at the name of the user
 
+#### Scenario: Pending comment that changed in GitLab
+- **WHEN** a pending comment changes in GitLab while cairn reads the merge request again, before sending
+- **THEN** nothing is sent, and the system shows the list as it is now
+
 #### Scenario: One comment is refused
 - **WHEN** GitLab accepts one of two comments
 - **THEN** the system says "1 of 2 comments was not sent" with the reason

@@ -590,6 +590,7 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     last: budget.last,
     hurry: budget.hurry,
     onlyAhead: budget.onlyAhead,
+    isAhead: budget.isAhead,
     threads: (ref: MrRef) => discussions(ref).then(toThreads),
     commits,
     commitChanges,
@@ -628,6 +629,8 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     changeDraft: (s: Snapshot, id: number, note: string): Promise<RemoteDraft | undefined> => write(s, 'PUT', `draft_notes/${id}`, { note }).then(toDraft, nothing),
     /** A draft that is already gone is fine. */
     dropDraft: (s: Snapshot, id: number): Promise<void> => write(s, 'DELETE', `draft_notes/${id}`).catch(nothing),
+    /** Asks early what `publish` needs to know. Without an answer, `publish` asks again and says what is wrong. */
+    readyToPublish: (host: string) => void canChoose(host).catch(() => {}),
     /** Sends these drafts. GitLab does not say which ones it refused: those are still there after it. */
     publish: (s: Snapshot, ids: number[]) => publish(s, { ids }),
     review: (s: Snapshot, state: 'reviewed' | 'requested_changes') => publish(s, { ids: [], reviewer_state: state }),

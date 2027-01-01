@@ -32,7 +32,7 @@ An answer with an error is never used, also not when a part of the list is in it
 
 - At most 6 requests at once. A click goes first, then the list and the files of a text search, then reading ahead.
 - After "too many requests", nobody asks before the time in `Retry-After`.
-- Reading ahead stops below 40% of what GitLab still allows, and the list below 15%.
+- Reading ahead stops below 40% of what GitLab still allows, and the list below 15%. A click that waits for an answer that cairn was reading ahead then asks for it itself.
 - Reading ahead takes at most 30% of a minute, never more than 200 requests, and 40 while the limit is not known. It never asks for the same thing twice, and not while the window is hidden.
 
 ### 3. Stored first
