@@ -1040,4 +1040,3 @@ export function createReviews(gitlab: GitLab, store: Store) {
     },
   }
 }
-export type Reviews = ReturnType<typeof createReviews>
