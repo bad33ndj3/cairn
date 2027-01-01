@@ -70,6 +70,25 @@ describe('Another commit changes the text: what this computer knows of a file', 
   })
 })
 
+describe('the fake GitLab takes a draft at any place, and publishes it only where GitLab can', () => {
+  const drafts = 'projects/4242/merge_requests/12/draft_notes'
+  const old = { base_sha: sha('base'), start_sha: sha('base'), head_sha: sha('head') }
+  test.each([
+    ['a line of an earlier version', {}, true],
+    ['a line that the earlier version does not have', { new_line: 20 }, false],
+    ['the head of an earlier version with the base of the newest one', { base_sha: sha('newbase'), start_sha: sha('newbase') }, false],
+    ['commits that are in no version', { base_sha: sha('gone'), start_sha: sha('gone'), head_sha: sha('gone') }, false],
+  ])('%s', (_, more, known) => {
+    const fake = createFake(files)
+    fake.push('second', files, { rebase: 'newbase' })
+    const position = { position_type: 'text', old_path: 'docs/plan.md', new_path: 'docs/plan.md', ...old, new_line: 19, ...more }
+    const made = handle(fake.folder, 'POST', drafts, { note: 'Why?', position })!
+    const { id, line_code } = JSON.parse(made.body as string)
+    expect([made.status, line_code]).toEqual([201, known ? 'abc_1_1' : null])
+    expect(handle(fake.folder, 'PUT', `${drafts}/${id}/publish`)!.status).toBe(known ? 204 : 500)
+  })
+})
+
 describe('a picture from another website', () => {
   afterEach(() => vi.unstubAllGlobals())
   const picture = 'https://pictures.example.net/cat.png'
@@ -840,6 +859,19 @@ describe('a review', () => {
     expect(await now()).toMatchObject([{ id: 'd1', pending: true }, { id: 'd2', pending: true }])
     expect((await now())[0]).not.toHaveProperty('here')
     expect((await now())[0]).not.toHaveProperty('remote')
+  })
+  test('Somebody pushes while the user writes: Add to review keeps the place in the version that was read', async () => {
+    const { fake, reviews } = await opened([])
+    const read = draft({ base: sha('base') })
+    // One text is stored before cairn knows of the push, the other one after it.
+    await reviews.saveDraft(ref, read)
+    const top = 'First.\n\n'
+    fake.push('second', { ...files, 'docs/plan.md': { old: top + before.join(''), new: top + after.join('') } }, { rebase: 'newbase' })
+    await reviews.refresh(ref)
+    await reviews.saveDraft(ref, { ...read, id: 'd2' })
+    for (const id of ['d1', 'd2']) await reviews.add(ref, id, false)
+    const place = { position_type: 'text', base_sha: sha('base'), start_sha: sha('base'), head_sha: sha('head'), old_path: 'docs/plan.md', new_path: 'docs/plan.md', old_line: null, new_line: 19 }
+    expect(fake.state.drafts.map((d) => d.position)).toEqual([place, place])
   })
   test('Send now sends only that one comment', async () => {
     const { fake, reviews } = await opened()
