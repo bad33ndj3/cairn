@@ -49,7 +49,7 @@
     "src/renderer/paths.ts": 1,
     "src/shared/overview.ts": 1,
     "src/shared/thread-diff.ts": 1,
-    "src/shared/threads.ts": 3
+    "src/shared/threads.ts": 2
   },
   "wait": {
     "tests/app-updates.spec.ts": 2,

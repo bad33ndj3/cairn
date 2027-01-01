@@ -23,7 +23,7 @@ import { NotLoaded } from './NotLoaded'
 import { PinIcon } from './Pin'
 import { ReasonCard, TopReasons } from './ReadingOrder'
 import { UnseenCard } from './UnseenCard'
-import { lineName, selectorOf, spotIn, useReview, type Target as PageTarget } from './review-context'
+import { lineName, ofVersion, selectorOf, spotIn, useReview, type Target as PageTarget } from './review-context'
 import { boxAt, offsetIn, quoteAt } from './text'
 import { Composer, ThreadCard } from './Threads'
 
@@ -98,7 +98,7 @@ export function MarkdownFile({ file, unchanged, reviewed = false, place, target,
 
   // A comment on a version we did not see before. Ask what changed since.
   const asked = useRef(new Set<string>())
-  const unknown = page && [...otherVersions(snapshot.refs.head, file, path, snapshot.threads, drafts).keys()].find((head) => !Object.hasOwn(page.source.since, head) && !asked.current.has(head))
+  const unknown = page && [...otherVersions(snapshot.refs, file, path, snapshot.threads, drafts).keys()].find((name) => !Object.hasOwn(page.source.since, name) && !asked.current.has(name))
   useEffect(() => {
     if (!unknown) return
     asked.current.add(unknown)
@@ -163,7 +163,7 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     const notes = new Map<string, Notes>()
     const marked = new Set<string>()
     const at = (id: string) => notes.get(id) ?? (notes.set(id, { reasons: [], threads: [], drafts: [] }), notes.get(id)!)
-    const placed = placeThreads(threadsByFile(snapshot.threads, snapshot.files).byFile.get(path) ?? [], rows, head, source)
+    const placed = placeThreads(threadsByFile(snapshot.threads, snapshot.files).byFile.get(path) ?? [], rows, snapshot.refs, source)
     const above = placed.filter((p) => !p.rows.length)
     for (const p of placed) {
       if (!p.rows.length) continue
@@ -173,10 +173,11 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
     const lost: { draft: Draft; oldText: boolean }[] = []
     for (const d of drafts) {
       if (d.kind !== 'thread' || d.path !== path) continue
-      const p = !d.start ? 'file' : placeAt(rows, head, source, { side: d.side!, start: d.start!, end: d.end!, head: d.head! })
+      const p = !d.start ? 'file' : placeAt(rows, snapshot.refs, source, { side: d.side!, start: d.start!, end: d.end!, head: d.head!, base: d.base })
       if (typeof p === 'string') lost.push({ draft: d, oldText: p === 'old-text' })
       else {
-        at(p.rows[p.rows.length - 1]).drafts.push(d)
+        // From here on it has the lines where it stands now. What is stored keeps the lines that the user chose.
+        at(p.rows[p.rows.length - 1]).drafts.push({ ...d, start: p.start, end: p.end })
         p.rows.forEach((id) => marked.add(id))
       }
     }
@@ -591,12 +592,13 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
   }), [])
 
   const noteText = file.noLines ? `${service.name} cannot place a comment on the lines of this file. It will show this comment at the file, and the text will name the lines. cairn shows it here.` : undefined
-  const composer = (d: Draft, warning?: string) => {
+  /** `gone`: its lines are not on this page, so the page has no quote for it either. */
+  const composer = (d: Draft, gone?: boolean, warning?: string) => {
     const list = rows.filter((r) => !r.spec?.elsewhere && (d.side === 'old' ? sideOf(r) === 'old' : sideOf(r) === 'new') && !r.block.hidden && r.block.start <= d.end! && r.block.end >= d.start!)
     return (
       <div className="card card-body" key={d.id}>
         <p className="muted small">{d.side === 'old' && !deleted ? `Old ${lineName(d.start!, d.end!)}` : `${lineName(d.start!, d.end!)[0].toUpperCase()}${lineName(d.start!, d.end!).slice(1)}`}</p>
-        <Composer draft={d} label={`Comment on ${lineName(d.start!, d.end!)}`} notice={noteText} warning={warning} quoteForFile={list.map((r) => r.block.text).join(' ').slice(0, 2000)} />
+        <Composer draft={d} label={`Comment on ${lineName(d.start!, d.end!)}`} notice={noteText} warning={warning} quoteForFile={gone ? '' : list.map((r) => r.block.text).join(' ').slice(0, 2000)} />
       </div>
     )
   }
@@ -640,9 +642,9 @@ function Sheet({ file, unchanged, reload, path, page, place, target, heading, ba
       {(above.length > 0 || lost.length > 0) && (
         <section className="above" aria-label="Comments without a place in the text">
           <h2>Comments without a place in this text</h2>
-          {lost.map(({ draft: d, oldText }) => composer(d, !d.start ? undefined : oldText ? `You wrote this on old text of this file (${lineName(d.start!, d.end!)}). ${source.reviewed ? 'Choose All changes to see it there.' : 'That text is not on this page.'}` : `The lines of this comment changed after you wrote it (${lineName(d.start!, d.end!)}). Your text is safe. ${service.name} will place it on the version you read then.`))}
+          {lost.map(({ draft: d, oldText }) => composer(d, true, !d.start ? undefined : oldText ? `You wrote this on old text of this file (${lineName(d.start!, d.end!)}). ${source.reviewed ? 'Choose All changes to see it there.' : 'That text is not on this page.'}` : `The lines of this comment changed after you wrote it (${lineName(d.start!, d.end!)}). Your text is safe. ${service.name} will place it on the version you read then.`))}
           {above.map((p) => (
-            <ThreadCard key={p.thread.id} thread={p.thread} where={`${p.top === 'old-text' && source.reviewed ? otherView : reasons[p.top!]}${p.start ? ` (${p.side === 'old' ? 'old ' : ''}${lineName(p.start, p.end)})` : ''}`} />
+            <ThreadCard key={p.thread.id} thread={p.thread} where={`${p.top === 'old-text' && source.reviewed ? otherView : reasons[p.top!]}${p.start ? ` (${p.side === 'old' ? 'old ' : ''}${lineName(p.start, p.end)}${p.top === 'old-text' ? ofVersion({ ...p.thread.place, side: p.side }, snapshot.refs) : ''})` : ''}`} />
           ))}
         </section>
       )}

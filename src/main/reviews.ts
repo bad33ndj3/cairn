@@ -2,15 +2,15 @@ import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { viewOf } from '../shared/code'
 import { knowsModes } from '../shared/files'
-import { changesFromTexts, splitLines, textFromDiff } from '../shared/lines'
+import { changesFromTexts, moveLines, splitLines, textFromDiff } from '../shared/lines'
 import { keyOf, notALink, parseLink } from '../shared/link'
 import { currentSpecOf, isDelta } from '../shared/openspec'
 import { isMarkdown, pathOf } from '../shared/order'
 import { baseOf, bodyFor, choices, isReady, noPlace, placeRefused, reconcile, resolves, sameList, toPush, type RemoteDraft, type StoredDraft } from '../shared/pending'
 import { newCommits, onNewBase, versionAt, whatHappened } from '../shared/since'
-import { nameOf, sameRefs } from '../shared/refs'
+import { nameOf, onOtherOldText, sameRefs } from '../shared/refs'
 import { lookup } from '../shared/table'
-import { bodyOf, findArrived, hasRange, isOpen, lastNote, otherVersions } from '../shared/threads'
+import { bodyOf, findArrived, hasRange, isOpen, lastNote, otherVersions, toPlace } from '../shared/threads'
 import { changedLines, countViewed, viewState } from '../shared/viewed'
 import { summaryOf, verdictOf } from '../shared/checks'
 import { mergeAction, newerCommit } from '../shared/merge'
@@ -460,6 +460,27 @@ export function createReviews(gitlab: GitLab, store: Store) {
 
   const withThreads = (s: Snapshot, threads: Thread[]) => accept({ ...s, threads, fetched: new Date().toISOString() })
 
+  /**
+   * On the whole file, the quote connects a comment to its lines. The screen only gives one when those lines are on it.
+   * Otherwise it comes from the version that the text belongs to, so it never has the words of another line.
+   */
+  async function quoteOf(ref: MrRef, d: StoredDraft): Promise<string | undefined> {
+    const at = toPlace(d.filePosition)
+    if (d.quote?.trim() || d.whole || !d.start || !at) return d.quote
+    const own = d.side === 'old' ? at.base && (await text(ref, at.oldPath, at.base)) : await text(ref, at.newPath, at.head)
+    return own?.split('\n').slice(d.start - 1, d.end).join('\n').slice(0, 2000)
+  }
+
+  const sameLines = (a: StoredDraft, b: StoredDraft) => a.path === b.path && a.start === b.start && a.end === b.end && a.side === b.side && a.head === b.head && (!baseOf(a) || !baseOf(b) || baseOf(a) === baseOf(b))
+
+  /** The draft as it is after reading the quote. The user can type on, or delete it, while GitLab answers. */
+  async function withQuote(ref: MrRef, d: StoredDraft): Promise<StoredDraft> {
+    const quote = await quoteOf(ref, d)
+    const now = store.draft(keyOf(ref), d.id) ?? fail('other', 'This text was already sent or deleted.')
+    if (!sameLines(now, d)) return fail('other', 'The lines of this text changed just now, so nothing is sent. Your text is safe. Try again.')
+    return { ...now, quote }
+  }
+
   /** Sends one draft. It never sends a text again before it looked whether the text is already there. */
   async function sendOne(ref: MrRef, id: string, asFile: boolean): Promise<Sent> {
     const key = keyOf(ref)
@@ -481,6 +502,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
       }
       const position = draft.kind === 'thread' ? (asFile ? draft.filePosition : draft.position) : undefined
       if (draft.kind === 'thread' && !position) return fail('refused-line', placeRefused)
+      if (asFile) draft = await withQuote(ref, draft)
       const body = bodyOf(draft, asFile)
       store.putDraft(key, { ...draft, state: 'sending', sent: { body, text: draft.text, afterNote: lastNote(opened(ref).latest.threads), ...(position && { position }) } })
       let threads = opened(ref).latest.threads
@@ -525,21 +547,22 @@ export function createReviews(gitlab: GitLab, store: Store) {
 
   async function fileText(ref: MrRef, at: VersionId, path: string, reviewed = false): Promise<FileText> {
     const s = version(ref, at)
-    const { head } = at
     const file = known(s, path)
     // The merge request does not change it. There is nothing to compare, and no comment can be on it.
-    if (!file) return { ...(await unchanged(ref, path, head)), since: {} }
-    let now: FileText = { ...(await sides(s, file)), since: {} }
+    if (!file) return { ...(await unchanged(ref, path, at.head)), since: {} }
+    const texts = await sides(s, file)
+    let now: FileText = { ...texts, since: {} }
     if (reviewed) {
       const { then } = await lookBack(ref, s)
       if (!then) return fail('other', 'cairn does not know what you reviewed.')
       now = { ...now, old: await reviewedText(s, file, then), reviewed }
     }
     const current = reviewed ? undefined : await currentSpec(s, file.newPath, now.new)
-    const heads = otherVersions(head, file, path, [...s.threads, ...opened(ref).latest.threads], store.drafts(keyOf(ref)))
+    const others = otherVersions(at, file, path, [...s.threads, ...opened(ref).latest.threads], store.drafts(keyOf(ref)).map((d) => ({ ...d, base: baseOf(d) })))
     await Promise.all(
-      [...heads].map(async ([commit, at]) => {
-        now.since[commit] = now.new === undefined ? null : await text(ref, at, commit).then((t) => changesFromTexts(t, now.new!), () => null)
+      [...others].map(async ([name, { side, commit, path }]) => {
+        const own = texts[side]
+        now.since[name] = own === undefined || path === undefined ? null : await text(ref, path, commit).then((t) => changesFromTexts(t, own), () => null)
       }),
     )
     return { ...now, ...(current && { current }) }
@@ -700,11 +723,17 @@ export function createReviews(gitlab: GitLab, store: Store) {
       const thread = s.threads.find((t) => t.id === threadId)
       const p = thread?.place
       if (!p || p.type !== 'text') return null
+      const file = s.files.find((f) => f.newPath === p.newPath) ?? s.files.find((f) => f.oldPath === p.oldPath)
+      if (onOtherOldText(p, s.refs)) {
+        const [before, now] = await Promise.all([textOrNothing(ref, p.oldPath, p.base!), file && file.kind !== 'new' ? textOrNothing(ref, file.oldPath, s.refs.base) : undefined])
+        if (before === undefined) return null
+        const old = now === undefined ? undefined : moveLines(changesFromTexts(before, now), p.start, p.end)
+        return { kind: old ? 'same' : 'gone', side: p.side, before: excerpt(splitLines(before), p.start, p.end), ...(old && { old }) }
+      }
       if (p.head === head) return hasRange(p) ? withinLines(ref, s, thread, p) : null
       const { side, start, end } = p
       const before = side === 'new' ? await textOrNothing(ref, p.newPath, p.head) : p.base ? await textOrNothing(ref, p.oldPath, p.base) : undefined
       if (before === undefined) return null
-      const file = s.files.find((f) => f.newPath === p.newPath) ?? s.files.find((f) => f.oldPath === p.oldPath)
       const path = file?.newPath ?? p.newPath
       const now = file?.kind === 'deleted' ? undefined : await textOrNothing(ref, path, head)
       const was = { side, before: excerpt(splitLines(before), start, end) }
@@ -791,7 +820,7 @@ export function createReviews(gitlab: GitLab, store: Store) {
         // GitLab has its place already, or gets it now. Only the words can change.
         const here = before.start === draft.start && before.end === draft.end
         next = { ...before, text: draft.text, ...(here && { quote: draft.quote }) }
-      } else if (before && before.path === draft.path && before.start === draft.start && before.end === draft.end && before.side === draft.side && before.head === draft.head && (!draft.base || !baseOf(before) || baseOf(before) === draft.base)) {
+      } else if (before && sameLines(before, draft)) {
         next = { ...before, text: draft.text, quote: draft.quote }
       } else if (draft.kind === 'thread') {
         // First on disk, then the place: a crash must not take the words, and neither must a version that cairn does not have.
@@ -826,12 +855,13 @@ export function createReviews(gitlab: GitLab, store: Store) {
     add: (ref: MrRef, id: string, asFile: boolean): Promise<Added> => inTurn(ref, async () => {
       const key = keyOf(ref)
       const s = opened(ref).latest
-      const d = store.draft(key, id) ?? fail('other', 'This text was already sent or deleted.')
+      let d = store.draft(key, id) ?? fail('other', 'This text was already sent or deleted.')
       if (d.kind === 'summary') return fail('other', 'The summary is not a comment.')
       if (d.state === 'sending') return fail('other', `${service.name} did not answer when you sent this, so it may be there already. Click Send now. Then cairn looks first.`)
       if (!d.text.trim()) return fail('other', 'There is nothing to add yet.')
       if (d.kind === 'thread' && (asFile ? !d.filePosition : !d.whole && !d.position)) return fail('refused-line', placeRefused)
       const result = (problem?: Problem): Added => ({ snapshot: opened(ref).latest, drafts: drafts(key), ...(problem && { problem }) })
+      if (asFile) d = await withQuote(ref, d)
       const { refused, ...rest } = d
       if (d.remote && asFile && !d.asFile) {
         // Another place is another draft. If cairn stops in between, the old one is found by its words.

@@ -194,7 +194,7 @@ describe('comments belong to the lines of the changed file', () => {
   const text = (ids: string[]) => ids.map((id) => rows.find((r) => r.block.id === id)!.block.text.replace(/\s+/g, ' '))
   const before = delta.replace('Nobody reads it.', 'Old reason.')
   const place = (position: object, body = 'Why?') =>
-    placeThreads([toThread({ id: 't', notes: [{ id: 1, body, author: { id: 2, name: 'Sam' }, resolvable: true, position: { position_type: 'text', old_path: 'a', new_path: 'a', head_sha: 'h', ...position } }] })!], rows, 'h', { old: before, new: delta, since: {} })[0]
+    placeThreads([toThread({ id: 't', notes: [{ id: 1, body, author: { id: 2, name: 'Sam' }, resolvable: true, position: { position_type: 'text', old_path: 'a', new_path: 'a', head_sha: 'h', ...position } }] })!], rows, { head: 'h', base: 'b' }, { old: before, new: delta, since: {} })[0]
 
   test('every block of the file is there once, in order', () => {
     expect(rows.filter((r) => !r.spec!.elsewhere).map((r) => r.block)).toEqual(readDocument(delta).blocks)

@@ -7,7 +7,8 @@ import { isOpen, type threadsByFile } from '../shared/threads'
 import type { ChangedFile, Snapshot } from '../shared/types'
 import { useWords } from './account'
 import { Text } from './render'
-import { lineName, selectorOf, spotIn, useReview, when, type Target } from './review-context'
+import { onOtherOldText } from '../shared/refs'
+import { lineName, ofVersion, outdatedName, selectorOf, spotIn, useReview, when, type Target } from './review-context'
 import { ChecksCard, NotSentCard } from './Checks'
 import { placeOf } from './Finish'
 import { drawNow, many, NearContext, useNear } from './near'
@@ -130,7 +131,7 @@ export function Conversation({ checks, homes, files, unread, target, back, child
                 return (
                   <Fragment key={path}>
                     <button className="btn-link" title={path} onClick={() => openPage(path, { thread: (threads.find(isOpen) ?? threads[0]).id })}>{shortName(path).name}</button>
-                    {threads.map((t) => <ThreadCard key={t.id} thread={t} lines={f} where={lineName(t.place!.start, t.place!.end)} />)}
+                    {threads.map((t) => <ThreadCard key={t.id} thread={t} lines={f} where={onOtherOldText(t.place!, snapshot.refs) ? outdatedName(`old ${lineName(t.place!.start, t.place!.end)}`) : lineName(t.place!.start, t.place!.end)} />)}
                   </Fragment>
                 )
               })}
@@ -139,10 +140,10 @@ export function Conversation({ checks, homes, files, unread, target, back, child
           {(homes.elsewhere.length > 0 || lost.length > 0 || answers.length > 0) && (
             <section aria-label="Comments on files that are gone">
               <h2>Comments on files that are no longer in this {service.thing}</h2>
-              {homes.elsewhere.map((t) => <ThreadCard key={t.id} thread={t} where={`${t.place!.newPath}${t.place!.start ? `, ${lineName(t.place!.start, t.place!.end)}` : ''}`} />)}
+              {homes.elsewhere.map((t) => <ThreadCard key={t.id} thread={t} where={`${t.place!.newPath}${t.place!.start ? `, ${lineName(t.place!.start, t.place!.end)}${ofVersion(t.place!, snapshot.refs)}` : ''}`} />)}
               {[...lost, ...answers].map((d) => (
                 <div className="card card-body" key={d.id}>
-                  <p className="muted small">{d.path ? `${d.path}, ${lineName(d.start!, d.end!)}` : 'Answer in a thread that is gone'}</p>
+                  <p className="muted small">{d.path ? `${d.path}, ${lineName(d.start!, d.end!)}${d.start ? ofVersion(d, snapshot.refs) : ''}` : 'Answer in a thread that is gone'}</p>
                   <Composer draft={d} label="Comment that is not sent" />
                 </div>
               ))}

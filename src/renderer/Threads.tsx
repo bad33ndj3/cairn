@@ -3,6 +3,7 @@ import { noteLinkOf } from '../shared/link'
 import { patchLines, threadDiff } from '../shared/thread-diff'
 import { readMarker } from '../shared/body'
 import { plainText, parseTree } from '../shared/blocks'
+import { nameOf as nameOfVersion, onOtherOldText } from '../shared/refs'
 import { hasRange } from '../shared/threads'
 import type { ChangedFile, Draft, Happened as What, Note, Person, Problem, Thread } from '../shared/types'
 import { useCairn, useNamed, useWords } from './account'
@@ -11,7 +12,7 @@ import { commentWords, holds } from './page-search'
 import { NearContext } from './near'
 import { Text } from './render'
 import { CopyButton } from './CopyButton'
-import { NoteContext, useLive, useLivePart, useReview, when } from './review-context'
+import { lineName, NoteContext, useLive, useLivePart, useReview, when } from './review-context'
 import { Happened } from './Since'
 
 const colors = ['purple', 'green', 'blue', 'pink', 'brown', 'grey']
@@ -112,10 +113,10 @@ function Card({ thread, where, onPoint, lines }: CardProps) {
   const answers = useLivePart((r) => r.answersIn(thread.id))
   const text = useLivePart((r) => r.text)
   const head = useLivePart((r) => r.snapshot.refs.head)
+  const base = useLivePart((r) => r.snapshot.refs.base)
   const me = useLivePart((r) => r.snapshot.me)
   const ref = useLivePart((r) => r.snapshot.ref)
   const { place } = thread
-  const excerpt = useMemo(() => lines && place && threadDiff(patchOf(lines), place, head), [lines, place, head])
   const begin = () => live.now().begin({ kind: 'reply', threadId: thread.id })
   const wanted = useContext(NoteContext)
   const [open, setOpen] = useState(() => thread.notes.some((n) => n.id === wanted))
@@ -130,8 +131,14 @@ function Card({ thread, where, onPoint, lines }: CardProps) {
   const first = thread.notes[0]
   const shown = open || !thread.resolved || answers.length > 0
   // GitLab moves a thread along while its line is the same. Of more lines it only looks at the last one.
-  const ask = place?.type === 'text' && (place.head !== head || hasRange(place))
-  const [what, setWhat] = useState<What | null>()
+  const ask = place?.type === 'text' && (place.head !== head || onOtherOldText(place, { head, base }) || hasRange(place))
+  const version = `${nameOfVersion({ head, base })} ${place?.head} ${place?.base}`
+  const [answer, setAnswer] = useState<{ version: string; what: What | null }>()
+  // After another target branch this card stays, and an answer about the version before can name another line.
+  const what = answer?.version === version ? answer.what : undefined
+  const moved = what?.old
+  const excerpt = useMemo(() => lines && place && threadDiff(patchOf(lines), moved ? { ...place, ...moved, base } : place, { head, base }), [lines, place, head, base, moved])
+  const at = lines && moved ? lineName(moved.start, moved.end) : where
   // In a page with many threads, only the ones near the screen ask.
   const near = useContext(NearContext)
   const box = useRef<HTMLElement>(null)
@@ -139,9 +146,9 @@ function Card({ thread, where, onPoint, lines }: CardProps) {
   useEffect(() => (close || !near ? undefined : near.watch(box.current!, () => setClose(true))), [near, close])
   useEffect(() => {
     let here = true
-    if (ask && shown && close) void cairn.happened(live.now().snapshot.ref, live.now().snapshot.refs, thread.id).then((a) => here && setWhat(a.ok ? a.value : null))
+    if (ask && shown && close) void cairn.happened(live.now().snapshot.ref, live.now().snapshot.refs, thread.id).then((a) => here && setAnswer({ version, what: a.ok ? a.value : null }))
     return () => void (here = false)
-  }, [thread.id, place?.head, head, ask && shown && close])
+  }, [thread.id, version, ask && shown && close])
   const same = place?.type === 'text' && !thread.resolved && (!ask || what?.kind === 'same')
   const change = async (resolved: boolean) => {
     setBusy(true)
@@ -152,7 +159,7 @@ function Card({ thread, where, onPoint, lines }: CardProps) {
   }
   const point = onPoint && { onPointerEnter: () => onPoint(thread, true), onPointerLeave: () => onPoint(thread, false), onFocus: () => onPoint(thread, true), onBlur: () => onPoint(thread, false) }
   return (
-    <section ref={box} className="card thread" data-thread={thread.id} tabIndex={-1} aria-label={nameOf(thread, where)} {...point}>
+    <section ref={box} className="card thread" data-thread={thread.id} tabIndex={-1} aria-label={nameOf(thread, at)} {...point}>
       {thread.resolved && (
         <button className="one-line" aria-expanded={shown} ref={shown ? undefined : holds(() => threadWords(thread, me.id))} onClick={() => setOpen(!open)}>
           <Avatar person={first.author} />
@@ -162,7 +169,7 @@ function Card({ thread, where, onPoint, lines }: CardProps) {
       )}
       {shown && (
         <div className="card-body">
-          {where && <p className="muted small">{where}</p>}
+          {at && <p className="muted small">{at}</p>}
           {!!excerpt?.length && (
             <pre className="thread-patch" aria-label="Lines in this change">{excerpt.map((line, i) => (
               <span key={i} className={!line.old ? 'addition' : !line.new ? 'deletion' : undefined}>

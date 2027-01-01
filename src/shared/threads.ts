@@ -3,9 +3,9 @@ import { commentBody, fileCommentBody, holdsQuote, quoteLine, readMarker } from 
 import { blockOn, type Row } from './compare'
 import { moveLines } from './lines'
 import { pathOf } from './order'
-import { sameRefs } from './refs'
+import { onOtherOldText, sameRefs } from './refs'
 import { lookup } from './table'
-import type { ChangedFile, Draft, FileText, Note, Person, Side, Thread, ThreadPlace } from './types'
+import type { ChangedFile, Draft, FileText, Note, Person, Side, Thread, ThreadPlace, VersionId } from './types'
 
 const number = (value: unknown) => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0)
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -131,25 +131,41 @@ export function rowsAt(rows: Row[], side: Side, start: number, end: number): str
   return blocksAt(list, start, end).map((b) => b.id)
 }
 
+/** Lines of one version. Old lines belong to its base, and new lines to its head. */
+type LinesAt = { side: Side; start: number; end: number; head: string; base?: string }
+
+/** The name in `since` of the old text of another target branch. A commit can be the head of one version and the base of another. */
+const oldTextOf = (base: string) => `old ${base}`
+
 /**
- * The other versions that comments on this file were written on. Without their texts a comment has no place on the page.
- * Per head commit, the path of the file there. `head` is the version on screen, and `path` is the name that a draft has.
+ * The other texts of this file that comments were written on. Without them a comment has no place on the page.
+ * By the name in `since`: the commit, and the path of the file there. Without a path, nothing tells what the file was called.
+ * `now` is the version on screen, and `path` is the name that a draft has.
  */
-export function otherVersions(head: string, file: ChangedFile, path: string, threads: Thread[], drafts: Draft[]) {
-  const found = new Map<string, string>()
-  for (const { place: p } of threads) if (p && p.head !== head && (p.newPath === file.newPath || p.oldPath === file.oldPath)) found.set(p.head, p.newPath)
-  for (const d of drafts) if (d.path === path && d.head && d.head !== head) found.set(d.head, path)
+export function otherVersions(now: VersionId, file: ChangedFile, path: string, threads: Thread[], drafts: (Draft & { position?: object; filePosition?: object })[]) {
+  const found = new Map<string, { side: Side; commit: string; path?: string }>()
+  const add = (at: Pick<LinesAt, 'side' | 'head' | 'base'>, newPath: string, oldPath: string | undefined) => {
+    if (at.head !== now.head) found.set(at.head, { side: 'new', commit: at.head, path: newPath })
+    else if (onOtherOldText(at, now)) found.set(oldTextOf(at.base!), { side: 'old', commit: at.base!, path: oldPath })
+  }
+  for (const { place: p, notes } of threads) {
+    if (!p || (p.newPath !== file.newPath && p.oldPath !== file.oldPath)) continue
+    // The marker of cairn does not say on which side its lines are.
+    add(p.type === 'file' && readMarker(notes[0].body) ? { ...p, side: 'old' } : p, p.newPath, p.oldPath)
+  }
+  for (const d of drafts) if (d.path === path && d.head) add({ side: d.side ?? 'new', head: d.head, base: d.base }, path, toPlace(d.filePosition ?? d.position)?.oldPath)
   return found
 }
 
 /** Where lines of one version are in the version on screen. A text instead of lines says why they have no place. */
-export function linesNow(head: string, source: FileText, at: { side: Side; start: number; end: number; head: string }) {
+export function linesNow(now: VersionId, source: FileText, at: LinesAt) {
   let { start, end } = at
   // The old text on screen is the one that the user reviewed. GitLab only has lines for the text of the target branch.
   if (at.side === 'old' && source.reviewed) return 'old-text' as const
-  if (at.head !== head) {
+  const otherOld = onOtherOldText(at, now)
+  if (at.head !== now.head || otherOld) {
     // Written on another version. It only keeps its place when those lines are still the same.
-    const changes = at.side === 'new' ? lookup(source.since, at.head) : undefined
+    const changes = otherOld ? lookup(source.since, oldTextOf(at.base!)) : at.side === 'new' ? lookup(source.since, at.head) : undefined
     const moved = changes && moveLines(changes, start, end)
     if (!moved) return 'other-version' as const
     ;({ start, end } = moved)
@@ -159,10 +175,10 @@ export function linesNow(head: string, source: FileText, at: { side: Side; start
 }
 
 /** Where lines of one version stand on this page. A text instead of a place says why there is none. */
-export function placeAt(rows: Row[], head: string, source: FileText, at: { side: Side; start: number; end: number; head: string }) {
+export function placeAt(rows: Row[], version: VersionId, source: FileText, at: LinesAt) {
   // A spec is compared with another file. Its own old text is not on the page.
   if (at.side === 'old' && rows.some((r) => r.spec)) return 'old-text' as const
-  const now = linesNow(head, source, at)
+  const now = linesNow(version, source, at)
   if (typeof now === 'string') return now
   const found = rowsAt(rows, at.side, now.start, now.end)
   return found.length ? { rows: found, ...now } : ('lines-changed' as const)
@@ -174,7 +190,7 @@ type Found = { rows: string[]; start: number; end: number } | TopReason
  * Finds the place of each thread. It never drops one:
  * a thread without a sure place stands above the page, with the reason.
  */
-function placeAll(threads: Thread[], source: FileText, find: (at: { side: Side; start: number; end: number; head: string }) => Found, seen: (rows: string[], side: Side) => string): Placed[] {
+function placeAll(threads: Thread[], source: FileText, find: (at: LinesAt) => Found, seen: (rows: string[], side: Side) => string): Placed[] {
   return [...threads].sort(oldest).map((thread): Placed => {
     const p = thread.place!
     const marker = p.type === 'file' ? readMarker(thread.notes[0].body) : undefined
@@ -182,7 +198,7 @@ function placeAll(threads: Thread[], source: FileText, find: (at: { side: Side; 
     const { start, end } = marker ?? p
     const look = (side: Side): Placed => {
       const above = (top: TopReason): Placed => ({ thread, rows: [], side, start, end, top })
-      const at = find({ side, start, end, head: p.head })
+      const at = find({ side, start, end, head: p.head, base: p.base })
       if (typeof at === 'string') return above(at)
       if (marker) {
         // Anyone can write a marker. The words of its quote must be there, in the source or as a reader sees them.
@@ -203,13 +219,13 @@ function placeAll(threads: Thread[], source: FileText, find: (at: { side: Side; 
 }
 
 /** The place of each thread on a page with blocks. */
-export const placeThreads = (threads: Thread[], rows: Row[], head: string, source: FileText): Placed[] =>
-  placeAll(threads, source, (at) => placeAt(rows, head, source, at), (found, side) => rows.filter((r) => found.includes((r.spec?.home ?? r.block).id)).map((r) => (side === 'old' && r.old ? r.old : r.block).text).join('\n'))
+export const placeThreads = (threads: Thread[], rows: Row[], version: VersionId, source: FileText): Placed[] =>
+  placeAll(threads, source, (at) => placeAt(rows, version, source, at), (found, side) => rows.filter((r) => found.includes((r.spec?.home ?? r.block).id)).map((r) => (side === 'old' && r.old ? r.old : r.block).text).join('\n'))
 
 /** The place of each thread in a file that is shown line by line. */
-export const placeOnLines = (threads: Thread[], head: string, source: FileText): Placed[] =>
+export const placeOnLines = (threads: Thread[], version: VersionId, source: FileText): Placed[] =>
   placeAll(threads, source, (at) => {
-    const now = linesNow(head, source, at)
+    const now = linesNow(version, source, at)
     return typeof now === 'string' ? now : { rows: [], ...now }
   }, () => '')
 

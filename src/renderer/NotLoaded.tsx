@@ -3,7 +3,7 @@ import { pathOf } from '../shared/order'
 import { threadsByFile } from '../shared/threads'
 import type { ChangedFile, Problem } from '../shared/types'
 import { hasUnseen } from '../shared/unseen'
-import { lineName, useReview } from './review-context'
+import { lineName, ofVersion, useReview } from './review-context'
 import { EditLines } from './SameEdit'
 import { Composer, ThreadCard } from './Threads'
 import { UnseenCard } from './UnseenCard'
@@ -22,9 +22,9 @@ export function FileThreads({ file }: { file: ChangedFile }) {
   return (
     <section className="above" aria-label="Comments on this file">
       <h2>Comments on this file</h2>
-      {threads.map((t) => <ThreadCard key={t.id} thread={t} where={t.place!.start ? capital(`${t.place!.side === 'old' ? 'old ' : ''}${lineName(t.place!.start, t.place!.end)}`) : 'On the whole file'} />)}
+      {threads.map((t) => <ThreadCard key={t.id} thread={t} where={t.place!.start ? capital(`${t.place!.side === 'old' ? 'old ' : ''}${lineName(t.place!.start, t.place!.end)}${ofVersion(t.place!, snapshot.refs)}`) : 'On the whole file'} />)}
       {own.map((d) => {
-        const where = `${d.side === 'old' ? 'old ' : ''}${lineName(d.start ?? 0, d.end ?? 0)}`
+        const where = `${d.side === 'old' ? 'old ' : ''}${lineName(d.start ?? 0, d.end ?? 0)}${d.start ? ofVersion(d, snapshot.refs) : ''}`
         return <div className="card card-body" key={d.id}>{!!d.start && <p className="muted small">{capital(where)}</p>}<Composer draft={d} label={`Comment on ${where}`} /></div>
       })}
     </section>

@@ -8,6 +8,7 @@ import { openNow } from '../../tests/main-setup'
 import { keyOf } from '../shared/link'
 import { modeWords } from '../shared/files'
 import { pathOf } from '../shared/order'
+import { linesNow, placeOnLines } from '../shared/threads'
 import { countViewed, viewState } from '../shared/viewed'
 import type { Draft, Snapshot } from '../shared/types'
 import { draft as checkDraft, ref as checkRef, version as checkVersion, website } from './check'
@@ -1320,6 +1321,122 @@ describe('Another target branch without a push: the same head commit, and other 
     expect((await reviews.file(ref, at('head'), 'src/b.ts')).old).toBe(ten('b'))
     expect((await reviews.file(ref, at('head', 'release'), 'src/b.ts')).old).toBeUndefined()
   })
+  /** Somebody commented on the removed line `a(5)`, and then the merge request went to another target branch. */
+  async function onRemoved(next: (fake: Fake) => void, position: object = { old_line: 5 }, body = 'Why?') {
+    const run = setup(createFake(two))
+    run.fake.change((s) => s.discussions.push(discussion(people.sam, body, run.fake.position('src/a.ts', position))))
+    next(run.fake)
+    const { snapshot } = await openNow(run.reviews, link)
+    const asked = async <T>(work: () => Promise<T>) => {
+      const before = run.fake.log().length
+      const answer = await work()
+      return { answer, files: run.fake.log().slice(before).filter((l) => l.path.includes('/files/')).map((l) => l.path.split('ref=')[1]) }
+    }
+    return { ...run, snapshot, asked, happened: () => run.reviews.happened(ref, snapshot.refs, snapshot.threads[0].id) }
+  }
+  const without5 = (fake: Fake) => fake.retarget('release', { 'src/a.ts': { old: ten('a').replace('a(5)\n', ''), new: two['src/a.ts'].new } })
+
+  test('Comment on a removed line: cairn finds the line in the new old text, and asks GitLab for one more text', async () => {
+    const { asked, reviews, snapshot, happened } = await onRemoved(retarget)
+    const first = await asked(() => reviews.file(ref, snapshot.refs, 'src/a.ts'))
+    expect(placeOnLines(snapshot.threads, snapshot.refs, first.answer)).toMatchObject([{ start: 7, end: 7, side: 'old' }])
+    expect(first.files.sort()).toEqual([sha('base'), sha('head'), sha('release')].sort())
+    const again = await asked(happened)
+    expect(again).toEqual({ files: [], answer: { kind: 'same', side: 'old', before: { start: 5, end: 5, text: 'a(5)' }, old: { start: 7, end: 7 } } })
+  })
+  test('The card of the conversation alone asks for the two old texts', async () => {
+    const { asked, happened } = await onRemoved(retarget)
+    const { answer, files } = await asked(happened)
+    expect(answer).toMatchObject({ kind: 'same', old: { start: 7, end: 7 } })
+    expect(files.sort()).toEqual([sha('base'), sha('release')].sort())
+  })
+  test('Removed line that the new target branch does not have: no line, and the words that it was about', async () => {
+    const { reviews, snapshot, happened } = await onRemoved(without5)
+    expect(placeOnLines(snapshot.threads, snapshot.refs, await reviews.file(ref, snapshot.refs, 'src/a.ts'))).toMatchObject([{ top: 'other-version' }])
+    expect(await happened()).toEqual({ kind: 'gone', side: 'old', before: { start: 5, end: 5, text: 'a(5)' } })
+  })
+  test('Old text that GitLab does not have anymore: cairn does not guess', async () => {
+    const { reviews, snapshot, happened } = await onRemoved((fake) => (retarget(fake), fake.change((s) => void delete s.texts[sha('base')])))
+    expect(placeOnLines(snapshot.threads, snapshot.refs, await reviews.file(ref, snapshot.refs, 'src/a.ts'))).toMatchObject([{ top: 'other-version' }])
+    expect(await happened()).toBeNull()
+  })
+  test('The same base, a new line, an unchanged line and a whole file: no extra question, and the same line', async () => {
+    const other: [(fake: Fake) => void, object, object][] = [
+      [() => {}, { old_line: 5 }, { side: 'old', start: 5 }],
+      [retarget, { new_line: 5 }, { side: 'new', start: 5 }],
+      [retarget, { new_line: 4, old_line: 4 }, { side: 'new', start: 4 }],
+      [retarget, { position_type: 'file' }, { top: 'file' }],
+    ]
+    for (const [next, position, place] of other) {
+      const { asked, reviews, snapshot, happened } = await onRemoved(next, position)
+      const { answer, files } = await asked(() => reviews.file(ref, snapshot.refs, 'src/a.ts'))
+      expect(files).toHaveLength(2)
+      expect(placeOnLines(snapshot.threads, snapshot.refs, answer)).toMatchObject([place])
+      expect(await asked(happened)).toEqual({ answer: null, files: [] })
+    }
+  })
+  test('Comment that GitLab moved to the new target branch itself: it stays at the line of GitLab', async () => {
+    const { asked, reviews, snapshot } = await onRemoved((fake) => (retarget(fake), fake.change((s) => void Object.assign(s.discussions[0].notes[0].position, { base_sha: sha('release'), start_sha: sha('release'), old_line: 7 }))))
+    const { answer, files } = await asked(() => reviews.file(ref, snapshot.refs, 'src/a.ts'))
+    expect(placeOnLines(snapshot.threads, snapshot.refs, answer)).toMatchObject([{ side: 'old', start: 7 }])
+    expect(files).toHaveLength(2)
+  })
+  test('Comment of cairn on a whole file, about a removed line: it goes along too', async () => {
+    const body = '<!-- cairn:lines 5 -->\n`src/a.ts:5`\n\n> a(5)\n\nWhy?'
+    const { reviews, snapshot } = await onRemoved(retarget, { position_type: 'file' }, body)
+    expect(placeOnLines(snapshot.threads, snapshot.refs, await reviews.file(ref, snapshot.refs, 'src/a.ts'))).toMatchObject([{ side: 'old', start: 7, end: 7 }])
+  })
+  test('File with another name on each target branch: the old text comes from its own old name', async () => {
+    const run = setup(createFake({ 'src/new.ts': { old: ten('a'), new: two['src/a.ts'].new, from: 'src/was.ts' } }))
+    await openNow(run.reviews, link)
+    await run.reviews.saveDraft(ref, old({ path: 'src/new.ts' }))
+    run.fake.retarget('release', { 'src/new.ts': { old: `extra\nextra\n${ten('a')}`, new: two['src/a.ts'].new } })
+    const { snapshot, drafts: [d] } = await run.reviews.refresh(ref)
+    const source = await run.reviews.file(ref, snapshot.refs, 'src/new.ts')
+    expect(linesNow(snapshot.refs, source, { side: d.side!, start: d.start!, end: d.end!, head: d.head!, base: d.base })).toEqual({ start: 7, end: 7 })
+  })
+  test.each([['send', 'old', 5, 'a(5)'], ['add', 'old', 5, 'a(5)'], ['send', 'new', 5, 'b(5)'], ['add', 'new', 5, 'b(5)']] as const)('%s on the whole file without a quote, %s line: cairn takes the words of the version that the user read', async (how, side, line, words) => {
+    const { reviews, fake } = setup(createFake(two))
+    await openNow(reviews, link)
+    await reviews.saveDraft(ref, old({ side, start: line, end: line, quote: undefined }))
+    // Another old text, and after that a push with another new text.
+    retarget(fake)
+    fake.push('second', { 'src/a.ts': { old: `extra\nextra\n${ten('a')}`, new: `more\n${two['src/a.ts'].new}` } })
+    await reviews.refresh(ref)
+    await reviews[how](ref, 'd1', true)
+    const [note] = how === 'send' ? fake.state.discussions[0].notes.map((n: any) => ({ ...n, note: n.body })) : fake.state.drafts
+    expect(note.note).toBe(`<!-- cairn:lines 5 -->\n\`src/a.ts:5\`\n\n> ${words}\n\nWhy?`)
+    expect(note.position).toMatchObject({ position_type: 'file', base_sha: sha('base'), head_sha: sha('head') })
+  })
+  test('Without the text of that version, nothing goes out and the words stay', async () => {
+    const { reviews, fake } = setup(createFake(two))
+    await openNow(reviews, link)
+    await reviews.saveDraft(ref, old({ quote: undefined }))
+    fake.change((s) => void delete s.texts[sha('base')])
+    for (const how of ['send', 'add'] as const) expect(await kind(reviews[how](ref, 'd1', true))).toBe('no-access')
+    expect(fake.writes()).toEqual([])
+    expect((await reviews.refresh(ref)).drafts).toMatchObject([{ text: 'Why?', state: 'draft' }])
+  })
+  test.each((['send', 'add'] as const).flatMap((how) => ([['other lines', { start: 6, end: 6 }], ['another side', { side: 'new' }], ['another version', { base: sha('release') }]] as const).map(([what, more]) => [how, what, more] as const)))('%s, and the text gets %s while cairn reads the quote: nothing goes out and the words stay', async (how, _, more) => {
+    const { reviews, fake, during } = setup(createFake(two))
+    await openNow(reviews, link)
+    await reviews.saveDraft(ref, old({ quote: undefined }))
+    retarget(fake)
+    await reviews.refresh(ref)
+    let changed = false
+    during.request = async (_, path) => {
+      if (changed || !path.includes('/files/')) return
+      changed = true
+      await reviews.saveDraft(ref, old({ quote: undefined, ...more }))
+    }
+    expect(await kind(reviews[how](ref, 'd1', true))).toBe('other')
+    expect(changed).toBe(true)
+    expect(fake.writes()).toEqual([])
+    const { drafts } = await reviews.refresh(ref)
+    expect(drafts).toMatchObject([{ text: 'Why?', state: 'draft', ...more }])
+    expect(drafts[0].pending).toBeUndefined()
+  })
+
   test('While cairn reads the merge request: it never mixes two versions', async () => {
     const { reviews, fake, during } = setup(createFake(two))
     let changed = false
@@ -1368,6 +1485,13 @@ describe('Another target branch without a push: the same head commit, and other 
       expect(now.drafts).toHaveLength(3)
       expect(viewState(now.marks['src/a.ts'], now.snapshot.files[0], now.snapshot.refs)).toBe(moved ? 'changed' : 'viewed')
       expect(reviews.recent()).toMatchObject([moved ? { viewed: 0, files: 1 } : { viewed: 1, files: 2 }])
+    })
+    test('a text on a removed line goes along with its line: its place in the words of GitLab has the base', async () => {
+      const { fake, folder } = before()
+      retarget(fake)
+      const { reviews } = setup(fake, folder)
+      const { snapshot, drafts: [d] } = await openNow(reviews, link)
+      expect(linesNow(snapshot.refs, await reviews.file(ref, snapshot.refs, 'src/a.ts'), { side: d.side!, start: d.start!, end: d.end!, head: d.head!, base: d.base })).toEqual({ start: 7, end: 7 })
     })
     test('typing on keeps its place, with and without the base of the new cairn', async () => {
       const { fake, folder } = before()

@@ -122,12 +122,14 @@ export type Excerpt = { start: number; end: number; text: string; more?: number 
 
 /** What happened to the lines of a thread since it was written. */
 export type Happened = {
-  /** `back`: a comment on a removed line, and that line is in the file again. */
-  kind: 'same' | 'changed' | 'removed' | 'back'
+  /** `back`: a comment on a removed line, and that line is in the file again. `gone`: the old text of another target branch does not have this removed line. */
+  kind: 'same' | 'changed' | 'removed' | 'back' | 'gone'
   side: Side
   before: Excerpt
   /** The lines as they are now. For removed lines, the line that stands there now. Missing when the file is gone. */
   now?: Excerpt
+  /** Where the same old lines stand now, after another target branch. */
+  old?: { start: number; end: number }
   /** The commit that changed them, or the target branch. Missing when cairn cannot tell. */
   by?: Commit | 'target'
   /** GitLab wrote nothing about it in the thread, and it happened after the last words of the user there. */
@@ -315,7 +317,7 @@ export type FileText = {
   current?: { path: string; text?: string; problem?: Problem }
   /** `old` is the text as the user reviewed it, and not the text of the target branch. */
   reviewed?: boolean
-  /** For each other version that a comment was written on: what changed since, or null when it cannot be read. */
+  /** For each other text that a comment was written on, by the name that `otherVersions` gives it: what changed since, or null when it cannot be read. */
   since: Record<string, Change[] | null>
 }
 

@@ -7,21 +7,21 @@ import { isOpen } from '../shared/threads'
 import type { Decision, Draft, Problem, Snapshot } from '../shared/types'
 import { useNamed, useWords } from './account'
 import { StateCard, StateIcon } from './StateCard'
-import { useReview } from './review-context'
+import { ofVersion, useReview } from './review-context'
 import { Composer } from './Threads'
 
 const decisions: [Decision, string][] = [['approve', 'Approve'], ['request', 'Request changes'], ['comment', 'Comment']]
 const comments = (n: number) => `${n} ${n === 1 ? 'comment' : 'comments'}`
 
-/** `worker.go:36-44`. The word "old" says that the lines are in the version before. */
-export function placeOf(d: Draft, { threads, files }: Snapshot) {
+/** `worker.go:36-44`. The word "old" says that the lines are in the version before. After another target branch it says of which version. */
+export function placeOf(d: Draft, { threads, files, refs }: Snapshot) {
   if (d.kind === 'general') return { name: 'General comment' }
   const thread = threads.find((t) => t.id === d.threadId)
-  const at = thread ? thread.place && { path: thread.place.newPath, side: thread.place.side, start: thread.place.start, end: thread.place.end } : d.path ? { path: d.path, side: d.side, start: d.start, end: d.end } : undefined
+  const at = thread ? thread.place && { ...thread.place, path: thread.place.newPath } : d.path ? { ...d, path: d.path } : undefined
   const file = at && files.find((f) => f.newPath === at.path || f.oldPath === at.path)
   const lines = at?.start ? `:${at.start}${at.end !== at.start ? `-${at.end}` : ''}` : ''
   const old = at?.start && at.side === 'old' && file?.kind !== 'deleted' ? ' (old)' : ''
-  const where = at && `${at.path.split('/').pop()}${lines}${old}`
+  const where = at && `${at.path.split('/').pop()}${lines}${old}${at.start ? ofVersion(at, refs) : ''}`
   return {
     name: d.kind !== 'reply' ? where! : thread ? `Answer to ${thread.notes[0].author.name}${where ? `, ${where}` : ''}` : 'Answer in a thread that is gone',
     path: file && pathOf(file),

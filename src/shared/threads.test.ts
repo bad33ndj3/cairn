@@ -3,7 +3,7 @@ import { readDocument } from './blocks'
 import { bodyOf, findArrived, keepPlaces, linesNow, otherVersions, placeOnLines, placeThreads, rowsAt, threadsByFile, toPlace, toThread } from './threads'
 import { compareBlocks } from './compare'
 import { changesFromTexts } from './lines'
-import type { ChangedFile, Draft, Thread } from './types'
+import type { ChangedFile, Draft, FileText, Thread } from './types'
 
 const me = { id: 1, name: 'Robin', username: 'robin' }
 let id = 100
@@ -18,8 +18,10 @@ const before = '# T\n\nOne old line here.\n\nGone for ever.\n\nSame.\n'
 const after = '# T\n\nOne new line here.\n\nSame.\n\n- a\n- b\n'
 const rows = compareBlocks(readDocument(before, 'o').blocks, readDocument(after).blocks)
 const since = { older: changesFromTexts('# T\n\nAnother line.\n\nSame.\n', after), unknown: null }
+/** The version on screen. */
+const version = { head: 'head', base: 'base' }
 const words = (ids: string[]) => ids.map((i) => rows.find((r) => r.block.id === i)!.block.text)
-const place = (d: object) => placeThreads([toThread(d)!], rows, 'head', { old: before, new: after, since })[0]
+const place = (d: object) => placeThreads([toThread(d)!], rows, version, { old: before, new: after, since })[0]
 
 describe('reads discussions', () => {
   test('a range, a removed line and a whole file', () => {
@@ -45,7 +47,7 @@ describe('reads discussions', () => {
 
 describe('places threads at lines of code', () => {
   const source = { old: before, new: after, since }
-  const onLine = (...list: object[]) => placeOnLines(list.map((d) => toThread(d)!), 'head', source)
+  const onLine = (...list: object[]) => placeOnLines(list.map((d) => toThread(d)!), version, source)
   test('Several threads on the same line: oldest first, each with its own state', () => {
     const [first, second] = [discussion(at({ new_line: 3 }), 'First', { resolved: true }), discussion(at({ new_line: 3 }), 'Second')]
     expect(onLine(second, first).map((p) => [p.thread.notes[0].body, p.thread.resolved, p.start, p.top])).toEqual([['First', true, 3, undefined], ['Second', false, 3, undefined]])
@@ -64,7 +66,7 @@ describe('places threads at lines of code', () => {
     expect(send('One old line here.')).toMatchObject({ start: 3, side: 'old' })
     const longer = { old: 'const a = 1', new: 'export const a = 1 + 2', since: {} }
     const body = '<!-- cairn:lines 1 -->\n`a.md:1`\n\n> const a = 1\n\nWhy?'
-    expect(placeOnLines([toThread(discussion(at({ position_type: 'file' }), body))!], 'head', longer)[0]).toMatchObject({ start: 1, side: 'old' })
+    expect(placeOnLines([toThread(discussion(at({ position_type: 'file' }), body))!], version, longer)[0]).toMatchObject({ start: 1, side: 'old' })
   })
 })
 
@@ -169,9 +171,47 @@ test('GitLab says that the lines of a thread changed', () => {
 
 test('old lines have no place beside the text that the user reviewed', () => {
   const at = { side: 'old' as const, start: 1, end: 1, head: 'h' }
-  expect(linesNow('h', { old: 'a', new: 'b', since: {} }, at)).toEqual({ start: 1, end: 1 })
-  expect(linesNow('h', { old: 'a', new: 'b', since: {}, reviewed: true }, at)).toBe('old-text')
-  expect(linesNow('h', { old: 'a', new: 'b', since: {}, reviewed: true }, { ...at, side: 'new' })).toEqual({ start: 1, end: 1 })
+  expect(linesNow({ head: 'h', base: 'b' }, { old: 'a', new: 'b', since: {} }, at)).toEqual({ start: 1, end: 1 })
+  expect(linesNow({ head: 'h', base: 'b' }, { old: 'a', new: 'b', since: {}, reviewed: true }, at)).toBe('old-text')
+  expect(linesNow({ head: 'h', base: 'b' }, { old: 'a', new: 'b', since: {}, reviewed: true }, { ...at, side: 'new' })).toEqual({ start: 1, end: 1 })
+})
+
+describe('after another target branch, an old line', () => {
+  const was = 'one\ntwo\nthree\n'
+  const at = (start: number, end = start, base = 'before') => ({ side: 'old' as const, start, end, head: 'head', base })
+  const now = (old: string, place: Parameters<typeof linesNow>[2] = at(2), since: FileText['since'] = { 'old before': changesFromTexts(was, old) }) => linesNow(version, { old, new: 'new\n', since }, place)
+  test('goes along with its text, one line or more', () => {
+    expect(now(`zero\n${was}`)).toEqual({ start: 3, end: 3 })
+    expect(now(`zero\n${was}`, at(1, 3))).toEqual({ start: 2, end: 4 })
+  })
+  test('on a page with blocks: at its own block, or above the page', () => {
+    const block = (old: string) => {
+      const rows = compareBlocks(readDocument(old, 'o').blocks, readDocument(after).blocks)
+      const [found] = placeThreads([toThread(discussion({ position_type: 'text', old_path: 'a.md', new_path: 'a.md', head_sha: 'head', base_sha: 'before', old_line: 5 }))!], rows, version, { old, new: after, since: { 'old before': changesFromTexts(before, old) } })
+      return [found.top, ...found.rows.map((id) => rows.find((r) => r.block.id === id)!.block.text)]
+    }
+    expect(block(`Extra.\n\n${before}`)).toEqual([undefined, 'Gone for ever.'])
+    expect(block(before.replace('Gone for ever.\n\n', ''))).toEqual(['other-version'])
+  })
+  test('has no place when its text is gone, changed, split or not known', () => {
+    for (const old of ['one\nthree\n', 'one\n2\nthree\n']) expect(now(old)).toBe('other-version')
+    expect(now('one\ntwo\nmore\nthree\n', at(1, 3))).toBe('other-version')
+    for (const since of [{}, { 'old before': null }] as FileText['since'][]) expect(now(was, at(2), since)).toBe('other-version')
+  })
+  test('without a base, or with the same one, stays where it is', () => {
+    expect(now('other\n'.repeat(3), { ...at(2), base: undefined })).toEqual({ start: 2, end: 2 })
+    expect(now('other\n'.repeat(3), at(2, 2, 'base'))).toEqual({ start: 2, end: 2 })
+  })
+  test('needs its own old text, under the name that the file had there. A new line needs nothing', () => {
+    const on = (place: object) => toThread(discussion({ position_type: 'text', old_path: 'was.md', new_path: 'a.md', head_sha: 'head', base_sha: 'before', ...place }))!
+    const draft: Draft = { id: 'd', kind: 'thread', text: 'Why?', path: 'a.md', side: 'old', start: 1, end: 1, head: 'head', base: 'drafted', state: 'draft' }
+    const ask = (threads: Thread[], drafts: (Draft & { filePosition?: object })[] = []) => [...otherVersions(version, file('a.md'), 'a.md', threads, drafts)]
+    expect(ask([on({ old_line: 1 })])).toEqual([['old before', { side: 'old', commit: 'before', path: 'was.md' }]])
+    expect(ask([on({ new_line: 1 }), on({ position_type: 'file' })])).toEqual([])
+    expect(ask([], [{ ...draft, filePosition: { old_path: 'is.md' } }])).toEqual([['old drafted', { side: 'old', commit: 'drafted', path: 'is.md' }]])
+    expect(ask([], [draft])).toEqual([['old drafted', { side: 'old', commit: 'drafted', path: undefined }]])
+    expect(ask([], [{ ...draft, base: undefined }, { ...draft, side: 'new' }])).toEqual([])
+  })
 })
 
 test('the other versions that the comments on a file were written on, with the path of the file there', () => {
@@ -179,7 +219,7 @@ test('the other versions that the comments on a file were written on, with the p
   const draft = (head: string, path = 'a.md'): Draft => ({ id: head, kind: 'thread', text: 'Why?', path, head, state: 'draft' })
   const threads = [on('head'), on('older'), on('before-rename', 'was.md'), on('other-file', 'b.md'), toThread(discussion())!]
   const drafts = [draft('head'), draft('drafted'), draft('elsewhere', 'b.md'), { id: 'r', kind: 'reply' as const, text: 'Yes.', state: 'draft' as const }]
-  expect([...otherVersions('head', file('a.md', 'was.md'), 'a.md', threads, drafts)]).toEqual([['older', 'a.md'], ['before-rename', 'was.md'], ['drafted', 'a.md']])
+  expect([...otherVersions(version, file('a.md', 'was.md'), 'a.md', threads, drafts)].map(([name, { path }]) => [name, path])).toEqual([['older', 'a.md'], ['before-rename', 'was.md'], ['drafted', 'a.md']])
 })
 
 test('the body of each kind of comment', () => {
