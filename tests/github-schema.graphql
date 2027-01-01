@@ -1,0 +1,616 @@
+# Only the parts that cairn uses, without the explanations. Made by scripts/github-api.mjs. Do not change it by hand.
+# From: https://github.com/github/docs/blob/ccfc6c70f93de0ad357f5471c2198a1edbf70005/src/graphql/data/fpt/schema.docs.graphql
+# Date: 2026-12-15
+# Licence: github/docs has two, MIT for its code and CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) for its texts. It does not say which one this file has, so both are named here.
+#
+# MIT License
+#
+# Copyright 2026 GitHub
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+interface Actor {
+  avatarUrl(size: Int): URI!
+  login: String!
+  url: URI!
+}
+
+input AddPullRequestReviewInput {
+  body: String
+  clientMutationId: String
+  comments: [DraftPullRequestReviewComment]
+  commitOID: GitObjectID
+  event: PullRequestReviewEvent
+  pullRequestId: ID!
+  threads: [DraftPullRequestReviewThread]
+}
+
+type AddPullRequestReviewPayload {
+  pullRequestReview: PullRequestReview
+}
+
+input AddPullRequestReviewThreadInput {
+  body: String!
+  clientMutationId: String
+  line: Int
+  path: String
+  pullRequestId: ID
+  pullRequestReviewId: ID
+  side: DiffSide = RIGHT
+  startLine: Int
+  startSide: DiffSide = RIGHT
+  subjectType: PullRequestReviewThreadSubjectType = LINE
+}
+
+type AddPullRequestReviewThreadPayload {
+  thread: PullRequestReviewThread
+}
+
+input AddPullRequestReviewThreadReplyInput {
+  body: String!
+  clientMutationId: String
+  pullRequestReviewId: ID
+  pullRequestReviewThreadId: ID!
+}
+
+type AddPullRequestReviewThreadReplyPayload {
+  comment: PullRequestReviewComment
+}
+
+type App implements Node {
+  id: ID!
+  name: String!
+  slug: String!
+}
+
+type Blob implements GitObject & Node {
+  byteSize: Int!
+  id: ID!
+  isBinary: Boolean
+  isTruncated: Boolean!
+  oid: GitObjectID!
+  text: String
+}
+
+type Bot implements Actor & Node {
+  avatarUrl(size: Int): URI!
+  id: ID!
+  login: String!
+  url: URI!
+}
+
+enum CheckConclusionState {
+  ACTION_REQUIRED
+  CANCELLED
+  FAILURE
+  NEUTRAL
+  SKIPPED
+  STALE
+  STARTUP_FAILURE
+  SUCCESS
+  TIMED_OUT
+}
+
+type CheckRun implements Node {
+  checkSuite: CheckSuite!
+  completedAt: DateTime
+  conclusion: CheckConclusionState
+  databaseId: Int
+  detailsUrl: URI
+  id: ID!
+  isRequired(pullRequestId: ID, pullRequestNumber: Int): Boolean!
+  name: String!
+  startedAt: DateTime
+  status: CheckStatusState!
+  summary: String
+  title: String
+  url: URI!
+}
+
+enum CheckStatusState {
+  COMPLETED
+  IN_PROGRESS
+  PENDING
+  QUEUED
+  REQUESTED
+  WAITING
+}
+
+type CheckSuite implements Node {
+  app: App
+  databaseId: Int
+  id: ID!
+  workflowRun: WorkflowRun
+}
+
+type Commit implements GitObject & Node {
+  author: GitActor
+  authoredDate: DateTime!
+  committedDate: DateTime!
+  id: ID!
+  message: String!
+  messageHeadline: String!
+  oid: GitObjectID!
+  statusCheckRollup: StatusCheckRollup
+  url: URI!
+}
+
+scalar DateTime
+
+input DeletePullRequestReviewInput {
+  clientMutationId: String
+  pullRequestReviewId: ID!
+}
+
+type DeletePullRequestReviewPayload {
+  pullRequestReview: PullRequestReview
+}
+
+enum DiffSide {
+  LEFT
+  RIGHT
+}
+
+input DraftPullRequestReviewComment {
+  body: String!
+  path: String!
+  position: Int!
+}
+
+input DraftPullRequestReviewThread {
+  body: String!
+  line: Int
+  path: String
+  side: DiffSide = RIGHT
+  startLine: Int
+  startSide: DiffSide = RIGHT
+}
+
+type GitActor {
+  date: GitTimestamp
+  name: String
+  user: User
+}
+
+interface GitObject {
+  id: ID!
+  oid: GitObjectID!
+}
+
+scalar GitObjectID
+
+scalar GitTimestamp
+
+type HeadRefForcePushedEvent implements Node {
+  actor: Actor
+  afterCommit: Commit
+  beforeCommit: Commit
+  createdAt: DateTime!
+  id: ID!
+}
+
+type IssueComment implements Node {
+  author: Actor
+  body: String!
+  createdAt: DateTime!
+  databaseId: Int
+  id: ID!
+  updatedAt: DateTime!
+  url: URI!
+}
+
+type IssueCommentConnection {
+  nodes: [IssueComment]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+input IssueCommentOrder {
+  direction: OrderDirection!
+  field: IssueCommentOrderField!
+}
+
+enum IssueCommentOrderField {
+  UPDATED_AT
+}
+
+type Mannequin implements Actor & Node {
+  avatarUrl(size: Int): URI!
+  id: ID!
+  login: String!
+  url: URI!
+}
+
+enum MergeStateStatus {
+  BEHIND
+  BLOCKED
+  CLEAN
+  DIRTY
+  DRAFT
+  HAS_HOOKS
+  UNKNOWN
+  UNSTABLE
+}
+
+enum MergeableState {
+  CONFLICTING
+  MERGEABLE
+  UNKNOWN
+}
+
+type Mutation {
+  addPullRequestReview(input: AddPullRequestReviewInput!): AddPullRequestReviewPayload
+  addPullRequestReviewThread(input: AddPullRequestReviewThreadInput!): AddPullRequestReviewThreadPayload
+  addPullRequestReviewThreadReply(input: AddPullRequestReviewThreadReplyInput!): AddPullRequestReviewThreadReplyPayload
+  deletePullRequestReview(input: DeletePullRequestReviewInput!): DeletePullRequestReviewPayload
+  resolveReviewThread(input: ResolveReviewThreadInput!): ResolveReviewThreadPayload
+  submitPullRequestReview(input: SubmitPullRequestReviewInput!): SubmitPullRequestReviewPayload
+  unresolveReviewThread(input: UnresolveReviewThreadInput!): UnresolveReviewThreadPayload
+}
+
+interface Node {
+  id: ID!
+}
+
+enum OrderDirection {
+  ASC
+  DESC
+}
+
+type PageInfo {
+  endCursor: String
+  hasNextPage: Boolean!
+}
+
+type PullRequest implements Node {
+  additions: Int!
+  author: Actor
+  baseRefName: String!
+  baseRefOid: GitObjectID!
+  body: String!
+  changedFiles: Int!
+  comments(after: String, before: String, first: Int, last: Int, orderBy: IssueCommentOrder): IssueCommentConnection!
+  commits(after: String, before: String, first: Int, last: Int): PullRequestCommitConnection!
+  createdAt: DateTime!
+  databaseId: Int
+  deletions: Int!
+  headRefName: String!
+  headRefOid: GitObjectID!
+  id: ID!
+  isDraft: Boolean!
+  mergeStateStatus: MergeStateStatus!
+  mergeable: MergeableState!
+  number: Int!
+  repository: Repository!
+  reviewDecision: PullRequestReviewDecision
+  reviewRequests(after: String, before: String, first: Int, last: Int): ReviewRequestConnection
+  reviewThreads(after: String, before: String, first: Int, last: Int): PullRequestReviewThreadConnection!
+  reviews(after: String, author: String, before: String, first: Int, last: Int, states: [PullRequestReviewState!]): PullRequestReviewConnection
+  state: PullRequestState!
+  statusCheckRollup: StatusCheckRollup
+  timelineItems(after: String, before: String, first: Int, itemTypes: [PullRequestTimelineItemsItemType!], last: Int, since: DateTime, skip: Int): PullRequestTimelineItemsConnection!
+  title: String!
+  updatedAt: DateTime!
+  url: URI!
+  viewerDidAuthor: Boolean!
+  viewerLatestReview: PullRequestReview
+}
+
+type PullRequestCommit implements Node {
+  commit: Commit!
+  id: ID!
+}
+
+type PullRequestCommitConnection {
+  nodes: [PullRequestCommit]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type PullRequestReview implements Node {
+  author: Actor
+  body: String!
+  comments(after: String, before: String, first: Int, last: Int): PullRequestReviewCommentConnection!
+  commit: Commit
+  createdAt: DateTime!
+  databaseId: Int
+  id: ID!
+  state: PullRequestReviewState!
+  submittedAt: DateTime
+  url: URI!
+  viewerDidAuthor: Boolean!
+}
+
+type PullRequestReviewComment implements Node {
+  author: Actor
+  body: String!
+  commit: Commit
+  createdAt: DateTime!
+  databaseId: Int
+  diffHunk: String!
+  id: ID!
+  line: Int
+  originalCommit: Commit
+  originalLine: Int
+  outdated: Boolean!
+  path: String!
+  pullRequestReview: PullRequestReview
+  replyTo: PullRequestReviewComment
+  state: PullRequestReviewCommentState!
+  subjectType: PullRequestReviewThreadSubjectType!
+  updatedAt: DateTime!
+  url: URI!
+}
+
+type PullRequestReviewCommentConnection {
+  nodes: [PullRequestReviewComment]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+enum PullRequestReviewCommentState {
+  PENDING
+  SUBMITTED
+}
+
+type PullRequestReviewConnection {
+  nodes: [PullRequestReview]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+enum PullRequestReviewDecision {
+  APPROVED
+  CHANGES_REQUESTED
+  REVIEW_REQUIRED
+}
+
+enum PullRequestReviewEvent {
+  APPROVE
+  COMMENT
+  DISMISS
+  REQUEST_CHANGES
+}
+
+enum PullRequestReviewState {
+  APPROVED
+  CHANGES_REQUESTED
+  COMMENTED
+  DISMISSED
+  PENDING
+}
+
+type PullRequestReviewThread implements Node {
+  comments(after: String, before: String, first: Int, last: Int, skip: Int): PullRequestReviewCommentConnection!
+  diffSide: DiffSide!
+  id: ID!
+  isOutdated: Boolean!
+  isResolved: Boolean!
+  line: Int
+  originalLine: Int
+  originalStartLine: Int
+  path: String!
+  resolvedBy: User
+  startDiffSide: DiffSide
+  startLine: Int
+  subjectType: PullRequestReviewThreadSubjectType!
+  viewerCanReply: Boolean!
+  viewerCanResolve: Boolean!
+  viewerCanUnresolve: Boolean!
+}
+
+type PullRequestReviewThreadConnection {
+  nodes: [PullRequestReviewThread]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+enum PullRequestReviewThreadResolutionReason {
+  ADDRESSED
+  INVALID
+  WONT_FIX
+}
+
+enum PullRequestReviewThreadSubjectType {
+  FILE
+  LINE
+}
+
+enum PullRequestState {
+  CLOSED
+  MERGED
+  OPEN
+}
+
+union PullRequestTimelineItems = HeadRefForcePushedEvent
+
+type PullRequestTimelineItemsConnection {
+  nodes: [PullRequestTimelineItems]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+enum PullRequestTimelineItemsItemType {
+  HEAD_REF_FORCE_PUSHED_EVENT
+}
+
+type Query implements Node {
+  id: ID!
+  node(id: ID!): Node
+  rateLimit(dryRun: Boolean = false): RateLimit
+  repository(followRenames: Boolean = true, name: String!, owner: String!): Repository
+  search(after: String, before: String, first: Int, last: Int, query: String!, type: SearchType!): SearchResultItemConnection!
+  viewer: User!
+}
+
+type RateLimit {
+  cost: Int!
+  limit: Int!
+  nodeCount: Int!
+  remaining: Int!
+  resetAt: DateTime!
+  used: Int!
+}
+
+type Repository implements Node {
+  databaseId: Int
+  id: ID!
+  isArchived: Boolean!
+  isPrivate: Boolean!
+  nameWithOwner: String!
+  object(expression: String, oid: GitObjectID): GitObject
+  pullRequest(number: Int!): PullRequest
+  url: URI!
+  viewerPermission: RepositoryPermission
+}
+
+enum RepositoryPermission {
+  ADMIN
+  MAINTAIN
+  MODERATE
+  READ
+  TRIAGE
+  TRIAGE_PLUS
+  WRITE
+}
+
+union RequestedReviewer = Bot | Mannequin | Team | User
+
+input ResolveReviewThreadInput {
+  clientMutationId: String
+  resolutionReason: PullRequestReviewThreadResolutionReason
+  threadId: ID!
+}
+
+type ResolveReviewThreadPayload {
+  thread: PullRequestReviewThread
+}
+
+type ReviewRequest implements Node {
+  asCodeOwner: Boolean!
+  id: ID!
+  requestedReviewer: RequestedReviewer
+}
+
+type ReviewRequestConnection {
+  nodes: [ReviewRequest]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+union SearchResultItem = PullRequest
+
+type SearchResultItemConnection {
+  issueCount: Int!
+  nodes: [SearchResultItem]
+  pageInfo: PageInfo!
+}
+
+enum SearchType {
+  DISCUSSION
+  ISSUE
+  ISSUE_ADVANCED
+  ISSUE_HYBRID
+  ISSUE_SEMANTIC
+  REPOSITORY
+  USER
+}
+
+type StatusCheckRollup implements Node {
+  contexts(after: String, before: String, first: Int, last: Int): StatusCheckRollupContextConnection!
+  id: ID!
+  state: StatusState!
+}
+
+union StatusCheckRollupContext = CheckRun | StatusContext
+
+type StatusCheckRollupContextConnection {
+  nodes: [StatusCheckRollupContext]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type StatusContext implements Node {
+  context: String!
+  createdAt: DateTime!
+  description: String
+  id: ID!
+  isRequired(pullRequestId: ID, pullRequestNumber: Int): Boolean!
+  state: StatusState!
+  targetUrl: URI
+}
+
+enum StatusState {
+  ERROR
+  EXPECTED
+  FAILURE
+  PENDING
+  SUCCESS
+}
+
+input SubmitPullRequestReviewInput {
+  body: String
+  clientMutationId: String
+  event: PullRequestReviewEvent!
+  pullRequestId: ID
+  pullRequestReviewId: ID
+}
+
+type SubmitPullRequestReviewPayload {
+  pullRequestReview: PullRequestReview
+}
+
+type Team implements Node {
+  id: ID!
+}
+
+scalar URI
+
+input UnresolveReviewThreadInput {
+  clientMutationId: String
+  threadId: ID!
+}
+
+type UnresolveReviewThreadPayload {
+  thread: PullRequestReviewThread
+}
+
+type User implements Actor & Node {
+  avatarUrl(size: Int): URI!
+  databaseId: Int
+  id: ID!
+  login: String!
+  name: String
+  url: URI!
+}
+
+type Workflow implements Node {
+  id: ID!
+  name: String!
+}
+
+type WorkflowRun implements Node {
+  createdAt: DateTime!
+  databaseId: Int
+  event: String!
+  id: ID!
+  runNumber: Int!
+  url: URI!
+  workflow: Workflow!
+}
