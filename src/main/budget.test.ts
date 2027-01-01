@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { handle, link, other, people } from '../../tests/fake-gitlab'
-import { files, kind, paths, questions, ref, setup, seventy } from '../../tests/main-setup'
+import { files, kind, paths, questions, ref, setup, seventy, openNow } from '../../tests/main-setup'
 
 describe('The list in two questions', () => {
   test('70 merge requests with all statuses: 2 requests, and the same list as one by one', async () => {
@@ -95,7 +95,7 @@ describe('The last list', () => {
   test('it knows what the user read since', async () => {
     const own = some()
     await own.overview()
-    const { snapshot } = await own.reviews.open(link)
+    const { snapshot } = await openNow(own.reviews, link)
     await own.reviews.mark(ref, snapshot.refs, [paths[0]], true)
     expect(own.overview.last()!.items.find((i) => i.ref.iid === 12)).toMatchObject({ viewed: 1, files: 60, next: 'Continue, 59 files left' })
   })

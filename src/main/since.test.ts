@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { at, createFake, discussion, handle, link, people, sha, type Fake, type Files } from '../../tests/fake-gitlab'
+import { openNow } from '../../tests/main-setup'
 import type { Draft } from '../shared/types'
 import { createGitLab, type SendRequest } from './gitlab'
 import { fail } from './problem'
@@ -36,7 +37,7 @@ const decided = (files = first) => {
 /** What is new in the latest version. */
 const look = async (fake: Fake, folder?: string) => {
   const { reviews } = setup(fake, folder)
-  const { snapshot } = await reviews.open(link)
+  const { snapshot } = await openNow(reviews, link)
   return { reviews, snapshot, since: await reviews.since(ref, snapshot.refs) }
 }
 const asked = (fake: Fake) => fake.log().map((l) => l.path.replace(/^projects\/[^/]+\//, '').replace(/[?].*/, ''))
@@ -61,7 +62,7 @@ describe('what is new since the review', () => {
     fake.change((s) => s.discussions.push(discussion(people.robin, 'A loose comment', fake.position('src/worker.ts', { new_line: 3 }))))
     fake.decide('approved this merge request', people.sam)
     const { reviews } = setup(fake)
-    await reviews.open(link)
+    await openNow(reviews, link)
     const before = fake.log().length
     expect(await reviews.since(ref, at('head'))).toBeNull()
     expect(fake.log()).toHaveLength(before)
@@ -70,7 +71,7 @@ describe('what is new since the review', () => {
     const fake = decided()
     fake.push('second', second)
     const { reviews } = setup(fake)
-    await reviews.open(link)
+    await openNow(reviews, link)
     expect(asked(fake).filter((p) => /versions|commits|files/.test(p))).toEqual([])
     await reviews.since(ref, at('second'))
     expect(asked(fake).filter((p) => /versions|commits|files/.test(p)).sort()).toEqual(['merge_requests/12/commits', 'merge_requests/12/versions', 'merge_requests/12/versions/700', ...['logo.png', 'logo.png', 'src%2Flarge.ts', 'src%2Flarge.ts'].map((p) => `repository/files/${p}/raw`)])
@@ -156,7 +157,7 @@ describe('the version of the review', () => {
     const fake = decided()
     fake.push('second', second)
     const { reviews } = setup(fake)
-    await reviews.open(link)
+    await openNow(reviews, link)
     fake.change((s) => void s.faults.push({ match: '/versions', times: 1, act: 'drop' }))
     await expect(reviews.since(ref, at('second'))).rejects.toMatchObject({ problem: { kind: 'offline' } })
     expect(await reviews.since(ref, at('second'))).toMatchObject({ files: ['src/worker.ts'] })
@@ -167,7 +168,7 @@ describe('a review in cairn', () => {
   test('the version on the screen counts, also when a newer one was there', async () => {
     const fake = createFake(first)
     const { reviews, folder } = setup(fake)
-    await reviews.open(link)
+    await openNow(reviews, link)
     fake.push('second', second)
     expect(await reviews.finish(ref, at('head'), 'request', [], false)).toMatchObject({ decided: true })
     // By its time alone, this decision would belong to the second version.
@@ -176,7 +177,7 @@ describe('a review in cairn', () => {
   test('a later review in another program counts again', async () => {
     const fake = createFake(first)
     const { reviews, folder } = setup(fake)
-    await reviews.open(link)
+    await openNow(reviews, link)
     await reviews.saveDraft(ref, { id: 'summary', kind: 'summary', text: 'Fine so far.', state: 'draft' })
     expect(await reviews.finish(ref, at('head'), 'comment', [], false)).toMatchObject({ decided: true })
     fake.push('second', second)
@@ -187,7 +188,7 @@ describe('a review in cairn', () => {
   test('Send now is not a review', async () => {
     const fake = createFake(first)
     const { reviews, folder } = setup(fake)
-    await reviews.open(link)
+    await openNow(reviews, link)
     await reviews.saveDraft(ref, { id: 'd1', kind: 'general', text: 'Hello', state: 'draft' })
     await reviews.send(ref, 'd1', false)
     fake.push('second', second)
@@ -196,7 +197,7 @@ describe('a review in cairn', () => {
   test('taking back an approval does not change what was read', async () => {
     const fake = createFake(first)
     const { reviews, folder } = setup(fake)
-    await reviews.open(link)
+    await openNow(reviews, link)
     await reviews.finish(ref, at('head'), 'approve', [], false)
     await reviews.takeBack(ref)
     fake.push('second', second)

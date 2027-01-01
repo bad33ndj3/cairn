@@ -3,6 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createFake, fifty, handle, link, other, people, sha, type Fake, type Files } from '../../tests/fake-gitlab'
+import { openNow } from '../../tests/main-setup'
 import { keyOf } from '../shared/link'
 import { arrange } from '../shared/overview'
 import { createGitLab, type SendRequest } from './gitlab'
@@ -65,7 +66,7 @@ describe('Next step in words', () => {
   test('Halfway: what cairn stored counts the viewed files', async () => {
     const { fake, reviews, overview } = setup()
     fake.change((s) => (s.reviewers = [{ user: people.robin, state: 'unreviewed' }]))
-    const { snapshot } = await reviews.open(link)
+    const { snapshot } = await openNow(reviews, link)
     await reviews.mark(ref, snapshot.refs, ['src/a.ts'], true)
     expect(brief((await overview()).items)).toEqual([[12, 'review', 'Continue, 2 files left']])
     expect((await overview()).items[0]).toMatchObject({ viewed: 1, files: 3 })

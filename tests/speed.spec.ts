@@ -13,7 +13,7 @@ import { close, launchOptions, newFolder, oauthOf, signIn, start, test } from '.
 import { at, createFake, discussion, link, people, sha, type Fake } from './fake-gitlab'
 import { heavy, small } from './load'
 import { frameRate, load as computerLoad, measuring, memory, numbers, runs, scroll, tools } from './speed'
-import { setup } from './main-setup'
+import { setup, openNow } from './main-setup'
 import { hostileDescriptions, hostileTags, largeTexts, longText, manyBlocks, manyFiles, manyParts, oddMarkdown, orderFiles, typing } from './rule-load'
 import { frontMatterRows, parseTree, plainText, readDocument } from '../src/shared/blocks'
 import { withoutCommands } from '../src/shared/body'
@@ -769,10 +769,10 @@ test('the rules: work on the heaviest inputs stays within its time', async () =>
   hold('rules', 'write a comment of a megabyte with fences that never close', times(() => withoutCommands(fences)), 1000)
   const [ref, head] = [{ host: 'gitlab.com', project: 'parcels/api', iid: 12 }, at('head')]
   const first = setup({}, 0, createFake(manyFiles()))
-  await first.reviews.open(link)
+  await openNow(first.reviews, link)
   await expect.poll(() => first.reviews.searchText(ref, head, 'parcel').reading, { timeout: 60_000 }).toBe(false)
   const again = setup({}, 0, first.fake, first.folder)
-  await again.reviews.open(link)
+  await openNow(again.reviews, link)
   // The window can wait 100 ms before it asks, so the search has 200 ms of the 300 ms.
   hold('rules', 'search 50,000 stored lines: the first time, from the store', times(() => again.reviews.searchText(ref, head, 'await courier.send'), 1), 200)
   for (const [what, words] of [['a word', 'retry: true'], ['a rare word', 'id: 199249'], ['one letter', 'e']]) {

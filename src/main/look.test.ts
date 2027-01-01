@@ -3,6 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createFake, discussion, handle, link, people, sha, type State } from '../../tests/fake-gitlab'
+import { openNow } from '../../tests/main-setup'
 import { createWatch } from '../shared/watch'
 import type { Draft } from '../shared/types'
 import { createGitLab, type SendRequest } from './gitlab'
@@ -36,7 +37,7 @@ describe('looking in the background', () => {
   const opened = async () => {
     const all = setup()
     all.fake.change((s) => s.discussions.push(discussion(people.sam, 'First'), discussion(people.sam, 'Second', all.fake.position('a.ts', { new_line: 1 }))))
-    await all.reviews.open(link)
+    await openNow(all.reviews, link)
     return all
   }
   test('nothing new costs two small requests, and gives the moment', async () => {
@@ -138,7 +139,7 @@ describe('one hour on the screen', () => {
   const hour = async (more: (fake: ReturnType<typeof createFake>) => void) => {
     vi.useFakeTimers()
     const { fake, reviews } = setup()
-    await reviews.open(link)
+    await openNow(reviews, link)
     const before = fake.log().length
     const watch = createWatch(() => reviews.look(ref).then(() => undefined, (error) => error.problem), () => true)
     more(fake)

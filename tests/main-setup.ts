@@ -39,6 +39,11 @@ export function setup(more: Partial<State> = {}, wait = 0, fake: Fake = createFa
   }
   return { fake, folder, store, gitlab, reviews: createReviews(gitlab, store), overview: createOverview(gitlab, store), asked, most: () => most }
 }
+/** Opens a merge request as the app does: first what can be read, then what GitLab has now. */
+export async function openNow(reviews: ReturnType<typeof createReviews>, address: string) {
+  const { unsure, ...first } = await reviews.begin(address)
+  return { ...first, ...(await reviews.confirm(first.snapshot.ref)) }
+}
 export const calm = async (fake: Fake) => {
   for (let before = -1; before !== fake.log().length; ) {
     before = fake.log().length
