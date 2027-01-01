@@ -65,7 +65,7 @@ export function MergeDialog({ snapshot, newer, onMerge, onNewer }: { snapshot: S
             <h2>Merge {service.sign}{ref.iid} into {target}{whenReady ? ' when the pipeline passes' : ''}?</h2>
             <button className="btn-small" popoverTarget="merge" popoverTargetAction="hide" disabled={busy}>Close</button>
           </div>
-          <p>{mergeSentence(snapshot.title, about, { target, openThreads: snapshot.threads.filter(isOpen).length })}</p>
+          <p>{mergeSentence(snapshot.title, about, { target, openThreads: snapshot.threads.filter(isOpen).length }, service)}</p>
           <label className="merge-option">
             <input type="checkbox" checked={squash} disabled={busy} onChange={(event) => setSquash(event.target.checked)} />
             Squash the commits into one

@@ -37,12 +37,22 @@ const rules = {
     skip: (path) => isTest(path) || path === 'src/shared/words.ts' || /^src\/main\/git(?:lab|hub)[^/]*\.ts$/.test(path),
     // A name as a type of TypeScript does not count: `import type { GitLab }`, `gitlab: GitLab,`, `Pick<GitLab, …>`.
     // The sign counts where a text starts with it or after a space, not in a key such as `parcels/api!12`.
-    find: /(?<!\btype )\b(?:GitLab|GitHub)\b(?<!(?:: |<)\w+(?=[,)>[])|\{ \w+(?= \}))|\b(?:[Mm]erge|[Pp]ull)\s+requests?\b|(?<=[\s'"`>(])[!#]\$?\{[\w.]*\biid\}/g,
+    find: /(?<!\btype )\bGit(?:[Ll]ab|[Hh]ub)\b(?<!(?:: |<)\w+(?=[,)>[])|\{ \w+(?= \}))|\b(?:[Mm]erge|[Pp]ull)\s+[Rr]equests?\b|(?<=[\s'"`>(])[!#]\$?\{[\w.]*\biid\}/g,
     say: `Another text with a word of one service. The words are in src/shared/words.ts, so that a screen of another service says its own.
     in a screen: const service = useWords() (src/renderer/account.ts), then {service.name}, {service.thing} or {service.sign}.
     in a message of main: gitlab.words, from the parts of the account.
     in a rule in src/shared: take a last parameter of the type Words.
     at the start of a sentence: capital(service.thing).`,
+  },
+  sign: {
+    // Not main: it makes keys such as `12!34` in the same form, and shows none of them.
+    files: 'src/{renderer,shared}/**/*.{ts,tsx}',
+    // The owner of the key of a merge request.
+    skip: (path) => isTest(path) || path === 'src/shared/link.ts',
+    find: /\}[!#]\$?\{[\w.]*\biid\}/g,
+    say: `Another sign between a project and a number. Another service has another sign.
+    for a person: take it from the words of the service, as in {project}{service.sign}{iid}, or use shortRef (src/shared/overview.ts).
+    for a key: keyOf (src/shared/link.ts).`,
   },
   wait: {
     files: 'tests/**/*.spec.ts',

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { behind, behindAfter, nextChange, slept, type Age } from '../shared/behind'
-import { checkingWords, connection, pendingShort, pendingWords } from '../shared/connection'
+import { checkingWords, connection, gitlab, pendingShort, pendingWords } from '../shared/connection'
 import * as map from '../shared/height-map.made'
 import { capital } from '../shared/words'
 import { useMe, useWords } from './account'
@@ -174,7 +174,8 @@ export function StatusBar() {
     // Nothing started: nothing to say.
     setTimeout(() => running.current || setAsked(false), 500)
   }
-  const { tone, text, account, announce } = connection({ online, me, problem, background })
+  const service = { host: me?.host ?? gitlab.host, name: useWords().name }
+  const { tone, text, account, announce } = connection({ online, me, problem, background, service })
   const warn = tone === 'warn'
   const age: Age = { checked, now, limit: behindAfter[review ? 'review' : 'list'], back, failed: warn || stored }
   const late = behind(age)
@@ -192,7 +193,7 @@ export function StatusBar() {
     return () => clearTimeout(timer)
   }, [now, wait])
   const check = stored ? 'stored' : checking ? 'checking' : problem ? 'failed' : checked ? 'confirmed' : 'none'
-  const tip = stored ? `Stored version. ${checkingWords()}` : checking ? checkingWords() : checked ? `${problem ? 'Last checked' : 'Checked'} at ${clock(checked)}.` : undefined
+  const tip = stored ? `Stored version. ${checkingWords(service)}` : checking ? checkingWords(service) : checked ? `${problem ? 'Last checked' : 'Checked'} at ${clock(checked)}.` : undefined
   const time = late && checked && <time dateTime={checked}>{late}</time>
   // Which words there are next to a problem. The minutes are not part of it: a new number is not a new entrance.
   const words = warn ? (late ? 'age' : '') : stored && checked ? 'stored' : late ? 'behind' : asked && checking ? 'asked' : ''
@@ -222,14 +223,14 @@ export function StatusBar() {
           {warn ? time : stored && checked ? (
             <>
               <svg viewBox="0 0 24 24" aria-hidden><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2" /></svg>
-              <span>Stored version{time && <>, {time}</>}.{checking && ` ${checkingWords()}`}</span>
+              <span>Stored version{time && <>, {time}</>}.{checking && ` ${checkingWords(service)}`}</span>
             </>
           ) : time ? (
             <>
               <svg viewBox="0 0 24 24" aria-hidden><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2" /></svg>
               {time}
             </>
-          ) : checkingWords()}
+          ) : checkingWords(service)}
         </Words>
       </span>
       <span className="sb-right">
