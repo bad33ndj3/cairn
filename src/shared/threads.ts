@@ -3,6 +3,7 @@ import { commentBody, fileCommentBody, holdsQuote, quoteLine, readMarker } from 
 import { blockOn, type Row } from './compare'
 import { moveLines } from './lines'
 import { pathOf } from './order'
+import { sameRefs } from './refs'
 import { lookup } from './table'
 import type { ChangedFile, Draft, FileText, Note, Person, Side, Thread, ThreadPlace } from './types'
 
@@ -217,7 +218,7 @@ const same = (a: string, b: string) => a.replace(/\r\n?/g, '\n').trim() === b.re
 function sentTo(sent: object | undefined, now: ThreadPlace) {
   const at = toPlace(sent)
   if (!at || at.type !== now.type || (at.newPath !== now.newPath && at.oldPath !== now.oldPath)) return false
-  return at.head !== now.head || at.base !== now.base || (at.side === now.side && at.start === now.start && at.end === now.end)
+  return !sameRefs(at, now) || (at.side === now.side && at.start === now.start && at.end === now.end)
 }
 
 /** Looks for a comment that was sent, when the answer of GitLab never came. The same words elsewhere are another comment. */

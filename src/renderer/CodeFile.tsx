@@ -7,6 +7,7 @@ import { asNewLines, countLines, findLine, hunksOf, linesAround, pickLines, rows
 import { changesFromDiff, changesFromTexts, nearNew, splitLines } from '../shared/lines'
 import { pathOf } from '../shared/order'
 import { reasonsFor, type Lines as ReasonLines, type Reason } from '../shared/reading-order'
+import { sameRefs } from '../shared/refs'
 import { linesNow, placeOnLines, threadsByFile, type Placed } from '../shared/threads'
 import { parseTree, plainText } from '../shared/blocks'
 import type { Unit } from '../shared/find'
@@ -347,7 +348,7 @@ function Sheet({ file, reviewed, place, scroll, target, bar, together, onPlace, 
     begin({ kind: 'thread', path, ...lines, head, base })
   }, [path, head, base, begin])
   const extend = (row: number) => {
-    const draft = drafts.find((d) => d.id === writing.current && d.head === head && d.base === base && !d.pending)
+    const draft = drafts.find((d) => d.id === writing.current && sameRefs(d, { head, base }) && !d.pending)
     if (!draft) return false
     const find = (line: number) => rows.findIndex((r) => r[draft.side!] === line)
     const [first, end] = [find(draft.start!), find(draft.end!)]

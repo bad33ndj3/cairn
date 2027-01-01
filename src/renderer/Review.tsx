@@ -14,6 +14,7 @@ import { ago } from '../shared/overview'
 import { noEdits, sameEdits } from '../shared/same-edit'
 import { goThrough, needsYou } from '../shared/since'
 import { bodyOf, isOpen, keepPlaces, threadsByFile } from '../shared/threads'
+import { nameOf, sameRefs } from '../shared/refs'
 import { lookup } from '../shared/table'
 import { foldersOf } from '../shared/tree'
 import { nextUnread, viewState, withMarks } from '../shared/viewed'
@@ -285,7 +286,7 @@ export function Review({ first, onLeave, onShow, onMissing }: {
 
   const shown = useRef(snapshot)
   shown.current = snapshot
-  const isOther = (now: Snapshot, latest: Snapshot) => latest.refs.head !== now.refs.head || latest.refs.base !== now.refs.base
+  const isOther = (now: Snapshot, latest: Snapshot) => !sameRefs(now.refs, latest.refs)
   const incomingNow = useRef<Snapshot>(undefined)
   const keepIncoming = (latest?: Snapshot) => setIncoming((incomingNow.current = latest))
   /** Takes over what GitLab has now, without changing the text the user reads. */
@@ -495,7 +496,7 @@ export function Review({ first, onLeave, onShow, onMissing }: {
     goToLine: (path, line) => follow(path, { target: { line } }),
     words: (id) => texts.current.get(id) ?? '',
     begin(next) {
-      const same = list.current.find((d) => !d.pending && d.kind === next.kind && d.threadId === next.threadId && d.path === next.path && d.side === next.side && d.start === next.start && d.end === next.end && d.head === next.head && d.base === next.base && (next.quote ?? '') === (d.quote ?? ''))
+      const same = list.current.find((d) => !d.pending && d.kind === next.kind && d.threadId === next.threadId && d.path === next.path && d.side === next.side && d.start === next.start && d.end === next.end && sameRefs(d, next) && (next.quote ?? '') === (d.quote ?? ''))
       const id = same?.id ?? crypto.randomUUID()
       focus.current = id
       // A field without words goes away when the user starts somewhere else.
@@ -747,7 +748,7 @@ export function Review({ first, onLeave, onShow, onMissing }: {
       // The fingerprint comes later. The user can have taken the mark away since.
       setMarks((now) => withMarks(now, Object.keys(answer.value), (path) => {
         const [mark, stored] = [lookup(now, path), lookup(answer.value, path)]
-        return stored?.print && mark?.head === head && mark.base === base ? { ...mark, ...stored } : mark
+        return stored?.print && mark && sameRefs(mark, { head, base }) ? { ...mark, ...stored } : mark
       }))
       return
     }
@@ -1178,7 +1179,7 @@ export function Review({ first, onLeave, onShow, onMissing }: {
               </div>
             ) : !listed || (isMarkdown(pathOf(file)) && !group) ? (
               <MarkdownFile
-                key={`${snapshot.refs.head} ${snapshot.refs.base} ${pathOf(file)} ${page.visit} ${view}`}
+                key={`${nameOf(snapshot.refs)} ${pathOf(file)} ${page.visit} ${view}`}
                 file={file}
                 unchanged={!listed}
                 reviewed={!!listed && view === 'since'}
@@ -1191,7 +1192,7 @@ export function Review({ first, onLeave, onShow, onMissing }: {
             ) : (
               <CodeFile
                 loading={<div className="page" data-not-searched="The file is loading."><div className="sheet-head">{bar}</div></div>}
-                key={`${snapshot.refs.head} ${snapshot.refs.base} ${pathOf(file)} ${page.visit} ${view}`}
+                key={`${nameOf(snapshot.refs)} ${pathOf(file)} ${page.visit} ${view}`}
                 file={file}
                 reviewed={view === 'since'}
                 bar={bar}
