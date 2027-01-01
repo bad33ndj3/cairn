@@ -32,10 +32,10 @@ const files: Files = {
 
 function setup(fake: Fake = createFake(files), folder = mkdtempSync(join(tmpdir(), 'cairn-store-'))) {
   /** What happens while GitLab is busy with a request. */
-  const during: { request?: (method: string, path: string) => Promise<unknown> } = {}
+  const during: { request?: (method: string, path: string) => Promise<unknown>; refuse?: (method: string) => { status: number; body: string } | undefined } = {}
   const send: SendRequest = async (_, method, path, body, read) => {
     await during.request?.(method, path)
-    const answer = handle(fake.folder, method, path, body) ?? fail('offline', 'GitLab did not answer.')
+    const answer: ReturnType<typeof handle> = during.refuse?.(method) ?? handle(fake.folder, method, path, body) ?? fail('offline', 'GitLab did not answer.')
     // Like the OAuth client: a 401 on a GET ends the login. Only a POST such as approve gets the 401 itself.
     if (answer.status === 401 && method === 'GET') fail('sign-in', 'Your login on gitlab.com has ended. Sign in again.')
     const headers = new Map(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]))
@@ -460,6 +460,27 @@ describe('What goes to GitLab, letter for letter', () => {
     expect(drafts).toEqual([])
   })
 
+  const words = '{"message":"400 Bad request - Note {:line_code=>[\\"must be a valid line code\\"], :position=>[\\"is incomplete\\"]}"}'
+  test.each([
+    ['a line', draft(), false, 400, 'refused-line'],
+    ['a line, refused for another reason', draft(), false, 422, 'refused'],
+    ['the whole file', draft(), true, 400, 'refused'],
+    ['a general comment', { id: 'd1', kind: 'general', text: 'Why?', state: 'draft' } as Draft, false, 400, 'refused'],
+  ])('GitLab refuses %s: nothing is placed, and the text can be sent again', async (_, text, asFile, status, problem) => {
+    const { reviews, fake, during } = setup()
+    await openNow(reviews, link)
+    await reviews.saveDraft(ref, text)
+    const body = status === 400 ? words : '{"message":"Too many comments"}'
+    during.refuse = (method) => (method === 'POST' ? { status, body } : undefined)
+    const error = await reviews.send(ref, 'd1', asFile).catch((error) => error)
+    expect(error.problem).toEqual(problem === 'refused-line'
+      ? { kind: 'refused-line', message: 'GitLab cannot place a comment on these lines.' }
+      : { kind: 'refused', message: `GitLab refused this: ${JSON.parse(body).message}`, host: 'gitlab.com' })
+    during.refuse = undefined
+    expect((await reviews.refresh(ref)).drafts).toMatchObject([{ id: 'd1', text: 'Why?', state: 'draft' }])
+    expect((await reviews.send(ref, 'd1', asFile)).drafts).toEqual([])
+    expect(fake.state.discussions).toHaveLength(1)
+  })
   test.each(['reply', 'general'] as const)('the answer on a %s is lost: cairn finds it, also after a restart, and sends it once', async (what) => {
     for (const restart of [false, true]) {
       const { fake, threadId } = withThread()

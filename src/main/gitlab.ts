@@ -2,7 +2,7 @@ import { knowsModes, toFile } from '../shared/files'
 import { changesFromDiff, changesFromTexts, linePairs, type Change, type Pair } from '../shared/lines'
 import { isMarkdown } from '../shared/order'
 import { findBlocks, sameCommit } from '../shared/reading-order'
-import type { RemoteDraft } from '../shared/pending'
+import { placeRefused, type RemoteDraft } from '../shared/pending'
 import type { MergeFacts } from '../shared/checks'
 import { newerCommit } from '../shared/merge'
 import { orderOf, type Facts } from '../shared/overview'
@@ -603,8 +603,12 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
       if (!body) throw new TooLarge()
       return new TextDecoder().decode(body)
     },
-    async createThread(s: Snapshot, body: string, position: object): Promise<Thread | undefined> {
-      return toThread(await write(s, 'POST', 'discussions', { body, position }))
+    /** Lines that GitLab refuses are the problem `refused-line`: then the comment can still go on the whole file. */
+    async createThread(s: Snapshot, body: string, position: { position_type?: unknown }): Promise<Thread | undefined> {
+      return toThread(await write(s, 'POST', 'discussions', { body, position }).catch((error) => {
+        if (position.position_type === 'text' && error instanceof ProblemError && error.problem.kind === 'refused' && /line_code|position/i.test(error.problem.message)) fail('refused-line', placeRefused)
+        throw error
+      }))
     },
     /** The answer has no id of the thread, so this thread gets an id of cairn. */
     async general(s: Snapshot, body: string): Promise<Thread> {

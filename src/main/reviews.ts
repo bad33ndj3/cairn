@@ -501,7 +501,6 @@ export function createReviews(gitlab: GitLab, store: Store) {
         if (problem && !['offline', 'other'].includes(problem.kind)) {
           // A clear refusal: nothing was placed.
           store.putDraft(key, { ...(store.draft(key, id) ?? draft), state: 'draft', sent: undefined })
-          if (problem.kind === 'refused' && draft.kind === 'thread' && !asFile && /line_code|position/i.test(problem.message)) return fail('refused-line', placeRefused)
           throw error
         }
         // No clear answer. Look what arrived.
