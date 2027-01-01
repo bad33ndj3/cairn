@@ -43,7 +43,7 @@ const dataUrl = (type: string, body: Uint8Array) => `data:${type};base64,${Buffe
 export function createReviews(gitlab: GitLab, store: Store) {
   const service = gitlab.words
   /** `asked` keeps the answers about a version that do not change anymore. `seen` is the mark that the last look found news at. */
-  type Open = { latest: Snapshot; /** By `nameOf`. */ versions: Map<string, Snapshot>; asked: Map<string, Promise<unknown>>; seen?: string; /** What the page did not wait for. */ extras?: () => Promise<Partial<Snapshot>>; pending?: ReturnType<typeof look> }
+  type Open = { latest: Snapshot; /** By `nameOf`. */ versions: Map<string, Snapshot>; asked: Map<string, { answer: Promise<unknown>; ahead: boolean }>; seen?: string; /** What the page did not wait for. */ extras?: () => Promise<Partial<Snapshot>>; pending?: ReturnType<typeof look> }
   type Round = { since: Since | null; then?: { refs: Refs; files: ChangedFile[] } }
   const open = new Map<string, Open>()
   const sending = new Set<string>()
@@ -251,14 +251,22 @@ export function createReviews(gitlab: GitLab, store: Store) {
     return { ...s, files }
   }
 
-  /** The work is done once. When it fails, the next one tries again. */
+  /**
+   * The work is done once. When it fails, the next one tries again. What is read ahead gives up when little is left of what GitLab allows.
+   * A click that waited for that answer then asks it itself.
+   */
   function once<T>(ref: MrRef, s: Snapshot, name: string, work: () => Promise<T>): Promise<T> {
     const { asked } = opened(ref)
     const id = `${name} ${nameOf(s.refs)}`
-    const now = (asked.get(id) as Promise<T> | undefined) ?? gitlab.shared(work)
-    asked.set(id, now)
-    now.catch(() => asked.delete(id))
-    return now
+    const before = asked.get(id)
+    if (before) {
+      const answer = before.answer as Promise<T>
+      return before.ahead && !gitlab.isAhead() ? answer.catch((error) => (busyThen(error) ? once(ref, s, name, work) : Promise.reject(error))) : answer
+    }
+    const answer = gitlab.shared(work)
+    asked.set(id, { answer, ahead: gitlab.isAhead() })
+    answer.catch(() => asked.delete(id))
+    return answer
   }
   /** Nothing changed in GitLab, and nothing is missing here. */
   const upToDate = (mark: string, s: Snapshot) => mark === s.mark && knowsModes(s.files)

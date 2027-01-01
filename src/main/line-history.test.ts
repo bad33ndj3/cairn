@@ -226,6 +226,45 @@ describe('What happened to the lines of a comment', () => {
     expect(held).toEqual([])
     void card
   })
+
+  test('a click that waits for the commits that cairn looks up by itself: near the limit it asks them again, once', async () => {
+    const fake = createFake(two(' // before'))
+    const range = { new_line: 6, old_line: 6, line_range: { start: { new_line: 4, old_line: 4 }, end: { new_line: 6, old_line: 6 } } }
+    fake.change((s) => s.discussions.push(discussion(people.robin, 'Why?', fake.position('src/a.ts', range))))
+    fake.decide('requested changes')
+    const left = { 'RateLimit-Limit': '100', 'RateLimit-Remaining': '60' }
+    const { gitlab, reviews, held, hold, quiet, rounds } = setup(fake, left)
+    const before = (await openNow(reviews, link)).snapshot.refs
+    await quiet()
+    await reviews.file(ref, before, 'src/a.ts')
+    fake.push('v1', two(' // after'), { follow: true })
+    const { snapshot } = await reviews.refresh(ref)
+    const { refs } = snapshot
+    await reviews.file(ref, refs, 'src/a.ts')
+    hold()
+    const answers = async (part: string) => {
+      held.splice(held.findIndex((h) => h.path.includes(part)), 1)[0].go()
+      await quiet()
+    }
+    const unseen = reviews.unseen(ref, refs)
+    await quiet()
+    // The user asks other things and takes all places. So the commits, which come after the versions, stand in the queue.
+    const others = (from: number, to: number) => { for (let i = from; i < to; i++) void kind(gitlab.facts('gitlab.com', 5151, i)) }
+    others(900, 906)
+    await answers('/versions?')
+    const clicks = Promise.all([reviews.since(ref, refs), reviews.happened(ref, refs, snapshot.threads[0].id, true)])
+    await quiet()
+    others(906, 907)
+    await answers('/900')
+    await answers('/versions/')
+    expect(held.map((h) => h.path).filter((path) => !path.includes('/90'))).toEqual([])
+    left['RateLimit-Remaining'] = '30'
+    const asked: string[] = []
+    const { answer } = await rounds(clicks, (all) => all.forEach((h) => (asked.push(h.path), h.go())))
+    expect(answer).toMatchObject([{ files: ['src/a.ts', 'src/b.ts'] }, { kind: 'changed' }])
+    expect(asked.filter((path) => path.includes('12/commits'))).toHaveLength(1)
+    expect(await unseen).toEqual([])
+  })
 })
 
 describe('A file with comments on other texts', () => {

@@ -590,6 +590,7 @@ export function createGitLab(sendNow: SendRequest, hear: Faces['hear'] = () => {
     last: budget.last,
     hurry: budget.hurry,
     onlyAhead: budget.onlyAhead,
+    isAhead: budget.isAhead,
     threads: (ref: MrRef) => discussions(ref).then(toThreads),
     commits,
     commitChanges,
