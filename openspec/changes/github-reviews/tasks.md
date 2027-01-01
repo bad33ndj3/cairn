@@ -15,11 +15,11 @@ Names between quotes are scenarios in `specs/`. All data is invented. Only the f
 
 ## 2. The fake GitHub and the measurements (only tests)
 
-- [ ] 2.1 Write `tests/measure-github.ts` for M1 to M7 in design.md. It signs in with the code, keeps the login in memory, only writes in the two repositories of its command line, and prints no names or tokens. Verify by reading it with the lead, and with a run without a login: it stops before the first request that writes.
+- [x] 2.1 Write `tests/measure-github.ts` for M1 to M7 in design.md. It signs in with the code, keeps the login in memory, only writes in the two repositories of its command line, and prints no names or tokens. Verify by reading it with the lead, and with a run without a login: it stops before the first request that writes.
 - [ ] 2.2 With the user: register the app, make a free test organisation with two test users, a team, a private and a public repository, and run 2.1 before and after cairn is added to the private one. Verify that design.md has a result with the date for each of M1 to M7. Where a result differs from the plan, change the spec or the design before group 3.
-- [ ] 2.3 Write `scripts/github-api.mjs`, and add the parts of the REST description and the GraphQL schema that cairn uses, with their date and licence. Add `graphql` as a development dependency. Verify that a second run changes nothing, and that no test uses the network.
-- [ ] 2.4 Write `tests/fake-github.ts` with the sign-in, the list, reading, and the rules in decision 10. Verify with tests of the fake itself: it refuses an unknown address, a missing or unknown field, a wrong value, an answer that does not fit the description, a login of GitLab, and a `mutation` in a question that only reads.
-- [ ] 2.5 Check in the running app: `./check` passes with no change in `src/`.
+- [x] 2.3 Write `scripts/github-api.mjs`, and add the parts of the REST description and the GraphQL schema that cairn uses, with their date and licence. Add `graphql` as a development dependency. Verify that a second run changes nothing, and that no test uses the network.
+- [x] 2.4 Write `tests/fake-github.ts` with the sign-in, the list, reading, and the rules in decision 10. Verify with tests of the fake itself: it refuses an unknown address, a missing or unknown field, a wrong value, an answer that does not fit the description, a login of GitLab, and a `mutation` in a question that only reads.
+- [x] 2.5 Check in the running app: `./check` passes with no change in `src/`.
 
 ## 3. Sign in, and the list
 
