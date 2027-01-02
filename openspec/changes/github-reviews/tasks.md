@@ -23,8 +23,8 @@ Names between quotes are scenarios in `specs/`. All data is invented. Only the f
 
 ## 3. Sign in, and the list
 
-- [ ] 3.1 Let `oauth.ts` take its GitLab parts from outside, and add `github-login.ts`. Verify that `src/main/oauth.test.ts` passes unchanged, and verify "Sign in", "Code that is too old", "The user refuses or stops", "No connection while waiting", "Login that is renewed", "Not used for a long time" and "Answer lost while renewing" in `src/main/github-login.test.ts`.
-- [ ] 3.2 Let `accounts.ts` choose a stack by service, with the key `github_github.com_<number>`. Verify "A login goes to one service only" with both fakes in one test, "This account is already here", and that the version before this change opens the folder and shows the GitLab accounts as before.
+- [x] 3.1 Let `oauth.ts` take its GitLab parts from outside, and add `github-login.ts`. Verify that `src/main/oauth.test.ts` passes unchanged, and verify "Sign in", "Code that is too old", "The user refuses or stops", "No connection while waiting", "Login that is renewed", "Not used for a long time" and "Answer lost while renewing" in `src/main/github-login.test.ts`.
+- [x] 3.2 Let `accounts.ts` choose a stack by service, with the key `github_github.com_<number>`. Verify "A login goes to one service only" with both fakes in one test, "This account is already here", and that the version before this change opens the folder and shows the GitLab accounts as before.
 - [ ] 3.3 Move the plain lists of GitLab to `gitlab-lists.ts`, as a commit of its own, and verify that `overview.test.ts` and `tests/overview.spec.ts` pass unchanged. Then add the list of GitHub. Verify all scenarios of `github-list`, and count the points of "Few questions" with the formula of GitHub.
 - [ ] 3.4 Show the places that cairn can see. Verify "Below the list", "Empty list", "Nothing added yet", "The owner must approve", "Only some repositories" and "GitHub does not say it".
 - [ ] 3.5 Give `budget.ts` the headers and the hour of GitHub. Verify "Too many requests", "Little room left" and "A part of an answer", and that the tests for GitLab pass unchanged.

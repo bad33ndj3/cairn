@@ -3,6 +3,7 @@ import { firstAccount, type AccountKey } from '../src/shared/account'
 import type { AccountCalls } from '../src/shared/types'
 import { createAccounts } from '../src/main/accounts'
 import { accountCalls } from '../src/main/calls'
+import type { GitHubOptions } from '../src/main/github-login'
 import type { Vault } from '../src/main/oauth'
 import type { User } from './fake-gitlab'
 import { testClient, type FakeOAuth } from './fake-oauth'
@@ -11,7 +12,7 @@ import { testClient, type FakeOAuth } from './fake-oauth'
 export type Logins = Map<string, string>
 export const memoryVault = (logins: Logins, name: string): Vault => ({ load: async () => logins.get(name), save: async (text) => (logins.set(name, text), true), clear: async () => void logins.delete(name) })
 
-export function startAccounts(oauth: FakeOAuth, folder: string, logins: Logins, vault = memoryVault, openBrowser: (url: string) => Promise<void> = async (url) => void fetch(url).catch(() => {})) {
+export function startAccounts(oauth: FakeOAuth, folder: string, logins: Logins, vault = memoryVault, openBrowser: (url: string) => Promise<void> = async (url) => void fetch(url).catch(() => {}), github?: GitHubOptions) {
   /** The accounts that the window started again as. */
   const restarts: (AccountKey | undefined)[] = []
   /** The addresses that went to the clipboard. */
@@ -27,6 +28,7 @@ export function startAccounts(oauth: FakeOAuth, folder: string, logins: Logins, 
     changed: () => changes++,
     startAgain: (account) => restarts.push(account),
     server: oauth.url,
+    github,
   })
   let open = true
   const { asked, told } = accountCalls(accounts)
