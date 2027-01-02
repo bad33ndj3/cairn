@@ -56,7 +56,7 @@ export type LoginService = {
   end(old: Tokens): Promise<boolean>
 }
 /** How one login gives its tokens to another one. Only this file can ask for it, so no other file ever holds a token. */
-const given = new WeakMap<object, { look(): Promise<Tokens | undefined>; forget(): Promise<void> }>()
+const given = new WeakMap<object, { server: string; look(): Promise<Tokens | undefined>; forget(): Promise<void> }>()
 
 const random = () => randomBytes(32).toString('base64url')
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
@@ -258,6 +258,7 @@ export function createLogin(service: LoginService, vault: Vault) {
      */
     async takeFrom(other: object, user: string) {
       const from = given.get(other)!
+      if (from.server !== server) throw new Error('a login of another service')
       const next = await from.look()
       if (!next) return askAgain('The login is gone. Sign in again.')
       await load()
@@ -276,6 +277,7 @@ export function createLogin(service: LoginService, vault: Vault) {
     },
   }
   given.set(oauth, {
+    server,
     async look() {
       await load()
       await refreshing?.catch(() => {})
