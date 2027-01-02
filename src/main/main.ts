@@ -7,6 +7,7 @@ import { releasePage } from '../shared/updates'
 import { createAccounts } from './accounts'
 import { accountCalls } from './calls'
 import * as check from './check'
+import { githubClientId } from './github-login'
 import { clientId } from './oauth'
 import { ProblemError } from './problem'
 import { setAside, StoreError } from './store'
@@ -100,6 +101,7 @@ function listen(updater: Updater) {
     showFace: (account, person, picture) => window?.webContents.send('face:changed', account, person, picture),
     startAgain: (account) => void window?.loadURL(account ? `${page}?account=${account}` : page),
     server: testServer(),
+    github: { clientId: githubClientId },
   })
   app.on('quit', () => accounts.close())
 

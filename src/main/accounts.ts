@@ -5,6 +5,8 @@ import { notALink, parseLink } from '../shared/link'
 import type { Login, Person, Removed } from '../shared/types'
 import { wordsOf } from '../shared/words'
 import { createFaces, type Faces } from './faces'
+import { createGitHub, githubHost, githubWords } from './github'
+import { createGitHubLogin, type GitHubOptions, type SignInCode } from './github-login'
 import { createGitLab, type SendRequest } from './gitlab'
 import { createJobLogs } from './logs'
 import { createOAuth, oauthHost, onlyOurHost, type OAuth, type Vault } from './oauth'
@@ -32,11 +34,17 @@ type Options = {
   startAgain(account?: AccountKey): void
   /** Only tests change this. */
   server?: string
+  /** Without a client id, cairn does not know GitHub: no sign-in starts there, and its folders stay as they are. */
+  github?: GitHubOptions
 }
 
+type Forge = StoredAccount['forge']
+const hostOf: Record<Forge, string> = { gitlab: oauthHost, github: githubHost }
 /** The name of a folder in `accounts/` is the forge, the host and the number of the user. cairn leaves every other folder alone. */
-const folderName = /^gitlab_gitlab\.com_[1-9]\d*$/
-const keyOf = (user: string) => `gitlab_${oauthHost}_${user}` as AccountKey
+const folderName = /^(?:gitlab_gitlab\.com|github_github\.com)_[1-9]\d*$/
+const keyOf = (forge: Forge, user: string) => `${forge}_${hostOf[forge]}_${user}` as AccountKey
+/** The first folder is only for GitLab, because an older cairn uses the login that it finds there. */
+const forgeOf = (account: AccountKey): Forge => (account.startsWith('github_') ? 'github' : 'gitlab')
 
 const nothingWritten = (what: string) => fail('other', `cairn cannot write on this computer, so ${what}. Your texts are still here. Look if the disk is full, and try again.`)
 /** Writing is not a question to GitLab, so its errors have no problem that a screen can show. */
@@ -61,10 +69,11 @@ function orStay(work: () => void) {
   }
 }
 
-export function createAccounts({ folder, clientId, vault, openBrowser, copyAddress, showFace, changed, startAgain, server }: Options) {
+export function createAccounts({ folder, clientId, vault, openBrowser, copyAddress, showFace, changed, startAgain, server, github }: Options) {
+  const usable = (name: string) => folderName.test(name) && (forgeOf(name as AccountKey) !== 'github' || !!github?.clientId)
   const names = () => {
     try {
-      return readdirSync(join(folder, 'accounts'), { withFileTypes: true }).flatMap((f) => (f.isDirectory() && folderName.test(f.name) ? [f.name as AccountKey] : []))
+      return readdirSync(join(folder, 'accounts'), { withFileTypes: true }).flatMap((f) => (f.isDirectory() && usable(f.name) ? [f.name as AccountKey] : []))
     } catch {
       return []
     }
@@ -72,8 +81,16 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
   const known = new Set<unknown>([firstAccount, ...names()])
   const at = (account: AccountKey) => (account === firstAccount ? folder : join(folder, 'accounts', account))
 
-  /** Everything of one account: its database, its login, and what asks GitLab with that login. */
+  const loginOf = (forge: Forge, vault: Vault, show?: (code: SignInCode) => void) =>
+    forge === 'github' ? createGitHubLogin({ clientId: '', ...github, vault, show }) : createOAuth({ clientId, vault, openBrowser, server })
+
+  /** Everything of one account: its database, its login, and what asks its service with that login. An account of GitHub can only say who it is yet. */
   function make(account: AccountKey, store: Store, oauth: OAuth) {
+    const stack = forgeOf(account) === 'github' ? { store, oauth, asker: createGitHub(oauth.send) } : gitlabParts(account, store, oauth)
+    stacks.set(account, stack)
+    return stack
+  }
+  function gitlabParts(account: AccountKey, store: Store, oauth: OAuth) {
     const send: SendRequest = async (...request) => {
       await ready(account)
       // The keychain can answer after that. Nobody asked yet whose login that is, so it is for the next request.
@@ -91,8 +108,9 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
     // It refuses every host other than gitlab.com before a request goes out.
     const gitlab = createGitLab(send, (person) => faces.hear(person))
     const faces: Faces = createFaces({ store, last: gitlab.last, server, show: (person, picture) => showFace(account, person, picture) })
-    const stack = { store, oauth, asker: createGitLab(oauth.send), gitlab, faces, reviews: createReviews(gitlab, store), overview: createOverview(gitlab, store), jobLog: createJobLogs(gitlab) }
-    stacks.set(account, stack)
+    const own = createGitLab(oauth.send)
+    const asker = { me: () => (own.forgetPeople(), own.me(oauthHost)) }
+    const stack = { store, oauth, asker, gitlab, faces, reviews: createReviews(gitlab, store), overview: createOverview(gitlab, store), jobLog: createJobLogs(gitlab) }
     return stack
   }
   const stacks = new Map<AccountKey, ReturnType<typeof make>>()
@@ -101,7 +119,13 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
     if (now) return now
     const store = openStore(at(account))
     known.add(account)
-    return make(account, store, createOAuth({ clientId, vault: vault(at(account)), openBrowser, server }))
+    return make(account, store, loginOf(forgeOf(account), vault(at(account))))
+  }
+
+  /** The parts that read and send reviews. Only GitLab has them yet. */
+  function reviewing(account: AccountKey) {
+    const stack = open(account)
+    return 'gitlab' in stack ? stack : fail('other', `cairn cannot open a ${githubWords.thing} yet.`, githubHost)
   }
 
   /** The account in the data folder itself. What waits for the folder of someone else is there too. */
@@ -118,12 +142,8 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
     return next
   }
 
-  function who(asker: Stack['asker']) {
-    asker.forgetPeople()
-    return asker.me(oauthHost)
-  }
-  const rowOf = (person: Person, before?: StoredAccount): StoredAccount =>
-    ({ forge: 'gitlab', host: oauthHost, user: String(person.id), username: person.username, name: person.name, added: before?.added ?? new Date().toISOString() })
+  const rowOf = (forge: Forge, person: Person, before?: StoredAccount): StoredAccount =>
+    ({ forge, host: hostOf[forge], user: String(person.id), username: person.username, name: person.name, added: before?.added ?? new Date().toISOString() })
   /**
    * The first folder is of one person for good. That is the only person who read here with an older cairn, whoever signs in now.
    * When nobody or more than one person read here, it is the first one who signs in.
@@ -132,11 +152,13 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
     const { store } = first()
     const known = store.account()
     const reader = known ? undefined : store.onlyReader(oauthHost)
-    return known ?? (reader && { ...rowOf(reader), signedOut: true })
+    return known ?? (reader && { ...rowOf('gitlab', reader), signedOut: true })
   }
-  const placeOf = (person: Person): AccountKey => {
+  const placeOf = (forge: Forge, person: Person): AccountKey => {
+    const own = keyOf(forge, String(person.id))
+    // The same number is someone else there.
+    if (forge !== 'gitlab') return own
     const owner = ownerOfFirst()
-    const own = keyOf(String(person.id))
     return owner?.user === String(person.id) || (!owner && !known.has(own)) ? firstAccount : own
   }
 
@@ -164,14 +186,14 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
     const from = first().store
     for (const batch of from.aside()) {
       try {
-        const key = keyOf(batch.user)
+        const key = keyOf('gitlab', batch.user)
         if (!folderName.test(key)) continue
         const open = stacks.get(key)?.store
         const store = open ?? openStore(at(key))
         try {
           known.add(key)
           // This person did not sign in here, so nothing asks for them to do that.
-          if (!store.account()) store.putAccount({ ...rowOf({ id: Number(batch.user), username: batch.username, name: batch.name }), signedOut: true })
+          if (!store.account()) store.putAccount({ ...rowOf('gitlab', { id: Number(batch.user), username: batch.username, name: batch.name }), signedOut: true })
           store.receive(batch, from.asideRows(batch.batch))
         } finally {
           if (!open) store.close()
@@ -187,30 +209,31 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
   const sure = new Set<AccountKey>()
   /**
    * Before the first request of an account: whose login is this, and is everything in the folder of that person?
-   * The login says it itself, unless an older cairn stored it. Then cairn asks GitLab.
+   * The login says it itself, unless an older cairn stored it. Then cairn asks its service.
    */
   async function settle(account: AccountKey): Promise<void> {
     // The user removed it while this waited for its turn.
     if (!known.has(account)) return
+    const forge = forgeOf(account)
     const { store, oauth, asker } = open(account)
     // Asked once: a keychain that fails now can answer a moment later, and then this did not look whose login it is.
     const login = await oauth.login()
     const owner = account === firstAccount ? ownerOfFirst() : store.account()
     if (login !== 'out' && (!store.account() || (await oauth.user()) !== owner?.user)) {
-      const person = await who(asker)
-      const place = placeOf(person)
-      // The user can sign out while GitLab answers. Then there was no row yet for that mark.
+      const person = await asker.me()
+      const place = placeOf(forge, person)
+      // The user can sign out while the service answers. Then there was no row yet for that mark.
       const signedOut = (await oauth.login()) === 'out'
-      const row: StoredAccount = { ...rowOf(person, owner), ...(signedOut && { signedOut }) }
+      const row: StoredAccount = { ...rowOf(forge, person, owner), ...(signedOut && { signedOut }) }
       if (account === firstAccount && (owner || place === firstAccount)) sortFirst(place === firstAccount ? row : owner!, place !== firstAccount)
       if (place !== account) {
         if (!signedOut) {
-          await moveIn(oauth, person)
+          await moveIn(forge, oauth, person)
           again = { account: place }
         }
-        const { overview } = open(account)
+        const stack = open(account)
         // This login made the stored list.
-        overview.forget()
+        if ('overview' in stack) stack.overview.forget()
         store.putProjects({ ...store.projects(), open: {} })
         return
       }
@@ -238,11 +261,11 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
   }
 
   /** Gives a login to the folder of its person. The old login of that person ends after the new one is stored. */
-  async function moveIn(login: OAuth, person: Person): Promise<AccountKey> {
-    const account = placeOf(person)
+  async function moveIn(forge: Forge, login: OAuth, person: Person): Promise<AccountKey> {
+    const account = placeOf(forge, person)
     const { oauth } = orSay(`@${person.username} is not signed in`, () => {
       const stack = open(account)
-      stack.store.putAccount(rowOf(person, stack.store.account()))
+      stack.store.putAccount(rowOf(forge, person, stack.store.account()))
       return stack
     })
     await oauth.takeFrom(login, String(person.id))
@@ -250,59 +273,90 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
     return account
   }
 
-  let signing: { done: Promise<{ account: AccountKey; login: Login; already: boolean }>; again(copy: boolean): void; stop(): void } | undefined
-  /** The new login proves itself in memory first. Until GitLab said whose it is, nothing that is stored changes. */
-  function signIn(copy = false) {
-    if (signing) {
-      // The screen that asked first can be gone. The one that asks now must see something happen too.
-      signing.again(copy)
-      return signing.done
-    }
-    let found!: (address: string) => void
-    const address = new Promise<string>((done) => (found = done))
-    const loose = createOAuth({
-      clientId,
-      vault: { load: async () => undefined, save: async () => true, clear: async () => {} },
-      openBrowser: (url) => (found(url), copy ? copyAddress(url) : openBrowser(url)),
-      server,
-    })
+  type SignedIn = { account: AccountKey; login: Login; already: boolean }
+  /** One sign-in at a time. `again` is for a screen that asks for the same one, when the screen that asked first is gone. */
+  let signing: { done: Promise<SignedIn>; stop(): void; gitlab?: { again(copy: boolean): void }; github?: { again(show: (code: SignInCode) => void): void } } | undefined
+
+  /** The new login proves itself in memory first. Until the service said whose it is, nothing that is stored changes. */
+  function prove(forge: Forge, loose: OAuth, me: () => Promise<Person>) {
+    // The user chose another service. A browser that still answers for the first one gives nothing anymore.
+    signing?.stop()
     let stopped = false
-    const work = async () => {
+    const work = async (): Promise<SignedIn> => {
       await loose.signIn()
       try {
-        const person = await who(createGitLab(loose.send))
+        const person = await me()
         return await inTurn(async () => {
           if (stopped) return fail('cancelled', 'You stopped signing in.')
-          // A login that an older cairn left says whose the first folder is.
-          await settleAnyway(firstAccount)
-          const owner = first().store.account() ?? (placeOf(person) === firstAccount ? rowOf(person) : undefined)
-          if (owner) sortFirst(owner)
-          const place = placeOf(person)
+          if (forge === 'gitlab') {
+            // A login that an older cairn left says whose the first folder is.
+            await settleAnyway(firstAccount)
+            const owner = first().store.account() ?? (placeOf(forge, person) === firstAccount ? rowOf(forge, person) : undefined)
+            if (owner) sortFirst(owner)
+          }
+          const place = placeOf(forge, person)
           const already = known.has(place) && (await open(place).oauth.login()) !== 'out'
-          const account = await moveIn(loose, person)
-          const { gitlab, overview, reviews, faces, oauth } = open(account)
-          gitlab.forgetPeople()
-          overview.forget()
-          reviews.forgetAhead()
-          reviews.signedIn()
-          faces.signedIn()
+          const account = await moveIn(forge, loose, person)
+          const stack = open(account)
+          if ('gitlab' in stack) {
+            stack.gitlab.forgetPeople()
+            stack.overview.forget()
+            stack.reviews.forgetAhead()
+            stack.reviews.signedIn()
+            stack.faces.signedIn()
+          }
           tellWindow(account)
-          return { account, login: await oauth.login(), already }
+          return { account, login: await stack.oauth.login(), already }
         })
       } catch (error) {
         void loose.signOut().catch(() => {})
         throw error
       }
     }
-    const done = work().finally(() => {
-      signing = undefined
-      changed()
-    })
-    signing = { done, again: (copy) => void address.then(copy ? copyAddress : openBrowser).catch(() => {}), stop: () => ((stopped = true), loose.stopSignIn()) }
-    return done
+    const own: NonNullable<typeof signing> = {
+      done: work().finally(() => {
+        if (signing === own) signing = undefined
+        changed()
+      }),
+      stop: () => ((stopped = true), loose.stopSignIn()),
+    }
+    return (signing = own)
+  }
+  const inMemory = (): Vault => ({ load: async () => undefined, save: async () => true, clear: async () => {} })
+
+  function signIn(copy = false) {
+    if (signing?.gitlab) {
+      // The screen that asked first can be gone. The one that asks now must see something happen too.
+      signing.gitlab.again(copy)
+      return signing.done
+    }
+    let found!: (address: string) => void
+    const address = new Promise<string>((done) => (found = done))
+    const loose = createOAuth({ clientId, vault: inMemory(), openBrowser: (url) => (found(url), copy ? copyAddress(url) : openBrowser(url)), server })
+    const own = prove('gitlab', loose, () => createGitLab(loose.send).me(oauthHost))
+    own.gitlab = { again: (copy) => void address.then(copy ? copyAddress : openBrowser).catch(() => {}) }
+    return own.done
+  }
+  /** Signs in to GitHub. `show` gets the code that the user types there, and hears whether GitHub answers. It opens nothing by itself. */
+  async function signInWithCode(show: (code: SignInCode) => void): Promise<SignedIn> {
+    if (!github?.clientId) return fail('other', `This cairn cannot sign in to ${githubWords.name} yet.`, githubHost)
+    if (signing?.github) {
+      signing.github.again(show)
+      return signing.done
+    }
+    let code: SignInCode | undefined
+    const loose = loginOf('github', inMemory(), (now) => show((code = now)))
+    const own = prove('github', loose, createGitHub(loose.send).me)
+    own.github = {
+      again(next) {
+        show = next
+        if (code) show(code)
+      },
+    }
+    return own.done
   }
 
-  /** Every account with its name and its state, the oldest first. It comes from what is stored, so it is right after a restart too, and GitLab gets no question. */
+  /** Every account with its name and its state, the oldest first. It comes from what is stored, so it is right after a restart too, and no service gets a question. */
   async function list(): Promise<Account[]> {
     const damaged = damagedIn(folder)
     const all = await Promise.all([...known].map(async (key) => {
@@ -314,7 +368,7 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
         // The window gets the public fields only.
         const user = row && { id: Number(row.user), name: row.name, username: row.username }
         const state = login !== 'out' ? login : row && !row.signedOut ? 'ended' : 'out'
-        return { added: row?.added ?? '', account: { key: account, host: oauthHost, ...(user && { user }), state, unsent: store.texts(), ...(damaged.length && { damaged }) } satisfies Account }
+        return { added: row?.added ?? '', account: { key: account, host: hostOf[forgeOf(account)], ...(user && { user }), state, unsent: store.texts(), ...(damaged.length && { damaged }) } satisfies Account }
       } catch (error) {
         console.error(`cairn: an account does not open: ${error instanceof Error ? error.message : 'unknown'}`)
         return
@@ -327,9 +381,9 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
     if (!known.has(asker)) throw new Error('unknown account')
     const ref = parseLink(link) ?? fail('bad-link', notALink)
     onlyOurHost(ref.host)
-    const answers = await Promise.all(inPlay(await list()).filter((a) => a.key !== asker && known.has(a.key)).map(async ({ key, state }) => {
+    const answers = await Promise.all(inPlay(await list()).filter((a) => a.key !== asker && a.host === ref.host && known.has(a.key)).map(async ({ key, state }) => {
       // The guarded parts of that account, so it also waits here until cairn knows whose login it is.
-      const answer = state === 'ended' ? 'unknown' : await open(key).gitlab.canRead(ref).then((yes) => (yes ? 'can' : 'cannot'), () => 'unknown' as const)
+      const answer = state === 'ended' ? 'unknown' : await reviewing(key).gitlab.canRead(ref).then((yes) => (yes ? 'can' : 'cannot'), () => 'unknown' as const)
       return { key, answer }
     }))
     const those = (wanted: string) => answers.flatMap(({ key, answer }) => (answer === wanted ? [key] : []))
@@ -347,9 +401,10 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
       if (!sure.has(account)) await settleAnyway(account)
       if (again) return fail('cancelled', 'cairn sorted what it has stored. Look at the account again before you remove it.')
       deliver()
-      const waits = first().store.aside().find((a) => account === firstAccount || keyOf(a.user) === account)
+      const waits = first().store.aside().find((a) => account === firstAccount || keyOf('gitlab', a.user) === account)
       if (waits) return fail('other', `What @${waits.username} read here cannot go to the folder of that account now, so nothing is removed. Look if the disk is full, and try again.`)
-      const { store, faces, oauth } = open(account)
+      const stack = open(account)
+      const { store, oauth } = stack
       const whenAlone = (work = () => {}) => orStay(() => store.alone(() => {
         if (store.texts() > unsent) fail('other', 'There are more texts now that you did not send. Nothing is removed.')
         work()
@@ -364,7 +419,7 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
         sure.delete(account)
         if (account !== firstAccount) known.delete(account)
         try {
-          faces.forget()
+          if ('faces' in stack) stack.faces.forget()
         } catch {
           // The screens heard it. The stored pictures left with the database.
         }
@@ -382,12 +437,13 @@ export function createAccounts({ folder, clientId, vault, openBrowser, copyAddre
     /** The parts of this account. A key that cairn did not make itself gives an error, so nothing goes out. */
     of(account: unknown) {
       if (!known.has(account)) throw new Error('unknown account')
-      return orSay('it cannot open this account', () => open(account as AccountKey))
+      return orSay('it cannot open this account', () => reviewing(account as AccountKey))
     },
     list,
     whoCanOpen,
     remove,
     signIn,
+    signInWithCode,
     stopSignIn: () => signing?.stop(),
     close() {
       for (const { store } of stacks.values()) store.close()

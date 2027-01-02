@@ -23,7 +23,7 @@ const briefOf = (s: Snapshot): Brief => ({ refs: s.refs, files: s.files.map(({ o
 export type StoredReview = { refs: Refs; after: number }
 
 /** Whose folder this is. `signedOut` is only there when the user signed out. An older cairn does not know this row, and leaves it alone. */
-export type StoredAccount = { forge: 'gitlab'; host: string; user: string; username: string; name: string; added: string; signedOut?: true }
+export type StoredAccount = { forge: 'gitlab' | 'github'; host: string; user: string; username: string; name: string; added: string; signedOut?: true }
 
 /** One row of a merge request that goes to another folder. `name` is the rest of its key. */
 type Row = { part: 'content' | 'draft' | 'progress' | 'viewed' | 'recent'; name: string | null; value: string; opened: number | null }
